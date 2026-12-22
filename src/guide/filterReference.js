@@ -93,7 +93,7 @@ export const FILTER_REFERENCE = [
   e('Entry requirements', 'Fetch', 'Sources: whether the source page was fetched', 'You look for sources not yet fetched'),
   e('Entry requirements', 'Read state', 'Sources: whether the stored page was read and why it is held', 'You look for held reads'),
   e('Entry requirements', 'Country of prior education', 'Resolution inspection: the country the five rules resolve for', 'You check what a student from one country sees'),
-  // English (Coverage › Attributes › English policies; Course detail English card)
+  // English (Course detail English card; the Coverage › Attributes tab is retired, UI-CoverageCompletenessSimplification)
   e('English', 'Show policies', 'English policies: proposed, approved or every policy', 'You approve central English policies'),
   e('English', 'Document type', 'English policies: the kind of page the policy was read from', 'You check policies read from one kind of page'),
   e('English', 'Stage', 'English policies: where the policy is (proposed, approved, applied)', 'You follow a policy to the courses'),

@@ -74,12 +74,12 @@ test('item 1: Automations no longer shows Refresh schedules; its runtime health 
   expect(l1).toContain('SCHEDULES.find(([,d])=>d===scheduleDays(s))')
 })
 
-test('items 2 and 4: Link refresh stays on Coverage › Courses; no "conditional Layer 3" row wording; 48 tabs on 20 pages (v2.16.12: Settings › Integrations)', () => {
+test('items 2 and 4: no "conditional Layer 3" row wording; 58 destinations on 23 pages (Link refresh is retired from Coverage, 20 Dec 2026)', () => {
   // CF-247 s1946: Link refresh stays on Coverage › Courses, as the last section of the single Courses screen
   expect(read('src/mature-main.jsx')).toContain('<StudySearchCoverage rank={rank} onError={err}/>')
-  expect(read('src/ui-v1/StudySearchCoverage/index.jsx')).toContain('<LinkRefresh/>')
+  expect(read('src/ui-v1/StudySearchCoverage/index.jsx')).not.toContain('<LinkRefresh') // UI-CoverageCompletenessSimplification (20 Dec 2026): Link refresh is retired from Coverage
   expect(Object.keys(PAGES)).toHaveLength(23) /* UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): layer2 replaced by readers and delivery */ /* v2.16.62 (s804, Platform Admin 20 Nov 2026 05:52): Data & Governance › Human Edits & Periodic Audit, two tabs (was 21 pages, 56 tabs) */ // v2.16.19 (RM0F, decision G-2, Platform Admin 17 Nov 2026): Destination data added after Rankings & statistics (was 20 pages, 48 tabs)
-  expect(Object.values(PAGES).reduce((n, p) => n + (p.tabs?.length || 1), 0)).toBe(59) /* UI-V743-Navigation: 59 destinations on 23 pages */ /* CF-247 s2003 (18 Dec 2026): Layer 2/3 › Reader & gate maintenance */ /* s1888 (10 Dec 2026): Settings › Engine control */ /* s1529 (2 Dec 2026): Settings › Portal UI & Branding.  v2.16.62 (s804, Platform Admin 20 Nov 2026 05:52): Data & Governance › Human Edits & Periodic Audit, two tabs (was 21 pages, 56 tabs) */ /* v2.16.35: Guides gains Role guides; v2.16.20: Users & roles has two tabs; v2.16.24: Platform health gains Country & category completeness */
+  expect(Object.values(PAGES).reduce((n, p) => n + (p.tabs?.length || 1), 0)).toBe(59) /* CF-247 s2146 (release 123, Platform Admin 22 Dec 2026 04:14): Courses › Archived courses, 59 destinations */ /* UI-CoverageCompletenessSimplification (20 Dec 2026): Coverage has no tabs, 58 destinations */ /* UI-V743-Navigation: 59 destinations on 23 pages */ /* CF-247 s2003 (18 Dec 2026): Layer 2/3 › Reader & gate maintenance */ /* s1888 (10 Dec 2026): Settings › Engine control */ /* s1529 (2 Dec 2026): Settings › Portal UI & Branding.  v2.16.62 (s804, Platform Admin 20 Nov 2026 05:52): Data & Governance › Human Edits & Periodic Audit, two tabs (was 21 pages, 56 tabs) */ /* v2.16.35: Guides gains Role guides; v2.16.20: Users & roles has two tabs; v2.16.24: Platform health gains Country & category completeness */
   const texts = fs.readdirSync('src', { recursive: true }).filter((f) => /\.(jsx?|css)$/.test(f)).map((f) => read(`src/${f}`))
   for (const t of texts) { expect(t).not.toContain('conditional Layer 3'); expect(t).not.toMatch(/\b22 pages\b/) }
   expect(read('src/guide/platformGuide.js')).toContain('Refresh schedules and one-off runs is retired from Automations')

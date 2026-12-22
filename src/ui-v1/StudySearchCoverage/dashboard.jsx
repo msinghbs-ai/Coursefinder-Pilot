@@ -71,6 +71,8 @@ export default function Dashboard({ app }) {
     const place = regions.find(r => r.iso === country);
     const providers = rows.filter(r => r.scope === scope && (!country || r.country === country)).sort((a, b) => a.display_name.localeCompare(b.display_name, "en"));
     const cohort = providers.filter(r => !provider || r.provider_id === provider), total = aggregate(cohort);
+    // CF-247 s2146: archived courses are not in the totals; their count is shown beside the Courses total
+    const archivedCount = cohort.reduce((n, r) => n + (Number(app.archived?.[r.provider_id]) || 0), 0);
     const tracked = regions.some(r => r.tracked && cohort.some(x => x.country === r.iso));
     const prev = previous ? aggregate(previous.filter(r => r.scope === scope && (!country || r.country === country) && (!provider || r.provider_id === provider))) : null;
     const changeProvider = (value) => { setProvider(value); setQuery(""); };
@@ -162,7 +164,7 @@ export default function Dashboard({ app }) {
       </section>
       {!cohort.length ? <div className={cx("panel empty-country")}><Building2 size={27}/><h2>{provider ? "This provider has no matching courses" : "No qualifying courses" + (place ? " in " + place.name : "")}</h2><p>No active {isIntl ? "university or university college courses open to international students" : "university courses"} were returned for this selection.</p><button className={cx("btn")} onClick={reset}>Reset filters</button></div> : <>
       <section className={cx("summary")} aria-label="All courses in selected population">
-        <div className={cx("metric")}><div><div className={cx("metric-l")}>Courses</div><strong>{num(total.courses)}<Delta change={prev ? total.courses - prev.courses : undefined}/></strong><small>Across {cohort.length} {cohort.length === 1 ? "provider" : "providers"}</small></div><div className={cx("symbol")}><GraduationCap size={25} strokeWidth={1.7}/></div></div>
+        <div className={cx("metric")}><div><div className={cx("metric-l")}>Courses</div><strong>{num(total.courses)}<Delta change={prev ? total.courses - prev.courses : undefined}/></strong><small>Across {cohort.length} {cohort.length === 1 ? "provider" : "providers"}{archivedCount > 0 && <span data-archived-beside> · {num(archivedCount)} archived, not counted</span>}</small></div><div className={cx("symbol")}><GraduationCap size={25} strokeWidth={1.7}/></div></div>
         <button className={cx("metric feature")} onClick={() => setView(false, "Coverage", "complete")} title="Rank providers by completed courses"><div><div className={cx("metric-l")}>All seven fields</div><strong>{num(total.complete)}<Delta change={prev ? total.complete - prev.complete : undefined}/></strong><small>{num(total.courses - total.complete)} incomplete</small></div><Ring n={total.complete} total={total.courses}/></button>
         <button className={cx("metric")} onClick={() => setView(false, "One short", "short")} title="See the last missing field"><div><div className={cx("metric-l")}>One short</div><strong>{num(short)}<Delta change={prev ? short - sum(prev.last_gaps) : undefined}/></strong><small>6 of 7 fields present</small></div><div className={cx("symbol amber")}><BarChart3 size={24}/></div></button>
         <button className={cx("metric priority")} onClick={() => setView(true, "Coverage", "complete")} title="See the three priority checks"><div><div className={cx("metric-l")}>Priority fields</div><strong>{num(total.priority_complete)}<Delta change={prev ? total.priority_complete - prev.priority_complete : undefined}/></strong><small>Link, tuition &amp; start date</small></div><Ring n={total.priority_complete} total={total.courses}/></button>
@@ -196,7 +198,7 @@ export default function Dashboard({ app }) {
       </>}
     </div>
     {panel && <Sheet title={panel === "help" ? "Coverage definitions" : "Provider details"} close={() => show(null)}>
-      {panel === "provider" && selectedRow ? <Details row={selectedRow} previous={previous?.find(r => r.scope === scope && r.provider_id === selectedRow.provider_id)}/> : panel === "help" ? <Help year={year}/> : null}
+      {panel === "provider" && selectedRow ? <Details row={selectedRow} archived={Number(app.archived?.[selectedRow.provider_id]) || 0} previous={previous?.find(r => r.scope === scope && r.provider_id === selectedRow.provider_id)}/> : panel === "help" ? <Help year={year}/> : null}
     </Sheet>}
   </>;
 }

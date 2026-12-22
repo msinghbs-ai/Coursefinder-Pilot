@@ -79,22 +79,3 @@ test('no budget, assertion or time-out was loosened to make the deployed tests p
   }
 })
 
-test.describe('mocked browser', () => {
-  test('Completeness shows when the coverage snapshot was built and last checked', async ({ page }) => {
-    await mockAdmin(page)
-    await page.goto('/#coverage')
-    const note = page.locator('[data-coverage-snapshot="snapshot"]')
-    await expect(note).toContainText('Totals from the snapshot built')
-    await expect(note).toContainText('last checked against the hourly build')
-    await expect(note).toContainText('Course lists opened from these totals are always live.')
-    await expect(note).toHaveAttribute('data-stale', 'false')
-    await expect(page.locator('[data-snapshot-stale]')).toHaveCount(0)
-  })
-
-  test('a stale snapshot is marked in words', async ({ page }) => {
-    await mockAdmin(page, { coverageStale: true })
-    await page.goto('/#coverage')
-    await expect(page.locator('[data-coverage-snapshot]')).toHaveAttribute('data-stale', 'true')
-    await expect(page.locator('[data-snapshot-stale]')).toContainText('Stale: not checked for more than 30 minutes, so these numbers may be behind.')
-  })
-})

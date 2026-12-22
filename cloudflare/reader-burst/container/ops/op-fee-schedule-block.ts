@@ -1,0 +1,466 @@
+// Untether-Core C1 operation 1: fee-schedule block (UNTETHER-01 phase 3; COORD-S1 UI-6 B order 1; feeds C3 slice 1, release 54).
+// What it reads: the rows of one stored fee schedule (a PDF, HTML or Markdown capture turned into rows by ops/rows.ts) for one registration's fee year,
+// period and listed codes. What it returns: the fee rows read, the rows rejected and the codes held, each with the line it came from, and the
+// year/audience/table proof. It is the reading half of supabase/functions/fee-schedule-etl (v0.9.30: parseRows, scheduleRules, cellCodes,
+// documentAudienceLine, schedulePeriodRx, retainedScheduleYearContext, scheduleTableScope, tableBlockProvenance, split-block.ts), with every wording
+// and pattern those functions held moved to reader rule keys (RULE 0 §5 and §7): nothing here names a university, a code scheme, a currency, a period
+// word, an audience or a fee word. Kept in code only: markup handling and a four-digit year token (fixed: a calendar year is four digits).
+// The behaviour rules carried over unchanged:
+//   - PR-A A5: an amount is kept as printed with the registration's period, never converted;
+//   - a row printing a range is skipped; a code with two different amounts is skipped; one row per code;
+//   - s2010: a multi-code cell gives one row per code with the row's amount; a code from it printed elsewhere, or a cell of several codes beside text, is held;
+//   - s2000/s2005/s2007/s2012/s2021: the year, the fee word and the period are proved by the table's own heading; the audience by that heading or the
+//     document's opening; a heading naming another audience or year fails closed; an amount header declared by the registration picks its own table;
+//   - s2013/s2017/s2020: a listed-code schedule reads only the proven table block; codes not printed exactly once there, or on a contradicting row, are held;
+//   - s2061: a split-block list is read block by block; year and audience come from the document's opening.
+// No imports beyond ./contract.ts: the same module runs in the container (Deno) and in the specs (Node).
+import { canonicalJson, sha256Hex, type KeySpec } from "./op-contract.ts";
+
+export const OP = "fee_schedule_block";
+export const OP_VERSION = 1;
+
+/** The reader rule keys this operation reads (pipeline.reader_rule_keys). NEW marks a key S1-Build registers before qualification. */
+export const KEYS: KeySpec[] = [
+  { key: "all.cricos_code_patterns", kind: "regex_list", required: true },            // a registry code as a whole cell (anchored)
+  { key: "fees.schedule_amount_cell_patterns", kind: "regex_list", required: true },
+  { key: "fees.schedule_amount_range", kind: "number_pair", required: true },
+  { key: "fees.schedule_range_patterns", kind: "regex_list", required: true },          // NEW: a printed range of amounts (skipped, never one fee)
+  { key: "fees.schedule_amount_marker_patterns", kind: "regex_list", required: true },  // NEW: a line carrying an amount is a data line, never a heading
+  { key: "fees.schedule_heading_fee_patterns", kind: "regex_list", required: true },    // NEW: the fee word a table heading prints
+  { key: "fees.schedule_heading_audience_patterns", kind: "regex_list", required: true },  // NEW: the audience a table heading states itself
+  { key: "fees.schedule_period_heading_patterns", kind: "text_list", required: true },  // NEW: "period=pattern", how a heading states each period
+  { key: "fees.schedule_table_end_patterns", kind: "regex_list", required: true },      // NEW: a non-data line that opens the next table
+  { key: "fees.schedule_exclude_title_patterns", kind: "regex_list", required: false },
+  { key: "fees.schedule_document_audience_patterns", kind: "regex_list", required: false },
+  { key: "fees.schedule_other_audience_patterns", kind: "regex_list", required: false },
+  { key: "fees.period_patterns", kind: "text_list", required: false },                  // the university's own extra periods (first_year …)
+  { key: "fees.schedule_block_year_patterns", kind: "text_list", required: false },
+  { key: "fees.schedule_block_fee_patterns", kind: "text_list", required: false },
+  { key: "fees.schedule_block_heading_patterns", kind: "regex_list", required: false },
+  { key: "fees.schedule_block_end_patterns", kind: "regex_list", required: false },
+  { key: "fees.schedule_inline_amount_patterns", kind: "regex_list", required: false },  // NEW: the amount after a split-block fee label (one capture group)
+  { key: "fees.schedule_amount_footnote_patterns", kind: "regex_list", required: false },  // NEW: an amount cell with a footnote mark (group 1 is kept)
+  { key: "fees.schedule_bare_amount_patterns", kind: "regex_list", required: false },     // NEW: a cell that is wholly a bare amount
+  { key: "fees.schedule_bare_amount_prefix", kind: "text_list", required: false },        // NEW: the sign a bare-amount registration adds to such a cell
+  { key: "fees.schedule_amount_unit_patterns", kind: "text_list", required: true },       // NEW (QA-1 07:06): "period=pattern", the unit an amount cell prints
+];
+
+const YEAR = /\b20[0-9]{2}\b/g;  // fixed: a four-digit calendar year token
+const yearsIn = (t: string) => t.match(YEAR) ?? [];
+
+/** The compiled rules (from rule key values only). */
+export type FeeRules = {
+  codeCell: RegExp[]; codeText: RegExp; cells: RegExp[]; range: [number, number]; rangeText: RegExp[]; marker: RegExp[]; headFee: RegExp[]; headAudience: RegExp[];
+  periodHeading: Record<string, RegExp[]>; amountUnit: Record<string, RegExp[]>; tableEnd: RegExp[]; exclude: RegExp[]; docAudience: RegExp[]; otherAudience: RegExp[]; periodPatterns: Record<string, RegExp[]>;
+  split: { yearPatterns: string[]; feePatterns: string[]; headingPatterns: RegExp[]; endPatterns: RegExp[]; amount: RegExp[] } | null;
+};
+const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String).filter((x) => x.trim()) : []);
+const rxs = (v: unknown, flags = "i"): RegExp[] => list(v).map((x) => new RegExp(x, flags));
+/** "period=pattern" entries (PostgreSQL fragments are accepted: [[:space:]] and \m \M \y become their JavaScript forms) by period. */
+export function periodMap(v: unknown): Record<string, RegExp[]> {
+  const out: Record<string, RegExp[]> = {};
+  for (const e of list(v)) {
+    const at = e.indexOf("="), period = e.slice(0, at).trim(), body = e.slice(at + 1).trim();
+    if (at < 1 || !body) continue;
+    try { (out[period] ||= []).push(new RegExp(body.replace(/\[\[:space:\]\]/g, "\\s").replace(/\[\[:alpha:\]\]/g, "A-Za-z").replace(/\\[mMy]/g, "\\b"), "i")); } catch { /* an invalid entry reads nothing */ }
+  }
+  return out;
+}
+export function compileRules(keys: Record<string, unknown>): FeeRules {
+  const codeCell = rxs(keys["all.cricos_code_patterns"], "");
+  // the same code schemes, found inside text: the anchors become word boundaries
+  const codeText = new RegExp(codeCell.map((r) => "\\b(?:" + r.source.replace(/^\^/, "").replace(/\$$/, "") + ")\\b").join("|"), "g");
+  const range = list(keys["fees.schedule_amount_range"]).map(Number);
+  const feeP = list(keys["fees.schedule_block_fee_patterns"]);
+  return {
+    codeCell, codeText, cells: rxs(keys["fees.schedule_amount_cell_patterns"]), range: [range[0], range[1]],
+    rangeText: rxs(keys["fees.schedule_range_patterns"]), marker: rxs(keys["fees.schedule_amount_marker_patterns"]),
+    headFee: rxs(keys["fees.schedule_heading_fee_patterns"]), headAudience: rxs(keys["fees.schedule_heading_audience_patterns"]),
+    periodHeading: periodMap(keys["fees.schedule_period_heading_patterns"]), amountUnit: periodMap(keys["fees.schedule_amount_unit_patterns"]), tableEnd: rxs(keys["fees.schedule_table_end_patterns"]),
+    exclude: rxs(keys["fees.schedule_exclude_title_patterns"]), docAudience: rxs(keys["fees.schedule_document_audience_patterns"]),
+    otherAudience: rxs(keys["fees.schedule_other_audience_patterns"]), periodPatterns: periodMap(keys["fees.period_patterns"]),
+    split: feeP.length ? { yearPatterns: list(keys["fees.schedule_block_year_patterns"]), feePatterns: feeP, headingPatterns: rxs(keys["fees.schedule_block_heading_patterns"]),
+      endPatterns: rxs(keys["fees.schedule_block_end_patterns"]), amount: rxs(keys["fees.schedule_inline_amount_patterns"]) } : null,
+  };
+}
+
+const codesIn = (R: FeeRules, t: string) => { R.codeText.lastIndex = 0; return t.match(R.codeText) ?? [] };
+const isCodeCell = (R: FeeRules, c: string) => R.codeCell.some((r) => r.test(c));
+/** A cell of one code, a cell of several codes separated by commas, or a cell holding two or more codes beside other text (mixed). */
+export function cellCodes(R: FeeRules, c: string): { codes: string[]; multi: boolean; mixed: boolean } {
+  const v = c.trim();
+  if (isCodeCell(R, v)) return { codes: [v], multi: false, mixed: false };
+  const parts = v.split(",").map((x) => x.trim());
+  if (parts.length > 1 && parts.every((x) => isCodeCell(R, x))) return { codes: parts, multi: true, mixed: false };
+  return { codes: [], multi: false, mixed: codesIn(R, v).length >= 2 };
+}
+const dataLine = (R: FeeRules, line: string) => codesIn(R, line).length > 0 || R.marker.some((p) => p.test(line));
+
+// codeAt and feeAt are the cells of the code and the amount; amountCells counts the amount cells the code's segment prints; blockLine is a split block's opener
+export type Row = { code: string; title: string; amount: number; raw: string; line: number; multi?: boolean; block?: string; blockLine?: number;
+  codeAt?: number; feeAt?: number; cell?: string; cellCount?: number; amountCells?: number };
+export type Held = { codes: string[]; reason: string };
+
+/** Rows that hold course codes, each code read with the first amount cell after it (the reading of parseRows). */
+export function parseRows(R: FeeRules, rows: string[]): { rows: Row[]; rejected: { line: number; raw: string }[]; held: Held[] } {
+  const isFee = (c: string) => R.cells.some((r) => r.test(c));
+  const out: Row[] = [], rejected: { line: number; raw: string }[] = [], held: Held[] = [];
+  const isTitle = (c: string) => /[A-Za-z]{3,}.*\s/.test(c) && !cellCodes(R, c).codes.length && !isFee(c);  // fixed: a title has words
+  rows.forEach((raw, line) => {
+    const cells = raw.split(" | ").map((x) => x.trim()).filter(Boolean);
+    const mixed = cells.filter((c) => cellCodes(R, c).mixed);
+    if (mixed.length) { held.push({ codes: mixed.flatMap((c) => codesIn(R, c)), reason: "MULTI_CODE_CELL_WITH_TEXT" }); rejected.push({ line, raw }); return; }
+    const idx = cells.map((c, i) => (cellCodes(R, c).codes.length ? i : -1)).filter((i) => i >= 0);
+    if (!idx.length) return;
+    let segStart = 0;
+    for (let k = 0; k < idx.length; k++) {
+      const end = k + 1 < idx.length ? idx[k + 1] : cells.length;
+      const feeAt = cells.findIndex((c, i) => i > idx[k] && i < end && isFee(c));
+      if (feeAt < 0) { rejected.push({ line, raw }); segStart = end; continue; }
+      const amount = Number(cells[feeAt].replace(/\/.*$/, "").replace(/[^0-9.]/g, ""));
+      if (!(amount >= R.range[0] && amount <= R.range[1])) { rejected.push({ line, raw }); segStart = feeAt + 1; continue; }
+      const title = cells.slice(segStart, feeAt).find(isTitle) || "";
+      if (R.exclude.some((r) => r.test(cells.slice(segStart, feeAt).join(" ")))) { rejected.push({ line, raw }); segStart = feeAt + 1; continue; }
+      const cc = cellCodes(R, cells[idx[k]]);
+      const amountCells = cells.filter((c, i) => i > idx[k] && i < end && isFee(c)).length;
+      for (const code of cc.codes) out.push({ code, title, amount, raw, line, ...(cc.multi ? { multi: true } : {}), codeAt: idx[k], feeAt, cell: cells[feeAt], cellCount: cells.length, amountCells });
+      segStart = feeAt + 1;
+    }
+  });
+  const printed = (code: string) => rows.reduce((n, r) => n + codesIn(R, r).filter((x) => x === code).length, 0);
+  const conflict = new Set(out.filter((r) => r.multi && printed(r.code) !== 1).map((r) => r.code));
+  if (conflict.size) held.push({ codes: [...conflict], reason: "MULTI_CODE_PRINTED_ELSEWHERE" });
+  return { rows: out.filter((r) => !conflict.has(r.code)), rejected, held };
+}
+
+/**
+ * Ranges skipped, codes with differing amounts skipped, one row per code; the amount is never converted (PR-A A5).
+ * resolve false (QA-1 11:14, scope before conflicts): ranges are still skipped, but every candidate row is kept, so the operation binds each one to its
+ * own proven heading first and decides conflicts only between rows of the same proven scope (resolveBound). Today's reading is resolve true.
+ */
+export function scheduleRules(R: FeeRules, p: { rows: Row[]; rejected: { line: number; raw: string }[]; held?: Held[] }, period: string, resolve = true) {
+  const ranges: string[] = [];
+  let rows = p.rows.filter((r) => { if (R.rangeText.some((x) => x.test(r.raw))) { ranges.push(r.code); return false } return true });
+  if (!resolve) return { rows, rejected: p.rejected, skipped: { ranges: [...new Set(ranges)], differing_fees: [] as string[], held_identity: p.held ?? [] }, period };
+  const amounts = new Map<string, Set<number>>();
+  for (const r of rows) amounts.set(r.code, (amounts.get(r.code) || new Set()).add(r.amount));
+  const differing = [...amounts].filter(([, a]) => a.size > 1).map(([k]) => k);
+  rows = rows.filter((r) => !differing.includes(r.code));
+  const seen = new Set<string>();
+  rows = rows.filter((r) => { if (seen.has(r.code)) return false; seen.add(r.code); return true });
+  return { rows, rejected: p.rejected, skipped: { ranges: [...new Set(ranges)], differing_fees: differing, held_identity: p.held ?? [] }, period };
+}
+
+/** The document's own audience line: printed before its first data row. */
+export function documentAudienceLine(R: FeeRules, rows: string[]): string | null {
+  if (!R.docAudience.length) return null;
+  const first = rows.findIndex((r) => r.split(" | ").some((c) => { const cc = cellCodes(R, c); return cc.codes.length > 0 }));
+  return rows.slice(0, first < 0 ? rows.length : first).find((r) => R.docAudience.some((p) => p.test(r)))?.trim() || null;
+}
+/** How a heading states the registration's period: the configured heading patterns, else the university's own period patterns. */
+export function periodRx(R: FeeRules, unit: string): RegExp | null {
+  const pats = R.periodHeading[unit]?.length ? R.periodHeading[unit] : R.periodPatterns[unit];
+  return pats?.length ? new RegExp(pats.map((p) => p.source).join("|"), "i") : null;
+}
+
+/** The year, fee word, period and audience proof from the table's own heading (or the document's opening for the audience). */
+export function yearContext(R: FeeRules, rows: string[], sc: { fee_year: number; fee_period?: string }, preferHeader?: string): { context: string | null; start: number } {
+  const year = String(sc.fee_year);
+  if (!/^\d{4}$/.test(year)) return { context: null, start: -1 };
+  const period = periodRx(R, sc.fee_period || "year");
+  if (!period) return { context: null, start: -1 };
+  let headingStart = -1;
+  const norm = (t: string) => t.replace(/\s+/g, " ").trim().toLowerCase();
+  const prefer = preferHeader ? norm(preferHeader) : "";
+  const region = (start: number) => { const out: string[] = []; for (let i = start; i < rows.length && out.length < 6; i++) { if (dataLine(R, rows[i])) break; out.push(rows[i]); } return norm(out.join(" ")); };
+  const heading = (needAudience: boolean, strict = true): string | null => {
+    let first: { start: number; candidate: string } | null = null;
+    const pick = (start: number, candidate: string): boolean => {
+      if (!prefer || region(start).includes(prefer)) { headingStart = start; first = null; return true; }
+      if (!strict) first ??= { start, candidate };
+      return false;
+    };
+    for (let start = 0; start < rows.length; start++) {
+      for (let width = 1; width <= 3 && start + width <= rows.length; width++) {
+        const candidate = rows.slice(start, start + width).join("\n").trim();
+        if (candidate.length > 400) break;  // fixed: a heading is short
+        const shown = yearsIn(candidate);
+        if (rows.slice(start, start + width).some((line) => dataLine(R, line))) break;
+        if (R.otherAudience.some((p) => p.test(candidate))) continue;
+        if (shown.includes(year) && shown.every((s) => s === year) && (!needAudience || R.headAudience.some((p) => p.test(candidate)))
+          && R.headFee.some((p) => p.test(candidate)) && period.test(candidate)) {
+          if (pick(start, candidate)) return candidate;
+          break;
+        }
+      }
+    }
+    if (first) { headingStart = (first as { start: number }).start; return (first as { candidate: string }).candidate; }
+    return null;
+  };
+  const own = heading(true);
+  if (own) return { context: own, start: headingStart };
+  const audienceLine = documentAudienceLine(R, rows);
+  const audienceOk = !!audienceLine && !yearsIn(audienceLine).some((s) => s !== year);
+  let table = audienceOk ? heading(false) : null;
+  if (!table && prefer) {
+    const anyOwn = heading(true, false);
+    if (anyOwn) return { context: anyOwn, start: headingStart };
+    table = audienceOk ? heading(false, false) : null;
+  }
+  if (!audienceOk) return { context: null, start: -1 };
+  if (!table || R.otherAudience.some((p) => p.test(table!))) return { context: null, start: -1 };
+  const above = rows.slice(Math.max(0, headingStart - 2), Math.max(0, headingStart)).join("\n");
+  if (R.otherAudience.some((p) => p.test(above)) || yearsIn(above).some((s) => s !== year)) return { context: null, start: -1 };
+  return { context: `${audienceLine}\n${table}`, start: headingStart };
+}
+
+/** A listed-code schedule reads only the proven table block (scheduleTableScope). */
+export function tableScope(R: FeeRules, rows: string[], context: string | null, sc: { codes?: string[]; fee_year: number; fee_period?: string }) {
+  const fail = (hold: string) => ({ hold, rows: [] as string[], from: -1, excluded: [] as string[], contradicted: [] as string[], header: [] as string[], table: "" });
+  if (!context || !sc.codes?.length) return fail("scope");
+  const lines = context.split("\n"), year = String(sc.fee_year);
+  let at = -1, width = 0;
+  for (let w = Math.min(3, lines.length); w >= 1 && at < 0; w--) {
+    const want = lines.slice(lines.length - w).join("\n").trim();
+    const hits: number[] = [];
+    for (let i = 0; i + w <= rows.length; i++) if (rows.slice(i, i + w).join("\n").trim() === want) hits.push(i);
+    if (hits.length > 1) return fail("heading_not_unique");
+    if (hits.length === 1) { at = hits[0]; width = w; }
+  }
+  if (at < 0) return fail("heading_not_found");
+  const otherYear = (t: string) => yearsIn(t).some((y) => y !== year);
+  const bad = (t: string) => R.otherAudience.some((p) => p.test(t)) || otherYear(t);
+  const first = rows.findIndex((r, i) => i >= at + width && dataLine(R, r));
+  if (first < 0) return fail("no_rows");
+  const header = rows.slice(at, first);
+  if (header.some(bad)) return fail("conflicting_heading");
+  // the periods the header states, by the configured heading patterns; another period than the registration's holds the read
+  const want = sc.fee_period || "year", headerText = header.join("\n");
+  if (Object.entries(R.periodHeading).some(([unit, pats]) => unit !== want && pats.some((p) => p.test(headerText)))) return fail("period");
+  const period = periodRx(R, want);
+  let end = first;
+  const sameForm = (t: string) => !!period && period.test(t) && R.headFee.some((p) => p.test(t)) && yearsIn(t).includes(year);
+  while (end < rows.length && (dataLine(R, rows[end]) || !(R.tableEnd.some((p) => p.test(rows[end])) || bad(rows[end]) || sameForm(rows[end])))) end++;
+  const block = rows.slice(at, end);
+  const counts = new Map<string, number>();
+  for (const line of block) for (const c of codesIn(R, line)) counts.set(c, (counts.get(c) ?? 0) + 1);
+  const contradicted = sc.codes.filter((c) => block.slice(first - at).some((line) => dataLine(R, line) && codesIn(R, line).includes(c) && bad(line)));
+  return { hold: null as string | null, rows: block, from: at, excluded: sc.codes.filter((c) => counts.get(c) !== 1 || contradicted.includes(c)), contradicted,
+    header: rows.slice(at, first), table: rows.slice(at, at + width).join("\n") };
+}
+
+/** A split-block list: year and audience printed once for the document, one configured fee line per code block (split-block.ts). */
+export function splitBlockRead(R: FeeRules, lines: string[], feeYear: number) {
+  const out = { context: null as string | null, reason: undefined as string | undefined, rows: [] as Row[], rejected: [] as { line: number; raw: string }[], held: [] as Held[] };
+  const s = R.split;
+  const year = String(feeYear);
+  if (!s || !/^\d{4}$/.test(year)) return { ...out, reason: "YEAR_INVALID" };
+  if (!s.yearPatterns.length || !R.docAudience.length || !s.feePatterns.length || !s.amount.length) return { ...out, reason: "SPLIT_BLOCK_RULES_INCOMPLETE" };
+  if (s.feePatterns.some((p) => !p.includes("{year}")) || s.yearPatterns.some((p) => !p.includes("{year}"))) return { ...out, reason: "SPLIT_BLOCK_RULES_NEED_YEAR" };
+  const withYear = (p: string) => new RegExp(p.split("{year}").join(year), "i");
+  const anyYear = (p: string) => new RegExp(p.split("{year}").join("(20[0-9]{2})"), "i");
+  const N = lines.map((l) => String(l ?? "").replace(/\s*\|\s*/g, " ").replace(/\s+/g, " ").trim());
+  const starts = N.map((l, i) => (codesIn(R, l).length ? i : -1)).filter((i) => i >= 0);
+  if (!starts.length) return { ...out, reason: "NO_BLOCKS" };
+  const opening = N.slice(0, starts[0]);
+  const yearLine = opening.find((l) => s.yearPatterns.some((p) => withYear(p).test(l))) ?? null;
+  const otherYear = opening.some((l) => s.yearPatterns.some((p) => { const m = l.match(anyYear(p)); return !!m && m[1] !== year; }));
+  if (!yearLine || otherYear) return { ...out, reason: "DOCUMENT_YEAR_UNPROVED" };
+  const audienceLine = opening.find((l) => R.docAudience.some((p) => p.test(l))) ?? null;
+  if (!audienceLine || yearsIn(audienceLine).some((y) => y !== year)) return { ...out, reason: "DOCUMENT_AUDIENCE_UNPROVED" };
+  out.context = `${audienceLine}\n${yearLine}`;
+  const opened = new Map<string, number>();
+  for (const st of starts) for (const c of new Set(codesIn(R, N[st]))) opened.set(c, (opened.get(c) ?? 0) + 1);
+  for (let k = 0; k < starts.length; k++) {
+    const st = starts[k];
+    const codes = [...new Set(codesIn(R, N[st]))];
+    if (codes.length !== 1) { out.held.push({ codes, reason: "BLOCK_OPENS_WITH_SEVERAL_CODES" }); continue; }
+    const code = codes[0];
+    if ((opened.get(code) ?? 0) !== 1) { out.held.push({ codes: [code], reason: "CODE_OPENS_SEVERAL_BLOCKS" }); continue; }
+    let end = k + 1 < starts.length ? starts[k + 1] : N.length;
+    for (let i = st + 1; i < end; i++) if (s.endPatterns.some((p) => p.test(N[i]))) { end = i; break; }
+    const hits: { line: number; year: string; amount: number }[] = [];
+    for (let i = st; i < end; i++) for (const p of s.feePatterns) for (const a of s.amount) {
+      const m = N[i].match(new RegExp(anyYear(p).source + a.source, "i"));
+      if (m) hits.push({ line: i, year: m[1], amount: Number(m[2].replace(/,/g, "")) });
+    }
+    if (hits.some((h) => h.year !== year)) { out.held.push({ codes: [code], reason: "BLOCK_FEE_LINE_OTHER_YEAR" }); continue; }
+    const at = [...new Set(hits.map((h) => h.line))], amounts = [...new Set(hits.map((h) => h.amount))];
+    if (at.length !== 1 || amounts.length !== 1) { out.held.push({ codes: [code], reason: hits.length ? "BLOCK_FEE_LINE_NOT_ONE" : "BLOCK_FEE_LINE_MISSING" }); continue; }
+    if (N.slice(st + 1, at[0]).some((l) => s.headingPatterns.some((p) => p.test(l)))) { out.held.push({ codes: [code], reason: "BLOCK_COURSE_HEADING_BEFORE_FEE" }); continue; }
+    const amount = amounts[0];
+    if (!(amount >= R.range[0] && amount <= R.range[1])) { out.rejected.push({ line: at[0], raw: lines[at[0]] }); continue; }
+    out.rows.push({ code, title: "", amount, raw: `${lines[st]} / ${lines[at[0]]}`, line: at[0], block: lines[st], blockLine: st });
+  }
+  return out;
+}
+
+export type Schedule = { fee_year: number; fee_period?: string; codes?: string[]; amount_header?: string };
+/**
+ * The whole read of one schedule (the fee-schedule-etl dry run's reading, without any database call):
+ * rows are the table rows; heading rows are the document's text lines (the same as rows for a PDF). retained: the read is of a stored copy.
+ */
+export function readSchedule(R: FeeRules, rows: string[], headingRows: string[], sc: Schedule, retained: boolean, resolve = true) {
+  const period = sc.fee_period || "year";
+  const split = retained && R.split ? splitBlockRead(R, rows, sc.fee_year) : null;
+  if (split && !split.context) return { ok: false as const, reason: "FEE_SCHEDULE_YEAR_OR_AUDIENCE_UNPROVED", detail: split.reason };
+  let parsed = split ? scheduleRules(R, { rows: split.rows, rejected: split.rejected, held: split.held }, period, resolve) : scheduleRules(R, parseRows(R, rows), period, resolve);
+  const ctx = split ? { context: split.context, start: -1 } : retained ? yearContext(R, headingRows, sc, sc.amount_header) : { context: null, start: -1 };
+  let header: string[] | null = null, table: string | null = null;
+  if (!split && retained && sc.codes?.length && ctx.context) {
+    const scope = headingRows === rows ? tableScope(R, rows, ctx.context, sc) : { ...tableScope(R, [], null, sc), hold: "format" };
+    if (scope.hold) return { ok: false as const, reason: "FEE_SCHEDULE_TABLE_SCOPE_UNPROVED", detail: scope.hold };
+    const inner = parseRows(R, scope.rows);
+    const shifted = { ...inner, rows: inner.rows.map((r) => ({ ...r, line: r.line + scope.from })), rejected: inner.rejected.map((x) => ({ ...x, line: x.line + scope.from })) };
+    const inScope = scheduleRules(R, shifted, period, resolve);
+    const plain = scope.excluded.filter((x) => !scope.contradicted.includes(x));
+    parsed = { ...inScope, rows: inScope.rows.filter((r) => !scope.excluded.includes(r.code)),
+      skipped: { ...inScope.skipped, held_identity: [...inScope.skipped.held_identity,
+        ...(plain.length ? [{ codes: plain, reason: "CODE_NOT_UNIQUE_IN_TABLE" }] : []),
+        ...(scope.contradicted.length ? [{ codes: scope.contradicted, reason: "ROW_AUDIENCE_OR_YEAR_CONTRADICTS_TABLE" }] : [])] } };
+    header = scope.header; table = scope.table;
+  }
+  const flat = (x: string) => String(x || "").replace(/\s+/g, " ").trim();
+  const want = flat(sc.amount_header || "");
+  let amountHeader: string | null = null;
+  if (want.length >= 4) {  // fixed: the registration's own lower bound on a header
+    const lines = header ?? [...headingRows, ...rows];
+    outer: for (let i = 0; i < lines.length; i++) for (let w = 1; w <= 3 && i + w <= lines.length; w++) if (flat(lines.slice(i, i + w).join(" ")).includes(want)) { amountHeader = String(sc.amount_header); break outer; }
+  }
+  if (retained && !ctx.context) return { ok: false as const, reason: "FEE_SCHEDULE_YEAR_OR_AUDIENCE_UNPROVED" };
+  const only = sc.codes ? new Set(sc.codes) : null;
+  const kept = only ? parsed.rows.filter((r) => only.has(r.code)) : parsed.rows;
+  const parkedAll = only ? parsed.rows.filter((r) => !only.has(r.code)).map((r) => r.code) : [];
+  const parked = resolve ? parkedAll : [...new Set(parkedAll)];  // candidates may print a code twice; today's reading is unchanged
+  return { ok: true as const, period, year_context: ctx.context, table, amount_header: sc.amount_header ? amountHeader : undefined,
+    rows: kept, rejected: parsed.rejected, skipped: parsed.skipped, parked };
+}
+
+// ---- Release 60 / PC 06:16 / QA-1 06:07 and 07:06: every kept row is bound to its own proof -----------------------------------------------------------
+// readSchedule above is today's reading, kept byte for byte so the rolled-back comparison stays exact. bindRows then keeps a row only when:
+//   - it sits under its own proven heading (year, fee word, period and audience printed there, or the audience by the document's opening), with no
+//     heading of another audience, year or period, or a table end, between them; the row itself names no other audience or year;
+//   - its amount cell prints no unit of another period (fees.schedule_amount_unit_patterns);
+//   - its segment prints one amount, or the registration's amount header names the column the amount was read from;
+//   - for a split-block list (no printed period), a separately pinned period proof is handed in and names the registration's period;
+//   - its code and its amount each have their own span (a split block's opener and its fee line, with no other opener between).
+// A row that fails is excluded with a typed reason; nothing is converted, annualised or invented.
+export type Window = { start: number; end: number; text: string };
+export type Bound = Row & { period_source: "printed" | "pinned"; heading?: Window };
+export type Excluded = { code: string; line: number; reason: string };
+export type PeriodProof = { source: string; digest: string; period: string } | null;
+/** The kinds of separately pinned period proof the contract defines (QA-1 11:14): the registration's own pinned period. */
+export const PERIOD_PROOF_SOURCES = ["registration"];  // fixed: the contract's closed set of proof kinds, not a catalogue value
+/**
+ * The digest a pinned period proof must carry: SHA-256 of the canonical JSON of its source, the registration identity, the registration's fee year and
+ * the period. The dispatcher computes it from the stored registration; the operation recomputes it, so a digest made for another registration, year,
+ * period or source, or a digest with no source, proves nothing (QA-1 11:14 "a digest alone cannot prove a period").
+ */
+export async function periodProofDigest(source: string, identity: string, feeYear: number, period: string): Promise<string> {
+  return sha256Hex(canonicalJson({ fee_year: feeYear, identity, period, source }));
+}
+/** The registration's own period for a pinned proof: its nonblank fee_period, never a default (S3-Build QA 21 Dec 03:27: no annual basis is inferred). */
+export function registeredPeriod(sc: { fee_period?: unknown }): string {
+  return typeof sc.fee_period === "string" ? sc.fee_period.trim() : "";
+}
+/** The proof handed in, kept only when its source is a defined kind, it names the registration's period and its digest is the one recomputed here. */
+export async function verifiedPeriodProof(p: unknown, identity: string, sc: Schedule): Promise<PeriodProof> {
+  const x = (p ?? {}) as { source?: unknown; digest?: unknown; period?: unknown };
+  const source = typeof x.source === "string" ? x.source.trim() : "", digest = typeof x.digest === "string" ? x.digest.trim() : "";
+  const period = typeof x.period === "string" ? x.period.trim() : "", want = registeredPeriod(sc);
+  if (!want || !PERIOD_PROOF_SOURCES.includes(source) || !/^[0-9a-f]{64}$/.test(digest) || period !== want) return null;
+  return digest === await periodProofDigest(source, identity, sc.fee_year, period) ? { source, digest, period } : null;
+}
+/**
+ * Conflicts decided after binding (QA-1 11:14): among the rows kept under their own proven headings, a code with two amounts is held as differing and
+ * a code printed twice with one amount is kept once (its first row). A row bound away (another audience, year or period) never makes a conflict.
+ */
+export function resolveBound(rows: Bound[]): { rows: Bound[]; differing: string[] } {
+  const amounts = new Map<string, Set<number>>();
+  for (const r of rows) amounts.set(r.code, (amounts.get(r.code) || new Set()).add(r.amount));
+  const differing = [...amounts].filter(([, a]) => a.size > 1).map(([k]) => k);
+  const seen = new Set<string>();
+  return { rows: rows.filter((r) => { if (differing.includes(r.code) || seen.has(r.code)) return false; seen.add(r.code); return true }), differing };
+}
+
+/** Every heading window that proves the registration's year, fee word and period, and its audience (its own, or the document's opening). */
+export function provenWindows(R: FeeRules, headings: string[], sc: { fee_year: number; fee_period?: string }): Window[] {
+  const year = String(sc.fee_year), period = periodRx(R, sc.fee_period || "year");
+  if (!/^\d{4}$/.test(year) || !period) return [];
+  const docLine = documentAudienceLine(R, headings);
+  const docOk = !!docLine && !yearsIn(docLine).some((y) => y !== year);
+  const out: Window[] = [];
+  for (let start = 0; start < headings.length; start++) {
+    for (let width = 1; width <= 3 && start + width <= headings.length; width++) {
+      const lines = headings.slice(start, start + width), text = lines.join("\n").trim();
+      if (text.length > 400 || lines.some((l) => dataLine(R, l))) break;  // fixed: a heading is short
+      if (R.otherAudience.some((p) => p.test(text))) continue;
+      const shown = yearsIn(text);
+      if (shown.includes(year) && shown.every((y) => y === year) && R.headFee.some((p) => p.test(text)) && period.test(text)
+        && (R.headAudience.some((p) => p.test(text)) || docOk)) { out.push({ start, end: start + width, text }); break; }
+    }
+  }
+  return out;
+}
+/** What a non-data line between a row and its heading says: nothing that matters (neutral), or a boundary of another scope. */
+function boundary(R: FeeRules, line: string, sc: { fee_year: number; fee_period?: string }): string | null {
+  const want = sc.fee_period || "year";
+  if (R.otherAudience.some((p) => p.test(line))) return "OTHER_AUDIENCE";
+  if (yearsIn(line).some((y) => y !== String(sc.fee_year))) return "OTHER_YEAR";
+  if (Object.entries(R.periodHeading).some(([u, ps]) => u !== want && ps.some((p) => p.test(line)))) return "OTHER_PERIOD";
+  if (R.tableEnd.some((p) => p.test(line))) return "TABLE_END";
+  return null;
+}
+export type Placement = { rows: string[]; headings: string[]; place: (rowLine: number) => number; header?: (rowLine: number) => string | null };
+export function bindRows(R: FeeRules, kept: Row[], P: Placement, sc: Schedule, periodProof: PeriodProof): { rows: Bound[]; excluded: Excluded[] } {
+  const want = sc.fee_period || "year", year = String(sc.fee_year);
+  const windows = provenWindows(R, P.headings, sc);
+  const inWindow = (i: number) => windows.find((w) => i >= w.start && i < w.end) ?? null;
+  const flat = (x: string) => String(x || "").replace(/\s+/g, " ").trim();
+  const rows: Bound[] = [], excluded: Excluded[] = [];
+  const drop = (r: Row, reason: string) => excluded.push({ code: r.code, line: r.line, reason });
+  for (const r of kept) {
+    if (r.blockLine !== undefined) {
+      // a split block: no printed period, so only a separately pinned proof of the registration's period may carry one
+      // the proof is verified by verifiedPeriodProof before it reaches here; a blank or unknown source is never a proof
+      // the registration must name its own nonblank period: a missing or blank one is never read as a year (S3-Build QA 21 Dec 03:27)
+      const registered = registeredPeriod(sc);
+      if (!registered || !periodProof || !PERIOD_PROOF_SOURCES.includes(periodProof.source) || !/^[0-9a-f]{64}$/.test(periodProof.digest) || periodProof.period !== registered) { drop(r, "PERIOD_NOT_PRINTED_OR_PINNED"); continue; }
+      const opener = P.rows[r.blockLine] ?? "", feeLine = P.rows[r.line] ?? "";
+      const between = P.rows.slice(r.blockLine + 1, r.line);
+      if (!(r.line > r.blockLine) || codesIn(R, opener).filter((c) => c === r.code).length !== 1 || between.some((l) => codesIn(R, l).length)
+        || codesIn(R, feeLine).some((c) => c !== r.code)) { drop(r, "CROSS_BLOCK_BINDING"); continue; }
+      rows.push({ ...r, period_source: "pinned" });
+      continue;
+    }
+    const raw = P.rows[r.line] ?? "";
+    if (R.otherAudience.some((p) => p.test(raw)) || yearsIn(raw).some((y) => y !== year)) { drop(r, "ROW_CONTRADICTS_HEADING"); continue; }
+    // the nearest heading above the row, passing only data lines and neutral lines
+    let heading: Window | null = null, reason = "NO_PROVEN_HEADING";
+    for (let i = P.place(r.line) - 1; i >= 0; i--) {
+      const w = inWindow(i);
+      if (w) { heading = w; break; }
+      const line = P.headings[i];
+      if (dataLine(R, line)) continue;
+      const b = boundary(R, line, sc);
+      if (b) { reason = b; break; }
+    }
+    if (!heading) { drop(r, reason); continue; }
+    // the amount as printed: a unit of another period contradicts the heading
+    if (Object.entries(R.amountUnit).some(([u, ps]) => u !== want && ps.some((p) => p.test(r.cell ?? "")))) { drop(r, "PERIOD_CONTRADICTION"); continue; }
+    // several amounts in the segment: only the registration's amount header may say which column was read
+    if ((r.amountCells ?? 1) > 1) {
+      const header = P.header?.(r.line) ?? null, wanted = flat(sc.amount_header ?? "");
+      const cells = header ? header.split(" | ").map(flat) : [];
+      const col = wanted.length >= 4 && cells.length === r.cellCount ? cells.findIndex((c) => c.includes(wanted)) : -1;  // fixed: the registration's own lower bound on a header
+      if (col < 0 || col !== r.feeAt) { drop(r, "AMBIGUOUS_AMOUNT"); continue; }
+    }
+    rows.push({ ...r, period_source: "printed", heading });
+  }
+  return { rows, excluded };
+}
+/** The header row a PDF or Markdown data row sits under: the nearest non-data row above it in the row stream. */
+export function headerAbove(R: FeeRules, rows: string[], line: number): string | null {
+  for (let i = line - 1; i >= 0; i--) if (!dataLine(R, rows[i])) return rows[i].includes(" | ") ? rows[i] : null;
+  return null;
+}

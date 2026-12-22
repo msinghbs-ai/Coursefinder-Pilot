@@ -1,0 +1,136 @@
+// Untether-Core C1 operation 4: accordion (UNTETHER-01 phase 3; COORD-S1 UI-21 order 1; AER v2 HTML_ACCORDION, Charter §1). One stored page's
+// collapsible sections, read in the container: every <details>/<summary> panel (open or collapsed, nested or not) and every ARIA accordion (a
+// control naming its panel with aria-controls, the panel found by its id, hidden or shown), each with its heading, its body as printed, its level and
+// its parent, and spans into the stored page that re-slice to the same words. A section is matched only by its heading, read with the rule keys
+// (all.section_heading_patterns, and the start / start_prefix / stop lines of aer.heading_sections): the words of a body never select a section.
+// Baseline: provider-document-structure.ts (its <details> accordions, which refuse a nested panel), entry-chunks.ts (the accordion label as context) and
+// policy.ts (one accordion item per test). The printed text is provider-document-structure's own reading (tags to spaces, &nbsp; and &amp;, spaces
+// collapsed). No heading, word or pattern of any university is written here.
+import type { KeySpec, OpRequest, Span } from "./op-contract.ts";
+import { closeOf as closeTag, stripTags, tagList, type Tag } from "./op-html.ts";
+
+export const OP = "accordion";
+export const OP_VERSION = 1;
+export const FIELDS = ["aer", "english", "intakes", "fees"];
+export const KEYS: KeySpec[] = [
+  { key: "all.section_heading_patterns", kind: "pattern_list", required: false },  // NEW: headings that select a section (C1 spec §11)
+  { key: "aer.heading_sections", kind: "text_list", required: false },             // start=, start_prefix=, stop= heading lines (live key)
+];
+
+/** provider-document-structure.ts printed(): the words a browser shows, as today's accordion reader takes them, with each tag ending where the HTML
+ *  tokeniser ends it (op-html.ts, S3-Build QA 21 Dec 07:31): words inside an attribute value are never printed text. */
+export const printed = (markup: string) =>
+  stripTags(markup, " ").replace(/&nbsp;|&#160;/gi, " ").replace(/&amp;/gi, "&").replace(/\s+/g, " ").trim();
+/** aer-table-map.ts sectionKey(): a heading as the heading-section rules compare it. */
+const sectionKey = (s: string) => s.toLowerCase().replace(/\s+/g, " ").replace(/\s*:\s*$/, "").trim();
+const PG_ONLY = /\[\[:|\\[mMyY]|^\(\?[a-z]+\)|^\*\*\*/;
+
+/** Comments, scripts, styles, templates and noscript blocks are blanked to spaces of the same length, so every offset is the stored page's own. */
+export function masked(html: string): string {
+  return html.replace(/<!--[\s\S]*?-->|<(script|style|template|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, (m) => " ".repeat(m.length));
+}
+
+export type Section = { id: string; kind: "details" | "aria"; heading: string; body: string; level: number; parent: string | null; children: string[];
+  head: [number, number]; bodyAt: [number, number] };
+
+/** The elements an ARIA accordion control may be (fixed: HTML element names, not a catalogue value). */
+const CONTROL_TAGS = new Set(["button", "a", "div", "span", "h1", "h2", "h3", "h4", "h5", "h6", "li", "dt"]);
+/** Every start tag of a (masked) page: its lower-case name, its offset and its attributes, read on the one quote-aware tag boundary (op-html.ts). */
+export function startTags(src: string): { name: string; at: number; attrs: Map<string, string> }[] {
+  return tagList(src).filter((t) => !t.close && t.name !== "!").map((t) => ({ name: t.name, at: t.at, attrs: t.attrs }));
+}
+/**
+ * The element that opens at `at` and the offset just after its matching close tag, counting nested elements of the same name, every tag read on the
+ * one quote-aware tag boundary (S3-Build QA 21 Dec 07:31): a ">" inside an attribute value neither ends the opening tag nor closes the element.
+ */
+function closeOf(tags: Tag[], at: number): { innerStart: number; innerEnd: number; end: number } | null {
+  const open = tags.find((t) => t.at === at && !t.close && t.name !== "!");
+  return open ? closeTag(tags, open) : null;
+}
+
+export function readSections(raw: string): { sections: Section[]; unclosed: number; duplicate_targets: string[] } {
+  const src = masked(raw), found: Omit<Section, "id" | "level" | "parent" | "children">[] = [], duplicates = new Set<string>();
+  const all = tagList(src);
+  let unclosed = 0;
+  // <details> panels: open or collapsed alike; the summary is the first element inside
+  for (const d of all.filter((t) => !t.close && t.name === "details")) {
+    const c = closeOf(all, d.at);
+    if (!c) { unclosed++; continue; }
+    // the summary is the first tag inside, with only white space before it, and its own close tag
+    const first = all.find((t) => t.at >= c.innerStart && t.at < c.innerEnd);
+    if (!first || first.close || first.name !== "summary" || src.slice(c.innerStart, first.at).trim() !== "") continue;
+    const sc = closeTag(all, first);
+    if (!sc || sc.end > c.innerEnd) continue;
+    const hs = sc.innerStart, he = sc.innerEnd;
+    const bs = sc.end, be = c.innerEnd;
+    const heading = printed(src.slice(hs, he)), body = printed(src.slice(bs, be));
+    if (heading && body) found.push({ kind: "details", heading, body, head: [hs, he], bodyAt: [bs, be] });
+  }
+  // ARIA accordions: a control with aria-controls naming a panel id on the same page (a hidden panel is read as a shown one)
+  // S3-Build QA 21 Dec 03:27 and 06:27: attributes are read as the HTML tokeniser reads them (startTags), so id text inside another attribute's quoted
+  // value, data-id or a *-id never counts; the panel is the one element whose own id attribute carries exactly this value, case and all, quoted or
+  // unquoted; two such elements are refused (held), never resolved to one of them
+  const tags = startTags(src);
+  for (const t of tags) {
+    if (!CONTROL_TAGS.has(t.name)) continue;
+    const want = t.attrs.get("aria-controls");
+    if (want === undefined || want === "" || /\s/.test(want)) continue;
+    const ctl = closeOf(all, t.at);
+    if (!ctl) { unclosed++; continue; }
+    const targets = tags.filter((x) => x.attrs.get("id") === want);
+    if (targets.length > 1) { duplicates.add(want); continue; }
+    const pm = targets[0];
+    if (!pm) continue;
+    const panel = closeOf(all, pm.at);
+    if (!panel) { unclosed++; continue; }
+    const heading = printed(src.slice(ctl.innerStart, ctl.innerEnd)), body = printed(src.slice(panel.innerStart, panel.innerEnd));
+    if (heading && body) found.push({ kind: "aria", heading, body, head: [ctl.innerStart, ctl.innerEnd], bodyAt: [panel.innerStart, panel.innerEnd] });
+  }
+  found.sort((a, b) => a.head[0] - b.head[0] || a.kind.localeCompare(b.kind));
+  const sections: Section[] = found.map((f, i) => ({ ...f, id: `sec${i}`, level: 1, parent: null, children: [] }));
+  // nesting: a section whose heading sits inside another section's body is its child (the innermost such section is its parent)
+  for (const s of sections) {
+    const outer = sections.filter((o) => o !== s && o.bodyAt[0] <= s.head[0] && s.head[1] <= o.bodyAt[1]);
+    s.level = outer.length + 1;
+    const p = outer.sort((a, b) => (b.bodyAt[0] - a.bodyAt[0]) || (a.bodyAt[1] - b.bodyAt[1]))[0];
+    if (p) { s.parent = p.id; p.children.push(s.id); }
+  }
+  return { sections, unclosed, duplicate_targets: [...duplicates].sort() };
+}
+
+/** The sections the rules select, by heading only. */
+export function matchSections(sections: Section[], keys: Record<string, unknown>): string[] {
+  const pats = ((keys["all.section_heading_patterns"] as string[]) ?? []).map((p) => new RegExp(p, "i"));
+  const lines = ((keys["aer.heading_sections"] as string[]) ?? []).map(String);
+  const role = (r: string) => lines.filter((x) => x.startsWith(r + "=")).map((x) => sectionKey(x.slice(r.length + 1)));
+  const starts = new Set(role("start")), prefixes = role("start_prefix"), stops = role("stop");
+  return sections.filter((s) => {
+    const k = sectionKey(s.heading);
+    if (stops.some((w) => k === w || k.startsWith(w))) return false;
+    return pats.some((p) => p.test(s.heading)) || starts.has(k) || prefixes.some((p) => k.startsWith(p));
+  }).map((s) => s.id);
+}
+
+/** The answer (op-index dispatches here). */
+export function answer(req: OpRequest, bytes: Uint8Array): Record<string, unknown> {
+  const type = String(req.evidence.content_type || "").toLowerCase().split(";")[0].trim();
+  if (type !== "text/html") return { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED" };
+  const keys = req.rules.keys || {};
+  for (const p of ((keys["all.section_heading_patterns"] as string[]) ?? [])) if (PG_ONLY.test(String(p))) return { ok: false, refusal: "RULE_VALUE_INVALID", key: "all.section_heading_patterns", detail: "a PostgreSQL-only pattern" };
+  const lines = (keys["aer.heading_sections"] as string[]) ?? [];
+  if (lines.some((x) => !/^(start|start_prefix|stop)=\S/.test(String(x)))) return { ok: false, refusal: "RULE_VALUE_INVALID", key: "aer.heading_sections", detail: "each line is start=, start_prefix= or stop=" };
+  const raw = new TextDecoder().decode(bytes);
+  const { sections, unclosed, duplicate_targets } = readSections(raw);
+  const matched = matchSections(sections, keys);
+  const spans: Span[] = [], unbacked: unknown[] = [];
+  const out = sections.map((s) => {
+    spans.push({ id: `${s.id}h`, kind: "char", row: 0, start: s.head[0], end: s.head[1], text: s.heading });
+    spans.push({ id: `${s.id}b`, kind: "char", row: 0, start: s.bodyAt[0], end: s.bodyAt[1], text: s.body });
+    // the spans re-slice from the stored page to the same printed words
+    const src = masked(raw);
+    if (printed(src.slice(s.head[0], s.head[1])) !== s.heading || printed(src.slice(s.bodyAt[0], s.bodyAt[1])) !== s.body) unbacked.push({ section: s.id });
+    return { id: s.id, kind: s.kind, heading: s.heading, heading_span: `${s.id}h`, body_text: s.body, body_span: `${s.id}b`, level: s.level, parent: s.parent, children: s.children };
+  });
+  return { ok: true, spans, unbacked_values: unbacked,
+    result: { hold: sections.length ? null : "no_sections", sections: out, matched, unclosed, duplicate_targets, complete: unclosed === 0 && duplicate_targets.length === 0 } };
+}

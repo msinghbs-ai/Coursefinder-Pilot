@@ -15,7 +15,7 @@ test('one token set: colour literals live only in tokens.css, loaded first', () 
   expect(html.indexOf('/src/tokens.css')).toBeLessThan(html.indexOf('/src/ui-kit.css'))
   const tokens = read('src/tokens.css')
   for (const t of ['--cf-fs-md:', '--cf-radius-md:', '--cf-shadow-card:', '--cf-space-4:', '--m-bg:', '--dq-ink:', '--ops-bg:', '--cf-insight-ink:']) expect(tokens).toContain(t)
-  for (const f of ['src/mature.css', 'src/data-quality.css', 'src/pipeline-ops.css']) expect(read(f)).not.toMatch(/:root\{--(m|dq|ops)-/)
+  for (const f of ['src/mature.css', 'src/pipeline-ops.css']) expect(read(f)).not.toMatch(/:root\{--(m|dq|ops)-/) // UI-CoverageCompletenessSimplification: data-quality.css retired with Readiness by area
 })
 
 test('en-AU formats from one shared module', () => {
@@ -40,20 +40,8 @@ test('one component kit and "Layer N" wording', () => {
   for (const c of ['export function StatusChip', 'export function Badge', 'export function LayerBadge', 'export function Button', 'export function Metric', 'export function Empty', 'export function FilterChip', 'export function Loading', 'export function SectionTitle', 'export function statusTone']) expect(kit).toContain(c)
   for (const f of ['src/pipeline-ops-entry.jsx', 'src/platform-maturity-entry.jsx', 'src/EvidenceWorkspace.jsx', 'src/m2-3-intelligence-entry.jsx', 'src/mature-main.jsx']) expect(read(f)).toMatch(/from'\.\/ui-kit'/)
   expect(read('src/ui-v1/ScheduledRuntimeHealthView.jsx')).toMatch(/from'\.\/kit\.jsx'/) // s1072: the v1.1 kit has the same pieces for the ui-v1 screens
-  for (const f of ['src/CourseDetailPolish.jsx', 'src/ui-v1/ScheduledRuntimeHealthView.jsx', 'src/Layer4Intervention.jsx', 'src/ui-v1/CourseCoverageView.jsx']) {
+  for (const f of ['src/CourseDetailPolish.jsx', 'src/ui-v1/ScheduledRuntimeHealthView.jsx', 'src/Layer4Intervention.jsx']) { // CourseCoverageView retired (UI-CoverageCompletenessSimplification)
     expect(read(f)).not.toMatch(/>L[1-4]\b|'L[1-4] |Awaiting L[1-4]|\(L[1-4]\)/)
   }
 })
 
-test('R12: Course coverage reports completeness states and the completeness score', () => {
-  const m = read('supabase/migrations-archive/20260929190000_cf247_coverage_completeness_states.sql')
-  expect(m).toContain("md5(prosrc) from pg_proc where oid='security.admin_course_coverage_read(text,jsonb)'::regprocedure)<>'a624cf66621a749cdd395cf530466927'")
-  for (const s of ["'present'", "'source_null'", "'not_applicable'", "'zero'", "'suppressed'", "'not_yet_enriched'", "'stale'", "'ambiguous'", "'rejected'"]) expect(m).toContain(s)
-  expect(m).toContain("'completeness_states'")
-  expect(m).toContain('pipeline.completeness_daily')
-  expect(m).toContain('pipeline.course_completeness')
-  const v = read('src/ui-v1/CourseCoverageView.jsx')
-  expect(v).toContain('Course completeness score')
-  expect(v).toContain('Completeness by attribute')
-  expect(v).toContain('completeness_state:pick.cstate')
-})

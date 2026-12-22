@@ -140,8 +140,9 @@ test.describe('browser: English policies panel', () => {
   test('v2.15.253: fee schedules and English policies are approved on Providers › Onboarding (and the Adapter builder); Coverage points there', async ({ page }) => {
     const { mockAdmin } = await import('./support/admin-mock.mjs')
     await mockAdmin(page)
-    await page.goto('/#coverage?tab=attributes')
-    await expect(page.locator('[data-attributes-moved]')).toContainText('Reader workbench (1.3) for one university, or across universities on Admission › Data delivery.') // v2.15.258; UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42)
+    // UI-CoverageCompletenessSimplification (20 Dec 2026): the Attributes note that pointed here is retired with its tab
+    await page.goto('/#coverage')
+    await expect(page.locator('[data-attributes-moved]')).toHaveCount(0) // v2.15.258; UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42)
     await expect(page.locator('[data-provider-policies]')).toHaveCount(0)
     await expect(page.locator('[data-fee-schedules]')).toHaveCount(0)
     // v2.15.253: Layer 4 › Attributes retired; central page approvals are on Providers › Onboarding › Approvals waiting
