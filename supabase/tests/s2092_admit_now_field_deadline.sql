@@ -2,14 +2,14 @@
 --   (1) The request takes "deadline"; no fields keeps links, fees and intakes; an unknown field is refused. The fresh read runs for deadline.
 --   (2) Counting one governed closing-date batch (synthetic rows on a live intake that holds a closing date): ADMITTED filled, FIELD_ALREADY_FILLED
 --       unchanged, NATIVE_ROW_REFUSED failed, another reason held; DEADLINE_CONFLICT replaces the date with a receipt that keeps the old value.
---       Counted again, the replaced row is unchanged. A manual lock holds the replacement. Outside the chosen courses only a written fill counts.
+--       Counted again, the replaced row is unchanged. A manual lock holds the replacement. Outside the chosen courses nothing counts (s2096).
 --   (3) The step: a unit in the deadline field step with no fresh read is held NOT_READ and finishes done; the status names the field.
 --   (4) A live read cycle: a job whose closing-date proof is not the container's own read is held with that reason; nothing is written for it.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
 declare v_pid uuid; v_course uuid; v_other uuid; v_intake uuid; v_old date; v_ev uuid; v_sha text; v_job uuid; v_unit uuid; v_batch uuid; r jsonb; v_req jsonb;
-        v_now date; v_cycle uuid; v_events bigint; v_unit2 uuid; v_src text; v_unit3 uuid;
+        v_now date; v_rid bigint; v_cycle uuid; v_events bigint; v_unit2 uuid; v_src text; v_unit3 uuid;
 begin
   -- (1) the request and the phases
   select pr.id into v_pid from catalogue.providers pr where pr.lifecycle_status = 'active' order by pr.id limit 1;
@@ -43,6 +43,10 @@ begin
     (v_batch, v_ev, 3, v_course, 's2092 test quote', v_sha, 'QUOTE_NOT_ON_PAGE', false, jsonb_build_object('intake_id', v_intake, 'application_deadline', v_old, 'reporting_year', 2027)),
     (v_batch, v_ev, 4, v_course, 's2092 test quote', v_sha, 'NATIVE_ROW_REFUSED', true, jsonb_build_object('intake_id', v_intake, 'application_deadline', v_old, 'reporting_year', 2027)),
     (v_batch, v_ev, 5, v_course, 's2092 test quote', v_sha, 'ADMITTED', true, jsonb_build_object('intake_id', v_intake, 'application_deadline', v_old, 'reporting_year', 2027));
+  -- s2096: a written fill carries its real receipt id (an ADMITTED row without one fails)
+  insert into pipeline.admin_control_events (area, action, target, detail) values ('intakes', 'pilot_write_v1', v_intake::text, jsonb_build_object('contract', 'pilot_write_v1', 's2092', 'test'))
+  returning id into v_rid;
+  update pipeline.d74_row_dispositions set receipt_id = v_rid where batch_id = v_batch and row_number = 5;
   r := security.admit_now_deadline_count_v1(v_unit, v_batch, v_job);
   if (r->'counts'->>'filled')::int <> 1 or (r->'counts'->>'replaced')::int <> 1 or (r->'counts'->>'unchanged')::int <> 1 or (r->'counts'->>'failed')::int <> 1
      or (r->'counts'->'held'->>'QUOTE_NOT_ON_PAGE')::int <> 1 or (r->>'receipts')::int <> 2 or (r->'counts'->>'read')::int <> 5 then
@@ -63,7 +67,8 @@ begin
   if v_other is not null then
     update pipeline.admit_now_units set course_ids = array[v_other] where id = v_unit;
     r := security.admit_now_deadline_count_v1(v_unit, v_batch, v_job);
-    if (r->'counts'->>'filled')::int <> 1 or (r->'counts'->>'read')::int <> 1 or (r->'counts'->>'unchanged')::int <> 0 or r->'counts'->'held' <> '{}'::jsonb then
+    -- s2096 (COORD-S1 release 89 item 2): a row of a course outside the chosen courses is neither written nor counted, a written fill included
+    if (r->'counts'->>'filled')::int <> 0 or (r->'counts'->>'read')::int <> 0 or (r->'counts'->>'unchanged')::int <> 0 or r->'counts'->'held' <> '{}'::jsonb then
       raise exception 'outside the chosen courses: %', r; end if;
   end if;
 

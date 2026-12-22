@@ -283,23 +283,6 @@ export function buildInventory(snap, repo, rules, opts = {}) {
     if (!changed && pass > 0) break
   }
 
-  // Gate A by chain (release 56): a chain is its named roots and what they call, to chain_depth steps, by the call graph (never by name prefix)
-  for (const ch of rules.chains || []) {
-    let frontier = ch.roots.flatMap((n) => byRef.get(n) || [])
-    const seen = new Set()
-    for (let d = 0; d <= (rules.chain_depth ?? 2) && frontier.length; d++) {
-      const next = []
-      for (const x of frontier) {
-        if (seen.has(x.key)) continue; seen.add(x.key)
-        if (!x.chain) x.chain = ch.id
-        const refs = x.kind === 'function' ? x.fn.refs || [] : x.kind === 'view' ? viewRefs.get(x.sig) || [] : []
-        for (const n of refs) for (const y of byRef.get(n) || []) if (!seen.has(y.key)) next.push(y)
-      }
-      frontier = next
-    }
-    for (const j of rows.filter((r) => r.kind === 'job' && !r.chain)) if ((j.calls || []).some((s) => rows.some((x) => x.sig === s && x.chain === ch.id))) j.chain = ch.id
-  }
-
   // Holds: what blocks retirement, separate from the architectural class.
   const f7 = new Set(rules.holds?.f7 || [])
   for (const r of rows) {
@@ -351,6 +334,37 @@ export function buildInventory(snap, repo, rules, opts = {}) {
   for (const s of repo.specFiles) docRow('spec', s.file, s.text, 'CORE', 'test (G4)')
   for (const g of repo.guideFiles) docRow('guide', g.file, g.text, 'ADMIN-READ', 'guide or SOP')
   for (const g of rules.core_gaps) rows.push(extra({ kind: 'core_gap', schema: '', name: g.id, sig: g.id, key: `core_gap|${g.id}`, cls: 'CORE-GAP', rule: 'programme', why: g.what, module: '', inputs: g.inputs }))
+  // Gate A by chain (release 56; QA-Untether-Tests #2389, release 58): a chain is its named roots and everything they reach through the call graph
+  // (functions and views, transitively, never by name prefix), plus the jobs that call a member and the settings, specs and guides that name one.
+  // An object shared by several chains belongs to each of them; membership never depends on the order the chains are declared. A chain with no
+  // roots, a root that names nothing, or a bare root that names more than one object fails the run (fail closed).
+  for (const r of rows) r.chains = []
+  for (const ch of rules.chains || []) {
+    if (!Array.isArray(ch.roots) || !ch.roots.length) throw new Error(`chain ${ch.id}: a chain needs at least one root`)
+    const start = []
+    for (const n of ch.roots) {
+      const hit = byRef.get(n) || []
+      if (!hit.length) throw new Error(`chain ${ch.id}: root ${n} is missing (no object of that name)`)
+      if (hit.length > 1) throw new Error(`chain ${ch.id}: root ${n} is ambiguous (${hit.map((x) => x.key).join(', ')}): an overload or a shared name`)
+      start.push(hit[0])
+    }
+    const seen = new Set(), stack = [...start]
+    while (stack.length) {
+      const x = stack.pop()
+      if (seen.has(x.key)) continue
+      seen.add(x.key)
+      const refs = x.kind === 'function' ? x.fn.refs || [] : x.kind === 'view' ? viewRefs.get(x.sig) || [] : []
+      for (const n of refs) for (const y of byRef.get(n) || []) if (!seen.has(y.key)) stack.push(y)
+    }
+    const member = (x) => seen.has(x.key)
+    for (const r of rows) {
+      const inChain = member(r)
+        || (r.kind === 'job' && (r.calls || []).some((sg) => rows.some((x) => x.sig === sg && member(x))))
+        || (['setting', 'spec', 'guide'].includes(r.kind) && (r.names || []).some((n) => (byRef.get(n) || []).some(member)))
+      if (inChain) r.chains.push(ch.id)
+    }
+  }
+  for (const r of rows) { r.chains.sort(); r.chain = r.chains.length ? r.chains.join(' ') : undefined }
   rows.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
   return rows
 }
@@ -412,8 +426,8 @@ export function markdown(rows, snap, rules, meta) {
   L.push(`| **all** | ${CLASSES.map((c) => `**${count((r) => r.cls === c)}**`).join(' | ')} | **${rows.length}** |`, '')
   L.push('## 2. Gate A by chain (COORD-S1 release 56)', '', 'Each chain is returned and accepted on its own; its extraction (gate B) and core gaps start when it passes. There is one cutover at the end.', '')
   for (const ch of rules.chains || []) {
-    const m = rows.filter((r) => r.chain === ch.id)
-    L.push(`### 2.1 Chain \`${ch.id}\`: ${ch.label}`, '', `Roots: ${ch.roots.map((x) => `\`${x}\``).join(', ')} (${ch.evidence}). Members: the roots and what they call, to ${rules.chain_depth ?? 2} steps (call graph). ${m.length} objects.`, '')
+    const m = rows.filter((r) => (r.chains || []).includes(ch.id))
+    L.push(`### 2.1 Chain \`${ch.id}\`: ${ch.label}`, '', `Roots: ${ch.roots.map((x) => `\`${x}\``).join(', ')} (${ch.evidence}). Members: the roots and everything they reach through the call graph, the jobs that call a member, and the settings, specs and guides that name one; an object shared by chains is in each. ${m.length} objects.`, '')
     L.push('| Class | Objects | Held | Needs a disposition |', '|---|---:|---:|---:|')
     for (const c of CLASSES) { const x = m.filter((r) => r.cls === c); if (x.length) L.push(`| ${c} | ${x.length} | ${x.filter((r) => r.holds.length).length} | ${c === 'UNPLACED' ? x.length : 0} |`) }
     const un = m.filter((r) => r.cls === 'UNPLACED')
