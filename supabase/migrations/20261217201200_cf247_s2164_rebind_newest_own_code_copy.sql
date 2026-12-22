@@ -1,0 +1,109 @@
+-- CF-247 s2164 Engine-CourseLinks: a rebind binds the newest stored copy of the address that prints the course's own CRICOS code, and names it
+-- (COORD-S1 release 144 (a), P0, 22 Dec 2026 23:52).
+--   * Fault (found on a university whose current captures are filed under the university): security.course_page_rebind_v1 looks for identity
+--     only in copies of the address filed under the course itself, or unfiled with the university in their metadata. On-demand captures are
+--     filed under the university (entity_id = the provider), so the newest capture of the course's own page is never looked at: the rebind
+--     binds an older copy filed under the course, the governed fee writer reads that older copy, and a stale published value cannot be
+--     corrected from the current page.
+--   * Fix: security.course_page_rebind_v1 also takes copies of the address filed under the course's own university (entity_id = the
+--     provider), and among all the university's copies of the address binds the newest (by capture time) whose latest container reading
+--     prints the course's own CRICOS code (unchanged D29 test: security.cricos_code_ok_v1 and the code in cricos_codes or cricos). When no
+--     copy prints it, the stored-copy identity step (s1988) and the answers are unchanged. The answer and the rebind event now name the copy
+--     chosen and when it was captured.
+--   * Release 144 (b) needs no code: one value per slot is already the governed writer's rule (s2093, security.fee_slot_supersede_v1); what
+--     refuses it is a held golden specimen of the fees module (security.mdg_write_fence_trg_v1), whose governed release is the existing
+--     recheck (security.golden_specimen_recheck_held_v1) under the switched-on version. The hold is not changed here.
+--   * Live definition replaced: security.course_page_rebind_v1, prosrc md5 b9b01ffa710614597b017212288acf45 (read 23 Dec 2026 00:30 AEDT);
+--     the migration stops if the live body differs. security.course_page_rebind_v2 and its callers are unchanged.
+-- No catalogue value: no university, address, course code, amount or date in this file. G3 untouched. Nothing dropped or deleted. No setting,
+-- job or schedule.
+-- Replaces: the course-filed-only copy search of security.course_page_rebind_v1 (the newest copy with a reading, checked for the code)
+-- Retires: nothing
+-- Guards: tests/uat/cf-247-s2164-rebind-newest-own-code-copy-contract.spec.mjs; supabase/tests/s2164_rebind_newest_own_code_copy.sql (rolled back)
+
+do $g$
+begin
+  if (select md5(prosrc) from pg_proc where oid = 'security.course_page_rebind_v1(uuid,text,text,text)'::regprocedure)
+     is distinct from 'b9b01ffa710614597b017212288acf45' then
+    raise exception 's2164: the live security.course_page_rebind_v1 is not the definition this migration replaces';
+  end if;
+end $g$;
+
+create or replace function security.course_page_rebind_v1(p_course_id uuid, p_url text, p_basis text, p_reason text)
+ returns text
+ language plpgsql
+ security definer
+ set search_path to ''
+as $function$
+declare v_old text; v_pid uuid; v_code text; v_ev uuid; v_out jsonb; v_res text; v_id record;  -- s1988
+        v_at timestamptz; v_any uuid;  -- s2164
+begin
+  -- CF-247 s2134 (release 120 §2): a NULL or blank address is never bound
+  if p_url is null or p_url !~ '\S' then
+    raise exception 'INVALID_INPUT: a course page address is required (none or a blank one was given)' using errcode = '22023';
+  end if;
+  select provider_id, upper(course_code) into v_pid, v_code from catalogue.courses where id = p_course_id;
+  if v_pid is null then return 'unknown course'; end if;
+  if exists (select 1 from pipeline.manual_locks l where l.entity = 'course' and l.entity_id = p_course_id and l.field in ('official_url', 'course_url')) then return 'locked'; end if;
+  if exists (select 1 from pipeline.course_page_blocks b where b.course_id = p_course_id and b.url = p_url) then return 'blocked'; end if;
+  select url into v_old from pipeline.coverage_course_pages where course_id = p_course_id;
+  -- s1597 (WP0.6): no page read waits on coverage-read (retired by D22); next_read_at stays empty
+  insert into pipeline.coverage_course_pages(course_id, provider_id, url, basis, status, bound_at, next_read_at, read_attempts)
+  values (p_course_id, v_pid, p_url, p_basis, 'bound', now(), null, 0)
+  on conflict (course_id) do update set url = excluded.url, basis = excluded.basis, status = 'bound', bound_at = now(),
+         score = null, runner_up = null, read_status = null, read_at = null, http_status = null, fetched_via = null,
+         identity_basis = null, evidence_id = null, candidates = null, leased_until = null, read_attempts = 0, next_read_at = null;
+  -- identity from stored evidence: a stored copy of this address with a container reading that prints the course's own CRICOS code (D29).
+  -- CF-247 s2164 (release 144 (a)): the university's copies of the address are those filed under the course, under its university (on-demand
+  -- captures) or unfiled with the university in their metadata; of those, the newest capture whose latest reading prints the own code is bound
+  if security.cricos_code_ok_v1(v_pid, v_code) then  -- s1816: the CRICOS forms are a reader rule (seven digits too)
+    select e.id, r.output, coalesce(e.captured_at, e.created_at) into v_ev, v_out, v_at
+      from pipeline.evidence_artifacts e
+      join lateral (select x.output from pipeline.reader_job_results x where x.evidence_id = e.id and x.route = 'fields_v1' and x.status = 'ok'
+                     order by x.recorded_at desc limit 1) r on true
+     where e.source_url = p_url and e.storage_path is not null
+       and (e.entity_id = p_course_id or e.entity_id = v_pid or e.entity_id is null and e.metadata->>'provider_id' = v_pid::text)
+       and (coalesce(r.output->'cricos_codes', '[]'::jsonb) ? v_code or upper(coalesce(r.output->>'cricos', '')) = v_code)
+     order by coalesce(e.captured_at, e.created_at) desc, e.created_at desc limit 1;
+  end if;
+  if v_ev is not null then
+    update pipeline.coverage_course_pages set identity_basis = 'cricos_code', evidence_id = v_ev, read_status = 'read', read_at = now()
+     where course_id = p_course_id;
+    v_res := 'identity cricos_code from stored evidence (copy ' || v_ev || ', captured '
+             || to_char(v_at at time zone 'Australia/Melbourne', 'YYYY-MM-DD HH24:MI') || ' Melbourne)';
+  elsif (select true from (select x.id from pipeline.evidence_artifacts x where x.source_url = p_url and x.storage_path is not null
+                                     order by x.created_at desc limit 5) z
+                    cross join lateral security.stored_copy_identity_v1(v_pid, z.id) i where i.course_id = p_course_id limit 1) then
+    -- s1988: the university's stored copy of this address proves this one course (signed reading, same bytes)
+    select z.id, z.at, i.basis into v_id from (select x.id, x.created_at, coalesce(x.captured_at, x.created_at) at from pipeline.evidence_artifacts x
+                                                where x.source_url = p_url and x.storage_path is not null
+                                                order by x.created_at desc limit 5) z
+      cross join lateral security.stored_copy_identity_v1(v_pid, z.id) i where i.course_id = p_course_id order by z.created_at desc limit 1;
+    update pipeline.coverage_course_pages set identity_basis = v_id.basis, evidence_id = v_id.id, read_status = 'read', read_at = now()
+     where course_id = p_course_id;
+    v_ev := v_id.id; v_at := v_id.at;
+    v_res := 'identity ' || v_id.basis || ' from the university''s stored copy (copy ' || v_ev || ', captured '
+             || to_char(v_at at time zone 'Australia/Melbourne', 'YYYY-MM-DD HH24:MI') || ' Melbourne)';
+  else
+    -- the newest of the university's copies of the address with a container reading (none of them prints the own code)
+    select e.id into v_any
+      from pipeline.evidence_artifacts e
+     where e.source_url = p_url and e.storage_path is not null
+       and (e.entity_id = p_course_id or e.entity_id = v_pid or e.entity_id is null and e.metadata->>'provider_id' = v_pid::text)
+       and exists (select 1 from pipeline.reader_job_results x where x.evidence_id = e.id and x.route = 'fields_v1' and x.status = 'ok')
+     order by coalesce(e.captured_at, e.created_at) desc, e.created_at desc limit 1;
+    if v_any is not null then
+      v_ev := v_any;
+      v_res := 'identity not proven: the stored copy (' || v_ev || ') does not print the course''s own code; identity left empty';
+    else
+      v_res := 'identity waits for a container read of a stored copy of this address';
+    end if;
+  end if;
+  insert into pipeline.admin_control_events(area, action, target, detail, actor)
+  values ('coverage', 'rebind', 'course: ' || p_course_id, jsonb_build_object('course_id', p_course_id, 'old_url', v_old, 'new_url', p_url, 'basis', p_basis,
+          'reason', p_reason, 'identity', v_res, 'evidence_id', v_ev, 'captured_at', v_at), null);
+  return case when v_old is not distinct from p_url then 'read again: ' else 'relinked: ' end || v_res;
+end $function$;
+comment on function security.course_page_rebind_v1(uuid, text, text, text) is
+  'CF-247 s1988, s2134, s2164: bind a course page; identity from the newest of the university''s stored copies of the address that prints the course''s own CRICOS code (release 144 (a)), named in the answer.';
+revoke all on function security.course_page_rebind_v1(uuid, text, text, text) from public, anon, authenticated;
