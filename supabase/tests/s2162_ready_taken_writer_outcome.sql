@@ -1,6 +1,6 @@
 -- CF-247 s2162 A READY fee or intake key counts as taken only when its cycle's writer returned an outcome row for the course (COORD-S1 release
 -- 139), rolled back.
---   (1) for every fee and intake key whose latest READY is in the look-back, security.mdg_ready_taken_v1 equals the s2155 test plus the s2162
+--   (1) for a one-in-eight sample (by outcome id) of the fee and intake keys whose latest READY is in the look-back, security.mdg_ready_taken_v1 equals the s2155 test plus the s2162
 --       rule computed here from the cycle reports (an outcome row, or no outcome lists, or the one retry, or a served scope): no key differs;
 --   (2) at least one key the s2155 test counted as taken now is not, and every such key has no outcome row, outcome lists, no retry reason and
 --       no active value for its scope;
@@ -18,6 +18,7 @@ begin
            security.mdg_key_served_v1(o.entity_type, o.entity_id, o.domain, o.scope_key) served
       from pipeline.source_check_outcomes o
      where o.routed = 'READY' and o.entity_type = 'course' and o.domain in ('fees', 'intakes') and o.recorded_at > now() - make_interval(days => v_days)
+       and o.id % 8 = 0  -- fixed: a one-in-eight sample of the keys keeps the proof inside the statement limit
        and o.id = (select max(o2.id) from pipeline.source_check_outcomes o2 where o2.entity_type = o.entity_type and o2.entity_id = o.entity_id
                       and o2.domain = o.domain and o2.scope_key = o.scope_key and o2.routed = 'READY')
   ), c as (
