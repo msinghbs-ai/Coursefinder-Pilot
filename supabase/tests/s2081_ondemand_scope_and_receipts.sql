@@ -1,8 +1,9 @@
 -- CF-247 s2081 on-demand scope and receipts, rolled back (SS-Programme-Control 20 Dec 2026 12:16 P0 and 13:16 #3986). Planted rows only; no university is
 -- read or admitted. Ends with CF-DBTEST-PASSED.
---   (A) join scope, as a signed Pipeline Operator (rank 4): an open run with other steps, a scheduled (non on-demand) open run and a whole-workflow
---       on-demand run are refused with INCOMPATIBLE_OPEN_RUN and are not changed; an open run with exactly the same steps is joined, keeps its steps,
---       owner request and override, and lists the request in joined_requests.
+--   (A) join scope, as a signed Pipeline Operator (rank 4), through the dispatcher's start (s2083 async start): an open run with other steps and a
+--       whole-workflow on-demand run are refused with INCOMPATIBLE_OPEN_RUN and are not changed; an open run with exactly the same steps is joined,
+--       keeps its steps, owner request and override, and lists the request in joined_requests; an open scheduled (non on-demand) run is stopped
+--       through the governed stop and a new run starts (s2103, release 93 §2).
 --   (B) per-field receipts: a cycle with an intakes job that returned one ok result for a course with a written row and a refresh revision in the cycle,
 --       a fees job whose items are all missing but whose report claims admissions (contradictory), a job for both fields, and an unrelated overlapping
 --       cycle: intakes admitted 1 with the written row as its receipt; fees admitted 0, unchanged 0, failed 2, no receipt; job ids only under jobs;
@@ -32,24 +33,31 @@ begin
          stage_state = jsonb_build_object('ondemand', jsonb_build_object('request', gen_random_uuid(), 'override', true, 'steps', jsonb_build_array('read', 'admit', 'validate', 'publish', 'report')))
    where id = v_run;
   select stage_state into v_st from pipeline.university_runs where id = v_run;
+  -- each request is answered with a pending start (s2083); the dispatcher's start (security.ondemand_start_one_v1) decides join, start or refusal
   perform set_config('request.jwt.claims', json_build_object('sub', v_user, 'role', 'authenticated')::text, true);
   v := public.admin_ondemand_run_v1(jsonb_build_object('provider_ids', jsonb_build_array(v_pid)), array['read', 'admit'], 'run');
-  if jsonb_array_length(v->'joined') <> 0 or v->'refused'->0->>'refused' not like 'INCOMPATIBLE_OPEN_RUN:%' then raise exception '(A1) narrower steps joined: %', left(v::text, 300); end if;
+  v := security.ondemand_start_one_v1((v->>'request')::uuid, v_pid);
+  if v->>'state' is distinct from 'refused' or coalesce(v->>'refused', '') not like 'INCOMPATIBLE_OPEN_RUN:%' then raise exception '(A1) narrower steps joined: %', left(v::text, 300); end if;
   if (select stage_state from pipeline.university_runs where id = v_run) <> v_st then raise exception '(A1) the open run changed'; end if;
   update pipeline.university_runs set stage_state = jsonb_build_object('ondemand', jsonb_build_object('request', gen_random_uuid(), 'override', true)) where id = v_run;
   v := public.admin_ondemand_run_v1(jsonb_build_object('provider_ids', jsonb_build_array(v_pid)), array['read', 'admit', 'validate', 'publish'], 'run');
-  if jsonb_array_length(v->'joined') <> 0 or v->'refused'->0->>'refused' not like 'INCOMPATIBLE_OPEN_RUN:%' then raise exception '(A2) a whole-workflow run was joined at rank 4: %', left(v::text, 300); end if;
-  update pipeline.university_runs set stage_state = '{}'::jsonb where id = v_run;
-  v := public.admin_ondemand_run_v1(jsonb_build_object('provider_ids', jsonb_build_array(v_pid)), array['read', 'admit', 'validate', 'publish'], 'run');
-  if jsonb_array_length(v->'joined') <> 0 or v->'refused'->0->>'refused' not like 'INCOMPATIBLE_OPEN_RUN:%' then raise exception '(A3) a scheduled run was joined: %', left(v::text, 300); end if;
-  if (select stage_state from pipeline.university_runs where id = v_run) <> '{}'::jsonb then raise exception '(A3) the scheduled run changed'; end if;
+  v := security.ondemand_start_one_v1((v->>'request')::uuid, v_pid);
+  if v->>'state' is distinct from 'refused' or coalesce(v->>'refused', '') not like 'INCOMPATIBLE_OPEN_RUN:%' then raise exception '(A2) a whole-workflow run was joined at rank 4: %', left(v::text, 300); end if;
   update pipeline.university_runs set stage_state = v_st where id = v_run;
   v := public.admin_ondemand_run_v1(jsonb_build_object('provider_ids', jsonb_build_array(v_pid)), array['publish', 'validate', 'admit', 'read'], 'run');
   v_req := (v->>'request')::uuid;
-  if jsonb_array_length(v->'joined') <> 1 or jsonb_array_length(v->'refused') <> 0 then raise exception '(A4) the same steps were not joined: %', left(v::text, 300); end if;
+  v := security.ondemand_start_one_v1(v_req, v_pid);
+  if v->>'state' is distinct from 'joined' or v->>'run' is distinct from v_run::text then raise exception '(A4) the same steps were not joined: %', left(v::text, 300); end if;
   select stage_state into v from pipeline.university_runs where id = v_run;
   if v->'ondemand'->'steps' <> v_st->'ondemand'->'steps' or v->'ondemand'->>'request' <> v_st->'ondemand'->>'request' or v->'ondemand'->'override' <> 'true'::jsonb
      or v->'ondemand'->'joined_requests' <> jsonb_build_array(v_req) then raise exception '(A4) the joined run lost its scope: %', v; end if;
+  -- (A3) an open automatic (scheduled) run working an hour ago is not joined: it is stopped through the governed stop and a new run starts (s2103)
+  update pipeline.university_runs set trigger = 'scheduled', started_at = now() - interval '1 hour', stage_state = '{}'::jsonb where id = v_run;
+  v := public.admin_ondemand_run_v1(jsonb_build_object('provider_ids', jsonb_build_array(v_pid)), array['read', 'admit', 'validate', 'publish'], 'run');
+  v := security.ondemand_start_one_v1((v->>'request')::uuid, v_pid);
+  if v->>'state' is distinct from 'started' or v->>'run' = v_run::text then raise exception '(A3) a scheduled run was joined: %', left(v::text, 300); end if;
+  if (select state || ':' || coalesce(report->>'stop', '') from pipeline.university_runs where id = v_run) is distinct from 'failed:SUPERSEDED by run ' || (v->>'run') then
+    raise exception '(A3) the scheduled run was not stopped through the governed stop'; end if;
   perform set_config('request.jwt.claims', '', true);
 
   -- (B) per-field receipts on planted cycles

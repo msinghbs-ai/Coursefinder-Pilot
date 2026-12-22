@@ -16,7 +16,8 @@ const repo = {
   guideFiles: [{ file: 'src/guide/qa.js', text: 'Guide' }, { file: 'docs/sops/qa.md', text: 'SOP' }],
 }
 const screens = [{ key: 'qa', page: 'qa', label: 'Sample' }, { key: 'qa.tab', page: 'qa', label: 'Sample tab' }]
-const inventory = (snap) => generator.buildInventory(snap, repo, generator.loadRules(), { screens, deployed: ['coverage-sweep', 'qa-deployed-only'] })
+const inventory = (snap) => generator.buildInventory(snap, repo, { ...generator.loadRules(), chains: [] }, {  // #2389: live chain roots are not in this fixture
+  screens, deployed: ['coverage-sweep', 'qa-deployed-only'] })
 
 test('independent input census includes the deployed-only edge, UI, settings, guides and tests exactly once', () => {
   const snap = snapshot()

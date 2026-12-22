@@ -1,4 +1,5 @@
-// Guards: CF-247 s2083 on-demand request starts each university asynchronously (Engine-OnDemandRunAPI defect fix; COORD-S1 releases 72 and 74): the request
+// Guards: CF-247 s2083 on-demand request starts each university asynchronously (Engine-OnDemandRunAPI defect fix; COORD-S1 releases 72 and 74;
+// release 72 async start and 93 §2 governed stop, s2103): the request
 // is recorded and answered at once with pending starts; the existing workflow dispatcher starts or joins each university in its own subtransaction;
 // a request with a start pending is not settled; the GitHub request route is registered as a retiring throwaway; guarded edits; Rule 0.
 import fs from 'node:fs'
@@ -29,8 +30,9 @@ test('the GitHub request route is a retiring throwaway, replaced by the on-deman
   expect(code).toContain("'ondemand-run API (Engine-OnDemandRunAPI)', 'Throwaway-GitHubRequestRoute',")
 })
 
-test('the rolled-back proof runs a 10-university request', () => {
-  for (const s of ["'(1) the request took % ms'", "'(2) settled with starts pending'", "'(3) the busy university was not refused'",
-    "'(3) the request does not list 9 runs and 1 refusal'", "'CF-DBTEST-PASSED s2083"]) expect(DBT).toContain(s)
+test('the rolled-back proof runs a 10-university request: 10 starts after a verified stop, then 9 joins and 1 refusal', () => {
+  for (const s of ["'(1) the request took % ms'", "'(2) settled with starts pending'", "'(3) the automatic run was not stopped through the governed stop'",
+    "'(3) the request does not list 10 runs and no refusal'", "'(4) the busy university was not refused'", "'(4) the request does not list 9 joins and 1 refusal'",
+    "'CF-DBTEST-PASSED s2083"]) expect(DBT).toContain(s)
   expect(DBT).not.toMatch(/'[0-9a-f]{8}-[0-9a-f]{4}-/)
 })

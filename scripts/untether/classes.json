@@ -184,7 +184,6 @@
   "type_aliases": {
     "extensions.vector": "vector"
   },
-  "chain_depth": 2,
   "chains": [
     {
       "id": "fees",
