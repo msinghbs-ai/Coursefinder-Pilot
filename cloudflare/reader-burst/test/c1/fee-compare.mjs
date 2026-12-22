@@ -39,14 +39,14 @@ export async function loadOps(root = process.cwd()) {
   for (const f of SHARED_READERS) copyFileSync(resolve(root, 'supabase/functions/coverage-sweep', f), join(reader, f))
   const mods = {}
   for (const [name, f] of [['ops', 'index'], ['contract', 'contract'], ['fee', 'fee-schedule-block'], ['rows', 'rows'], ['term', 'term-date-join'], ['table', 'table'],
-    ['termRow', 'term-row-deadline'], ['central', 'central-deadline'], ['link', 'official-link'], ['accordion', 'accordion'], ['labelled', 'labelled-value'], ['list', 'list'], ['ladder', 'band-ladder']]) {
+    ['termRow', 'term-row-deadline'], ['central', 'central-deadline'], ['link', 'official-link'], ['accordion', 'accordion'], ['labelled', 'labelled-value'], ['list', 'list'], ['ladder', 'band-ladder'], ['pdfGrid', 'pdf-cell-grid']]) {
     execFileSync(ESBUILD(root), [join(reader, `op-${f}.ts`), '--bundle', '--format=esm', '--platform=neutral', `--outfile=${join(t, f + '.mjs')}`], { stdio: 'pipe' })
     mods[name] = await import(join(t, f + '.mjs'))
   }
   return mods
 }
-/** The coverage-sweep readers the operations import (op-page-text.ts, op-pg-regex.ts), copied beside them in the image (COORD-S1 UI-20 option A). */
-export const SHARED_READERS = ['page-text.ts', 'ondemand.ts', 'page-meta.ts', 'd74-proof.ts', 'entry-cells.ts', 'entry.ts']
+/** The coverage-sweep readers the operations import (op-page-text.ts, op-pg-regex.ts, op-entry-cells.ts, op-pdf.ts), copied beside them in the image (COORD-S1 UI-20 option A, UI-24 §1). */
+export const SHARED_READERS = ['page-text.ts', 'ondemand.ts', 'page-meta.ts', 'd74-proof.ts', 'entry-cells.ts', 'entry.ts', 'pdf.ts', 'entry-pdf-scope.ts']
 
 // The live global fee rule rows (read-only, 20 Dec 2026) and, for the NEW keys, the values today's code holds as literals.
 export const LIVE_GLOBAL = {

@@ -219,7 +219,9 @@ Deno.serve({ port: 8080 }, async (req) => {
     try {
       const body = await req.json();
       const maxPages = Number(req.headers.get("x-ss-max-pages") || 0);
-      const answer = await runOp(body, { build: CODE_SHA, maxBytes: MAX_RAW, maxPages, pdf: (b) => getDocumentProxy(b) });
+      // op 5 (PDF cell grid): the same extraction as /process (unpdf, pdf.ts pdfPages), bounded by the page allowance the caller sends (entry.pdf_max_pages)
+      const pdfPositioned = async (b: Uint8Array, n: number) => { const doc = await getDocumentProxy(b); const { OPS } = await getResolvedPDFJS(); return { numPages: doc.numPages, pages: await pdfPages(doc, OPS, n) } };
+      const answer = await runOp(body, { build: CODE_SHA, maxBytes: MAX_RAW, maxPages, pdf: (b) => getDocumentProxy(b), pdfPositioned });
       return out(answer.ok ? 200 : 422, { ...answer, request_id: rid });
     } catch (e) {
       return out(400, { ok: false, error: String((e as Error).message || "BAD_REQUEST").slice(0, 120), request_id: rid });
