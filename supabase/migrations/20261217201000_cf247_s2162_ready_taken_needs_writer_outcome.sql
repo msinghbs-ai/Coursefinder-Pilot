@@ -84,7 +84,7 @@ returns boolean language sql stable security definer set search_path to '' as $f
                      or not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(y.report -> o.domain) = 'array' then y.report -> o.domain else '[]'::jsonb end) j
                                      where jsonb_typeof(j -> 'outcomes') = 'array')   -- reports from before s2117 record no per-course outcome
                      or o.reason = 'baseline_not_written'                             -- the one retry was given: a second silent pass is not retried again
-                     or security.mdg_key_served_v1(o.entity_type, o.entity_id, o.domain, o.scope_key))))
+                     or security.mdg_key_served_v1(o.entity_type, o.entity_id, o.domain, o.scope_key)))))
 $f$;
 comment on function security.mdg_ready_taken_v1(bigint) is
   'CF-247 s2155, s2162: whether a READY source check was taken by a cycle writer (an outcome row for the course; release 136 (a), release 139).';

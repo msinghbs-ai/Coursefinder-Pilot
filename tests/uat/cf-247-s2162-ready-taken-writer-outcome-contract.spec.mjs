@@ -20,7 +20,7 @@ test('replaced only from the read definition; every s2155 condition is kept', ()
 test('taken needs an outcome row for the course, with three bounded exceptions', () => {
   const noTrail = code.replace(/--[^\n]*$/gm, '')
   expect(noTrail).toContain("and ((y.report -> o.domain) @> jsonb_build_array(jsonb_build_object('outcomes', jsonb_build_array(jsonb_build_object('course_id', o.entity_id::text))))")
-  expect(noTrail).toMatch(/or not exists \(select 1 from jsonb_array_elements\([^\n]+\) j\s+where jsonb_typeof\(j -> 'outcomes'\) = 'array'\)\s+or o\.reason = 'baseline_not_written'\s+or security\.mdg_key_served_v1\(o\.entity_type, o\.entity_id, o\.domain, o\.scope_key\)\)\)\)/)
+  expect(noTrail).toMatch(/or not exists \(select 1 from jsonb_array_elements\([^\n]+\) j\s+where jsonb_typeof\(j -> 'outcomes'\) = 'array'\)\s+or o\.reason = 'baseline_not_written'\s+or security\.mdg_key_served_v1\(o\.entity_type, o\.entity_id, o\.domain, o\.scope_key\)\)\)\)\)/)
 })
 
 test('served: the same scope test as the stranded pass', () => {
