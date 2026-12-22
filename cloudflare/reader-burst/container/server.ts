@@ -25,6 +25,8 @@ import { htmlTableGrid } from "./reader/entry-html-table.ts";
 import { AER_TABLE_MAP_READER, aerPdfRowsRead, aerTableMapCompleteness, aerTableMapRead } from "./reader/aer-table-map.ts";
 import { entryMinimumsUse } from "./reader/entry-cells.ts";  // gold1-fix item 10: minimum patterns are reader rules the job carries
 
+// Untether-Core C1 (COORD-S1 UI-6 B): the generic read operations, chosen and parameterised only by reader rule keys (route /ops-v1)
+import { runOp } from "./reader/op-index.ts";  // copied with the readers, so the image code hash covers it (s1999)
 const MAX_RAW = 200 * 1024 * 1024;  // fixed: decompression guard (a stored copy that inflates past this is refused)
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 const out = (status: number, o: Record<string, unknown>) => Response.json(o, { status });
@@ -207,6 +209,22 @@ Deno.serve({ port: 8080 }, async (req) => {
       return out(200, { ok: true, request_id: rid, proven: p.rows.length > 0, reader, reason, result, outline, wall_ms: Math.round(performance.now() - t0) });
     } catch (e) {
       return out(422, { ok: false, error: String((e as Error).message || "READ_FAILED").slice(0, 120), request_id: rid });
+    }
+  }
+  // Untether-Core C1: one read operation on one stored copy. Body: {"op", "op_version", "evidence": {"sha256", "content_type", "text" | "bytes_b64"},
+  // "rules": {"field", "keys"}, "rule_digest", "input"}. The answer names the evidence, rule digest and this image's code; the gateway signs it.
+  // It fetches nothing and writes nothing; an unknown or missing key, a changed evidence hash or rule digest is refused.
+  if (req.method === "POST" && url.pathname === "/ops-v1") {
+    const rid = req.headers.get("x-ss-request-id") || "";
+    try {
+      const body = await req.json();
+      const maxPages = Number(req.headers.get("x-ss-max-pages") || 0);
+      // op 5 (PDF cell grid): the same extraction as /process (unpdf, pdf.ts pdfPages), bounded by the page allowance the caller sends (entry.pdf_max_pages)
+      const pdfPositioned = async (b: Uint8Array, n: number) => { const doc = await getDocumentProxy(b); const { OPS } = await getResolvedPDFJS(); return { numPages: doc.numPages, pages: await pdfPages(doc, OPS, n) } };
+      const answer = await runOp(body, { build: CODE_SHA, maxBytes: MAX_RAW, maxPages, pdf: (b) => getDocumentProxy(b), pdfPositioned });
+      return out(answer.ok ? 200 : 422, { ...answer, request_id: rid });
+    } catch (e) {
+      return out(400, { ok: false, error: String((e as Error).message || "BAD_REQUEST").slice(0, 120), request_id: rid });
     }
   }
   if (req.method !== "POST" || url.pathname !== "/process") return out(404, { ok: false, error: "NOT_FOUND" });

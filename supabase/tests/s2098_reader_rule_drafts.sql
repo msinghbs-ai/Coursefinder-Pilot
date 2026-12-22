@@ -7,6 +7,11 @@
 --   (5) a later draft activated over an active one supersedes it.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
+-- CF-247 s2101: a qualification bound to its draft (id, sha256 of the value, evidence)
+create function pg_temp.s2098_q(p_id bigint) returns jsonb language sql as $q$
+  select jsonb_build_object('draft', d.id, 'value_sha256', encode(sha256(convert_to(coalesce(d.value::text, 'null'), 'UTF8')), 'hex'), 'evidence', 's2098 test fixture evidence')
+    from pipeline.reader_rule_drafts d where d.id = p_id
+$q$;
 do $t$
 declare v_pid uuid; v_key text := 'deadline_hedge_patterns'; d1 bigint; d2 bigint; d3 bigint; d4 bigint; r jsonb; v_live jsonb;
 begin
@@ -32,15 +37,15 @@ begin
 
   -- (2)
   begin
-    perform security.reader_rule_draft_review_v1(d1, 'qualify', 's2098 test self review', 'S1-Build-test');
+    perform security.reader_rule_draft_review_v1(d1, 'qualify', 's2098 test self review', 'S1-Build-test', pg_temp.s2098_q(d1));
     raise exception 'the author reviewed their own draft';
   exception when sqlstate '42501' then null;
   end;
-  r := security.reader_rule_draft_review_v1(d1, 'qualify', 's2098 test independent review', 'COORD-test');
+  r := security.reader_rule_draft_review_v1(d1, 'qualify', 's2098 test independent review', 'COORD-test', pg_temp.s2098_q(d1));
   if r->>'state' <> 'qualified' then raise exception 'the independent review did not qualify: %', r; end if;
   d2 := (security.reader_rule_draft_save_v1('provider', v_pid, null, 'intakes', v_key, '["\\mfixture-two\\M"]'::jsonb, 's2098 test draft two', 'S1-Build-test')->>'draft')::bigint;
   begin
-    perform security.reader_rule_draft_review_v1(d2, 'qualify', 's2098 test second qualification', 'COORD-test');
+    perform security.reader_rule_draft_review_v1(d2, 'qualify', 's2098 test second qualification', 'COORD-test', pg_temp.s2098_q(d2));
     raise exception 'two drafts were qualified for one key';
   exception when unique_violation then null;
   end;
@@ -67,10 +72,10 @@ begin
 
   -- (5) a later draft supersedes the active one
   d3 := (security.reader_rule_draft_save_v1('provider', v_pid, null, 'intakes', v_key, '["\\mfixture-three\\M"]'::jsonb, 's2098 test draft three', 'S1-Build-test')->>'draft')::bigint;
-  perform security.reader_rule_draft_review_v1(d3, 'qualify', 's2098 test review three', 'COORD-test');
+  perform security.reader_rule_draft_review_v1(d3, 'qualify', 's2098 test review three', 'COORD-test', pg_temp.s2098_q(d3));
   perform security.reader_rule_draft_activate_v1(d3, 's2098 test activation three', 'COORD-test');
   d4 := (security.reader_rule_draft_save_v1('provider', v_pid, null, 'intakes', v_key, '["\\mfixture-four\\M"]'::jsonb, 's2098 test draft four', 'S1-Build-test')->>'draft')::bigint;
-  perform security.reader_rule_draft_review_v1(d4, 'qualify', 's2098 test review four', 'COORD-test');
+  perform security.reader_rule_draft_review_v1(d4, 'qualify', 's2098 test review four', 'COORD-test', pg_temp.s2098_q(d4));
   perform security.reader_rule_draft_activate_v1(d4, 's2098 test activation four', 'COORD-test');
   if (select state from pipeline.reader_rule_drafts where id = d3) <> 'superseded' or (select state from pipeline.reader_rule_drafts where id = d4) <> 'active'
      or (select base_value from pipeline.reader_rule_drafts where id = d4) is distinct from '["\\mfixture-three\\M"]'::jsonb then

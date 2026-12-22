@@ -3,7 +3,7 @@
 // (public.admin_table_layout), so it follows them to another device or browser. This browser keeps a copy as the fallback when the server cannot be
 // reached; the older browser-only preferences (screen state, cf-colw:course widths) are read, never removed.
 import { shownWords } from './lib/shown-words.js' // CF-247 UI-V743-Navigation (UI-5): registry labels stay as in the database; Reader is drawn
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, Columns3, RotateCcw, Search, Undo2, X } from 'lucide-react'
 import { supabase } from './lib/supabase'
 import { StatusChip, fmtDate, fmtDateTime, fmtNumber, fmtTime } from './ui-kit'
@@ -95,7 +95,12 @@ export function useCourseLayout(userId, screen = COURSE_SCREEN) {
 /** Columns control: search, four groups, a count, show and hide, move up and down, Reset to default, Restore last saved. */
 export function ColumnsControl({ layout, limits, hasPrevious, onChange, onReset, onRestore, ack, screen = COURSE_SCREEN, hide = () => false }) {
   const [open, setOpen] = useState(false), [q, setQ] = useState('')
-  const ref = useRef(null), searchRef = useRef(null)
+  const ref = useRef(null), searchRef = useRef(null), panelRef = useRef(null)
+  // CF-247 s2146: the panel opens below its button; when a page has tabs above the bar, its height is cut to the room left on screen so its last
+  // checkbox is never below the window (the phone layout, position fixed, keeps its own height)
+  useLayoutEffect(() => { const p = panelRef.current; if (!open || !p) return
+    if (getComputedStyle(p).position !== 'absolute') { p.style.maxHeight = ''; return }
+    const room = Math.floor(window.innerHeight - p.getBoundingClientRect().top - 12); p.style.maxHeight = room >= 200 ? `min(70vh, 640px, ${room}px)` : '' }, [open])
   useEffect(() => { if (!open) return; const close = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false) }; const esc = e => { if (e.key === 'Escape') setOpen(false) }; addEventListener('mousedown', close); addEventListener('keydown', esc); setTimeout(() => searchRef.current?.focus(), 0); return () => { removeEventListener('mousedown', close); removeEventListener('keydown', esc) } }, [open])
   const REG = registryOf(screen).filter(c => !hide(c.key)), TOTAL = REG.length
   const shown = layout.columns.filter(k => !hide(k)), full = shown.length >= (limits.max_columns || DEFAULT_LIMITS.max_columns)
@@ -107,7 +112,7 @@ export function ColumnsControl({ layout, limits, hasPrevious, onChange, onReset,
     onChange({ columns: cols }); requestAnimationFrame(() => document.querySelector(`[data-col-move="${key}:${by}"]`)?.focus()) }
   return <div className="ccol-columns" ref={ref}>
     <button type="button" className="m-secondary compact" aria-expanded={open} aria-haspopup="dialog" data-columns-toggle onClick={() => setOpen(x => !x)}><Columns3 size={14} />Columns <span className="ccol-count" data-columns-count>{shown.length} of {TOTAL}</span></button>
-    {open && <div className="ccol-panel" role="dialog" aria-label="Choose columns" data-columns-panel>
+    {open && <div className="ccol-panel" ref={panelRef} role="dialog" aria-label="Choose columns" data-columns-panel>
       <div className="ccol-panel-head"><strong>Columns</strong><span>{shown.length} of {TOTAL} shown{full ? ' (the most a layout can show)' : ''}</span><button type="button" className="ccol-icon" aria-label="Close columns" onClick={() => setOpen(false)}><X size={14} /></button></div>
       {/* the acknowledgement also inside the panel: on a phone the panel covers the bar while it is open (v2.15.486 acceptance) */}
       {ack && <span className={`ccol-ack tone-${ack.tone}`} data-layout-ack-panel={ack.tone} aria-hidden="true">{ack.text}</span>}

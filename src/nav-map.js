@@ -12,7 +12,12 @@ export const PAGES = {
   // v2.15.266 (Platform Admin, 13 Oct 2026): the Live activity page is retired; Coverage & completeness › Progress › Running now replaces
   // it (every job by journey stage, the universities each works on, pause, resume and run now). Old addresses redirect (LEGACY).
 
-  courses: { label: 'Courses', slug: 'courses', icon: 'course', min: 1, subtitle: 'Every course, with its sources and evidence.' },
+  // CF-247 s2146 UI-CourseArchive (release 123, Platform Admin 22 Dec 2026 04:14): courses are archived like providers; archived courses, why,
+  // the Layer 4 items closed with them, and Restore are on their own tab
+  courses: { label: 'Courses', slug: 'courses', icon: 'course', subtitle: 'Every course, with its sources and evidence.', tabs: [
+    { key: 'list', label: 'Courses', min: 1 },
+    { key: 'archived', label: 'Archived courses', min: 3 },
+  ] },
   providers: { label: 'Providers', slug: 'providers', icon: 'provider', subtitle: 'Providers, their campuses and their logos.', tabs: [
     { key: 'providers', label: 'Providers', min: 1 },
     { key: 'campuses', label: 'Campuses', min: 1 },
