@@ -30,22 +30,27 @@ begin
 end $g$;
 
 create or replace function security.mdg_key_served_v1(p_entity_type text, p_entity_id uuid, p_domain text, p_scope_key text)
-returns boolean language sql stable security definer set search_path to '' as $f$
-  -- CF-247 s2162: the fee or intake key's own scope already holds an active value (the test security.mdg_stranded_reroute_v1 uses):
-  -- fees, an active fee of the key's audience, fee type and year (no year in the scope: any year); intakes, an active intake in the reporting year
-  select case p_domain
-    when 'fees' then exists (select 1 from pipeline.entity_completeness e
-                               join catalogue.course_fees f on f.course_id = e.entity_id and f.status = 'active'
-                                and f.audience is not distinct from (e.scope_payload ->> 'audience')
-                                and f.fee_type is not distinct from (e.scope_payload ->> 'fee_type')
-                                and (e.scope_payload ->> 'fee_year' is null or f.fee_year = (e.scope_payload ->> 'fee_year')::int)
-                              where e.entity_type = p_entity_type and e.entity_id = p_entity_id and e.domain = p_domain and e.scope_key = p_scope_key)
-    when 'intakes' then exists (select 1 from catalogue.course_intakes i
-                                 where p_entity_type = 'course' and i.course_id = p_entity_id and i.status = 'active'
-                                   and i.intake_year = extract(year from (now() at time zone 'Australia/Melbourne'))::int  -- fixed: the platform's reporting clock (as s2155)
-                                                       + security.pipeline_num_v1('d74.intake_reporting_year_ahead', 1)::int)
-    else false end
-$f$;
+returns boolean language plpgsql stable security definer set search_path to '' as $f$
+-- CF-247 s2162: the fee or intake key's own scope already holds an active value (the test security.mdg_stranded_reroute_v1 uses):
+-- fees, an active fee of the key's audience, fee type and year (no year in the scope: any year); intakes, an active intake in the reporting year.
+-- plpgsql so its plans are kept across the many calls of one pass (a SQL function is planned again on every call)
+begin
+  if p_domain = 'fees' then
+    return exists (select 1 from pipeline.entity_completeness e
+                     join catalogue.course_fees f on f.course_id = e.entity_id and f.status = 'active'
+                      and f.audience is not distinct from (e.scope_payload ->> 'audience')
+                      and f.fee_type is not distinct from (e.scope_payload ->> 'fee_type')
+                      and (e.scope_payload ->> 'fee_year' is null or f.fee_year = (e.scope_payload ->> 'fee_year')::int)
+                    where e.entity_type = p_entity_type and e.entity_id = p_entity_id and e.domain = p_domain and e.scope_key = p_scope_key);
+  elsif p_domain = 'intakes' then
+    return p_entity_type = 'course'
+       and exists (select 1 from catalogue.course_intakes i
+                    where i.course_id = p_entity_id and i.status = 'active'
+                      and i.intake_year = extract(year from (now() at time zone 'Australia/Melbourne'))::int  -- fixed: the platform's reporting clock (as s2155)
+                                          + security.pipeline_num_v1('d74.intake_reporting_year_ahead', 1)::int);
+  end if;
+  return false;
+end $f$;
 comment on function security.mdg_key_served_v1(text, uuid, text, text) is
   'CF-247 s2162: whether a fee or intake completeness key''s own scope already holds an active value (release 139).';
 revoke all on function security.mdg_key_served_v1(text, uuid, text, text) from public, anon, authenticated;
