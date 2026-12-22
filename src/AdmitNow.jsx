@@ -9,6 +9,7 @@ import React,{useEffect,useRef,useState}from'react'
 import{CheckCheck,RefreshCw}from'lucide-react'
 import{supabase}from'./lib/supabase'
 import{plainError}from'./lib/errors'
+import{held,joining,kept,release,reserve,scopeOf,statusTracker}from'./lib/ondemandRequests'
 import{parseList}from'./lib/settings-list.js'
 import ProviderListPicker from'./ProviderListPicker'
 import{Button,SectionTitle,StatusChip,fmtNumber,fmtDateTime,humanLabel}from'./ui-kit'
@@ -34,12 +35,15 @@ export function admitNowRows(status){
   return(status?.universities||[]).flatMap(u=>ADMIT_NOW_FIELDS.filter(f=>u[f]).map(f=>{const x=u[f]||{}
     // a reason whose count the server does not know (null) is still shown, as "count not known"
     const reasons=Object.entries(x.held||{}).filter(([,n])=>n===null||n===undefined||Number(n)>0)
-    // QA-1 15:09 item 4: a figure the server did not give is not known, never zero; one unknown reason makes the held total not known too
-    const held=reasons.some(([,n])=>n===null||n===undefined)?null:reasons.reduce((a,[,n])=>a+Number(n),0)
+    // QA-1 15:09 item 4 and 17:09 item 3: a figure the server did not give is not known, never zero: an absent or null held map, or one unknown reason,
+    // makes the held total not known; only an explicitly empty map, or reasons all counted, give a number
+    const held=x.held==null||typeof x.held!=='object'||reasons.some(([,n])=>n===null||n===undefined)?null:reasons.reduce((a,[,n])=>a+Number(n),0)
     return{university:u.name||u.provider_id,providerId:u.provider_id,field:f,courses:u.courses??null,state:u.state,phase:u.phase,receipts:u.receipts??null,
       read:x.read??null,filled:x.filled??null,replaced:x.replaced??null,unchanged:x.unchanged??null,failed:x.failed??null,reasons,held}}))
 }
 const known=n=>n===null||n===undefined?'not known':fmtNumber(n)
+// QA-1 23:05: singular for exactly one, plural for zero, several or a count not known
+const counted=(n,one,many)=>`${known(n)} ${Number(n)===1?one:many}`
 
 const stateTone=s=>s==='done'?'success':s==='failed'?'danger':'warn'
 const stateLabel=s=>s==='done'?'Finished':s==='failed'?'Failed':'Running'
@@ -56,7 +60,7 @@ function Status({status}){
       <th>University</th><th>Field</th><th className="num">Read</th><th className="num">Filled</th><th className="num">Replaced</th><th>Held (reason)</th><th className="num">Unchanged</th><th className="num">Failed</th></tr></thead>
       <tbody>{rows.map((x,i)=><tr key={`${x.providerId}|${x.field}|${i}`} data-admit-now-field={x.field}>
         {/* the university's line (courses, state, receipts) is on its first row, whichever fields were asked for; the server counts receipts by university, not by field */}
-        <td>{x.university}{(i===0||rows[i-1].providerId!==x.providerId)&&<small className="sl-sub" data-admit-now-university-line> {known(x.courses)} courses, {humanLabel(x.state)}{x.phase?` (${FIELD_LABELS[x.phase]||x.phase})`:''}, {known(x.receipts)} receipts for the university</small>}</td>
+        <td>{x.university}{(i===0||rows[i-1].providerId!==x.providerId)&&<small className="sl-sub" data-admit-now-university-line> {counted(x.courses,'course','courses')}, {humanLabel(x.state)}{x.phase?` (${FIELD_LABELS[x.phase]||x.phase})`:''}, {counted(x.receipts,'receipt','receipts')} for the university</small>}</td>
         <td>{FIELD_LABELS[x.field]}</td><td className="num">{x.field==='links'?'—':known(x.read)}</td><td className="num">{known(x.filled)}</td><td className="num">{known(x.replaced)}</td>
         <td data-admit-now-held={x.held===null?'unknown':x.held}>{x.held===null?'count not known':fmtNumber(x.held)}{x.reasons.length>0&&<ul className="sd-desc admit-now-reasons">{x.reasons.map(([why,n])=><li key={why}>{reasonWords(why)}: {n===null||n===undefined?'count not known':fmtNumber(n)}</li>)}</ul>}</td>
         <td className="num">{known(x.unchanged)}</td><td className="num">{known(x.failed)}</td></tr>)}</tbody></table></div>}
@@ -66,40 +70,64 @@ function Status({status}){
 
 /** The Admit now panel: the scope (fixed to one university for a row action), the fields, the button and the result. */
 export function AdmitNowPanel({rank,providerIds:initial=[],fixed=false,onError}){
-  const[scope,setScope]=useState('universities'),[ids,setIds]=useState(initial),[codes,setCodes]=useState(''),[fields,setFields]=useState(ADMIT_NOW_FIELDS)
+  const key=`admit|${fixed?(initial[0]||''):'card'}`
+  // QA-1 21 Dec 00:09 item 1 (COORD-S1 UI-22): a panel that finds this action's reservation (a start pending, or a request not yet seen settle) opens
+  // with the scope that request was submitted with, kept immutably with the reservation, not with the defaults
+  const[given]=useState(()=>scopeOf(key))
+  const[scope,setScope]=useState(fixed?'universities':(given?.scope??'universities')),[ids,setIds]=useState(fixed?initial:(given?.ids??initial))
+  const[codes,setCodes]=useState(fixed?'':(given?.codes??'')),[fields,setFields]=useState(given?.fields??ADMIT_NOW_FIELDS)
   const[busy,setBusy]=useState(false),[err,setErr]=useState(''),[status,setStatus]=useState(null),[statusErr,setStatusErr]=useState('')
   const fail=e=>{const m=plainError(e);setErr(m);onError?.(m)}
   const ready=fields.length>0&&(scope==='all'||(scope==='courses'?parseList(codes).length>0:ids.length>0))
   // QA-1 16:08: the started request is kept the moment the server returns it, so a failed status read never loses it or lets a second press start
   // another; a reply for any other request is dropped; only the status read is retried.
-  const current=useRef(null)
-  const settle=s=>{if(s?.found!==false&&s?.request_id&&s.request_id===current.current){setStatus(s);setStatusErr('')}}
-  const check=async id=>{try{settle(await call('admit_now_status_v1',{p_request:id}))}catch(e){if(id===current.current)setStatusErr(plainError(e))}}
-  const admit=async()=>{if(busy||(status&&status.state==='running'))return;setBusy(true);setErr('');setStatusErr('')
-    try{const started=await call('admin_basic_admit_now_v1',{p_request:admitNowRequest({scope:fixed?'universities':scope,ids,codes,fields})})
-      current.current=started.request_id
-      setStatus({request_id:started.request_id,state:'running',refused:started.refused||[],universities:[],started:true})
-      await check(started.request_id)}
-    catch(e){fail(e)}finally{setBusy(false)}}
+  // QA-1 17:09 items 1 and 2: reads are applied in order and a settled request stays settled (statusTracker); the started request is kept for the
+  // session above the panel (ondemandRequests), so closing a Universities row and opening it again finds it, and no second one starts
+  const tracker=useRef(null);if(!tracker.current)tracker.current=statusTracker()
+  // QA-1 22:11 item 2: a panel closed while its start is still pending does nothing more; the panel opened again joins that start
+  const alive=useRef(true);useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[])
+  const settledState=s=>s?.found!==false&&s?.state&&s.state!=='running'
+  // QA-1 22:11 item 1: only this request's own settled answer settles it; another request's answer is dropped and the poll goes on
+  const check=async id=>{const r=await tracker.current.read(id,()=>call('admit_now_status_v1',{p_request:id}),s=>s?.request_id===id&&settledState(s))
+    if(!r||!alive.current)return
+    if(r.kind==='error'){setStatusErr(plainError(r.error));return}
+    const s=r.value;if(s?.found===false||s?.request_id!==id)return
+    setStatus(s);setStatusErr('');if(settledState(s))release(key,id)}
+  const begin=started=>{tracker.current.start(started.request_id)
+    setStatus({request_id:started.request_id,state:'running',refused:started.refused||[],universities:[],started:true})
+    return check(started.request_id)}
+  const follow=id=>begin({request_id:id})
+  useEffect(()=>{const id=kept(key);if(id){follow(id);return}
+    const p=joining(key);if(!p)return
+    setBusy(true);p.then(s=>{if(alive.current)return begin(s)},e=>{if(alive.current)fail(e)}).finally(()=>{if(alive.current)setBusy(false)})},[])// eslint-disable-line react-hooks/exhaustive-deps
+  const admit=async()=>{if(busy||(status&&status.state==='running')||held(key))return;setBusy(true);setErr('');setStatusErr('')
+    const submitted={scope:fixed?'universities':scope,ids,codes,fields}
+    const p=reserve(key,()=>call('admin_basic_admit_now_v1',{p_request:admitNowRequest(submitted)}),s=>s?.request_id,submitted)
+    if(!p){setBusy(false);return}
+    try{const started=await p;if(alive.current)await begin(started)}
+    catch(e){if(alive.current)fail(e)}finally{if(alive.current)setBusy(false)}}
   useEffect(()=>{if(!status||status.state!=='running')return undefined
     const t=setInterval(()=>{check(status.request_id)},WATCH_MS)
-    return()=>clearInterval(t)},[status])// eslint-disable-line react-hooks/exhaustive-deps
-  const startOver=()=>{current.current=null;setStatus(null);setStatusErr('')}
+    return()=>clearInterval(t)},[status?.request_id,status?.state])// eslint-disable-line react-hooks/exhaustive-deps
+  const startOver=()=>{if(status?.request_id)release(key,status.request_id);tracker.current.stop();setStatus(null);setStatusErr('')}
+  // QA-1 22:11 visual: a finished result belongs to the scope it was asked for; changing the scope clears it (the scope is locked while one runs)
+  const rescope=f=>v=>{if(status&&status.state!=='running')startOver();f(v)}
   if(rank<ADMIT_NOW_RANK)return null
-  const toggle=f=>setFields(cur=>cur.includes(f)?cur.filter(x=>x!==f):ADMIT_NOW_FIELDS.filter(x=>x===f||cur.includes(x)))
+  // QA-1 21 Dec 00:09 item 2: a change of fields clears a finished result too, as a change of universities or courses does
+  const toggle=f=>rescope(setFields)(cur=>cur.includes(f)?cur.filter(x=>x!==f):ADMIT_NOW_FIELDS.filter(x=>x===f||cur.includes(x)))
   return<div className="m-page-stack admit-now-panel" data-admit-now-panel data-admit-now-rank={rank}>
     {!fixed&&<fieldset className="m-page-stack" disabled={busy||status?.state==='running'} data-admit-now-scope>
       <legend>Which courses</legend>
       <div className="sd-actions" style={{flexWrap:'wrap',gap:'6px 18px'}}>
-        <label><input type="radio" name="admit-now-scope" checked={scope==='universities'} onChange={()=>setScope('universities')}/> Chosen universities (every course)</label>
-        <label><input type="radio" name="admit-now-scope" checked={scope==='all'} onChange={()=>setScope('all')} data-admit-now-all/> All universities</label>
-        <label><input type="radio" name="admit-now-scope" checked={scope==='courses'} onChange={()=>setScope('courses')} data-admit-now-courses/> Chosen courses (pasted codes)</label>
+        <label><input type="radio" name="admit-now-scope" checked={scope==='universities'} onChange={()=>rescope(setScope)('universities')}/> Chosen universities (every course)</label>
+        <label><input type="radio" name="admit-now-scope" checked={scope==='all'} onChange={()=>rescope(setScope)('all')} data-admit-now-all/> All universities</label>
+        <label><input type="radio" name="admit-now-scope" checked={scope==='courses'} onChange={()=>rescope(setScope)('courses')} data-admit-now-courses/> Chosen courses (pasted codes)</label>
       </div>
-      {scope==='universities'&&<ProviderListPicker label="Universities" value={ids.join(', ')} onChange={v=>setIds(parseList(v))} emptyText="Choose one or more universities"/>}
+      {scope==='universities'&&<ProviderListPicker label="Universities" value={ids.join(', ')} onChange={v=>rescope(setIds)(parseList(v))} emptyText="Choose one or more universities"/>}
       {scope==='courses'&&<label className="m-page-stack"><span>Course codes or ids, one a line or separated by commas (for example CRICOS course codes)</span>
-        <textarea rows={3} value={codes} onChange={e=>setCodes(e.target.value)} data-admit-now-codes/></label>}
+        <textarea rows={3} value={codes} onChange={e=>rescope(setCodes)(e.target.value)} data-admit-now-codes/></label>}
       {scope==='all'&&<p className="sl-sub">Every active university is queued and worked through in turn.</p>}
-      {scope==='courses'&&<p className="sl-sub" data-admit-now-course-scope>Links and intakes are written for the chosen courses only. Fees come from a fresh read of the whole university: what that read admits, such as fees, is admitted for the university's other courses too.</p>}
+      {scope==='courses'&&<p className="sl-sub" data-admit-now-course-scope>Only links, and the replacement of an intake's date, are limited to the chosen courses. The fresh read and its admission cover the whole university: fees, and intake dates filled where empty, are admitted for its other courses too.</p>}
     </fieldset>}
     <fieldset disabled={busy||status?.state==='running'} data-admit-now-field-choice>
       <legend>Fields</legend>
