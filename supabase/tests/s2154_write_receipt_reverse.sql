@@ -6,7 +6,7 @@
 --       (the written row inactive, the prior schedule row active, both consumers answered with the schedule amount and without the written one),
 --       and is refused no_fault_proved when it still does (a page not yet re-read under the mapping now in force);
 --   (5) a second call on a reversed receipt answers already, with the first reversal's event;
---   (6) an intake fill whose newest signed read still gives the written date is refused no_fault_proved (release 134 (a) waits on (b)).
+--   (6) the intake fill reversed live under release 141 (446145) answers already (it was refused no_fault_proved until its re-read).
 -- A missing prerequisite fails the test (s2154-setup). Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
@@ -68,8 +68,9 @@ begin
   -- (5)
   r := security.write_receipt_reverse_v1(446269, 's2154 rolled-back test', 's1-build-test');
   if (r ->> 'already') is distinct from 'true' then raise exception '(5) the second call did not answer already: %', r; end if;
-  -- (6)
+  -- (6) the intake fill reversed live under release 141 (its re-read under the switched-on mapping gives no entry for the written date) answers
+  --     already, with that reversal's event (before release 141 it was refused no_fault_proved)
   r := security.write_receipt_reverse_v1(446145, 's2154 rolled-back test', 's1-build-test');
-  if r ->> 'refused' is distinct from 'no_fault_proved' then raise exception '(6) the intake fill was not refused no_fault_proved: %', r; end if;
+  if (r ->> 'already') is distinct from 'true' then raise exception '(6) the reversed intake fill did not answer already: %', r; end if;
   raise exception 'CF-DBTEST-PASSED s2154 %', v_res;
 end $t$;

@@ -42,8 +42,8 @@ test('no catalogue value, nothing dropped or deleted, no consumer API change, De
   expect(MIG).toMatch(/^-- Retires: nothing$/m)
 })
 
-test('the rolled-back test proves the refusals, the eight reversals, idempotence and the unproved intake', () => {
+test('the rolled-back test proves the refusals, the eight reversals, idempotence and the intake reversed under release 141', () => {
   for (const k of ["'(1) an unrelated receipt was not refused: %'", "'(2) a slot with a newer row was not refused: %'", "'(3) a locked course was not refused: %'",
     "'(4) receipt % was not reversed: %'", "'(4) % consumers not ok: %'", "'(4) receipt % still proved by its newest read was not refused: %'", "'(5) the second call did not answer already: %'",
-    "'(6) the intake fill was not refused no_fault_proved: %'", "raise exception 'CF-DBTEST-PASSED s2154"]) expect(DBT).toContain(k)
+    "'(6) the reversed intake fill did not answer already: %'", "raise exception 'CF-DBTEST-PASSED s2154"]) expect(DBT).toContain(k)
 })
