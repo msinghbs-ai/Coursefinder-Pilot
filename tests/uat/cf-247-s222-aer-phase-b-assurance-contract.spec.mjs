@@ -111,7 +111,7 @@ test('16:33 §9 readiness classes on the same root causes; D-A7 weekly report by
   expect(wf).not.toMatch(/secrets\.(?!SUPABASE_ACCESS_TOKEN\b)/)
   expect(wf).not.toMatch(/push -f|--force/)
   expect(fixtures).toContain("raise notice 'PASS readiness and weekly: classes loaded only for pending AER items; one finding per defect; settled never reopened; Markdown copy and dashboard';")
-  expect(ui).toContain('data-aer-weekly'); expect(ui).toContain('data-aer-readiness')
+  expect(ui).toContain('data-aer-readiness') // UI-CoverageCompletenessSimplification (20 Dec 2026): the AER coverage panel (with data-aer-weekly) is retired with Attributes; the weekly copy and its workflow stay
 })
 
 test('B4: four measures over the eligible AU/NZ providers, numerator and denominator, by country and in all; never the reference table', () => {
@@ -154,8 +154,8 @@ test('B5 role model: admin_aer coverage actions need Curator (rank 3); counsello
   expect(m).toContain('return security.aer_coverage_read_v1(p_action, a);')
   // the only grant: the weekly Markdown copy to the read-only role the workflow uses (as the watchdog); nothing to authenticated or anon
   expect([...code.matchAll(/grant execute on function ([^ ]+) to ([a-z_]+);/g)].map((x) => `${x[1]} ${x[2]}`)).toEqual(['security.aer_weekly_markdown_v1(date) supabase_read_only_user'])
-  expect(ui).toContain('export const AER_MIN_RANK=3')
-  expect(fs.readFileSync('src/mature-main.jsx', 'utf8')).toContain('{rank>=3&&<AerCoverage rank={rank}/>}')
+  // UI-CoverageCompletenessSimplification (20 Dec 2026): the AER coverage panel is retired with Attributes; the read keeps its rank check above
+  expect(fs.readFileSync('src/mature-main.jsx', 'utf8')).not.toContain('<AerCoverage')
 })
 
 test('fixtures: every scenario passes on the scratch run; real data named, synthetic data labelled, no invented admission value', () => {
@@ -199,48 +199,3 @@ const COVERAGE = {
   weekly: { week_start: '2026-10-26', measures: { discovery: { n: 33, of: 1476, prior_week: null } }, changes: { opened: 0, resolved: 0, reopened: 0 }, decisions: [] },
 }
 
-test.describe('mocked browser', () => {
-  test('Coverage & completeness › Attributes: the AER field names its measure; the panel shows four measures, open gaps, root causes and providers', async ({ page }) => {
-    await mockAdmin(page)
-    const calls = [], argsSeen = []
-    await page.route('**/rest/v1/rpc/admin_aer', (route) => {
-      const b = route.request().postDataJSON() || {}; calls.push(b.p_action); argsSeen.push(b.p_args || {})
-      if (b.p_action === 'coverage_provider') return route.fulfill({ json: { active: { rows: 380, countries: ['IN', 'NP'], qualifications: 40 }, course: { active: 1303, proposed: 807 },
-        sources: [{ id: 's-uk', url: 'https://www.rmit.edu.au/uk', title: 'RMIT country equivalency: united-kingdom', status: 'read', shape: 'country_table', reason: 'held_incomplete: 2 of 31 published minimums not read' }],
-        findings: [{ id: 1, severity: 'P1', state: 'open', label: 'Published minimums not read', scope: 'RMIT country equivalency: united-kingdom', next_action: 'Phase C3', owner_role: 'PIM Admin', reopen_count: 0, first_seen: '2026-11-02T05:27:00Z', last_seen: '2026-11-02T05:27:00Z' }] } })
-      return route.fulfill({ json: COVERAGE })
-    })
-    await page.goto('/#coverage?tab=attributes')
-    const panel = page.locator('[data-aer-coverage]')
-    await expect(panel).toContainText('Academic entry requirements')
-    await expect(panel.locator('[data-aer-measure="discovery_n"]')).toContainText('33 of 1,476')
-    await expect(panel.locator('[data-aer-measure="extraction_n"]')).toContainText('28 of 1,476')
-    await expect(panel.locator('[data-aer-measure="admission_n"]')).toContainText('7 of 1,476')
-    await expect(panel.locator('[data-aer-measure="consumer_n"]')).toContainText('21 of 1,476')
-    await expect(panel.locator('[data-aer-country="NZ"]')).toContainText('197')
-    await expect(panel.locator('[data-aer-sev="P1"]')).toContainText('14')
-    await expect(panel.locator('[data-aer-cause="no_source"]')).toContainText('1,442')
-    await expect(panel.locator('[data-aer-asat]')).toContainText('hourly job paused')
-    await expect(panel.locator('[data-aer-population]')).toContainText('Australia 1,279 (baseline 1,279, no change) · New Zealand 197 (baseline 197, no change)')
-    await expect(panel.locator('[data-aer-disposition="not_discovered"]')).toContainText('1,427')
-    await expect(panel.locator('[data-aer-provider="c5c5d225-3d4c-4e41-8275-78eddd261073"] [data-aer-disp]')).toHaveText('Not discovered')
-    await expect(panel.locator('[data-aer-provider="p-rmit"] [data-aer-states]')).toHaveText('source read · held · active')
-    await expect(panel.locator('[data-aer-readiness]')).toHaveCount(0) // SS-020 step 4 (Decision 269): the readiness line is on Layer 4 › Inbox
-    await expect(panel.locator('[data-aer-weekly] summary')).toContainText('Weekly report, week of 2026-10-26 · Monday e-mail off')
-    await panel.getByRole('button', { name: 'RMIT University (RMIT)' }).click()
-    await expect(panel.locator('[data-aer-provider-detail]')).toContainText('2 of 31 published minimums not read')
-    await expect(panel.locator('[data-aer-finding="open"]')).toContainText('Published minimums not read')
-    await panel.locator('[data-aer-disposition="not_discovered"]').click()
-    await expect.poll(() => argsSeen.some((a) => a.disposition === 'not_discovered')).toBe(true)
-  })
-
-  test('a viewer (rank 1) sees no AER panel and the server is not asked', async ({ page }) => {
-    await mockAdmin(page, { rank: 1, role: 'viewer' }) // s990: a Counsellor (rank 2) is given the v1.1 build only
-    const calls = []
-    await page.route('**/rest/v1/rpc/admin_aer', (route) => { calls.push((route.request().postDataJSON() || {}).p_action); return route.fulfill({ json: COVERAGE }) })
-    await page.goto('/#coverage?tab=attributes')
-    await expect(page.locator('.ui-cc-wrap')).toBeVisible()
-    await expect(page.locator('[data-aer-coverage]')).toHaveCount(0)
-    expect(calls.filter((c) => c === 'coverage')).toEqual([])
-  })
-})

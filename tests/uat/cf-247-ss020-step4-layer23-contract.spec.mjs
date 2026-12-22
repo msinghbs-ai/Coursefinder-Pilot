@@ -18,7 +18,7 @@ test('menu: Layer 2/3 in the approved order with its roles; Coverage keeps Cours
   expect(PAGES.layer2).toBeUndefined()
   expect(PAGES.readers.tabs.map((t) => `${t.key}:${t.min}`)).toEqual(['workbench:5', 'universities:3', 'maintenance:4'])
   expect([PAGES.delivery.min, PAGES.evidence.tabs.find((t) => t.key === 'pages').min, PAGES.layer4.tabs.find((t) => t.key === 'holds').min, PAGES.scholarships.tabs.find((t) => t.key === 'reading').min]).toEqual([3, 3, 3, 4])  // CF-247 s2003 (v7.4.3 UI-ReaderGateMaintenance, admin #3498)
-  expect(PAGES.coverage.tabs.map((t) => `${t.key}:${t.min}`)).toEqual(['courses:1', 'attributes:1'])
+  expect(PAGES.coverage.tabs).toBeUndefined() // UI-CoverageCompletenessSimplification (20 Dec 2026): Course coverage only; before: ['courses:1', 'attributes:1']
 })
 
 test('LEGACY: Progress and Build adapter addresses open their new homes, with their filters', () => {
@@ -45,12 +45,12 @@ test('source: no control drawn twice; same reads; the Inbox change is one header
   expect(read('src/Layer4Inbox.jsx').match(/SS-020/g)).toHaveLength(1)
 })
 
-test('browser: Attributes is read only (no stalled field counters since 18 Nov 2026); Data delivery › Fill the gaps has the controls at rank 3', async ({ page }) => {
+test('browser: Data delivery › Fill the gaps has the controls at rank 3 (Attributes is retired, 20 Dec 2026)', async ({ page }) => {
   await mockAdmin(page, { rank: 3 }) // COORD-S1 release 53 (decision a): the controls of the retired Enrich fields screen are lazy folds on Admission › Data delivery at the same floor: the operator floor keeps the controls
+  // UI-CoverageCompletenessSimplification (20 Dec 2026): the old Attributes address opens Course coverage, with no field cards
   await page.goto('/#coverage?tab=attributes')
-  await expect(page.locator('[data-field-coverage]').first()).toBeVisible()
-  await expect(page.locator('[data-card="coverage.gap-queue"]')).toHaveCount(0)
-  await expect(page.locator('[data-card="coverage.provider-descriptions"]')).toHaveCount(0)
+  await expect(page.locator('[data-coverage-courses]')).toBeVisible()
+  await expect(page.locator('[data-field-coverage]')).toHaveCount(0)
   // closed folds draw nothing
   await page.goto('/#data-delivery')
   await expect(page.locator('[data-fold="delivery-fill-gaps"]')).toBeVisible()

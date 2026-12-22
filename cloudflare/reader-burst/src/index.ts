@@ -12,6 +12,7 @@ import { DurableObject } from "cloudflare:workers";
 import { SUMMARY_MODEL, courseTextPage, summarise } from "./summary.ts";
 import { startKeepAlive } from "./keepalive.ts";
 import { AWARD_TIMEOUT_MS, readAward } from "./award.ts";  // PR B: route scholarship_award_v1 (stored page text, model gateway)
+import { requestFingerprint, sign } from "../container/ops/op-contract.ts";  // Untether-Core C1: the signed answer of /ops-v1
 import { UNIFINDER_TIMEOUT_MS, authorItem } from "./unifinder.ts";  // PR I: route unifinder_v1 (stored page texts, model gateway)
 
 type Env = { READER_CONTAINER: DurableObjectNamespace<ReaderContainer>; READER_BURST_SIGNING_KEY: string; READER_SLOTS: string; IDLE_MS: string; MAX_BODY_BYTES: string; MAX_PAGES: string; SIG_SKEW_S: string;
@@ -96,7 +97,9 @@ export default {
     // s1580 (DR-1, C36): POST /jobs/<id>/restart, signed the same way: kills the slot's container and resets its Durable Object; the job resumes
     // from its checkpoint at the next alarm
     const isRestart = req.method === "POST" && /^\/jobs\/[0-9a-f-]{36}\/restart$/.test(url.pathname);
-    if (!isStatus && !isRestart && (req.method !== "POST" || !["/process", "/fields-v1", "/jobs"].includes(url.pathname))) return refuse(404, "NOT_FOUND");
+    // Untether-Core C1: POST /ops-v1, one read operation on one stored copy, signed the same way; its answer is signed by this gateway
+    const isOp = req.method === "POST" && url.pathname === "/ops-v1";
+    if (!isStatus && !isRestart && !isOp && (req.method !== "POST" || !["/process", "/fields-v1", "/jobs"].includes(url.pathname))) return refuse(404, "NOT_FOUND");
     const rid = req.headers.get("x-ss-request-id") || "", ts = Number(req.headers.get("x-ss-ts") || 0), slot = req.headers.get("x-ss-slot") || "";
     const bodySha = (req.headers.get("x-ss-body-sha256") || "").toLowerCase(), sig = (req.headers.get("x-ss-signature") || "").toLowerCase();
     if (!env.READER_BURST_SIGNING_KEY) return refuse(503, "NOT_CONFIGURED", rid);
@@ -201,9 +204,19 @@ export class ReaderContainer extends DurableObject<Env> {
       await this.bindBuild();  // s1999
       this.starting ??= this.ready(idleMs).finally(() => { this.starting = null });
       await this.starting;
-      const r = await this.ctx.container!.getTcpPort(PORT).fetch("http://reader" + (route === "/fields-v1" ? "/fields-v1" : "/process"), {
+      const r = await this.ctx.container!.getTcpPort(PORT).fetch("http://reader" + (route === "/fields-v1" || route === "/ops-v1" ? route : "/process"), {
         method: "POST", body, headers: { "x-ss-request-id": rid, "x-ss-source-sha256": sourceSha, "x-ss-max-pages": String(maxPages) },
       });
+      // Untether-Core C1: an operation's answer is signed here with the gateway's key (the container holds none); the trusted caller verifies it
+      // with its copy, so a changed byte of the result, its spans, evidence, rules or build fails verification
+      if (route === "/ops-v1") {
+        // the answer must name the exact request this gateway forwarded (PC 06:16): anything else is refused, never signed
+        const answer = await r.json();
+        let expected = "";
+        try { expected = await requestFingerprint(JSON.parse(new TextDecoder().decode(body))); } catch { /* an unreadable body has no fingerprint */ }
+        if (!expected || answer?.request?.fingerprint !== expected) return refuse(502, "OP_REQUEST_MISMATCH", rid);
+        return Response.json(await sign(answer, this.env.READER_BURST_SIGNING_KEY), { status: r.status });
+      }
       return new Response(r.body, { status: r.status, headers: { "content-type": "application/json" } });
     } catch (e) {
       return refuse(502, String((e as Error).message || "CONTAINER_ERROR").slice(0, 80), rid);

@@ -35,6 +35,7 @@ const STATE_LABEL={queued:'Waiting',waiting:'Waiting',ai:'With AI',leased:'With 
 const pct=(n,t)=>t?Math.round(n/t*1000)/10:null
 const fmtPct=v=>v==null?'—':`${v}%`
 
+// COORD-S1 UI-19 (20 Dec 2026): part 'measures' is now the fold Settings › Pipeline settings › Field targets and checks (Coverage › Attributes is retired).
 // SS-020 step 4 (Decision 269, 3 Nov 2026): part 'measures' (Coverage › Attributes) shows the read-only measures, with each stalled field linking
 // to Layer 2/3 › Enrich fields with its country and field; part 'run' (Enrich fields) holds Stalled fields with Fill now and Release holds, and
 // Fill the gaps (standing queue); part 'pdesc' (Enrich fields) holds Provider descriptions. Same reads, writes and role checks as before.

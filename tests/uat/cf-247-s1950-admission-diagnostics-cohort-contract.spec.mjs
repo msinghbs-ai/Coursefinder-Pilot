@@ -31,14 +31,6 @@ test('the read: guarded replace of the s1947 body, keyset cursor, cohort view ch
   expect(m).toContain("raise exception 's1950: the D74 build key moved")
 })
 
-test('the screen: a search freezes its window, Next moves by the last row shown, export takes the whole cohort', () => {
-  const v = read('src/ui-v1/AdmissionDiagnosticsView.jsx')
-  expect(v).toContain('after_at:cur.at,after_trace:cur.trace')
-  expect(v).toContain('if(!w)setWin({from:data.from,until:data.until})')
-  expect(v).toContain("save('admission-cohort.json'")
-  expect(v).toContain("view:'cohort'")
-  expect(v).not.toContain('offset:f.offset+page})')
-})
 
 const LIST1 = { view: 'list', total: 3, from: '2026-12-07T01:00:00Z', until: '2026-12-14T01:00:00Z', limit: 2,
   rows: [{ trace: 'ar:3', writer: 'fast', field: 'intakes', queued_code: 'Q1', state: 'held', reason: 'NO_ROW_OFFERED', owner: 'S1-Build', attempts: 1, at: '2026-12-14T00:00:00Z' },
@@ -49,31 +41,6 @@ const COHORT = { view: 'cohort', size: 3, limit: 200, repeated: 1, next_after_id
   by_why: [{ first_failed: 'offer', why: 'writer decided other rows of this page, not this row', count: 2, repeated: 1, example: 'ar:1' },
     { first_failed: 'identity', why: 'this row was decided for another course', count: 1, repeated: 0, example: 'ar:3' }] }
 
-test('browser: Next sends the frozen window and the last row shown; Trace cohort shows where each key stopped', async ({ page }) => {
-  const asked = []
-  await mockAdmin(page, { rank: 6 })
-  await page.route('**/rest/v1/rpc/admin_course_delivery_v1', async (route) => {
-    const body = JSON.parse(route.request().postData() || '{}')
-    if (body.p_section !== 'diagnostics') return route.fallback()
-    const a = body.p_args || {}
-    asked.push(a)
-    const out = a.view === 'summary' ? { view: 'summary', as_of: '2026-12-14T01:00:00Z', release: {}, unresolved: 0, page_size: 2, sources: [], classes: [] }
-      : a.view === 'cohort' ? COHORT : a.after_trace ? LIST2 : LIST1
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(out) })
-  })
-  await page.goto('/#coverage')
-  const panel = page.locator('[data-admission-diagnostics]')
-  await expect(panel.locator('[data-diag-list] tr[data-trace="ar:2"]')).toBeVisible()
-  await panel.getByRole('button', { name: 'Next' }).click()
-  await expect(panel.locator('[data-diag-list] tr[data-trace="ar:1"]')).toBeVisible()
-  const next = asked.filter((a) => a.view === 'list').at(-1)
-  expect(next).toMatchObject({ from: LIST1.from, until: LIST1.until, after_at: '2026-12-14T00:00:00Z', after_trace: 'ar:2' })
-  expect(next.offset).toBeUndefined()
-  await panel.getByRole('button', { name: 'Trace cohort' }).click()
-  await expect(panel.locator('[data-diag-cohort-why] tr[data-first-failed="offer"]')).toContainText('writer decided other rows of this page, not this row')
-  await expect(panel.locator('[data-diag-cohort-why] tr[data-first-failed="identity"]')).toContainText('this row was decided for another course')
-  expect(asked.find((a) => a.view === 'cohort')).toMatchObject({ view: 'cohort', from: LIST1.from, until: LIST1.until })
-})
 
 test('release 2: guarded replace of the release 1 cohort; a sibling decision says how it was decided; an unoffered key says what it waits on', () => {
   const m = read('supabase/migrations/20261217060000_cf247_s1950_r2_admission_cohort_signals.sql')

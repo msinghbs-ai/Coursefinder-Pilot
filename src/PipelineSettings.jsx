@@ -8,7 +8,7 @@
 // tested on the holdout and switched on separately, never edited in place here. v2.15.252: Layer 3 section removed (retired).
 // Read: public.admin_pipeline_settings_read() (Pipeline Operator and above); write: admin_pipeline_settings_write(key,
 // value) (Platform Admin) — migrations 20261003001200 (cron helper), 20261003001210 (read), 20261003001230 (write).
-import React,{useEffect,useState}from'react'
+import React,{Suspense,lazy,useEffect,useState}from'react'
 import{Save,Sliders}from'lucide-react'
 import{supabase}from'./lib/supabase'
 import{Button,Loading,SectionTitle,fmtDateTime}from'./ui-kit'
@@ -17,6 +17,9 @@ import SettingsRegister from'./SettingsRegister'
 import KeyControls from'./ui-v1/KeyControls.jsx' // v1.2 Slice 2: the most-changed limits and switches first
 import InstitutionTypeRules from'./InstitutionTypeRules'
 import{plainError}from'./lib/errors'
+// COORD-S1 UI-19 (20 Dec 2026): the three controls of the retired Coverage › Attributes tab (field targets, cross-check decisions, delivery wording),
+// moved unchanged: the same component, reads, writes, role checks and help text. They load only when the fold is opened.
+const FieldCoverage=lazy(()=>import('./ui-v1/FieldCoverageView.jsx'))
 
 const errText=e=>plainError(e) // v2.15.341 (UI audit Phase 0): one plain reading, no internals
 const ATTRS=[['official_url','Official page'],['english','English'],['intakes','Intakes'],['tuition','Tuition']]
@@ -33,7 +36,8 @@ function NumberRow({label,help,value,min,max,step=1,unit,can,onSave,busy,confirm
       :<strong className="ps-value">{value==null?'—':fmtNumber(Number(value))}{unit?` ${unit}`:''}</strong>}</div></div>
 }
 
-export default function PipelineSettings({onError}){
+export default function PipelineSettings({rank=0,onError}){
+  const[fieldChecks,setFieldChecks]=useState(false)
   const[s,setS]=useState(null),[err,setErr]=useState(''),[busy,setBusy]=useState(false),[saved,setSaved]=useState(''),[advN,setAdvN]=useState(null)
   const load=async()=>{setErr('');const{data,error}=await supabase.rpc('admin_pipeline_settings_read');if(error)throw error;setS(data)}
   useEffect(()=>{load().catch(e=>{setErr(errText(e));onError?.(errText(e))})},[])
@@ -77,6 +81,11 @@ export default function PipelineSettings({onError}){
       <NumberRow label="Firecrawl safety reserve" help="The pipeline stops when this many credits are left, so the account never runs dry. Changed on Scrapers & fetchers › Firecrawl." value={bg.firecrawl_stop_at_remaining} min={0} max={100000} unit="credits" can={false} busy={busy} onSave={()=>{}}/>
       {bg.firecrawl_by_purpose&&<p className="ps-note">By purpose: {Object.entries(bg.firecrawl_by_purpose).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${k} ${fmtNumber(Number(v))}`).join(' · ')}</p>}
     </section>
+
+    <details className="ps-advanced" data-fold="field-targets-checks" data-field-targets-checks onToggle={e=>{if(e.currentTarget.open)setFieldChecks(true)}}>
+      <summary><strong>Field targets and checks</strong> <small>every field's target by country, cross-check differences, and delivery wording</small></summary>
+      {fieldChecks&&<Suspense fallback={<Loading label="Loading every field…"/>}><FieldCoverage part="measures" rank={rank} onError={onError}/></Suspense>}
+    </details>
 
     <details className="ps-advanced" data-advanced-keys><summary><strong>Advanced System Keys</strong> <small data-advanced-count>{advN==null?'':`(${fmtNumber(advN)})`}</small> <small>every low-level setting, searchable by name or key</small></summary>
       <SettingsRegister onError={onError} onCount={setAdvN}/>

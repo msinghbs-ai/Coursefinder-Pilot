@@ -23,12 +23,12 @@ Read and search the catalogue: courses, providers, campuses, scholarships, entry
 
 ## 4. Pages you can open
 
-- **Courses**
+- **Courses**: Courses
 - **Providers**: Providers, Campuses
 - **Scholarships**: Scholarships
 - **Entry requirements**: Provider entry matrix, Course entry requirements, Sources, reads and holds, Resolution inspection
 - **Rankings & statistics**: Overview, Compare, Datasets
-- **Coverage & completeness**: Courses, Attributes
+- **Coverage & completeness**
 - **Provider contacts**
 - **Guides**: Platform guide, Role guides
 
