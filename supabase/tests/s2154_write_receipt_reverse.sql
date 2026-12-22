@@ -42,7 +42,7 @@ begin
   -- (4) each receipt: reversed when the newest signed read of its written row's own bytes no longer gives the written amount; refused
   --     no_fault_proved when it still does (the route never withdraws a value the page still proves)
   for e in select x.id, x.detail,
-                  (select r.output ->> 'fee_status' = 'read' and r.output #>> '{fee,amount}' = x.detail #>> '{after,amount}'
+                  (select r.output ->> 'fee_status' = 'read' and (r.output #>> '{fee,amount}')::numeric = (x.detail #>> '{after,amount}')::numeric
                      from pipeline.reader_job_results r join pipeline.evidence_artifacts a on a.id = r.evidence_id and r.evidence_sha256 = a.content_hash
                     where r.evidence_id = (x.detail #>> '{after,evidence_id}')::uuid and r.route = 'fields_v1' and r.status = 'ok'
                       and exists (select 1 from pipeline.reader_job_items it where it.job_id = r.job_id and it.evidence_id = r.evidence_id and it.route = r.route
