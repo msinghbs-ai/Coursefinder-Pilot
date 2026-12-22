@@ -151,21 +151,24 @@ test('C0: no host, code, title or word of a university in the operation; the GOL
 
 // Guards: UI-6 B C1 proof of the actual operation (QA-1 11:14 evidence gate, applied to the link operation)
 test('pinned runner: dispatched answers decide; a refusal, a different basis or a reading reason that differs fails; a dispatcher reason needs no reading reason', async () => {
-  const { runLedger, caseSet } = await import('../../cloudflare/reader-burst/test/c1/pinned-link-compare.mjs')
+  const { runLedger, caseSet, pinManifest } = await import('../../cloudflare/reader-burst/test/c1/pinned-link-compare.mjs')
   const page = html({ body: 'CRICOS code: 012345A.' })
   const keys = { 'all.official_link_bases': BASES_ALL }
-  const base = { evidence_id: 'ev-1', text: page, content_type: 'text/html', facts: FACTS(), keys }
+  const base = { evidence_id: 'ev-1', evidence_sha256: sha(page), text: page, content_type: 'text/html', facts: FACTS(), keys }
   const cases = [{ ...base, today: { url: FACTS().source_url, basis: 'cricos_code', reason: 'ROW_VERIFIED' } },
     { ...base, evidence_id: 'ev-2', facts: FACTS({ source_url: 'https://elsewhere.example.org/x' }), today: { url: 'https://elsewhere.example.org/x', basis: 'cricos_code', reason: 'LINK_NOT_OWN_HOST' } },
     { ...base, evidence_id: 'ev-3', today: { url: FACTS().source_url, basis: 'cricos_code', reason: 'MANUAL_LOCK' } }]
-  const good = await runLedger(cases, { O, pinned: caseSet(cases).digest })
+  expect(caseSet(cases).ok).toBe(true)
+  const pin = await pinManifest(cases)
+  const pinned = async (x) => runLedger(x, { O, pinned: await pinManifest(x) })
+  const good = await runLedger(cases, { O, pinned: pin })
   expect(good.rows.map((r) => [r.equal, r.backed])).toEqual([[true, true], [true, true], [true, true]])
   expect(good.status).toBe(0)
-  expect((await runLedger([{ ...cases[0], today: { ...cases[0].today, basis: 'exact_title' } }], { O })).status).toBe(1)
-  expect((await runLedger([{ ...cases[1], today: { ...cases[1].today, reason: 'LINK_QUERY_PAGE' } }], { O })).status).toBe(1)
-  const refused = await runLedger([{ ...cases[0], keys: { 'all.official_link_bases': ['near_title'] } }], { O })
+  expect((await pinned([{ ...cases[0], today: { ...cases[0].today, basis: 'exact_title' } }])).status).toBe(1)
+  expect((await pinned([{ ...cases[1], today: { ...cases[1].today, reason: 'LINK_QUERY_PAGE' } }])).status).toBe(1)
+  const refused = await pinned([{ ...cases[0], keys: { 'all.official_link_bases': ['near_title'] } }])
   expect(refused.rows[0]).toMatchObject({ equal: false, dispatched: false, answer: { refusal: 'RULE_VALUE_INVALID' } })
-  expect((await runLedger([...cases, cases[0]], { O })).status).toBe(2)
+  expect((await runLedger([...cases, cases[0]], { O, pinned: pin })).status).toBe(2)
   expect((await runLedger(cases, { O, pinned: '0'.repeat(64) })).status).toBe(2)
 })
 

@@ -10,7 +10,7 @@ import fs from 'node:fs'
 import crypto from 'node:crypto'
 import { loadOps } from '../../cloudflare/reader-burst/test/c1/fee-compare.mjs'
 import { BAND_WORDS, CASES, RULES, loadToday } from '../../cloudflare/reader-burst/test/c1/list-corpus.mjs'
-import { caseSet, runLedger } from '../../cloudflare/reader-burst/test/c1/pinned-list-compare.mjs'
+import { caseSet, runLedger, pinManifest } from '../../cloudflare/reader-burst/test/c1/pinned-list-compare.mjs'
 
 const OPS = 'cloudflare/reader-burst/container/ops'
 const KEY = 'test-only-signing-key'  // the gateway's secret in production; a fixed test value here
@@ -157,10 +157,13 @@ test('C0: no catalogue value in the operation (RULE 0 §5 and §7); it fetches n
 })
 
 test('pinned runner: the case set is checked whole first; dispatched answers decide; today\'s readers agree or are classified; a difference or a refusal fails', async () => {
-  const cases = CASES.map(([id, text, type]) => ({ evidence_id: id, text, content_type: type, keys: RULES, band_words: BAND_WORDS, ...(id === 'entities' ? { site_host: 'example.invalid' } : {}) }))
+  const cases = CASES.map(([id, text, type]) => ({ evidence_id: id, evidence_sha256: sha(text), text, content_type: type, keys: RULES, band_words: BAND_WORDS, ...(id === 'entities' ? { site_host: 'example.invalid' } : {}) }))
   const set = caseSet(cases)
   expect(set.ok).toBe(true)
-  const ok = await runLedger(cases, { O, T, pinned: set.digest })
+  const pin = await pinManifest(cases, { T })
+  const ok = await runLedger(cases, { O, T, pinned: pin })
+  // each case below is pinned as it is, with the readers it runs under (PC 22 Dec 10:16, R133: a run is never unpinned)
+  const pinned = async (x, t = T) => runLedger(x, { O, T: t, pinned: await pinManifest(x, { T: t }) })
   expect(ok.status).toBe(0)
   expect(ok.rows).toHaveLength(CASES.length)
   for (const row of ok.rows) {
@@ -174,16 +177,16 @@ test('pinned runner: the case set is checked whole first; dispatched answers dec
   expect(ok.rows.find((r) => r.evidence_id === 'bands').band_runs_checked).toBe(2)
   expect(ok.rows.find((r) => r.evidence_id === 'entities').central_candidates).toEqual([])
   expect((await runLedger(cases, { O, T, pinned: 'not-the-set' })).status).toBe(2)
-  expect((await runLedger([...cases, cases[0]], { O, T })).status).toBe(2)
-  expect((await runLedger([{ evidence_id: 'x', text: 'y' }], { O, T })).status).toBe(2)
-  const refused = await runLedger([{ ...cases[0], content_type: 'application/pdf' }], { O, T })
+  expect((await runLedger([...cases, cases[0]], { O, T, pinned: pin })).status).toBe(2)
+  expect((await runLedger([{ evidence_id: 'x', text: 'y' }], { O, T, pinned: pin })).status).toBe(2)
+  const refused = await pinned([{ ...cases[0], content_type: 'application/pdf' }])
   expect(refused.status).toBe(1)
   expect(refused.rows[0]).toMatchObject({ equal: false, note: 'CONTENT_TYPE_UNSUPPORTED' })
   // a reader that disagrees fails the case: an award today names otherwise; a band run today finds that C1 does not cut
-  const awardOff = await runLedger([cases.find((c) => c.evidence_id === 'coded-awards')], { O, T: { ...T, awardSections: (...a) => T.awardSections(...a).map((x) => ({ ...x, name: 'Another name entirely' })) } })
+  const awardOff = await pinned([cases.find((c) => c.evidence_id === 'coded-awards')], { ...T, awardSections: (...a) => T.awardSections(...a).map((x) => ({ ...x, name: 'Another name entirely' })) })
   expect(awardOff.status).toBe(1)
   expect(awardOff.rows[0].note).toContain('is not this item\'s words')
-  const bandOff = await runLedger([cases.find((c) => c.evidence_id === 'bands')], { O, T: { ...T, htmlToText: (h) => T.htmlToText(h) + ' listening and speaking only' } })
+  const bandOff = await pinned([cases.find((c) => c.evidence_id === 'bands')], { ...T, htmlToText: (h) => T.htmlToText(h) + ' listening and speaking only' })
   expect(bandOff.status).toBe(1)
   expect(bandOff.rows[0].note).toBe('the band run is not C1 parts')
 })

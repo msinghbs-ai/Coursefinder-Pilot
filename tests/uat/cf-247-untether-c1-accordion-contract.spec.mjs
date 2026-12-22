@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import crypto from 'node:crypto'
 import { loadOps } from '../../cloudflare/reader-burst/test/c1/fee-compare.mjs'
 import { CASES, HEADING_RULES, loadToday, page, det, aria } from '../../cloudflare/reader-burst/test/c1/accordion-corpus.mjs'
-import { runLedger, caseSet, compare } from '../../cloudflare/reader-burst/test/c1/pinned-accordion-compare.mjs'
+import { runLedger, caseSet, compare, pinManifest } from '../../cloudflare/reader-burst/test/c1/pinned-accordion-compare.mjs'
 
 const OPS = 'cloudflare/reader-burst/container/ops'
 const KEY = 'test-only-signing-key'  // the gateway's secret in production; a fixed test value here
@@ -121,17 +121,19 @@ test('today\'s accordion reader on the same bytes: equal, or a classified (a) di
 })
 
 test('pinned runner: the case set is checked whole first; dispatched answers decide; a refusal fails; equal or classified passes', async () => {
-  const cases = CASES.map(([id, text]) => ({ evidence_id: id, text, content_type: 'text/html', keys: HEADING_RULES }))
+  const cases = CASES.map(([id, text]) => ({ evidence_id: id, evidence_sha256: sha(text), text, content_type: 'text/html', keys: HEADING_RULES }))
   const set = caseSet(cases)
   expect(set.ok).toBe(true)
-  const ok = await runLedger(cases, { O, T, pinned: set.digest })
+  const pin = await pinManifest(cases, { T })
+  const ok = await runLedger(cases, { O, T, pinned: pin })
   expect(ok.status).toBe(0)
   expect(ok.rows).toHaveLength(CASES.length)
   for (const row of ok.rows) expect(Object.keys(row)).toEqual(expect.arrayContaining(['op', 'evidence_id', 'sha256', 'baseline_reader', 'baseline_output_digest', 'c1_output_digest', 'equal', 'class', 'note']))
   expect((await runLedger(cases, { O, T, pinned: 'not-the-set' })).status).toBe(2)
-  expect((await runLedger([...cases, cases[0]], { O, T })).status).toBe(2)
-  expect((await runLedger([{ evidence_id: 'x', text: 'y' }], { O, T })).status).toBe(2)
-  const refused = await runLedger([{ ...cases[0], content_type: 'application/pdf' }], { O, T })
+  expect((await runLedger([...cases, cases[0]], { O, T, pinned: pin })).status).toBe(2)
+  expect((await runLedger([{ evidence_id: 'x', text: 'y' }], { O, T, pinned: pin })).status).toBe(2)
+  const pdf = [{ ...cases[0], content_type: 'application/pdf' }]
+  const refused = await runLedger(pdf, { O, T, pinned: await pinManifest(pdf, { T }) })
   expect(refused.status).toBe(1)
   expect(refused.rows[0]).toMatchObject({ equal: false, class: null, note: 'CONTENT_TYPE_UNSUPPORTED' })
 })

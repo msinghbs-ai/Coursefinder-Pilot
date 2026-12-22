@@ -9,21 +9,31 @@
 //     last part the start of one (the C1 part keeps the words after it, a full stop for example).
 //   - central.ts reads a site map's link list, never a page's list: its candidates from the C1 items' links are recorded, never failed.
 // For each stored page S1-Build saves a local case file (kept out of the repository: it holds a university's page) with: evidence_id, the stored
-// text, its content type, the keys (english.band_list_connectors, all.section_heading_patterns), and optionally band_words, base_url and site_host,
-// then
-//   node cloudflare/reader-burst/test/c1/pinned-list-compare.mjs cases.json > ledger.jsonl   (C1_LIST_CASESET=<digest> pins the set)
-// The case set is checked whole first (exit 2, NOT_RUN, when it is incomplete, duplicated or not the pinned one). Each case is decided by the
+// text, its content type, the keys (english.band_list_connectors, all.section_heading_patterns), the signed evidence_sha256 of the stored copy, and
+// optionally the field (english), band_words, base_url and site_host. Pin the set (Programme Control 22 Dec 2026 10:16 and 11:16, R133): per case the
+// signed evidence SHA-256 and the stored text's, and a digest of the content type, the field, the keys, the band words, the base URL, the site host
+// (each pinned, null when the case has none), the rules and input as dispatched and today's readings of the same bytes (the legacy baseline: the coded
+// list awards and the band-list runs); globally the C1 build and the baseline readers' sources:
+//   node cloudflare/reader-burst/test/c1/pinned-list-compare.mjs --pin cases.json > manifest.json
+//   C1_LIST_MANIFEST=manifest.json C1_LIST_CASESET=<its digest> node cloudflare/reader-burst/test/c1/pinned-list-compare.mjs cases.json > ledger.jsonl
+// The case set is checked whole first (exit 2, NOT_RUN, ok false: no manifest (a null pin), an incomplete one, a missing or blank evidence hash, an
+// incomplete or duplicated set, or a fixture or baseline output that differs from the manifest in any pinned field, the fields named). Each case is decided by the
 // dispatched answer (inline_scope all_blocks, so every paragraph is offered as the database reads every window): a refusal fails it;
 // unbacked_values must be explicitly empty; every span must re-slice from the stored text to its words.
 import fs from 'node:fs'
-import crypto from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { loadOps } from './fee-compare.mjs'
 import { loadToday } from './list-corpus.mjs'
+import { sha, canon, evidenceHashProblems, fixtureDigest, caseEntry, buildManifest, opsBuild, sourcesBuild, gate, notRun, cliPin } from './pinned-manifest.mjs'
 
-const sha = (b) => crypto.createHash('sha256').update(b).digest('hex')
-const canon = (v) => Array.isArray(v) ? '[' + v.map(canon).join(',') + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}' : JSON.stringify(v ?? null)
-const NEED = ['evidence_id', 'text', 'content_type', 'keys']
+const NEED = ['evidence_id', 'evidence_sha256', 'text', 'content_type', 'keys']
+export const BASELINE = 'catalogue.ts awardSections; band-list wording of security.ielts_named_block_v1 and security.english_test_named_block_v1'
+export const BASELINE_SOURCES = ['supabase/functions/coverage-sweep/catalogue.ts', 'supabase/functions/coverage-sweep/central.ts', 'supabase/functions/coverage-sweep/extract.ts',
+  'supabase/functions/coverage-sweep/d74-proof.ts']
+/** What the manifest pins for this operation (pinned-manifest.mjs checkManifest). A page-level read: the course, when the case names one, or null. */
+export const SPEC = { harness: 'list', baselineSources: true, identityNullable: ['course_id'],
+  pins: ['content_type', 'field', 'keys', 'band_words', 'base_url', 'site_host', 'rules', 'input', 'expected'] }
+const request = (c) => ({ rules: { field: c.field ?? 'english', keys: c.keys }, input: { inline_scope: 'all_blocks' } })
 const printed = (m) => m.replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/gi, ' ').replace(/&amp;/gi, '&').replace(/\s+/g, ' ').trim()
 const masked = (h) => h.replace(/<!--[\s\S]*?-->|<(script|style|template|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, (m) => ' '.repeat(m.length))
 const CODE = /\b([A-Z]{4}\d{4})\b/  // catalogue.ts CODE: today's award-code form, read here only to find today's list awards
@@ -33,10 +43,39 @@ export function caseSet(cases) {
   if (!Array.isArray(cases) || !cases.length) return { ok: false, reason: 'no cases' }
   const bad = cases.map((c, i) => [i, NEED.filter((k) => c?.[k] === undefined)]).filter(([, m]) => m.length)
   if (bad.length) return { ok: false, reason: 'incomplete', incomplete: bad }
+  const unhashed = evidenceHashProblems(cases)
+  if (unhashed.length) return { ok: false, reason: 'evidence hash missing, blank or not a SHA-256', unhashed }
   const ids = cases.map((c) => c.evidence_id)
   const dup = ids.filter((k, i) => ids.indexOf(k) !== i)
   if (dup.length) return { ok: false, reason: 'duplicated', duplicated: dup }
-  return { ok: true, count: cases.length, digest: sha(canon(cases.map((c) => [c.evidence_id, sha(c.text), canon(c.keys), canon(c.band_words ?? null)]).sort((a, b) => (canon(a) < canon(b) ? -1 : 1)))) }
+  return { ok: true, count: cases.length, digest: fixtureDigest(cases) }
+}
+
+/** The database band-list runs in the case's page text (null when the case names no band words or connectors). */
+function bandRuns(T, c) {
+  const words = c.band_words
+  const conns = (c.keys['english.band_list_connectors'] ?? []).filter((x) => String(x).trim())
+  if (!Array.isArray(words) || !words.length || !conns.length) return null
+  const cnc = '(?:' + words.join('|') + ')', conn = '(' + conns.join('|') + ')'
+  const run = T.pgRegex('(' + cnc + '(?:' + conn + cnc + ')+)', true, true), cut = T.pgRegex(conn, true, true)
+  const text = c.content_type === 'text/html' ? T.htmlToText(c.text) : c.text
+  return { cut, runs: [...text.matchAll(run)].map((m) => m[0]) }
+}
+/** Today's readings of the case's bytes, independent of the operation's answer (the pinned legacy baseline). */
+function baselineOf(T, c) {
+  return { awards: c.content_type === 'text/html' ? T.awardSections(c.text, c.base_url ?? 'https://example.invalid/') : null, band_runs: bandRuns(T, c)?.runs ?? null }
+}
+
+/** The semantic manifest of a complete case set under this build and today's readers (throws on an incomplete set). */
+export async function pinManifest(cases, { T, root } = {}) {
+  const set = caseSet(cases)
+  if (!set.ok) throw Error(`case set ${set.reason}`)
+  T = T ?? await loadToday(root)
+  return buildManifest(SPEC, { build: { ops: opsBuild(root) }, baseline: { reader: BASELINE, sources: sourcesBuild(BASELINE_SOURCES, root) },
+    entries: cases.map((c) => { const { rules, input } = request(c)
+      return caseEntry({ key: String(c.evidence_id), evidence_id: c.evidence_id, evidence_sha256: c.evidence_sha256, text: c.text, identity: { course_id: c.course_id ?? null },
+        pins: { content_type: c.content_type, field: rules.field, keys: c.keys, band_words: c.band_words ?? null, base_url: c.base_url ?? null, site_host: c.site_host ?? null,
+          rules, input, expected: baselineOf(T, c) } }) }) })
 }
 
 /** catalogue.ts's coded list awards against the C1 items. */
@@ -61,38 +100,39 @@ export function compareAwards(T, c, lists) {
 
 /** The database band-list runs against the C1 parts. */
 export function compareBands(T, c, lists) {
-  const words = c.band_words
-  const conns = (c.keys['english.band_list_connectors'] ?? []).filter((x) => String(x).trim())
-  if (!Array.isArray(words) || !words.length || !conns.length) return { checked: 0, diffs: [] }
-  const cnc = '(?:' + words.join('|') + ')', conn = '(' + conns.join('|') + ')'
-  const run = T.pgRegex('(' + cnc + '(?:' + conn + cnc + ')+)', true, true), cut = T.pgRegex(conn, true, true)
-  const text = c.content_type === 'text/html' ? T.htmlToText(c.text) : c.text
+  const b = bandRuns(T, c)
+  if (!b) return { checked: 0, diffs: [] }
+  const { cut } = b
   const seqs = lists.flatMap((l) => (l.kind === 'inline' ? [l.items.map((x) => x.text)] : l.items.filter((x) => x.parts).map((x) => x.parts.map((p) => p.text))))
   let checked = 0
   const diffs = []
-  for (const m of text.matchAll(run)) {
+  for (const m0 of b.runs) {
     checked++
-    const parts = m[0].split(cut).filter((x, i) => i % 2 === 0).map(fold)
+    const parts = m0.split(cut).filter((x, i) => i % 2 === 0).map(fold)
     const hit = seqs.some((s) => s.some((_, k) => k + parts.length <= s.length && fold(s[k]).toLowerCase().endsWith(parts[0].toLowerCase())
       && parts.slice(1).every((p, j) => { const w = fold(s[k + 1 + j]).toLowerCase(); return j === parts.length - 2 ? w.startsWith(p.toLowerCase()) : w === p.toLowerCase() })))
-    if (!hit) diffs.push({ run: m[0].slice(0, 80), cls: null, why: 'the band run is not C1 parts' })
+    if (!hit) diffs.push({ run: m0.slice(0, 80), cls: null, why: 'the band run is not C1 parts' })
   }
   return { checked, diffs }
 }
 
-export async function runLedger(cases, { O, T, pinned = null } = {}) {
+/** `pinned` is the whole manifest (pinManifest); a null pin, an incomplete manifest or a fixture that differs from it is NOT_RUN (status 2). */
+export async function runLedger(cases, { O, T, pinned = null, root } = {}) {
+  if (pinned === null || pinned === undefined) return notRun('unpinned run: a complete pinned manifest is required (the pin is null)')
   const set = caseSet(cases)
-  if (!set.ok) return { status: 2, rows: [], error: `NOT_RUN: case set ${set.reason}`, set }
-  if (pinned && pinned !== set.digest) return { status: 2, rows: [], error: 'NOT_RUN: the case set is not the pinned one', set }
+  if (!set.ok) return notRun(`case set ${set.reason}`, { set })
+  T = T ?? await loadToday(root)
+  const g = gate(SPEC, pinned, await pinManifest(cases, { T, root }))
+  if (!g.ok) return notRun(g.reason, { set, missing: g.missing, differs: g.differs })
   O = O ?? await loadOps()
-  T = T ?? await loadToday()
+  const build = `pinned-comparison@${pinned.build.ops}`
   const rows = []
   let failures = 0
   for (const c of cases) {
-    const rules = { field: c.field ?? 'english', keys: c.keys }
+    const { rules, input } = request(c)
     const a = await O.ops.runOp({ op: 'list', op_version: 1, job_id: 'pinned-comparison', item_id: c.evidence_id,
-      evidence: { evidence_id: c.evidence_id, sha256: sha(c.text), content_type: c.content_type, text: c.text }, rules, rule_digest: sha(O.contract.canonicalJson(rules)), input: { inline_scope: 'all_blocks' } },
-      { build: 'pinned-comparison', maxBytes: 1 << 26, maxPages: 1 })
+      evidence: { evidence_id: c.evidence_id, sha256: sha(c.text), content_type: c.content_type, text: c.text }, rules, rule_digest: sha(O.contract.canonicalJson(rules)), input },
+      { build, maxBytes: 1 << 26, maxPages: 1 })
     let equal = false, cls = null, note = a.refusal ?? 'not dispatched', backed = false, resliced = false, awards = null, bands = null, central = null
     if (a.ok === true) {
       backed = Array.isArray(a.unbacked_values) && a.unbacked_values.length === 0
@@ -110,18 +150,22 @@ export async function runLedger(cases, { O, T, pinned = null } = {}) {
       }
     }
     if (!(equal || cls) || !backed || !resliced) failures++
-    rows.push({ op: 'list', evidence_id: c.evidence_id, sha256: sha(c.text), baseline_reader: 'catalogue.ts awardSections; band-list wording of security.ielts_named_block_v1 and security.english_test_named_block_v1',
+    rows.push({ op: 'list', evidence_id: c.evidence_id, evidence_sha256: c.evidence_sha256, sha256: sha(c.text), manifest: pinned.digest, baseline_reader: BASELINE,
       baseline_output_digest: sha(canon([awards, bands])), c1_output_digest: a.ok === true ? sha(canon(a.result.lists.map((l) => [l.kind, l.heading, l.items.map((x) => [x.text, x.level, x.parent, (x.parts ?? []).map((p) => p.text)])]))) : null,
       equal, class: cls, note, backed, resliced, case_set: set.digest, awards_checked: awards?.checked ?? null, band_runs_checked: bands?.checked ?? null, central_candidates: central,
       answer: { ok: a.ok === true, refusal: a.refusal ?? null, key: a.key ?? null, lists: a.result?.lists?.length ?? null, matched: a.result?.matched ?? null, complete: a.result?.complete ?? null, unbacked_values: a.unbacked_values ?? null } })
   }
-  return { status: failures ? 1 : 0, rows, set }
+  return { ok: failures === 0, status: failures ? 1 : 0, rows, set, manifest: pinned.digest }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const r = await runLedger(JSON.parse(fs.readFileSync(process.argv[2], 'utf8')), { pinned: process.env.C1_LIST_CASESET || null })
-  if (r.error) console.error(r.error + (r.set ? ' ' + JSON.stringify(r.set) : ''))
-  else console.error(JSON.stringify({ case_set: r.set.digest, cases: r.set.count }))
+  const pinOnly = process.argv[2] === '--pin'
+  const cases = JSON.parse(fs.readFileSync(process.argv[pinOnly ? 3 : 2], 'utf8'))
+  if (pinOnly) { console.log(JSON.stringify(await pinManifest(cases), null, 1)); process.exit(0) }
+  const p = cliPin('LIST')
+  const r = p.error ? { status: 2, rows: [], error: p.error } : await runLedger(cases, { pinned: p.pinned })
+  if (r.error) console.error(r.error + ' ' + JSON.stringify({ set: r.set, missing: r.missing, differs: r.differs }))
+  else console.error(JSON.stringify({ case_set: r.set.digest, manifest: r.manifest, cases: r.set.count }))
   for (const row of r.rows) console.log(JSON.stringify(row))
   process.exit(r.status)
 }
