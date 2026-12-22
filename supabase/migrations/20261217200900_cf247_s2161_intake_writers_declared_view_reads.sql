@@ -110,10 +110,10 @@ stable
 security definer
 set search_path to ''
 as $fn$
-declare g pipeline.coverage_course_pages; v_pv jsonb; v_pre text;
+declare g pipeline.coverage_course_pages; v_pv jsonb; v_pre text; v_yr text; v_slug text; x record;
 begin
-  select * into g from pipeline.coverage_course_pages x where x.course_id = p_course and x.status = 'bound' and x.evidence_id is not null
-   order by x.bound_at desc nulls last limit 1;
+  select * into g from pipeline.coverage_course_pages b where b.course_id = p_course and b.status = 'bound' and b.evidence_id is not null
+   order by b.bound_at desc nulls last limit 1;
   if g.course_id is null or nullif(btrim(coalesce(g.url, '')), '') is null then return; end if;
   select v.mapping -> 'page_view' into v_pv
     from pipeline.mapping_module_state s join pipeline.uni_adapter_mapping_versions v on v.provider_id = s.provider_id and v.version = s.active_version
@@ -124,15 +124,27 @@ begin
                 then 'https://' || lower(coalesce(substring(g.url from '^https?://([^/?#]+)'), '')) || lower(coalesce(substring(v_pv ->> 'template' from '^([^{]*)'), ''))
                 else regexp_replace(lower(split_part(split_part(g.url, '#', 1), '?', 1)), '^http://', 'https://') end;
   if v_pre !~ '^https://[^/]+/' then return; end if;
-  return query
+  -- the bound link's last path segment (the year segment rule applied as in security.d74_same_course_page_v2): every view copy's path holds it
+  v_yr := coalesce(security.reader_rule_v1(g.provider_id, 'all', 'path_year_segment', to_jsonb('exact'::text)) #>> '{}', 'exact');
+  v_slug := substring((select case when v_yr = 'ignored' then regexp_replace(b.p, '/20[0-9]{2}$', '') else b.p end  -- fixed: a year path segment is four digits
+                         from (select regexp_replace(lower(coalesce(substring(split_part(split_part(g.url, '#', 1), '?', 1) from '^https?://[^/?#]+(/[^?#]*)'), '')), '/+$', '') p) b)
+                      from '/([^/]+)$');
+  if v_slug is null then return; end if;
+  -- newest first; the first read that security.intake_view_bound_course_v1 names for this course is returned
+  for x in
     select r.job_id, r.evidence_id, r.output, r.recorded_at
       from pipeline.evidence_artifacts e
       join pipeline.reader_job_results r on r.evidence_id = e.id and r.route = 'fields_v1' and r.status = 'ok' and r.evidence_sha256 = e.content_hash
-     where lower(e.source_url) like replace(replace(replace(v_pre, '\', '\\'), '%', '\%'), '_', '\_') || '%'
+     where lower(e.source_url) ~>=~ v_pre and lower(e.source_url) ~<~ (v_pre || chr(1114111))  -- fixed: the highest code point closes the prefix range
+       and position('/' || v_slug || '/' in regexp_replace(lower(split_part(split_part(e.source_url, '#', 1), '?', 1)), '/+$', '') || '/') > 0
        and e.id is distinct from g.evidence_id
-       and security.intake_view_bound_course_v1(r.job_id, r.evidence_id, r.output) = p_course
      order by r.recorded_at desc
-     limit 1;
+  loop
+    if security.intake_view_bound_course_v1(x.job_id, x.evidence_id, x.output) = p_course then
+      job_id := x.job_id; evidence_id := x.evidence_id; output := x.output; recorded_at := x.recorded_at;
+      return next; return;
+    end if;
+  end loop;
 end $fn$;
 revoke all on function security.intake_view_reads_v1(uuid) from public, anon, authenticated;
 comment on function security.intake_view_reads_v1(uuid) is 'CF-247 s2161 (release 142): the newest signed fields_v1 read of a course''s declared-view copies (security.intake_view_bound_course_v1 names the course), one row or none.';
