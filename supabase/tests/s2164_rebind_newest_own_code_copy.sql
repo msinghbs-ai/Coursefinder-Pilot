@@ -9,10 +9,10 @@
 -- A missing prerequisite fails the test (s2164-setup). Ends with CF-DBTEST-PASSED. Everything is rolled back. No temporary table.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
-declare v_n int := 0; v_diff int := 0; v_ctl int := 0; c record; v_res text; v_g record; v_ev uuid; v_bad text := '';
+declare v_n int := 0; v_diff int := 0; v_ctl int := 0; q record; v_res text; v_g record; v_ev uuid; v_bad text := '';
 begin
   -- (1) and (2): a spread sample of the courses with a newer own-code copy filed under the university
-  for c in
+  for q in
     with b as (
       select g.course_id, g.url, c.provider_id pid, upper(c.course_code) code, coalesce(be.captured_at, be.created_at) bound_at
         from pipeline.coverage_course_pages g join catalogue.courses c on c.id = g.course_id
@@ -41,24 +41,24 @@ begin
      order by md5(b.course_id::text) limit 30  -- fixed: a spread sample keeps the proof inside the statement limit
   loop
     v_n := v_n + 1;
-    if c.old_ev is distinct from c.new_ev then v_diff := v_diff + 1; end if;
-    v_res := security.course_page_rebind_v2(c.course_id, c.url, 'cricos_code', 's2164 rolled-back test');
-    select * into v_g from pipeline.coverage_course_pages g where g.course_id = c.course_id;
-    if v_g.evidence_id is distinct from c.new_ev or v_g.identity_basis is distinct from 'cricos_code' or v_g.read_status is distinct from 'read'
+    if q.old_ev is distinct from q.new_ev then v_diff := v_diff + 1; end if;
+    v_res := security.course_page_rebind_v2(q.course_id, q.url, 'cricos_code', 's2164 rolled-back test');
+    select * into v_g from pipeline.coverage_course_pages g where g.course_id = q.course_id;
+    if v_g.evidence_id is distinct from q.new_ev or v_g.identity_basis is distinct from 'cricos_code' or v_g.read_status is distinct from 'read'
        or v_g.status is distinct from 'bound' then
-      raise exception '(2) course % bound to % (% %), expected the newest own-code copy %: %', c.course_id, v_g.evidence_id, v_g.identity_basis, v_g.read_status, c.new_ev, v_res;
+      raise exception '(2) course % bound to % (% %), expected the newest own-code copy %: %', q.course_id, v_g.evidence_id, v_g.identity_basis, v_g.read_status, q.new_ev, v_res;
     end if;
-    if position(c.new_ev::text in v_res) = 0 then raise exception '(2) the answer does not name the copy: %', v_res; end if;
-    if not exists (select 1 from pipeline.admin_control_events a where a.area = 'coverage' and a.action = 'rebind' and a.target = 'course: ' || c.course_id
-                     and a.detail->>'evidence_id' = c.new_ev::text and a.detail ? 'captured_at' and a.created_at >= now()) then
-      raise exception '(2) no rebind event names copy % for course %', c.new_ev, c.course_id;
+    if position(q.new_ev::text in v_res) = 0 then raise exception '(2) the answer does not name the copy: %', v_res; end if;
+    if not exists (select 1 from pipeline.admin_control_events a where a.area = 'coverage' and a.action = 'rebind' and a.target = 'course: ' || q.course_id
+                     and a.detail->>'evidence_id' = q.new_ev::text and a.detail ? 'captured_at' and a.created_at >= now()) then
+      raise exception '(2) no rebind event names copy % for course %', q.new_ev, q.course_id;
     end if;
   end loop;
   if v_n = 0 then raise exception 's2164-setup: no bound course has a newer own-code copy filed under its university'; end if;
   if v_diff = 0 then raise exception '(1) the s1988 search already chose the newest own-code copy for all % sampled courses', v_n; end if;
 
   -- (3) negative control: no copy of the address filed under the university; the newest course-filed copy with a reading prints the code
-  for c in
+  for q in
     select g.course_id, g.url, x.id old_ev
       from pipeline.coverage_course_pages g join catalogue.courses cc on cc.id = g.course_id
       cross join lateral (select e.id from pipeline.evidence_artifacts e
@@ -75,9 +75,9 @@ begin
      order by md5(g.course_id::text) limit 10  -- fixed: a spread sample keeps the proof inside the statement limit
   loop
     v_ctl := v_ctl + 1;
-    v_res := security.course_page_rebind_v2(c.course_id, c.url, 'cricos_code', 's2164 rolled-back test (control)');
-    select g.evidence_id into v_ev from pipeline.coverage_course_pages g where g.course_id = c.course_id;
-    if v_ev is distinct from c.old_ev then raise exception '(3) control course % moved from % to %: %', c.course_id, c.old_ev, v_ev, v_res; end if;
+    v_res := security.course_page_rebind_v2(q.course_id, q.url, 'cricos_code', 's2164 rolled-back test (control)');
+    select g.evidence_id into v_ev from pipeline.coverage_course_pages g where g.course_id = q.course_id;
+    if v_ev is distinct from q.old_ev then raise exception '(3) control course % moved from % to %: %', q.course_id, q.old_ev, v_ev, v_res; end if;
   end loop;
   if v_ctl = 0 then raise exception 's2164-setup: no control course found'; end if;
 
