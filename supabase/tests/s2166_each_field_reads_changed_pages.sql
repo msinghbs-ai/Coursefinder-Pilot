@@ -108,7 +108,7 @@ begin
      or (cnt #>> '{fees,changed_pages_read}')::int is distinct from 0 or (cnt #>> '{intakes,changed_pages_read}')::int is distinct from 0 then
     raise exception '(5) before any read the unit does not show 1 changed page and 0 read for each field: %', cnt; end if;
   insert into pipeline.reader_job_items (job_id, evidence_id, route, result_reader_version, outcome, status)
-  values (ji, ev2, 'fields_v1', 'fields-v1', 'read', 'ok');
+  values (ji, ev2, 'fields_v1', 'fields-v1', 'new', 'ok');
   cnt := security.admit_now_read_v1(un) -> 'counts';
   if (cnt #>> '{intakes,changed_pages_read}')::int is distinct from 1 or (cnt #>> '{fees,changed_pages_read}')::int is distinct from 0 then
     raise exception '(5) after the intakes job read the page the unit does not show intakes 1 read and fees 0: %', cnt; end if;
