@@ -168,7 +168,8 @@ begin
     select coalesce(bool_or(case when ir.start_date is not null then t ->> 'start_date' = ir.start_date::text
                                  else t ->> 'start_date' is null and (t ->> 'month') = v_month::text end), false) into v_zv
       from jsonb_array_elements(case when jsonb_typeof(z #> '{item,intakes}') = 'array' then z #> '{item,intakes}' else '[]'::jsonb end) t;
-    return jsonb_build_object('withdrawn', true, 'row_id', p_row, 'event', v_event, 'course_id', c.id, 'fault', v_fault, 'fault_kind', v_kind, 'job', v_job,
+    return jsonb_build_object('withdrawn', true, 'row_id', p_row, 'event', v_event, 'course_id', c.id, 'fault', v_fault, 'fault_kind', v_kind,
+                              'superseded_by', v_sup, 'job', v_job,
                               'evidence_id', v_ev, 'publish', v_pub,
                               'consumers', jsonb_build_object('website_answered', v_wok, 'zoho_answered', v_zok, 'another_active_row_holds_value', v_still,
                                                               'website_shows_withdrawn', v_wv, 'zoho_shows_withdrawn', v_zv,

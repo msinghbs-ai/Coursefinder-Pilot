@@ -124,6 +124,13 @@ begin
      or (r #>> '{consumers,ok}')::boolean is not true then
     raise exception '(4) consumers not read back clean: %', r -> 'consumers';
   end if;
+  -- the printed date that supersedes the row is still shown on both consumers
+  if not exists (select 1 from jsonb_array_elements(public.website_v3_course(c.course_code, 'IN') #> '{item,intakes}') t
+                  where t ->> 'start_date' in (select jsonb_array_elements_text(r -> 'superseded_by')))
+     or not exists (select 1 from jsonb_array_elements(public.zoho_v3_course(c.course_code) #> '{item,intakes}') t
+                  where t ->> 'start_date' in (select jsonb_array_elements_text(r -> 'superseded_by'))) then
+    raise exception '(4) a consumer no longer shows the printed date that supersedes the row';
+  end if;
 
   -- (5) a second call answers already
   r := security.intake_withdraw_by_read_v1(r0, 's2165 rolled-back test', 's1-build-test');

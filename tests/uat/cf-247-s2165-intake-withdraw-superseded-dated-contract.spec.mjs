@@ -44,7 +44,8 @@ test('the write is unchanged: fenced, reversible receipt keeping the old row, id
 test('the rolled-back test covers the refusals, the campus, the controls, the named row and the second call', () => {
   for (const k of ["unnest(array['own_date', 'month_only', 'day_not_printed', 'campus_not_named'])",
     '(2) the named campus row was not withdrawn', '(3) control row', '(4) the fault is not superseded',
-    'no reversible receipt keeping the old row and naming the printed dates', '(5) the second call did not answer already',
+    'no reversible receipt keeping the old row and naming the printed dates',
+    '(4) a consumer no longer shows the printed date that supersedes the row', '(5) the second call did not answer already',
     'CF-DBTEST-PASSED s2165']) expect(DBT).toContain(k)
 })
 
