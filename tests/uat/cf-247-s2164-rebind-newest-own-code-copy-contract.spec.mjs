@@ -43,7 +43,7 @@ test('no catalogue value, nothing dropped or deleted, no consumer API, no tempor
 
 test('the rolled-back test proves the newer copies, the rebinds, the controls and the own code', () => {
   for (const k of ["'(1) the s1988 search already chose the newest own-code copy for all % sampled courses'",
-    "'(2) course % bound to % (% %), expected the newest own-code copy %: %'", "'(2) the answer does not name the copy: %'",
+    "'(2) course % bound to % (% %), expected the newest own-code copy %: %'", "'(2) the answer does not name the copy: %'", "'(2) a kept binding moved: course % from % to % (% %): %'",
     "'(2) no rebind event names copy % for course %'", "'(3) control course % moved from % to %: %'",
     "'(4) a bound copy does not print the own code: %'", "raise exception 'CF-DBTEST-PASSED s2164"]) expect(DBT).toContain(k)
   expect(DBT.replace(/^\s*--.*$/gm, '')).not.toMatch(/temporary table|create temp /i)
