@@ -1,0 +1,291 @@
+{
+ "central:block": [
+  {
+   "deadline": "2027-01-15",
+   "quote": "Term A 2027 key dates / Applications close: 15 January 2027 / Classes start: 22 February 2027",
+   "start_date": "2027-02-22",
+   "term": "Term A"
+  },
+  {
+   "deadline": "2027-04-30",
+   "quote": "Term B 2027 key dates / Applications close: 30 April 2027 / Classes start: 7 June 2027",
+   "start_date": "2027-06-07",
+   "term": "Term B"
+  }
+ ],
+ "central:block-conflict": [],
+ "central:block-date-label": [
+  {
+   "deadline": "2027-01-15",
+   "quote": "Key dates: Term A / 15 January 2027 - Applications close / 22 February 2027 - Classes start",
+   "start_date": "2027-02-22",
+   "term": "Term A"
+  },
+  {
+   "deadline": "2027-04-30",
+   "quote": "Key dates: Term B / 30 April 2027 - Applications close / 7 June 2027 - Classes start",
+   "start_date": "2027-06-07",
+   "term": "Term B"
+  }
+ ],
+ "central:block-extra-field": [
+  {
+   "deadline": "2027-01-16",
+   "quote": "Term A 2027 key dates / Applications close: 16 January 2027 / Classes start: 22 February 2027",
+   "start_date": "2027-02-22",
+   "term": "Term A"
+  }
+ ],
+ "central:block-heading-not-exact": [
+  {
+   "deadline": "2027-01-15",
+   "quote": "Term A 2027 key dates / Applications close: 15 January 2027 / Classes start: 22 February 2027",
+   "start_date": "2027-02-22",
+   "term": "Term A"
+  }
+ ],
+ "central:block-label-case": [
+  {
+   "deadline": "2027-01-15",
+   "quote": "Term A 2027 key dates / APPLICATIONS CLOSE: 15 January 2027 / classes start: 22 February 2027",
+   "start_date": "2027-02-22",
+   "term": "Term A"
+  }
+ ],
+ "central:block-missing-start": [],
+ "central:block-triple": [],
+ "central:block-twice": [
+  {
+   "deadline": "2027-01-15",
+   "quote": "Term A 2027 key dates / Applications close: 15 January 2027 / Classes start: 22 February 2027",
+   "start_date": "2027-02-22",
+   "term": "Term A"
+  },
+  {
+   "deadline": "2027-01-20",
+   "quote": "Term A 2027 key dates / Applications close: 20 January 2027 / Classes start: 22 February 2027",
+   "start_date": "2027-02-22",
+   "term": "Term A"
+  }
+ ],
+ "central:relative": [
+  {
+   "deadline": "2026-11-15",
+   "quote": "Term A 15 November of the previous year / Start dates 2027 / Term A 22 February 2027",
+   "start_date": "2027-02-22",
+   "term": "Term A"
+  },
+  {
+   "deadline": "2027-04-30",
+   "quote": "Term B 30 April of the same year / Start dates 2027 / Term B start 7 June 2027",
+   "start_date": "2027-06-07",
+   "term": "Term B start"
+  }
+ ],
+ "central:relative-conflict": [],
+ "central:relative-no-heading": [],
+ "central:relative-start-conflict": [],
+ "term_row:ab-crossing-lines": {
+  "deadline": "2027-01-15",
+  "hold": null,
+  "rows": [
+   {
+    "close": "15 January 2027",
+    "deadline": "2027-01-15",
+    "line": 4,
+    "quote": "Term B applications close 15 January 2027",
+    "term": "Term B"
+   },
+   {
+    "close": "15 January 2027",
+    "deadline": "2027-01-15",
+    "line": 1,
+    "quote": "Term A applications close 15 January 2027",
+    "term": "Term A"
+   }
+  ],
+  "start_source": "intake"
+ },
+ "term_row:basic-a": {
+  "deadline": "2027-01-15",
+  "hold": null,
+  "rows": [
+   {
+    "close": "15 January 2027",
+    "deadline": "2027-01-15",
+    "line": 3,
+    "quote": "Term A applications close 15 January 2027",
+    "term": "Term A"
+   }
+  ],
+  "start_source": "intake"
+ },
+ "term_row:basic-ab-conflict": {
+  "hold": "conflict"
+ },
+ "term_row:basic-ab-same": {
+  "deadline": "2027-01-15",
+  "hold": null,
+  "rows": [
+   {
+    "close": "15 January 2027",
+    "deadline": "2027-01-15",
+    "line": 1,
+    "quote": "Term A applications close 15 January 2027",
+    "term": "Term A"
+   },
+   {
+    "close": "15 January 2027",
+    "deadline": "2027-01-15",
+    "line": 2,
+    "quote": "Term B applications close 15 January 2027",
+    "term": "Term B"
+   }
+  ],
+  "start_source": "intake"
+ },
+ "term_row:case-and-spaces": {
+  "hold": "unknown_term",
+  "quote": "term a APPLICATIONS close 15 January 2027"
+ },
+ "term_row:duplicate-terms": {
+  "hold": "invalid_scope"
+ },
+ "term_row:excluded-row": {
+  "hold": "excluded_row",
+  "quote": "Term A closes 15 January 2027 for research degrees"
+ },
+ "term_row:label-unsupported": {
+  "hold": "invalid_scope"
+ },
+ "term_row:marker-not-used": {
+  "deadline": "2027-04-30",
+  "hold": null,
+  "rows": [
+   {
+    "close": "30 April 2027",
+    "deadline": "2027-04-30",
+    "line": 1,
+    "quote": "Term B closes 30 April 2027",
+    "term": "Term B"
+   }
+  ],
+  "start_source": "intake"
+ },
+ "term_row:marker-proved": {
+  "deadline": "2027-01-15",
+  "hold": null,
+  "rows": [
+   {
+    "close": "15 January 2027*",
+    "deadline": "2027-01-15",
+    "line": 1,
+    "quote": "Term A closes 15 January 2027*",
+    "term": "Term A"
+   }
+  ],
+  "start_source": "intake"
+ },
+ "term_row:marker-unproved": {
+  "hold": "marker_unproved",
+  "quote": "Term A closes 15 January 2027*"
+ },
+ "term_row:missing-term": {
+  "hold": "missing_term"
+ },
+ "term_row:no-rows": {
+  "hold": "no_rows"
+ },
+ "term_row:other-format": {
+  "deadline": "2027-01-15",
+  "hold": null,
+  "rows": [
+   {
+    "close": "January 15, 2027",
+    "deadline": "2027-01-15",
+    "line": 1,
+    "quote": "Term A applications close January 15, 2027",
+    "term": "Term A"
+   }
+  ],
+  "start_source": "intake"
+ },
+ "term_row:repeated-row": {
+  "hold": "repeated_row"
+ },
+ "term_row:scope-inline-only": {
+  "hold": "no_scope"
+ },
+ "term_row:scope-missing": {
+  "hold": "no_scope"
+ },
+ "term_row:scope-twice": {
+  "hold": "ambiguous_scope"
+ },
+ "term_row:scoped": {
+  "hold": "conflict"
+ },
+ "term_row:scoped-b": {
+  "deadline": "2027-03-15",
+  "hold": null,
+  "rows": [
+   {
+    "close": "15 March 2027",
+    "deadline": "2027-03-15",
+    "line": 3,
+    "quote": "Term B: 15 March 2027",
+    "term": "Term B"
+   }
+  ],
+  "start_source": "intake"
+ },
+ "term_row:start-row": {
+  "deadline": "2027-04-30",
+  "hold": null,
+  "rows": [
+   {
+    "close": "30 April 2027",
+    "deadline": "2027-04-30",
+    "line": 2,
+    "quote": "Term B | starts 7 June 2027 | closes 30 April 2027",
+    "start": "7 June 2027",
+    "term": "Term B"
+   }
+  ],
+  "start_source": "row"
+ },
+ "term_row:start-row-different": {
+  "hold": "different_start",
+  "quote": "Term A | starts 22 February 2027 | closes 15 January 2027"
+ },
+ "term_row:start-row-unproved": {
+  "hold": "unproved_date",
+  "quote": "Term A | starts late February | closes 15 January 2027"
+ },
+ "term_row:unknown-term": {
+  "hold": "unknown_term",
+  "quote": "Term Z applications close 30 April 2027"
+ },
+ "term_row:unproved-date": {
+  "hold": "unproved_date",
+  "quote": "Term A applications close soon"
+ },
+ "term_row:year-other-only": {
+  "hold": "missing_term"
+ },
+ "term_row:year-rows": {
+  "deadline": "2027-01-14",
+  "hold": null,
+  "rows": [
+   {
+    "close": "14 January 2027",
+    "deadline": "2027-01-14",
+    "line": 2,
+    "quote": "Term A 2027 closes 14 January 2027",
+    "term": "Term A",
+    "year": "2027"
+   }
+  ],
+  "start_source": "intake"
+ }
+}

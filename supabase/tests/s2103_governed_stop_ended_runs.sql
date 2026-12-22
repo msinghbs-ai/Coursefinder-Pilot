@@ -14,6 +14,7 @@ set local statement_timeout = '95s';  -- fixed: below the Management API's 100-s
 do $t$
 declare v_tpl pipeline.ondemand_requests; p uuid[]; v_stage text[]; v_all boolean; r jsonb; q uuid; v_new uuid; v_cycle uuid; v_au uuid;
         e1 uuid; e2 uuid; s1 jsonb; s2 jsonb; a2 uuid; a3 uuid; a4 uuid; o5 uuid; v_before jsonb; v_end uuid; i int;
+        v_ids uuid[]; v_ctl uuid;  -- s2108 (release 95 §2(d)): the university's complete run id set
 begin
   select * into v_tpl from pipeline.ondemand_requests order by requested_at desc limit 1;
   if v_tpl.id is null then raise exception 'test setup: no on-demand request to copy'; end if;
@@ -77,6 +78,7 @@ begin
   values (p[4], 'scheduled', 's2103 test open with cycle', 's2103-test', 'admitting', now() - interval '2 hours', 'university.standard', jsonb_build_object('cycle', v_cycle), now() + interval '1 hour')
   returning id into a4;
   select to_jsonb(u) into v_before from pipeline.university_runs u where u.id = a4;
+  v_ids := array(select u.id from pipeline.university_runs u where u.provider_id = p[4] order by u.id);
   insert into pipeline.ondemand_requests (scope, provider_ids, steps, preview, overrides) values (v_tpl.scope, array[p[4]], v_tpl.steps, v_tpl.preview, v_tpl.overrides) returning id into q;
   insert into pipeline.ondemand_request_starts (request_id, provider_id) values (q, p[4]);
   r := security.ondemand_start_one_v1(q, p[4]);
@@ -84,6 +86,13 @@ begin
   if (select to_jsonb(u) from pipeline.university_runs u where u.id = a4) <> v_before then raise exception '(4) the run with a running cycle changed'; end if;
   if exists (select 1 from pipeline.university_runs u where u.provider_id = p[4] and u.id <> a4 and (u.reason like '%' || q::text || '%' or u.state not in ('done', 'failed', 'refused'))) then
     raise exception '(4) a second run was written'; end if;
+  -- s2108 (release 95 §2(d)): the complete run id set is unchanged, and a closed run without request text would be caught
+  if array(select u.id from pipeline.university_runs u where u.provider_id = p[4] order by u.id) is distinct from v_ids then
+    raise exception '(4) the university''s run id set changed after the refusal'; end if;
+  insert into pipeline.university_runs (provider_id, trigger, reason, requested_by, state, started_at, ended_at, template_key)
+  values (p[4], 'scheduled', 's2108 control closed run', 's2103-test', 'done', now() - interval '1 minute', now(), 'university.standard') returning id into v_ctl;
+  if array(select u.id from pipeline.university_runs u where u.provider_id = p[4] order by u.id) is not distinct from v_ids then
+    raise exception '(4) the run id set comparison missed a planted closed run'; end if;
 
   -- (5) an open on-demand run: other steps are refused unchanged; the same steps are joined
   insert into pipeline.university_runs (provider_id, trigger, reason, requested_by, state, started_at, template_key, stage_state, next_at)

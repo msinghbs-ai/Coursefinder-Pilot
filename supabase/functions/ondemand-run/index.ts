@@ -6,6 +6,8 @@
 //   POST { "action": "admit_now", "universities": ["<provider id or code>", ...] | "all", "fields": ["links", "fees", "intakes"] }  -> the request id
 //   POST { "action": "admit_now", "courses": ["<course id or code>", ...], "fields": [...] }    -> the request id (CF-247 Admit now,
 //        the on-demand admission tool: links, fees and intakes through the existing writers, chunked on the server; status answers it in the Admit now shape)
+//   POST { "action": "golden_recheck", "universities": ["<provider id>", ...], "module": "fees" }  -> the recheck opened for each held golden specimen
+//        of the module (CF-247 s2129 / s2136; module defaults to fees on the server; a hold clears only when its canary run passes)
 // Signing in: the lane's own key (s935: one key per consumer and version; platform ondemand, version v1) as "Authorization: Bearer <key>" or
 // "x-api-key: <key>". The key acts as the actor it names (a Pipeline Operator account), so only stored-only steps run, through the same server
 // functions as the Run now screen (public.ondemand_api_v1). Every call is logged with its key (public.api_request_log_v1). Errors carry fixed codes
@@ -15,10 +17,10 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 type Json = Record<string, unknown>;
 const API_VERSION = "ondemand-v1";
-const ACTIONS = ["run", "preview", "status", "admit_now"];
+const ACTIONS = ["run", "preview", "status", "admit_now", "golden_recheck"];
 const MESSAGES: Record<string, string> = {
   INVALID_JSON: "Malformed JSON request",
-  INVALID_ACTION: "Unsupported action (run, preview, status or admit_now)",
+  INVALID_ACTION: "Unsupported action (run, preview, status, admit_now or golden_recheck)",
   INVALID_INPUT: "Invalid request input",
   AUTHENTICATION_REQUIRED: "Authentication required",
   FORBIDDEN: "Not allowed for this key",
@@ -75,10 +77,12 @@ Deno.serve(async (req: Request) => {
 
   action = typeof body.action === "string" ? body.action.trim() : null;
   if (!action || !ACTIONS.includes(action)) return fail(400, "INVALID_ACTION");
-  // the request schema is fixed: universities and steps for run and preview, request for status; for admit_now universities or courses, and fields
+  // the request schema is fixed: universities and steps for run and preview, request for status; for admit_now universities or courses, and fields;
+  // for golden_recheck universities and module (CF-247 s2136)
   const pick = (keys: string[]) => Object.fromEntries(keys.filter((k) => body[k] !== undefined).map((k) => [k, body[k]]));
   const args: Json = action === "status" ? { request: body.request }
     : action === "admit_now" ? pick(["universities", "courses", "fields"])
+    : action === "golden_recheck" ? pick(["universities", "module"])
     : { universities: body.universities, ...(body.steps !== undefined ? { steps: body.steps } : {}) };
 
   const { data, error } = await svc.rpc("ondemand_api_v1", { p_key_name: String(id.key_name), p_action: action, p_body: args });

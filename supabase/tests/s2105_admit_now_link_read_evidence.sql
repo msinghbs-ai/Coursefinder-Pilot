@@ -3,6 +3,7 @@
 --   (1) the bound page's final address differs from the read evidence's address: held URL_NOT_THE_READ_EVIDENCE, nothing written, no receipt;
 --   (2) no final address and a bound address (the fallback) that differs: held the same way;
 --   (3) a final address that differs from the evidence only in path case (equal under the link normaliser): held the same way;
+--   (3b, s2108) the evidence's address with a routed fragment added (#/course/...): held the same way;
 --   (4) the matching address: written (replaced), the receipt keeps the previous address;
 --   (5) a mismatch on a manually locked course and on a course with a pending Layer 4 link item: held, nothing written.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back.
@@ -10,11 +11,11 @@ set local statement_timeout = '95s';  -- fixed: below the Management API's 100-s
 do $t$
 declare v_c uuid; v_p uuid; v_ev uuid; v_url text; v_other text; v_case text; v_prev text; r jsonb; n0 bigint; pos int; i int;
 begin
-  select p.course_id, c.provider_id, p.evidence_id, regexp_replace(e.source_url, '#.*$', '') into v_c, v_p, v_ev, v_url
+  select p.course_id, c.provider_id, p.evidence_id, e.source_url into v_c, v_p, v_ev, v_url
     from pipeline.coverage_course_pages p join catalogue.courses c on c.id = p.course_id and c.lifecycle_status = 'active'
     join pipeline.evidence_artifacts e on e.id = p.evidence_id
-   where p.status = 'bound' and p.identity_basis in ('cricos_code', 'exact_title') and e.source_url ~* '^https://[^/]+/.*[a-z]'
-     and regexp_replace(e.source_url, '#.*$', '') = regexp_replace(btrim(coalesce(nullif(p.candidates->>'final_url', ''), p.url)), '#.*$', '')
+   where p.status = 'bound' and p.identity_basis in ('cricos_code', 'exact_title') and e.source_url ~* '^https://[^/]+/.*[a-z]' and e.source_url !~ '#'
+     and e.source_url = btrim(coalesce(nullif(p.candidates->>'final_url', ''), p.url))  -- s2108: the exact address
      and coalesce(security.coverage_identity_allowed(c.provider_id, p.identity_basis, 'official_url'), false)
      and not coalesce(security.d74_domestic_course_url_v2(c.provider_id, e.source_url), false)
      and not exists (select 1 from pipeline.manual_locks m where m.entity = 'course' and m.entity_id = c.id)
@@ -33,8 +34,10 @@ begin
   update catalogue.courses set course_url = v_prev where id = v_c;
   select count(*) into n0 from pipeline.admin_control_events e where e.area = 'course_links' and e.target = v_c::text;
 
-  for i in 1 .. 3 loop
-    if i = 1 then update pipeline.coverage_course_pages set candidates = coalesce(candidates, '{}'::jsonb) || jsonb_build_object('final_url', v_other) where course_id = v_c;
+  for i in 1 .. 4 loop
+    if i = 4 then  -- s2108 (release 95 §2(e)): the same address with a routed fragment is another page
+      update pipeline.coverage_course_pages set candidates = coalesce(candidates, '{}'::jsonb) || jsonb_build_object('final_url', v_url || '#/course/s2108-other'), url = v_url where course_id = v_c;
+    elsif i = 1 then update pipeline.coverage_course_pages set candidates = coalesce(candidates, '{}'::jsonb) || jsonb_build_object('final_url', v_other) where course_id = v_c;
     elsif i = 2 then update pipeline.coverage_course_pages set candidates = coalesce(candidates, '{}'::jsonb) - 'final_url', url = v_other where course_id = v_c;
     else update pipeline.coverage_course_pages set candidates = coalesce(candidates, '{}'::jsonb) || jsonb_build_object('final_url', v_case), url = v_url where course_id = v_c;
     end if;

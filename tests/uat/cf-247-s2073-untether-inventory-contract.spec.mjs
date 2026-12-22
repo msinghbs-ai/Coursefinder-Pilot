@@ -9,13 +9,16 @@ import { buildInventory, loadRules, readSnapshot, csvText, compareCsv, markdown,
 
 const snap = readSnapshot('tests/fixtures/untether/snapshot.sample.json')
 const rules = loadRules()
+// #2389: a chain root that names nothing fails the run, and the live chain roots are not in this fixture, so builds here leave the chains
+// out (chain membership is guarded by cf-247-untether-gate-a-chain-closure); the markdown still reads the live chain list.
+const buildRules = { ...rules, chains: [] }
 const repo = {
   edges: ['website-api-v2', 'layer1-ca-example-programs', 'layer1-cricos', 'coverage-sweep', 'dead-probe'],
   srcFiles: [{ file: 'src/A.jsx', text: 'svc.rpc("admin_reader_read")' }], guideFiles: [{ file: 'src/guide/g.js', text: 'layer3_report_v1' }],
   specFiles: [{ file: 'tests/uat/x.spec.mjs', text: '// Guards: x\nnobody_calls_me_v1' }],
   edgeText: { 'website-api-v2': 'api.courses_list', 'layer1-ca-example-programs': '', 'layer1-cricos': 'layer1_register_load_v1', 'coverage-sweep': '', 'dead-probe': '' }, sharedText: '' }
 const screens = [{ key: 'layer2', page: 'layer2', label: 'Layer 2/3' }, { key: 'courses', page: 'courses', label: 'Courses' }]
-const build = () => buildInventory(snap, repo, rules, { screens })
+const build = () => buildInventory(snap, repo, buildRules, { screens })
 const cls = (rows, sig) => rows.find((r) => r.sig === sig)?.cls
 
 test('every object gets exactly one known class', () => {
@@ -43,7 +46,7 @@ test('the class order: G3 first, register status, decided conversions, literals,
   expect(cls(rows, 'public.admin_reader_read()')).toBe('ADMIN-READ')
   expect(cls(rows, 'coverage-sweep')).toBe('CORE')
   // edge function sources are scanned for the same literal kinds (counts only)
-  const r2 = buildInventory(snap, { ...repo, edgeText: { ...repo.edgeText, 'coverage-sweep': "if (row.iso_alpha2 === 'XX') host = 'https://example.invalid'" } }, rules, { screens })
+  const r2 = buildInventory(snap, { ...repo, edgeText: { ...repo.edgeText, 'coverage-sweep': "if (row.iso_alpha2 === 'XX') host = 'https://example.invalid'" } }, buildRules, { screens })
   expect(cls(r2, 'coverage-sweep')).toBe('CONFIG-SOURCE')
   expect(r2.find((r) => r.sig === 'coverage-sweep').lit).toEqual(['host', 'country_branch'])
   expect(cls(rows, 'dead-probe')).toBe('RETIRE')
@@ -118,7 +121,7 @@ const fresh = () => JSON.parse(JSON.stringify(snap))
 
 test('every UI root counts as a caller, and an RPC with no function is an unresolved reference with a hold', () => {
   const s = fresh(); s.functions.push(fnRow('public', 'admin_other_screen_v1'))
-  const r = buildInventory(s, { ...repo, srcFiles: [...repo.srcFiles, { file: 'admin/src/screens/X.jsx', text: "useRpc('admin_other_screen_v1'); svc.rpc('admin_gone_v1')" }] }, rules, { screens })
+  const r = buildInventory(s, { ...repo, srcFiles: [...repo.srcFiles, { file: 'admin/src/screens/X.jsx', text: "useRpc('admin_other_screen_v1'); svc.rpc('admin_gone_v1')" }] }, buildRules, { screens })
   const used = r.find((x) => x.sig === 'public.admin_other_screen_v1()')
   expect(used.ui).toEqual(['admin/src/screens/X.jsx']); expect(used.cls).not.toBe('RETIRE')
   const gone = r.find((x) => x.kind === 'unresolved_rpc' && x.sig === 'admin_gone_v1')
@@ -129,7 +132,7 @@ test('every UI root counts as a caller, and an RPC with no function is an unreso
 test('a mutating admin control is not ADMIN-READ; a read is', () => {
   const s = fresh()
   s.functions.push(fnRow('security', 'model_status_set_v1', '', { w: true }), fnRow('public', 'admin_model_status_v1', 'text', { refs: ['model_status_set_v1'] }), fnRow('public', 'admin_model_list_v1', '', { vol: 's' }), fnRow('public', 'admin_model_peek_v1'))
-  const r = buildInventory(s, { ...repo, srcFiles: [{ file: 'src/M.jsx', text: "rpc('admin_model_status_v1'); rpc('admin_model_list_v1'); rpc('admin_model_peek_v1')" }] }, rules, { screens })
+  const r = buildInventory(s, { ...repo, srcFiles: [{ file: 'src/M.jsx', text: "rpc('admin_model_status_v1'); rpc('admin_model_list_v1'); rpc('admin_model_peek_v1')" }] }, buildRules, { screens })
   expect(cls(r, 'public.admin_model_status_v1(text)')).not.toBe('ADMIN-READ')
   expect(cls(r, 'public.admin_model_list_v1()')).toBe('ADMIN-READ')
   // release 53 §2.4: volatile with no write found is not proof; it stays UNPLACED and held
@@ -149,7 +152,7 @@ test('a kept caller outranks a retired family; register-active, F7, future grace
   s.functions.push(fnRow('security', 'consumer_helper_v1'))
   s.register.push({ kind: 'function', n: 'security.layer3_left_active_v1', status: 'active' }, { kind: 'function', n: 'security.platform_alerts_take_v1', status: 'retiring', retire_after: '2026-12-01' },
     { kind: 'function', n: 'security.old_with_grace_v1', status: 'retiring', retire_after: '2099-01-01' })
-  const r = buildInventory(s, repo, rules, { screens })
+  const r = buildInventory(s, repo, buildRules, { screens })
   const gate = r.find((x) => x.sig === 'search.enrichment_gate_example')
   expect(gate.cls).not.toBe('RETIRE'); expect(gate.rule).toBe('family-kept')
   const act = r.find((x) => x.sig === 'security.layer3_left_active_v1()')
@@ -167,7 +170,7 @@ test('a kept caller outranks a retired family; register-active, F7, future grace
 test('G3 is the exact baseline: an unlisted overload of a consumer-named function is not CONSUMER', () => {
   const s = fresh(); s.functions.push(fnRow('public', 'website_v2_qa_exact', 'uuid'), fnRow('public', 'website_v2_qa_exact', 'text'))
   s.consumer.push({ kind: 'function', n: 'public.website_v2_qa_exact(uuid)' })
-  const r = buildInventory(s, repo, rules, { screens })
+  const r = buildInventory(s, repo, buildRules, { screens })
   expect(cls(r, 'public.website_v2_qa_exact(uuid)')).toBe('CONSUMER')
   const other = r.find((x) => x.sig === 'public.website_v2_qa_exact(text)')
   expect(other.cls).not.toBe('CONSUMER'); expect(other.cls).not.toBe('RETIRE'); expect(other.holds).toContain('g3-pattern-unlisted')
@@ -175,23 +178,23 @@ test('G3 is the exact baseline: an unlisted overload of a consumer-named functio
 
 test('G3 identity ignores a schema qualifier on an argument type, never on the function itself', () => {
   const s = fresh(); s.functions.push(fnRow('api', 'vector_candidates_qa', 'vector,text')); s.consumer.push({ kind: 'function', n: 'api.vector_candidates_qa(extensions.vector, text)' })
-  expect(cls(buildInventory(s, repo, rules, { screens }), 'api.vector_candidates_qa(vector,text)')).toBe('CONSUMER')
+  expect(cls(buildInventory(s, repo, buildRules, { screens }), 'api.vector_candidates_qa(vector,text)')).toBe('CONSUMER')
   expect(normSig('public.f(extensions.vector, character varying)')).toBe('public.f(vector,character varying)')
   expect(normSig('other.f(uuid)')).toBe('other.f(uuid)')
 })
 
 test('a register loader holding a strong literal is CONFIG-SOURCE, not REGISTER', () => {
-  const r = buildInventory(snap, { ...repo, edgeText: { ...repo.edgeText, 'layer1-cricos': "if (row.country_code === 'XX') flag()" } }, rules, { screens })
+  const r = buildInventory(snap, { ...repo, edgeText: { ...repo.edgeText, 'layer1-cricos': "if (row.country_code === 'XX') flag()" } }, buildRules, { screens })
   expect(cls(r, 'layer1-cricos')).toBe('CONFIG-SOURCE')
 })
 
 test('the live check catches a deployment removal and a moved dependency; reviewed dispositions carry evidence', () => {
-  const rows = buildInventory(snap, repo, rules, { screens, deployed: ['coverage-sweep', 'website-api-v2'] })
+  const rows = buildInventory(snap, repo, buildRules, { screens, deployed: ['coverage-sweep', 'website-api-v2'] })
   const csv = csvText(rows)
-  const gone = buildInventory(snap, repo, rules, { screens, deployed: ['website-api-v2'] })
+  const gone = buildInventory(snap, repo, buildRules, { screens, deployed: ['website-api-v2'] })
   expect(compareCsv(csv, gone)).toContain('changed: edge_function|coverage-sweep')
   const s = fresh(); s.functions.find((f) => f.n === 'd74_check_v1').refs = []; s.functions.find((f) => f.n === 'admin_reader_read').refs.push('reader_rule_set_v1')
-  expect(compareCsv(csv, buildInventory(s, repo, rules, { screens, deployed: ['coverage-sweep', 'website-api-v2'] }))).toContain('changed: function|security.reader_rule_set_v1(uuid,text,jsonb)')
+  expect(compareCsv(csv, buildInventory(s, repo, buildRules, { screens, deployed: ['coverage-sweep', 'website-api-v2'] }))).toContain('changed: function|security.reader_rule_set_v1(uuid,text,jsonb)')
   const d = loadRules().dispositions
   expect(d.length).toBeGreaterThan(0)
   for (const x of d) { expect(x.evidence, x.object).toBeTruthy(); expect(CLASSES).toContain(x.class) }
@@ -215,7 +218,7 @@ test('G3 distinguishes same-named types; only the reviewed alias extensions.vect
   const s = fresh()
   s.consumer.push({ kind: 'function', n: 'api.lookup_qa(alpha.code)' })
   s.functions.push(fnRow('api', 'lookup_qa', 'beta.code'))
-  const read = () => buildInventory(s, repo, rules, { screens }).filter((r) => r.name === 'lookup_qa')
+  const read = () => buildInventory(s, repo, buildRules, { screens }).filter((r) => r.name === 'lookup_qa')
   expect(read().map((r) => r.cls)).not.toContain('CONSUMER')
   s.functions.push(fnRow('api', 'lookup_qa', 'alpha.code'))
   expect(new Set(read().map((r) => r.key)).size).toBe(2)
@@ -225,7 +228,7 @@ test('G3 distinguishes same-named types; only the reviewed alias extensions.vect
 })
 
 test('every active cron job is held; what a CONFIG-SOURCE edge names is held; a hold carries to settings, specs and guides that name it', () => {
-  const r = buildInventory(snap, { ...repo, edgeText: { ...repo.edgeText, 'layer1-ca-example-programs': 'select security.d74_check_v1()' }, specFiles: [...repo.specFiles, { file: 'tests/uat/y.spec.mjs', text: '// Guards: y\nlayer3_report_v1' }] }, rules, { screens })
+  const r = buildInventory(snap, { ...repo, edgeText: { ...repo.edgeText, 'layer1-ca-example-programs': 'select security.d74_check_v1()' }, specFiles: [...repo.specFiles, { file: 'tests/uat/y.spec.mjs', text: '// Guards: y\nlayer3_report_v1' }] }, buildRules, { screens })
   for (const j of r.filter((x) => x.kind === 'job' && x.job.active)) expect(j.holds, j.name).toContain('active-job')
   expect(r.find((x) => x.sig === 'security.d74_check_v1()').holds).toContain('config-source-edge-caller')
   const spec = r.find((x) => x.sig === 'tests/uat/y.spec.mjs')

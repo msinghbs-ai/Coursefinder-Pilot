@@ -1,0 +1,72 @@
+{
+ "taken_from": {
+  "supabase/functions/coverage-sweep/pdf.ts": "7efdd639f38dee9d32a262694bdbda07ca2a68a1b95407ef09308437ea3b12ba"
+ },
+ "digests": {
+  "adelaide": {
+   "fixture_sha256": "425ec9be3f6f4404b63fa763cc9b309c4dc7685965d22da5bc2f9486536ae0a7",
+   "pdfTables": "221ce84d5d463f2a43f88d0d91e08d3e17fa9fdff8039cfb993a6959861f0062",
+   "pdfTablesScoped": "9755281f66de5fe4a56c851836879b16dd5f32a647bff7dba31c210053677d0b"
+  },
+  "auckland_ai": {
+   "fixture_sha256": "57704671fa53d30d765febf068117220e29eef9f3399404005ded8b8a594b8a4",
+   "pdfTables": "3aeb8aeead4446e5196fed8d7972f53d3c224ca4574498a1b2520972db54e22e",
+   "pdfTablesScoped": "3033b8bbe5e2d4fa8f5688e155c362d288528586425bdf48a6cb2fe7efafaa27"
+  },
+  "auckland_jz": {
+   "fixture_sha256": "83e0d7248a54f7955cb3d5feaa38aca2cf0107ffdb0ba7db2c1d2dfea46b23d7",
+   "pdfTables": "a58263769d218dc3ef92cc5e08776699a2028abe14b71b7673f6e012f1ab298a",
+   "pdfTablesScoped": "8970a58aa6815f8ac032dc1ff2a376716f3b1a16c080acb0a2718d8d5ef7f285"
+  },
+  "canterbury_p29_31": {
+   "fixture_sha256": "74687229699fa9fd1b4ef449aac090ac23ca481d3ee8b0ec6ff51ebd782fba08",
+   "pdfTables": "0b7cf95132e6849996859301a961f38ae2ff541e80476153bc6ecfd771e7935a",
+   "pdfTablesScoped": "62a20d4ff3d6d1c27ce6558558cb239cf4fb98dfb48663bddea15a27ac28d5f3"
+  },
+  "curtin": {
+   "fixture_sha256": "0a9f6a5f08ee0e8405457ceb11dd645d1925dafd6907a87d1b5ef496445b6049",
+   "pdfTables": "7a107fff8f15ff92c0c417a747b2d05379d7ffa1e85f2e36f1fc6c5ad03f9350",
+   "pdfTablesScoped": "ca3297328a3b6819344c25ed26cea9d2f373a6ec83b7dc0d2ab36d0c62d5d5a5"
+  },
+  "federation": {
+   "fixture_sha256": "dea7a435f2cad46a46e9740b771c41ecd4d0215e188d043ac618ed7e4a3854f0",
+   "pdfTables": "4c25af29cbbb6c50a425ac34cd72cc11beb514a21e360b3600f575b6352386fa",
+   "pdfTablesScoped": "f69f02a5c3f327e768871777233575bac04e558f75bda142d2d698bd7587d590"
+  },
+  "mq_ug": {
+   "fixture_sha256": "6b18c41dca2ff1e947d69aef66c93b0cf76351acfb0e79108d9d052eb45ee93d",
+   "pdfTables": "3bd0e641bd2b22260f80d15da4d1f29dda3dcb9e228a067c6c4d7afffddcc731",
+   "pdfTablesScoped": "8b892496290a1f3983b69bbea8c0ef3393e90541a3042a76dd3492a8f9dad038"
+  },
+  "sydney": {
+   "fixture_sha256": "1e0fb9f90d15b1da33cb7e6ad7ef4f6a95e3266682c892f970008c3df867b247",
+   "pdfTables": "0aab4a946eaf013ffd4b9efe83a42cff58349fe70f42f759e85890de3a2e41b0",
+   "pdfTablesScoped": "112673dd3afe890204721d2a5d5516eecb63a85a6d93dc307e61da2326d4da2b"
+  },
+  "tafensw_header": {
+   "fixture_sha256": "f95700563e6fd599d98c8a8d36e361eb76742a83a5ecf138de8a051220c2850d",
+   "pdfTables": "1ac68ca6983174cda44aa8da4840ddbc68fa1602dfb4f3dd3e246282e0bd0b20",
+   "pdfTablesScoped": "698930a74fea7937c0f9439d6116c304855a602e6154c9fee6f79909b5ba8523"
+  },
+  "unsw": {
+   "fixture_sha256": "9e4b1cf441834b1d37a13c6834e99fdda3dfad7f377107fcdb215008a9e08801",
+   "pdfTables": "85229fc822b799ddaefa2ea31a59710ee57c1facf41848746db9ef5273253a31",
+   "pdfTablesScoped": "a8b97ef9277dd6a2acb070d694e735212f852acca5f5020adbb36407a311b1cf"
+  },
+  "uq": {
+   "fixture_sha256": "85571b455f265ba93a32265a65b7c370b6d09386df92d5b9ec884714dd318192",
+   "pdfTables": "06852eb42b89c6d6c892280a43f1d30511fc537c6cefd9b984b9baece83b5bcf",
+   "pdfTablesScoped": "0895b0575d4032c305a41409b421e933ca79e85ff4b9034651ba7aa29376ec0d"
+  },
+  "vu": {
+   "fixture_sha256": "f4c4e64e9e36fdcbe17b68eeea176e2917c5c4bb9f5100544a434802dcf6448a",
+   "pdfTables": "119b2a58945a8ed55eb6a0355ceca5cd825e5ed5b2755d0e86723a6a36e3d083",
+   "pdfTablesScoped": "c9603b3df83c5dadc5e4a6ec09885442afad294a0135e04c0af2dd22c87f7fee"
+  },
+  "wsu": {
+   "fixture_sha256": "8759060f165899d7bdc61ffc2b9e6f253015265802dd568e893a9041c57236ee",
+   "pdfTables": "d0ea7d5031e727e4c532b670ff88f9a865551faaa8e862c64cef1d5c676611d8",
+   "pdfTablesScoped": "6d7747292507983f3a09a131b54111a8002486701456663fcab847ed5016e485"
+  }
+ }
+}
