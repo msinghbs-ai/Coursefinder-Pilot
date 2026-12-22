@@ -124,9 +124,13 @@ function grids(pg: PdfPage, H: number): Grid[] {
 
 type Row = string[];
 const SPAN = "\u0000";  // a row that is one cell across the table
+// Untether-Core C1 op 5 (COORD-S1 UI-24 §1 option A): a proven cell's ruled box, [x0, y0, x1, y1] in page coordinates (its column's edges and the
+// two rules of its row band). Recorded beside the rows only when a caller asks (boxes); the rows themselves are proven and returned exactly as before.
+export type PdfCellBox = [number, number, number, number];
+type RowBoxes = { cells: (PdfCellBox | null)[]; note?: true };
 
-// one table's rows, or a fidelity error
-function gridRows(pg: PdfPage, g: Grid, items: PdfItem[], H: number): Row[] {
+// one table's rows, or a fidelity error; with boxes, each row's cell boxes in the same order (null where the row has no cell in that column)
+function gridRows(pg: PdfPage, g: Grid, items: PdfItem[], H: number, boxes?: RowBoxes[]): Row[] {
   const cols = g.edges.slice(0, -1).map((a, i) => ({ a, b: g.edges[i + 1] }));
   // a column's rules: the segments that run across it
   const bounds = cols.map((c) => [...new Set(g.segs.filter((s) => s.a <= c.a + EDGE && s.b >= c.b - EDGE).map((s) => Math.round(s.y * 2) / 2))].sort((p, q) => q - p));
@@ -189,18 +193,20 @@ function gridRows(pg: PdfPage, g: Grid, items: PdfItem[], H: number): Row[] {
   for (let j = 0; j + 1 < all.length; j++) {
     const hi = all[j], lo = all[j + 1];
     const sp = spans.find((x) => Math.abs(x.hi - hi) <= 0.5 && Math.abs(x.lo - lo) <= 0.5);
-    if (sp) { const t = textOf(sp.items, H); if (t) rows.push([SPAN + t]); continue }
+    if (sp) { const t = textOf(sp.items, H); if (t) { rows.push([SPAN + t]); boxes?.push({ cells: [[g.edges[0], lo, g.edges[g.edges.length - 1], hi]] }) } continue }
     let own = false;
+    const box: (PdfCellBox | null)[] = [];
     const row = cols.map((_, k) => {
       const bs = bounds[k], i = bs.findIndex((b, m) => m + 1 < bs.length && b >= hi - 0.5 && bs[m + 1] <= lo + 0.5);
+      box[k] = i < 0 ? null : [cols[k].a, bs[i + 1], cols[k].b, bs[i]];
       if (i < 0) return "";
       const t = textOf(cells.get(`${k}:${i}`) || [], H);
       if (t && Math.abs(bs[i] - hi) <= 0.5 && Math.abs(bs[i + 1] - lo) <= 0.5) own = true;
       return t;
     });
-    if (own) rows.push(row);
+    if (own) { rows.push(row); boxes?.push({ cells: box }) }
     // a merged cell of this band follows its row as a note line (never a cell under a column header)
-    for (const m of merges) if (!m.done && Math.abs(m.hi - hi) <= 0.5 && Math.abs(m.lo - lo) <= 0.5) { m.done = true; const t = textOf(m.items, H); if (t) rows.push([SPAN + "Note: " + t]) }
+    for (const m of merges) if (!m.done && Math.abs(m.hi - hi) <= 0.5 && Math.abs(m.lo - lo) <= 0.5) { m.done = true; const t = textOf(m.items, H); if (t) { rows.push([SPAN + "Note: " + t]); boxes?.push({ cells: [[m.left, m.lo, m.right, m.hi]], note: true }) } }
   }
   // a merged cell whose band is not one of the table's row bands (another column has a rule inside it) is not placed: the document is held
   const lost = merges.find((m) => !m.done);
@@ -242,7 +248,8 @@ export function pdfTables(pages: PdfPage[], opts: PdfTableOptions = {}): PdfResu
         parts.push({ y: y0, text: starts.map((_, k) => textOf(freeLines.flatMap((l) => runsOf(l).filter((r) => colOf(r[0].x) === k).flat()), H)).filter(Boolean) });
       } else parts.push(...freeLines.map((l) => ({ y: l.y, text: [lineText(l.items, H)] })));
       for (const g0 of gs) {
-       const all = gridRows(pg, g0, body.filter((it) => inGrid(it, g0)), H);
+       const allBoxes: RowBoxes[] = [];
+       const all = gridRows(pg, g0, body.filter((it) => inGrid(it, g0)), H, cellSink ? allBoxes : undefined);
        // two tables side by side in one ruled grid: split at a column that is empty on every row
        const width = Math.max(0, ...all.filter((r) => !r[0]?.startsWith(SPAN)).map((r) => r.length));
        const gaps = [...Array(width).keys()].filter((k) => k > 0 && k < width - 1 && all.every((r) => r[0]?.startsWith(SPAN) || !r[k]));
@@ -289,6 +296,7 @@ export function pdfTables(pages: PdfPage[], opts: PdfTableOptions = {}): PdfResu
         }
         parts.push({ y: g.top + 0.25 - c0 * 1e-3, text: lines });
         tables.push({ page: pg.p, header, rows: n, columns: header.length });
+        cellSink?.({ page: pg.p, header: [...header], all, boxes: allBoxes, c0, c1, first, continued: repeat || (first === 0 && !mapped && !cols.length) });
        }
       }
       for (const p of parts.sort((a, b) => b.y - a.y)) out.push(...p.text);
@@ -296,6 +304,48 @@ export function pdfTables(pages: PdfPage[], opts: PdfTableOptions = {}): PdfResu
   } catch (e) { return res("unparsed", (e instanceof Error ? e.message : String(e)).slice(0, 300)) }
   if (!tables.length) return res("no_table", ["no ruled table", ...leftOut].join("; ").slice(0, 300), out.join("\n"));
   return res("ok", leftOut.join("; ").slice(0, 300), out.join("\n"), tables);
+}
+
+// Untether-Core C1 op 5, PDF cell grid (COORD-S1 UI-24 §1 option A; AER v2 PDF_TABLE, Charter §1; not a new AER v1 reader). The same proof as
+// pdfTables, run once: pdfTables is called unchanged and, while it runs, each table it gives hands its proven rows and their ruled boxes to the sink
+// below. A cell is one proven cell with its text exactly as proven, its row and column within the table, and its ruled box. A row that is one cell
+// across the table (a title bar or a section bar) is one cell with the whole band's box; a cell merged across columns is one "note" cell with its
+// own box (its text without the "Note: " pdfTables prints before it). pdfTables' answer, its text and its tables do
+// not change (guard: tests/uat/cf-247-untether-c1-pdf-cell-grid-contract.spec.mjs, on the pinned PDFs). A held or table-less document gives no
+// cells: a partial table is never given.
+export type PdfCell = { text: string; row: number; col: number; bbox: PdfCellBox; role: "title" | "header" | "row" | "span" | "note" };
+export type PdfCellTable = { page: number; header: string[]; continued: boolean; columns: number; cells: PdfCell[] };
+export type PdfCellResult = { status: PdfResult["status"]; reason: string; method: string; tables: PdfCellTable[] };
+type CellSink = (t: { page: number; header: string[]; all: Row[]; boxes: RowBoxes[]; c0: number; c1: number; first: number; continued: boolean }) => void;
+let cellSink: CellSink | null = null;
+export function pdfTableCells(pages: PdfPage[], opts: PdfTableOptions = {}): PdfCellResult {
+  const out: PdfCellTable[] = [];
+  const isSpan = (r: Row) => !!r[0]?.startsWith(SPAN);
+  cellSink = ({ page, header, all, boxes, c0, c1, first, continued }) => {
+    // the rows pdfTables kept for this table (the same choice: a bar across the table, or a row with text in the table's columns)
+    const kept = all.map((r, i) => i).filter((i) => isSpan(all[i]) || all[i].slice(c0, c1).some(Boolean));
+    let titles = 0; while (titles < kept.length && isSpan(all[kept[titles]])) titles++;
+    const cells: PdfCell[] = [];
+    kept.forEach((i, row) => {
+      const b = boxes[i];
+      const role: PdfCell["role"] = b.note ? "note" : row < titles ? "title" : isSpan(all[i]) ? "span" : first === 1 && row === titles ? "header" : "row";
+      // a merged note is printed by pdfTables as "Note: <text>"; the cell is the text the box holds
+      if (isSpan(all[i])) { cells.push({ text: all[i][0].slice(b.note ? 7 : 1), row, col: 0, bbox: b.cells[0]!, role }); return }
+      for (let k = c0; k < c1; k++) if (all[i][k]) cells.push({ text: all[i][k], row, col: k - c0, bbox: b.cells[k]!, role });
+    });
+    out.push({ page, header, continued, columns: c1 - c0, cells });
+  };
+  try {
+    const r = pdfTables(pages, opts);
+    return { status: r.status, reason: r.reason, method: r.method, tables: r.status === "ok" ? out : [] };
+  } finally { cellSink = null }
+}
+/** The text the same proof gives for the items wholly inside a box of one page (a cell's span, re-sliced from the stored PDF's own items). */
+export function pdfBoxText(pg: PdfPage, box: PdfCellBox): string {
+  const its = pg.items.filter((i) => clean(i.s)).map((i) => ({ ...i, s: i.s.replace(/\s+/g, " ") }));
+  const H = median(its.map((i) => i.h).filter((h) => h > 0)) || 8;
+  const [x0, y0, x1, y1] = box;
+  return textOf(its.filter((it) => !isMarker(it, H) && it.x >= x0 - 1 && it.x + it.w <= x1 + 1 && it.y >= y0 - 0.5 && it.y <= y1 + 0.5), H);
 }
 
 // for the fixture tests: the tables a page's rules describe
