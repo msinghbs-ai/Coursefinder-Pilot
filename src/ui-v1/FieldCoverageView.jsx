@@ -16,10 +16,10 @@ import './ui-kit.css'
 // v2.15.304 (Platform Admin, 21 Oct 2026 08:42: "go ahead with next step for Field Stalled and action to resolve it"): Stalled fields lists
 // each field below target that has not moved (or trails the best country, or has no reader), its main cause, the action that resolves it
 // and the universities missing it most; the same list raises Platform health issues (check field_stalled).
-import React,{useEffect,useMemo,useState}from'react'
+import React,{useEffect,useMemo,useRef,useState}from'react'
 import{AlertTriangle,CheckCircle2,GitCompare,ListChecks,Play,RefreshCw}from'lucide-react'
 import{api,supabase}from'../lib/supabase'
-import Card from'../Card'
+import Card,{rememberOpen}from'../Card'
 import{Button,Empty,Loading,StatusChip}from'./kit.jsx'
 import{fmtNumber,fmtDateTime}from'../lib/format.js'
 import{plainError}from'../lib/errors'
@@ -145,8 +145,14 @@ const REASON={flat:['Not moving','warning'],behind:['Behind other countries','in
 const CAUSE={not_stated:'Pages read do not state it',not_read:'Pages not read for it yet',no_page:'No course page found yet',in_review:'Waiting for a person',in_queue:'Being filled now',register:'Register value missing',no_reader:'Nothing reads it yet',provider:'Provider field'}
 function StalledFields({scope,onChanged,onError,readOnly=false,focus=''}){
   const[d,setD]=useState(null),[busy,setBusy]=useState(''),[note,setNote]=useState(''),[reason,setReason]=useState('')
-  const load=()=>call('stalled',scope).then(setD).catch(e=>onError?.(errText(e)))
+  // COORD-S1 UI-9 §2 (QA-1 UI-8): a read that fails leaves the list unknown, never "nothing stalled"
+  const load=()=>call('stalled',scope).then(setD).catch(e=>{setD({unknown:true});onError?.(errText(e))})
   useEffect(()=>{load()},[scope.country])
+  // COORD-S1 UI-9 §2: a link with its country and field (#data-delivery?fold=fill-gaps&country=..&field=..) marks that field's row and brings it into view
+  // the card opens for a chosen field, as the fold opens for its address (a card the person closes again stays closed for the session)
+  useState(()=>{if(focus)rememberOpen('coverage.stalled')})
+  const focusRow=useRef(null)
+  useEffect(()=>{if(focus&&focusRow.current)focusRow.current.scrollIntoView?.({block:'nearest'})},[d,focus])
   const act=async(x,action)=>{const k=`${x.country}|${x.field}|${action}`;setBusy(k);setNote('')
     try{const r=await call(action,{country:x.country,field:x.field,reason:reason.trim()})
       setNote(`${x.label} (${countryName(null,x.country)}): ${action==='release_and_fill'?`${fmtNumber(r?.released||0)} hold(s) released; `:''}task started with ${fmtNumber(r?.items||0)} item(s). Progress is in Task manager.`);setReason('');load();onChanged?.()}
@@ -154,20 +160,22 @@ function StalledFields({scope,onChanged,onError,readOnly=false,focus=''}){
   const items=d?.items||[]
   const flat=items.filter(x=>x.reason==='flat').length
   return <Card id="coverage.stalled" title="Stalled fields" icon={AlertTriangle}
-    subtitle={`Fields below their target that have gained less than ${d?fmtNumber(d.min_points):1} point in ${d?fmtNumber(d.days):7} days, that trail the best country by ${d?fmtNumber(d.gap_points):30} points or more, or that nothing reads yet. Each shows its main cause, the action that resolves it and the universities missing it most. The same list raises Platform health issues every 3 hours; an issue closes itself when the field moves again.`}
-    meta={<span className="ui-chip" data-tone={flat?'warning':'neutral'}>{fmtNumber(flat)} not moving · {fmtNumber(items.length)} in all</span>} data-stalled-fields>
-    {!d?<Loading compact/>:items.length===0?<Empty text="No field is stalled."/>:<>
+    subtitle={`Fields below their target that have gained less than ${d&&!d.unknown?fmtNumber(d.min_points):1} point in ${d&&!d.unknown?fmtNumber(d.days):7} days, that trail the best country by ${d&&!d.unknown?fmtNumber(d.gap_points):30} points or more, or that nothing reads yet. Each shows its main cause, the action that resolves it and the universities missing it most. The same list raises Platform health issues every 3 hours; an issue closes itself when the field moves again.`}
+    meta={d?.unknown?<span className="ui-chip" data-tone="warning">unknown</span>:<span className="ui-chip" data-tone={flat?'warning':'neutral'}>{fmtNumber(flat)} not moving · {fmtNumber(items.length)} in all</span>} data-stalled-fields>
+    {focus&&d&&!d.unknown&&!items.some(x=>x.field===focus)&&<p className="ui-sd-desc" role="status" data-stalled-focus="none">Nothing is stalled for this field{scope.country?` in ${countryName(null,scope.country)}`:''}: something reads it, and it is at its target or moved in the last {fmtNumber(d.days)} days without trailing the best country by {fmtNumber(d.gap_points)} points.</p>}
+    {!d?<Loading compact/>:d.unknown?<Empty text="The stalled fields could not be read just now, so they are unknown, not zero. Reload the page to try again."/>:items.length===0?<Empty text="No field is stalled."/>:<>
     {!readOnly&&d.can_release&&<p className="ui-fc-actions"><input value={reason} onChange={e=>setReason(e.target.value)} placeholder="Reason (needed to release holds)" aria-label="Reason for releasing holds"/><small className="ui-sd-desc">Release holds and fill: use after a new central page, reader rule or reader, so courses whose page did not state the field are read again.</small></p>}
     {note&&<p className="ui-sd-desc" role="status">{note}</p>}
-    <div className="ui-tablewrap"><table className="ui-table"><thead><tr><th>Country</th><th>Field</th><th className="ui-num">Now</th><th className="ui-num">{fmtNumber(d.days)} days ago</th><th>Why</th><th>What resolves it</th><th/></tr></thead>
-      <tbody>{items.map(x=>{const[rl,tone]=REASON[x.reason]||[x.reason,'neutral'];return <tr key={x.country+x.field} data-stalled={x.reason} className={focus&&focus===x.field?'fc-focus':undefined}>
-        <td>{countryName(null,x.country)}</td>
-        <td><strong>{x.label}</strong><small><StatusChip value={x.reason} tone={tone} label={rl}/></small></td>
-        <td className="ui-num"><strong>{fmtPct(Number(x.pct))}</strong><small>target {fmtPct(Number(x.target))}{x.best_country&&x.best_country!==x.country?` · best ${x.best_country} ${fmtPct(Number(x.best_pct))}`:''}</small></td>
-        <td className="ui-num">{x.pct_ago==null?<small>no history yet</small>:<>{fmtPct(Number(x.pct_ago))}<small>{Number(x.moved)>=0?'+':''}{x.moved} points</small></>}</td>
-        <td>{CAUSE[x.cause]||x.cause}{x.causes&&<small>{Object.entries(x.causes).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([k,n])=>`${CAUSE[k]||k}: ${fmtNumber(n)}`).join(' · ')}</small>}</td>
-        <td><small>{x.action}</small>{(x.top_providers||[]).length>0&&<small className="ui-fc-top">Most missing: {x.top_providers.map((p,i)=><span key={p.id}>{i?', ':''}<a className="ui-link" href={`#providers?id=${encodeURIComponent(p.id)}`}>{p.name}</a> ({fmtNumber(p.missing)})</span>)}</small>}</td>
-        <td className="ui-fc-decide">{readOnly?<a className="ui-link" href={hrefFor('delivery','',{fold:'fill-gaps',country:x.country,field:x.field})} data-fill-link={`${x.country}|${x.field}`}>Fill now</a>:<>{x.can_fill&&d.can_fill&&<Button compact onClick={()=>act(x,'fill_now')} disabled={!!busy}><Play size={14}/>Fill now</Button>}
+    {/* QA 03:27 (PR 2437): at phone width each stalled field is a stacked block (label beside value), so no word is split and the end actions stay reachable */}
+    <div className="ui-tablewrap"><table className="ui-table ui-fc-stalled" data-stalled-table><thead><tr><th>Country</th><th>Field</th><th className="ui-num">Now</th><th className="ui-num">{fmtNumber(d.days)} days ago</th><th>Why</th><th>What resolves it</th><th/></tr></thead>
+      <tbody>{items.map(x=>{const[rl,tone]=REASON[x.reason]||[x.reason,'neutral'];const on=focus&&focus===x.field;return <tr key={x.country+x.field} data-stalled={x.reason} className={on?'fc-focus':undefined} ref={on?focusRow:undefined} aria-current={on?'true':undefined} data-stalled-focus={on?'row':undefined}>
+        <td data-label="Country">{countryName(null,x.country)}</td>
+        <td data-label="Field"><strong>{x.label}</strong><small><StatusChip value={x.reason} tone={tone} label={rl}/></small></td>
+        <td className="ui-num" data-label="Now"><strong>{fmtPct(Number(x.pct))}</strong><small>target {fmtPct(Number(x.target))}{x.best_country&&x.best_country!==x.country?` · best ${x.best_country} ${fmtPct(Number(x.best_pct))}`:''}</small></td>
+        <td className="ui-num" data-label={`${fmtNumber(d.days)} days ago`}>{x.pct_ago==null?<small>no history yet</small>:<>{fmtPct(Number(x.pct_ago))}<small>{Number(x.moved)>=0?'+':''}{x.moved} points</small></>}</td>
+        <td data-label="Why">{CAUSE[x.cause]||x.cause}{x.causes&&<small>{Object.entries(x.causes).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([k,n])=>`${CAUSE[k]||k}: ${fmtNumber(n)}`).join(' · ')}</small>}</td>
+        <td data-label="What resolves it"><small>{x.action}</small>{(x.top_providers||[]).length>0&&<small className="ui-fc-top">Most missing: {x.top_providers.map((p,i)=><span key={p.id}>{i?', ':''}<a className="ui-link" href={`#providers?id=${encodeURIComponent(p.id)}`}>{p.name}</a> ({fmtNumber(p.missing)})</span>)}</small>}</td>
+        <td className="ui-fc-decide" data-label="" data-stalled-actions>{readOnly?<a className="ui-link" href={hrefFor('delivery','',{fold:'fill-gaps',country:x.country,field:x.field})} data-fill-link={`${x.country}|${x.field}`}>Fill now</a>:<>{x.can_fill&&d.can_fill&&<Button compact onClick={()=>act(x,'fill_now')} disabled={!!busy}><Play size={14}/>Fill now</Button>}
           {x.can_fill&&d.can_release&&x.cause==='not_stated'&&<Button compact onClick={()=>act(x,'release_and_fill')} disabled={!!busy||reason.trim().length<4} title="Needs a reason above">Release holds and fill</Button>}</>}</td>
       </tr>})}</tbody></table></div></>}
   </Card>
