@@ -74,7 +74,7 @@ begin
     select * into e from pipeline.admin_control_events where id = p_receipt;
     if e.id is null then v_why := 'unknown_receipt'; exit; end if;
     d := e.detail;
-    if not (e.action = any (array(select jsonb_array_elements_text(security.pipeline_list_v1('receipt_reverse.actions', '[]'::jsonb)))))
+    if not (e.action = any (security.pipeline_list_v1('receipt_reverse.actions', '[]'::jsonb)))
        or d ->> 'contract' is distinct from 'pilot_write_v1' or (d ->> 'reversible') is distinct from 'true'
        or d ->> 'table' not in ('catalogue.course_fees', 'catalogue.course_intakes') then
       v_why := 'not_a_reversible_receipt'; exit;
