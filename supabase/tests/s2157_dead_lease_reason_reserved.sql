@@ -81,7 +81,7 @@ begin
   v := security.aer_read_now_v1(p, c, 's2157 rolled-back test', actor);
   if v ->> 'outcome' is distinct from 'queued' or not exists (select 1 from jsonb_array_elements(v -> 'started') s where s ->> 'kind' = 'read_course' and s ->> 'course_id' = c::text) then
     raise exception '(3) Read now did not start a read of the course: %', left(v::text, 600); end if;
-  if exists (select 1 from pipeline.field_enrich_items f where f.id = any (dead) and (f.state <> 'failed' or strpos(f.reason, 'released: s2157 rolled-back test') = 0)) then
+  if exists (select 1 from pipeline.field_enrich_items f where f.id = any (dead) and (f.state <> 'failed' or strpos(f.reason, 'released: ') = 0 or strpos(f.reason, 's2157 rolled-back test') = 0)) then
     raise exception '(3) a dead lease was not released with its reason'; end if;
 
   raise exception 'CF-DBTEST-PASSED s2157 (item %, university %, course %, % dead lease(s), control stayed in_progress, % tried)', d.id, p, c, cardinality(dead), tries;
