@@ -101,26 +101,43 @@ export function FieldTrace({f,consumer,courseId,rank=0,rep=null}){
   </div>
 }
 
+/**
+ * UI-RunNowReceiptLinks (COORD-S1 UI-25 §2): a receipt or trace address the server gives opens this course with the field status fold open for one
+ * field and the receipt marked: #courses?id=<course>&fold=field-status&field=<field>&receipt=<receipt id>. Only an address for this course counts.
+ */
+export function fieldStatusFocus(courseId,hash=typeof location!=='undefined'?location.hash:''){
+  const[page,q='']=String(hash||'').replace(/^#/,'').split('?'),p=new URLSearchParams(q)
+  if(page!=='courses'||!courseId||p.get('id')!==String(courseId)||p.get('fold')!=='field-status')return null
+  return{field:p.get('field')||null,receipt:p.get('receipt')||null}
+}
 /** Increment 3: every registered field of one course, read when opened. */
 export function CourseFieldStatus({courseId,field=null,open:startOpen=false,rank=0}){
-  const[t,setT]=useState(null),[err,setErr]=useState(''),[busy,setBusy]=useState(false),[show,setShow]=useState('attention')
+  const[focus]=useState(()=>field?null:fieldStatusFocus(courseId))
+  const[t,setT]=useState(null),[err,setErr]=useState(''),[busy,setBusy]=useState(false),[show,setShow]=useState(focus?'all':'attention')
   const load=()=>{setBusy(true);setErr('');readTrace(courseId,field).then(setT).catch(e=>setErr(e.message)).finally(()=>setBusy(false))}
   const rep=useCourseReports(courseId,rank,!!t) // s1285: the course's reports, read with the trace (Curator and above)
-  useEffect(()=>{if(startOpen&&courseId)load()},[courseId,field])
+  useEffect(()=>{if((startOpen||focus)&&courseId)load()},[courseId,field])
+  const focusRef=useRef(null)
+  useEffect(()=>{if(focus&&t&&focusRef.current)focusRef.current.scrollIntoView?.({block:'nearest'})},[t])
   const fields=t?.fields||[],attention=fields.filter(f=>!['verified','not_applicable'].includes(f.diagnosis?.class))
   const list=field||show==='all'?fields:attention
   const counts={};for(const f of fields)counts[f.diagnosis?.class]=(counts[f.diagnosis?.class]||0)+1
   const body=<>{busy&&!t&&<p className="l4lc-ref" role="status">Reading the field status…</p>}
     {err&&<p className="l4lc-err" role="alert" data-rt-error>The field status could not be read: {err}</p>}
+    {err&&focus?.receipt&&<p className="rt-receipt" data-rt-receipt-unread={focus.receipt}>Opened from receipt <code>{focus.receipt}</code>{focus.field?` (${word(focus.field)})`:''}; its field status is shown when it can be read.</p>}
     {t&&<section className="l4lc" data-rt-course={courseId}>
       {rep&&!rep.error&&(Number(rep.open)>0||Number(rep.resolved)>0)&&<p className="rt-counts" data-rf-course>Reported data issues: <ReportFlag rep={rep}/></p>}
       {!field&&<p className="rt-counts" data-rt-counts>{Object.entries(counts).map(([c,n])=><span key={c} className="rt-count">{clsChip(c)} {fmtNumber(n)}</span>)}</p>}
       {!field&&<div className="rt-show" role="group" aria-label="Fields shown"><button type="button" aria-pressed={show==='attention'} onClick={()=>setShow('attention')}>Needs attention ({fmtNumber(attention.length)})</button><button type="button" aria-pressed={show==='all'} onClick={()=>setShow('all')}>All fields ({fmtNumber(fields.length)})</button></div>}
-      {list.length===0?<p className="l4lc-ref">Every field holds a value or does not apply.</p>:list.map(f=><FieldTrace key={f.field} f={f} consumer={t.consumer} courseId={courseId} rank={rank} rep={rep}/>)}
+      {focus?.field&&!fields.some(f=>f.field===focus.field)&&<p className="l4lc-ref" role="status" data-rt-focus="none">The field this receipt names ({word(focus.field)}) is not in this course's field status.</p>}
+      {list.length===0?<p className="l4lc-ref">Every field holds a value or does not apply.</p>:list.map(f=>{const on=!!focus&&focus.field===f.field
+        return<div key={f.field} ref={on?focusRef:undefined} className={on?'rt-focus':undefined} aria-current={on?'true':undefined} data-rt-focus={on?'field':undefined}>
+          {on&&focus.receipt&&<p className="rt-receipt" data-rt-receipt={focus.receipt}>Opened from receipt <code>{focus.receipt}</code></p>}
+          <FieldTrace f={f} consumer={t.consumer} courseId={courseId} rank={rank} rep={rep}/></div>})}
       <p className="l4lc-ref">Read {when(t.checked_at)} · <button type="button" className="l4j-refresh" onClick={load} disabled={busy}>{busy?'Reading…':'Refresh'}</button></p>
     </section>}</>
   if(startOpen)return body
-  return <details className="l4z-fold l4j" data-rt-fold="course" onToggle={e=>{if(e.currentTarget.open&&!t&&!busy)load()}}>
+  return <details className="l4z-fold l4j" data-rt-fold="course" open={focus?true:undefined} onToggle={e=>{if(e.currentTarget.open&&!t&&!busy)load()}}>
     <summary>Field processing status and diagnosis</summary>{body}</details>
 }
 

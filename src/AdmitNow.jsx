@@ -44,7 +44,7 @@ export function admitNowRows(status){
     // makes the held total not known; only an explicitly empty map, or reasons all counted, give a number
     const held=x.held==null||typeof x.held!=='object'||reasons.some(([,n])=>n===null||n===undefined)?null:reasons.reduce((a,[,n])=>a+Number(n),0)
     return{university:u.name||u.provider_id,providerId:u.provider_id,field:f,courses:u.courses??null,state:u.state,phase:u.phase,receipts:u.receipts??null,
-      read:x.read??null,filled:x.filled??null,replaced:x.replaced??null,unchanged:x.unchanged??null,failed:x.failed??null,reasons,held}}))
+      read:x.read??null,filled:x.filled??null,newlyCovered:typeof x.newly_covered==='number'?x.newly_covered:null,newlyCoveredSent:Object.prototype.hasOwnProperty.call(x,'newly_covered'),replaced:x.replaced??null,unchanged:x.unchanged??null,failed:x.failed??null,reasons,held}}))
 }
 // QA 21 Dec 03:27: the words for the fields a request writes, from the choice itself (never the basic three when only some are ticked)
 const FIELD_WORDS={links:'the official link',fees:'fees',intakes:'intakes',deadline:'the application deadline'}
@@ -87,11 +87,11 @@ function Status({status}){
     {(status.refused||[]).length>0&&<p className="fr-error" role="alert" data-admit-now-refused>Not matched: {status.refused.map(x=>`${x.value}: ${reasonWords(x.reason)}`).join('; ')}</p>}
     {unis.length>1&&<p className="sl-sub" data-admit-now-progress>{fmtNumber(unis.filter(u=>u.state==='done'||u.state==='failed').length)} of {fmtNumber(unis.length)} universities finished.</p>}
     {rows.length>0&&<div className="cf-table-wrap"><table className="cf-table admit-now-fields" data-admit-now-fields><thead><tr>
-      <th>University</th><th>Field</th><th className="num">Read</th><th className="num">Filled</th><th className="num">Replaced</th><th>Held (reason)</th><th className="num">Unchanged</th><th className="num">Failed</th></tr></thead>
+      <th>University</th><th>Field</th><th className="num">Read</th><th className="num">Filled</th>{rows.some(x=>x.newlyCoveredSent)&&<th className="num" data-admit-now-newly-head>Newly covered</th>}<th className="num">Replaced</th><th>Held (reason)</th><th className="num">Unchanged</th><th className="num">Failed</th></tr></thead>
       <tbody>{rows.map((x,i)=><tr key={`${x.providerId}|${x.field}|${i}`} data-admit-now-field={x.field}>
         {/* the university's line (courses, state, receipts) is on its first row, whichever fields were asked for; the server counts receipts by university, not by field */}
         <td data-label="University">{x.university}{(i===0||rows[i-1].providerId!==x.providerId)&&<small className="sl-sub" data-admit-now-university-line> {counted(x.courses,'course','courses')}, {humanLabel(x.state)}{x.phase?` (${FIELD_LABELS[x.phase]||x.phase})`:''}, {counted(x.receipts,'receipt','receipts')} for the university</small>}</td>
-        <td data-label="Field">{FIELD_LABELS[x.field]}</td><td className="num" data-label="Read">{x.field==='links'?'—':known(x.read)}</td><td className="num" data-label="Filled">{known(x.filled)}</td><td className="num" data-label="Replaced">{known(x.replaced)}</td>
+        <td data-label="Field">{FIELD_LABELS[x.field]}</td><td className="num" data-label="Read">{x.field==='links'?'—':known(x.read)}</td><td className="num" data-label="Filled">{known(x.filled)}</td>{rows.some(y=>y.newlyCoveredSent)&&<td className="num" data-label="Newly covered" data-admit-now-newly={x.newlyCovered==null?'unknown':x.newlyCovered}>{known(x.newlyCovered)}</td>}<td className="num" data-label="Replaced">{known(x.replaced)}</td>
         <td data-label="Held (reason)" data-admit-now-held={x.held===null?'unknown':x.held}>{x.held===null?'count not known':fmtNumber(x.held)}{x.reasons.length>0&&<ul className="sd-desc admit-now-reasons">{x.reasons.map(([why,n])=><li key={why}>{reasonWords(why)}: {n===null||n===undefined?'count not known':fmtNumber(n)}</li>)}</ul>}</td>
         <td className="num" data-label="Unchanged">{known(x.unchanged)}</td><td className="num" data-label="Failed">{known(x.failed)}</td></tr>)}</tbody></table></div>}
     {status.state==='running'&&<p className="sl-sub">The universities are worked through in turn, in chunks of courses; fees and intakes wait for the fresh read; the figures update as each step finishes.</p>}

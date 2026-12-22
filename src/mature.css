@@ -412,15 +412,18 @@ header.cf-layer-header[data-layer-header] button{background:var(--cf-white);colo
 .adp-row-head strong{display:block}.adp-row-name{border:0;background:none;padding:0;font:inherit;text-align:left;cursor:pointer;color:inherit;display:flex;gap:6px;align-items:flex-start}
 .adp-row-name:focus-visible{outline:2px solid var(--cf-indigo-600);outline-offset:2px}
 .adp-chips{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+/* UI-RunNowReceiptLinks (COORD-S1 UI-25 §2): each receipt on its own line, with its trace link */
+.run-now-receipts{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
 .adp-row-body{border-top:1px solid var(--cf-slate-200);padding:10px 12px;display:flex;flex-direction:column;gap:10px;background:var(--cf-slate-25)}
-/* QA 21 Dec 03:27 (PR 2431): at phone width each Admit now result row is a stacked block, every count labelled and on screen (no sideways scroll) */
+/* QA 21 Dec 03:27 (PR 2431) and QA-10 (PR 2444): at phone width each Admit now and Run now result row is a stacked block, every count and receipt
+   labelled and on screen (no sideways scroll) */
 @media (max-width:640px){
-  .admit-now-fields,.admit-now-fields tbody,.admit-now-fields tr,.admit-now-fields td{display:block;width:100%;min-width:0}
-  .admit-now-fields thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  .admit-now-fields tbody tr{padding:8px 0;border-bottom:1px solid var(--cf-slate-200)}
-  .admit-now-fields td,.admit-now-fields td.num{display:grid;grid-template-columns:118px minmax(0,1fr);gap:8px;padding:3px 4px;border:0;text-align:left;white-space:normal}
-  .admit-now-fields td::before{content:attr(data-label);color:var(--cf-slate-500);font-size:var(--cf-fs-xs)}
-  .admit-now-fields td>*{grid-column:2;min-width:0}
+  .admit-now-fields,.admit-now-fields tbody,.admit-now-fields tr,.admit-now-fields td,.run-now-fields,.run-now-fields tbody,.run-now-fields tr,.run-now-fields td{display:block;width:100%;min-width:0}
+  .admit-now-fields thead,.run-now-fields thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .admit-now-fields tbody tr,.run-now-fields tbody tr{padding:8px 0;border-bottom:1px solid var(--cf-slate-200)}
+  .admit-now-fields td,.admit-now-fields td.num,.run-now-fields td,.run-now-fields td.num{display:grid;grid-template-columns:118px minmax(0,1fr);gap:8px;padding:3px 4px;border:0;text-align:left;white-space:normal}
+  .admit-now-fields td::before,.run-now-fields td::before{content:attr(data-label);color:var(--cf-slate-500);font-size:var(--cf-fs-xs)}
+  .admit-now-fields td>*,.run-now-fields td>*{grid-column:2;min-width:0}
 }
 .adp-block{border:1px solid var(--cf-slate-200);border-radius:var(--cf-radius-md);background:var(--cf-white);padding:8px 10px}
 .adp-block>summary{cursor:pointer;font-weight:700;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.adp-block>summary small{font-weight:500;color:var(--cf-slate-600)}
