@@ -2,8 +2,9 @@
 --   (1) an unrelated receipt (not a listed reversible page write) is refused not_a_reversible_receipt;
 --   (2) a slot with a newer row is refused newer_row (undone);
 --   (3) a locked course is refused locked (undone);
---   (4) the eight fee_slot_replace receipts reverse: the written row inactive, the prior schedule row active, both consumers answered with the
---       schedule amount and without the written one;
+--   (4) each of the eight fee_slot_replace receipts reverses when the newest signed read of its own bytes no longer gives the written amount
+--       (the written row inactive, the prior schedule row active, both consumers answered with the schedule amount and without the written one),
+--       and is refused no_fault_proved when it still does (a page not yet re-read under the mapping now in force);
 --   (5) a second call on a reversed receipt answers already, with the first reversal's event;
 --   (6) an intake fill whose newest signed read still gives the written date is refused no_fault_proved (release 134 (a) waits on (b)).
 -- A missing prerequisite fails the test (s2154-setup). Ends with CF-DBTEST-PASSED. Everything is rolled back.
@@ -38,9 +39,22 @@ begin
     raise exception using errcode = 'P0002', message = 's2154-undo';
   exception when sqlstate 'P0002' then null;
   end;
-  -- (4)
-  for e in select id, detail from pipeline.admin_control_events where id between 446269 and 446276 order by id loop
+  -- (4) each receipt: reversed when the newest signed read of its written row's own bytes no longer gives the written amount; refused
+  --     no_fault_proved when it still does (the route never withdraws a value the page still proves)
+  for e in select x.id, x.detail,
+                  (select r.output ->> 'fee_status' = 'read' and r.output #>> '{fee,amount}' = x.detail #>> '{after,amount}'
+                     from pipeline.reader_job_results r join pipeline.evidence_artifacts a on a.id = r.evidence_id and r.evidence_sha256 = a.content_hash
+                    where r.evidence_id = (x.detail #>> '{after,evidence_id}')::uuid and r.route = 'fields_v1' and r.status = 'ok'
+                      and exists (select 1 from pipeline.reader_job_items it where it.job_id = r.job_id and it.evidence_id = r.evidence_id and it.route = r.route
+                                    and it.result_reader_version = r.reader_version and it.fenced)
+                    order by r.recorded_at desc limit 1) still_proved
+             from pipeline.admin_control_events x where x.id between 446269 and 446276 order by x.id loop
     r := security.write_receipt_reverse_v1(e.id, 's2154 rolled-back test', 's1-build-test');
+    if coalesce(e.still_proved, false) then
+      if r ->> 'refused' is distinct from 'no_fault_proved' then raise exception '(4) receipt % still proved by its newest read was not refused: %', e.id, r; end if;
+      v_res := v_res || e.id || ':held ';
+      continue;
+    end if;
     if (r ->> 'reversed') is distinct from 'true' then raise exception '(4) receipt % was not reversed: %', e.id, r; end if;
     if (select status from catalogue.course_fees where id = (e.detail ->> 'row_id')::uuid) <> 'inactive' then raise exception '(4) % written row still active', e.id; end if;
     if exists (select 1 from jsonb_array_elements(e.detail #> '{reverse,reactivate}') p join catalogue.course_fees f on f.id = (p ->> 'fee_id')::uuid where f.status <> 'active') then
@@ -48,7 +62,9 @@ begin
     end if;
     if (r #>> '{consumers,ok}') is distinct from 'true' then raise exception '(4) % consumers not ok: %', e.id, r -> 'consumers'; end if;
     v_res := v_res || e.id || ':' || (e.detail #>> '{after,amount}') || '->' || (e.detail #>> '{reverse,reactivate,0,amount}') || ' ';
+    n := n + 100;
   end loop;
+  if n < 100 then raise exception '(4) no receipt was reversed'; end if;
   -- (5)
   r := security.write_receipt_reverse_v1(446269, 's2154 rolled-back test', 's1-build-test');
   if (r ->> 'already') is distinct from 'true' then raise exception '(5) the second call did not answer already: %', r; end if;
