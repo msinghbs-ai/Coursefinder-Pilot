@@ -55,6 +55,13 @@ begin
   end loop;
   if (select count(distinct c) from unnest(v_courses) c) <> 3 then raise exception '(2) the three copies did not name three courses'; end if;
   v_res := v_res || '(2) 3 of 3 view copies named for their own course, 6 refusals each; ';
+  -- setup (rolled back): a live row of the read year already holding the value would make the writer answer "unchanged" and prove nothing, so
+  -- those rows are set aside inside this transaction
+  update catalogue.course_fees f set status = 'superseded'
+   where f.course_id = any (v_courses) and f.status = 'active' and f.fee_type = 'provider_current_tuition'
+     and f.fee_year in (select (r2.output->'fee'->>'year')::int from pipeline.reader_job_item_results r2 where r2.job_id = j and r2.evidence_id = any (evs));
+  get diagnostics n = row_count;
+  v_res := v_res || format('(3) setup: %s live rows of the read year set aside (rolled back); ', n);
   v_before := array(select f.id from catalogue.course_fees f where f.course_id = any (v_courses) and f.status = 'active');
 
   -- (3) the governed route on the job, for the three courses
