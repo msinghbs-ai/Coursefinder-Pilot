@@ -27,7 +27,10 @@ const NEED = ['evidence_id', 'evidence_sha256', 'text', 'content_type', 'facts',
 export const BASELINE = 'security.d74_link_proofs_v1'
 /** What the manifest pins for this operation (pinned-manifest.mjs checkManifest). */
 export const SPEC = { harness: 'official_link_identity', identity: ['course_id', 'kind'], identityNullable: ['year'],
-  pins: ['content_type', 'keys', 'kind', 'course', 'own_codes', 'own_title', 'own_address', 'hosts', 'year', 'facts', 'rules', 'input', 'expected'] }
+  pins: ['content_type', 'keys', 'kind', 'course', 'own_codes', 'own_title', 'own_address', 'hosts', 'year', 'facts', 'rules', 'input', 'expected', 'pdf'] }
+// A stored PDF copy (Untether-Equivalence, release 148 item 4, eighth part): the case carries its positioned pages (`pages`, read by the container's own
+// extraction) as its text (their canonical JSON) and `pdf` = { doc_pages, max_pages, extractor }, pinned; the operation reads the pages through the
+// same PDF context the container gives it (op-index: answerPdf with pdfPositioned). Every other copy pins `pdf` as null.
 const keyOf = (c) => `${c.evidence_id}|${c.facts?.course?.id}|${c.facts?.kind}`
 
 export function caseSet(cases) {
@@ -52,7 +55,7 @@ export async function pinManifest(cases, { root } = {}) {
         identity: { course_id: f.course.id, kind: f.kind, year: f.year ?? null },
         pins: { content_type: c.content_type, keys: c.keys, kind: f.kind, course: f.course, own_codes: f.course.codes ?? null, own_title: f.course.title ?? null,
           own_address: { source_url: f.source_url ?? null, fixed_url: f.fixed_url ?? null, course_url: f.course_url ?? null }, hosts: f.hosts ?? null,
-          year: f.year ?? null, facts: f, rules, input: f, expected: c.today } }) }) })
+          year: f.year ?? null, facts: f, rules, input: f, expected: c.today, pdf: c.pdf ?? null } }) }) })
 }
 
 /** `pinned` is the whole manifest (pinManifest); a null pin, an incomplete manifest or a fixture that differs from it is NOT_RUN (status 2). */
@@ -70,7 +73,8 @@ export async function runLedger(cases, { O, pinned = null, root } = {}) {
     const rules = { field: 'all', keys: c.keys }
     const a = await O.ops.runOp({ op: 'official_link_identity', op_version: 1, job_id: 'pinned-comparison', item_id: `${c.evidence_id}:${c.facts.course.id}:${c.facts.kind}`,
       evidence: { evidence_id: c.evidence_id, sha256: sha(c.text), content_type: c.content_type, text: c.text }, rules, rule_digest: sha(O.contract.canonicalJson(rules)), input: c.facts },
-      { build, maxBytes: 1 << 26, maxPages: 1 })
+      { build, maxBytes: 1 << 26, maxPages: c.pdf ? Number(c.pdf.max_pages) : 1,
+        ...(c.pdf && Array.isArray(c.pages) ? { pdfPositioned: async (_bytes, n) => ({ numPages: c.pdf.doc_pages, pages: c.pages.slice(0, n) }) } : {}) })
     let equal = false, backed = false, mine = null
     if (a.ok === true) {
       backed = Array.isArray(a.unbacked_values) && a.unbacked_values.length === 0
