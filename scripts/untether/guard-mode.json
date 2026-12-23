@@ -1,0 +1,6 @@
+{
+  "_comment": "UNTETHER-01 phase 7 guards (V743-UNTETHER-PROGRAMME.md section 5, phase 7; COORD-S1 release 148 item 1). report: the guards list and count, never fail. enforce: any finding fails (the cutover release sets this, with literals_migrations_after set to the cutover migration version so applied migrations are not re-judged).",
+  "allowlist": "report",
+  "literals": "report",
+  "literals_migrations_after": null
+}
