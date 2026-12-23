@@ -27,7 +27,8 @@
 //   run  — read again; NOT_RUN unless the set digest, the overlay and every harness's case set equal the pin; then each harness's own runLedger
 //          decides each case, and the difference report classes every row (classify).
 //
-// Stored bytes (release 148 item 4, harness wiring): the page-level harnesses (accordion, labelled value, list) read each pinned HTML copy's stored
+// Stored bytes (release 148 item 4, harness wiring): the page-level harnesses (accordion, labelled value, list, table; the band ladder per field, on
+// HTML and Markdown copies) read each pinned copy's stored
 // bytes from the evidence bucket (a GET of the object; the service key is read from the management API, as archive_export.py reads it), inflated
 // when gzip, and refuse any copy whose SHA-256 is not the signed content hash (EVIDENCE_HASH_MISMATCH) or that cannot be read
 // (STORED_COPY_UNREADABLE): both are recorded in the pin and are run faults, so gate C cannot pass while one remains. Bytes are held one provider at
@@ -53,6 +54,8 @@ import * as LABELLED from '../../cloudflare/reader-burst/test/c1/pinned-labelled
 import * as LIST from '../../cloudflare/reader-burst/test/c1/pinned-list-compare.mjs'
 import * as TABLE from '../../cloudflare/reader-burst/test/c1/pinned-table-compare.mjs'
 import * as LINK from '../../cloudflare/reader-burst/test/c1/pinned-link-compare.mjs'
+import * as LADDER from '../../cloudflare/reader-burst/test/c1/pinned-band-ladder-compare.mjs'
+import { loadToday as ladderToday } from '../../cloudflare/reader-burst/test/c1/band-ladder-corpus.mjs'
 import { loadToday as accordionToday } from '../../cloudflare/reader-burst/test/c1/accordion-corpus.mjs'
 import { loadToday as labelledToday } from '../../cloudflare/reader-burst/test/c1/labelled-corpus.mjs'
 import { loadToday as listToday } from '../../cloudflare/reader-burst/test/c1/list-corpus.mjs'
@@ -64,10 +67,9 @@ export const PIN_FORMAT = 'untether-equivalence-pin/1'
 export const OVERLAY_STATES = ['draft', 'qualified', 'active', 'rolled_back']
 export const MONTH_KEYS = [['all', 'month_names'], ['all', 'month_abbreviations'], ['all', 'day_ordinal_suffixes']]
 /** C1 harnesses not wired into this run yet: listed in every pin and report, so a partial run can never pass gate C. Each has its reason. */
-export const UNWIRED = ['pdf_cell_grid', 'band_ladder', 'fee_schedule_block']
+export const UNWIRED = ['pdf_cell_grid', 'fee_schedule_block']
 export const UNWIRED_REASONS = {
   pdf_cell_grid: 'its harness pins positioned PDF pages, not stored bytes: the PDF page reader step is not wired',
-  band_ladder: 'its harness pins positioned PDF pages, not stored bytes: the PDF page reader step is not wired',
   fee_schedule_block: 'its harness runs under Deno with the schedule registrations: not wired into this node runner',
 }
 export const CONFIG_REFUSALS = ['RULE_KEY_MISSING', 'RULE_KEY_UNKNOWN', 'RULE_VALUE_INVALID', 'RULE_FIELD_MISMATCH']
@@ -201,9 +203,20 @@ select coalesce(json_agg(json_build_object('op', 'central_deadline_join', 'provi
   },
 }
 
-/** The byte harnesses: page-level reads of a pinned copy's stored bytes (HTML), run per provider so no more than one provider's pages are held at
- *  once. `keys` are the configured keys the case carries (a draft may override each); `needs` are the keys of which at least one must be non-empty
- *  for the provider to have cases (no configured key: nothing to compare); `field` is the field the operation is dispatched for. */
+/** The band ladder operation's rule keys (op-band-ladder.ts KEYS: register key names only, never a test, band word or board), per field it serves. */
+export const LADDER_KEYS = {
+  english: ['english.observation_table_headers', 'english.tests', 'english.observation_minimum_patterns', 'english.non_academic_patterns', 'english.exclude_patterns',
+    'english.mention_patterns_ielts', 'english.mention_patterns_pte', 'english.mention_patterns_toefl_ibt', 'english.mention_patterns_oet', 'english.mention_patterns_celpip',
+    'english.mention_patterns_cambridge', 'english.overall_range', 'english.pte_range', 'english.toefl_ibt_range', 'english.toefl_ibt_band_range', 'english.oet_range'],
+  aer: ['aer.minimum_patterns', 'aer.grade_scale_patterns'],
+}
+/** The band ladder harness behind its whole manifest (runPinned), in the shape the byte harnesses share. */
+const LADDER_PINNED = { pinManifest: LADDER.pinManifest, runLedger: LADDER.runPinned }
+
+/** The byte harnesses: page-level reads of a pinned copy's stored bytes, run per provider so no more than one provider's pages are held at once.
+ *  `keys` are the configured keys the case carries (a draft may override each); `needs` are the keys of which at least one must be non-empty for the
+ *  provider to have cases (no configured key: nothing to compare); `field` is the field the operation is dispatched for; `types` the stored content
+ *  types the harness reads (HTML unless named). */
 export const BYTE_HARNESSES = {
   accordion: { module: ACCORDION, today: accordionToday, field: 'aer', keys: ['all.section_heading_patterns', 'aer.heading_sections'],
     needs: ['all.section_heading_patterns', 'aer.heading_sections'] },
@@ -216,16 +229,24 @@ export const BYTE_HARNESSES = {
   // release 152 item 2: cases only where all.table_column_roles is configured; baseline today's grid (htmlTableGrid) cell by cell. Every field the
   // table operation serves reads the same generic key (release 57), so one dispatch field is enough: the first the operation lists.
   table: { module: TABLE, today: TABLE.loadToday, field: 'intakes', keys: ['all.table_column_roles'], needs: ['all.table_column_roles'] },
+  // band ladder (release 148 item 4, sixth part): the tables of one stored HTML or Markdown page, one dispatch per field the operation serves (a ladder
+  // for english, board columns for aer), so each field is its own harness with its own manifest; cases where the field's required key is configured
+  'band_ladder.english': { module: LADDER_PINNED, today: ladderToday, field: 'english', keys: LADDER_KEYS.english, needs: ['english.observation_table_headers'],
+    types: ['text/html', 'text/markdown'] },
+  'band_ladder.aer': { module: LADDER_PINNED, today: ladderToday, field: 'aer', keys: LADDER_KEYS.aer, needs: ['aer.minimum_patterns'], types: ['text/html', 'text/markdown'] },
 }
 export const BYTE_KEYS = [...new Set(Object.values(BYTE_HARNESSES).flatMap((h) => h.keys))]
+export const typesOf = (h) => BYTE_HARNESSES[h].types ?? ['text/html']
+export const BYTE_TYPES = [...new Set(Object.keys(BYTE_HARNESSES).flatMap(typesOf))].sort()
 
-/** One provider's pinned HTML copies (storage path, signed hash, address) and its live values of every byte-harness key. */
+/** One provider's pinned copies of every content type a byte harness reads (storage path, signed hash, address, content type) and its live values of
+ *  every byte-harness key. */
 export const copiesSql = (p, provider) => `with ${pinsCte(p, provider)},
-c as (select distinct p.evidence_id, p.content_hash, e.storage_path, e.source_url from pins p join pipeline.evidence_artifacts e on e.id = p.evidence_id
-   where e.mime_type = 'text/html')
+c as (select distinct p.evidence_id, p.content_hash, e.storage_path, e.source_url, e.mime_type from pins p join pipeline.evidence_artifacts e on e.id = p.evidence_id
+   where e.mime_type in (${BYTE_TYPES.map(lit).join(', ')}))
 select json_build_object(${BYTE_KEYS.map((k) => { const [f, ...r] = k.split('.'); return `${lit(k)}, security.reader_rule_v1(${lit(provider)}::uuid, ${lit(f)}, ${lit(r.join('.'))}, null)` }).join(', ')}) keys,
-  coalesce((select json_agg(json_build_object('evidence_id', evidence_id, 'evidence_sha256', content_hash, 'storage_path', storage_path, 'base_url', source_url)
-    order by evidence_id) from c), '[]'::json) copies`
+  coalesce((select json_agg(json_build_object('evidence_id', evidence_id, 'evidence_sha256', content_hash, 'storage_path', storage_path, 'base_url', source_url,
+    'content_type', mime_type) order by evidence_id) from c), '[]'::json) copies`
 
 /** official_link_identity (COORD-S1 release 152 item 1, option (a)). Cases by rule from the sealed set: each pinned copy of an active course with a page
  *  text reading signed with its hash, for its course and each kind its link state gives: no_link (no active official link); course_url (an active
@@ -500,7 +521,7 @@ export async function readAll(p, q = query) {
     for (const h of Object.keys(BYTE_HARNESSES)) {
       const k = byteKeys(h, live, overlay, { provider_id: pr })
       for (const id of k.used) byteUsed.add(id)
-      if (k.configured && copies.length) per[h] = k.keys
+      if (k.configured && copies.some((c) => typesOf(h).includes(typeOf(c)))) per[h] = k.keys
     }
     if (Object.keys(per).length) bytes[pr] = { copies, keys: per }
   }
@@ -529,14 +550,16 @@ export async function readAll(p, q = query) {
 
 const strip = (cases) => cases.map(({ provider_id, ...c }) => c)  // the harness case shape (provider kept only for the report)
 
+/** A copy's stored content type (a copy read before content types were carried is HTML, as the byte harnesses then read only HTML). */
+const typeOf = (c) => String(c.content_type ?? 'text/html').toLowerCase().split(';')[0].trim()
 /** Each provider's byte-harness cases, built from its copies' checked bytes; the bytes of one provider are dropped before the next is read. */
 async function* byteCases(read, fetchText) {
   for (const pr of Object.keys(read.bytes ?? {}).sort()) {
     const { copies, keys } = read.bytes[pr], texts = await fetchText(copies)
     const faults = copies.filter((c) => texts.get(c.evidence_id)?.fault).map((c) => ({ evidence_id: c.evidence_id, refusal: texts.get(c.evidence_id).fault }))
     const ok = copies.filter((c) => texts.get(c.evidence_id)?.text !== undefined)
-    const cases = Object.fromEntries(Object.entries(keys).map(([h, k]) => [h, ok.map((c) => ({ evidence_id: c.evidence_id, evidence_sha256: c.evidence_sha256,
-      text: texts.get(c.evidence_id).text, content_type: 'text/html', field: BYTE_HARNESSES[h].field, keys: k, base_url: c.base_url ?? null }))]))
+    const cases = Object.fromEntries(Object.entries(keys).map(([h, k]) => [h, ok.filter((c) => typesOf(h).includes(typeOf(c))).map((c) => ({ evidence_id: c.evidence_id,
+      evidence_sha256: c.evidence_sha256, text: texts.get(c.evidence_id).text, content_type: typeOf(c), field: BYTE_HARNESSES[h].field, keys: k, base_url: c.base_url ?? null }))]))
     yield { provider: pr, cases, faults }
   }
 }

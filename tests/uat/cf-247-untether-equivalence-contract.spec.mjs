@@ -1,4 +1,4 @@
-// Guards: UNTETHER-01 phase 4 (COORD-S1 release 148 item 4; programme §5 phase 4, gate C): the rolled-back comparison run reads only the pinned stored evidence set (cohort, cutoff and digest are run inputs, never code), reads the database only in read-only transactions, applies the drafted configuration by scope (provider over country over global, never a rejected, withdrawn or superseded draft), refuses to compare without a sealed pin that equals the set, overlay and month keys read now, decides each case by the C1 harness's own runLedger, pre-classes every row (match, config_gap, review, run_fault) and never lets a partial run pass gate C; the central term page is the set's second, separately digested component, selected by rule (release 151); the table harness has cases only where all.table_column_roles is configured, compares the chosen table with today's grid cell by cell, and reports 0 cases as 0 cases, never as proved (release 152); official_link_identity takes its cases by rule from the sealed set, pins their facts, keys and today's answer beside the manifests, runs on the pinned inputs and makes any case whose inputs changed a run fault, and lists the copies it cannot read as not compared (release 152)
+// Guards: UNTETHER-01 phase 4 (COORD-S1 release 148 item 4; programme §5 phase 4, gate C): the rolled-back comparison run reads only the pinned stored evidence set (cohort, cutoff and digest are run inputs, never code), reads the database only in read-only transactions, applies the drafted configuration by scope (provider over country over global, never a rejected, withdrawn or superseded draft), refuses to compare without a sealed pin that equals the set, overlay and month keys read now, decides each case by the C1 harness's own runLedger, pre-classes every row (match, config_gap, review, run_fault) and never lets a partial run pass gate C; the central term page is the set's second, separately digested component, selected by rule (release 151); the table harness has cases only where all.table_column_roles is configured, compares the chosen table with today's grid cell by cell, and reports 0 cases as 0 cases, never as proved (release 152); official_link_identity takes its cases by rule from the sealed set, pins their facts, keys and today's answer beside the manifests, runs on the pinned inputs and makes any case whose inputs changed a run fault, and lists the copies it cannot read as not compared (release 152); the band ladder is wired as one byte harness per field it serves (english ladders, aer board columns) over the stored HTML and Markdown copies, behind its whole semantic manifest, with the operation's own rule keys (release 148 item 4)
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import * as E from '../../scripts/untether/equivalence.mjs'
@@ -11,6 +11,8 @@ import { CENTRAL_CASES } from '../../cloudflare/reader-burst/test/c1/deadline-co
 import { S3_TABLE } from '../../cloudflare/reader-burst/test/c1/table-corpus.mjs'
 import * as TBL from '../../cloudflare/reader-burst/test/c1/pinned-table-compare.mjs'
 import * as LNK from '../../cloudflare/reader-burst/test/c1/link-corpus.mjs'
+import * as BL from '../../cloudflare/reader-burst/test/c1/band-ladder-corpus.mjs'
+import * as BLC from '../../cloudflare/reader-burst/test/c1/pinned-band-ladder-compare.mjs'
 
 const RUNNER = 'scripts/untether/equivalence.mjs'
 const WORKFLOW = '.github/workflows/untether-equivalence.yml'
@@ -156,7 +158,9 @@ test.describe('Untether-Equivalence: stored bytes (accordion, labelled value, li
     expect(k).toMatchObject({ configured: true, used: [9] })
     expect(k.keys['all.duration_patterns']).toEqual(['x'])
     expect(E.byteKeys('list', { 'english.band_list_connectors': [' '] }, [], { provider_id: PROV }).configured).toBe(false)
-    expect(E.copiesSql(P, PROV)).toContain("where e.mime_type = 'text/html'")
+    // the copies read are those of every content type a byte harness reads; each harness takes only its own types (HTML unless it names more)
+    expect(E.copiesSql(P, PROV)).toContain("where e.mime_type in ('text/html', 'text/markdown')")
+    for (const h of ['accordion', 'labelled_value', 'list', 'table']) expect(E.typesOf(h)).toEqual(['text/html'])
   })
 
   test('pin and run per provider on the checked bytes; a changed or unreadable copy stops the run or faults it', async () => {
@@ -371,5 +375,75 @@ test.describe('Untether-Equivalence: official_link_identity (release 152 item 1)
     expect(rep.gate_c.complete).toBe(false)
     expect(E.reportMarkdown(rep)).toContain('Link cases not compared (content type the operation cannot read here, such as PDF): 1')
     expect((await E.runAll(pin, manifests, read(one()), store())).notRun).toMatch(/link copies not compared/)
+  })
+})
+
+test.describe('Untether-Equivalence: band ladder (release 148 item 4, sixth part)', () => {
+  const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex')
+  const pick = (ids) => BL.CASES.filter(([id]) => ids.includes(id))
+  const texts = Object.fromEntries(BL.CASES.map(([id, t]) => [`ev-${id}`, t]))
+  const copiesOf = (ids) => pick(ids).map(([id, t, type]) => ({ evidence_id: `ev-${id}`, evidence_sha256: sha256(Buffer.from(t)), storage_path: `x/${id}.gz`, base_url: null, content_type: type }))
+  const store = (over = {}) => async (cs) => new Map(cs.map((c) => [c.evidence_id, over[c.evidence_id] ?? E.checkBytes(zlib.gzipSync(Buffer.from(texts[c.evidence_id])), c.evidence_sha256)]))
+  const read = (ids, keys) => ({ set: { ...P, digest: DIGEST, pins: ids.length, copies: ids.length }, unreadable: 0, overlay: { ids: [], digest: 'b'.repeat(64) },
+    month: { keys: ENGLISH, used: [], missing: [] }, harness: { term_date_join: { cases: [], used: [] }, term_row_deadline: { cases: [], used: [] } },
+    bytes: { [PROV]: { copies: copiesOf(ids), keys } } })
+
+  test('wired per field, with the operation\'s own rule keys; HTML and Markdown copies; a case only where the field\'s required key is configured', () => {
+    expect(E.UNWIRED).not.toContain('band_ladder')
+    expect(E.UNWIRED_REASONS.band_ladder).toBeUndefined()
+    expect(Object.keys(E.BYTE_HARNESSES).filter((h) => h.startsWith('band_ladder'))).toEqual(['band_ladder.english', 'band_ladder.aer'])
+    expect(E.BYTE_HARNESSES['band_ladder.english'].field).toBe('english')
+    expect(E.BYTE_HARNESSES['band_ladder.aer'].field).toBe('aer')
+    for (const h of ['band_ladder.english', 'band_ladder.aer']) expect(E.typesOf(h)).toEqual(['text/html', 'text/markdown'])
+    // the harness keys are exactly the operation's KEYS for each field (register key names; no test, band word or board in the runner)
+    const op = fs.readFileSync('cloudflare/reader-burst/container/ops/op-band-ladder.ts', 'utf8')
+    const opKeys = [...new Set([...op.matchAll(/"((?:english|aer)\.[a-z_]*[a-z])"/g)].map((m) => m[1]))].sort()
+    expect([...E.LADDER_KEYS.english, ...E.LADDER_KEYS.aer].sort()).toEqual(opKeys)
+    expect(E.byteKeys('band_ladder.english', { 'english.tests': ['A'] }, [], { provider_id: PROV }).configured).toBe(false)
+    expect(E.byteKeys('band_ladder.english', { 'english.observation_table_headers': BL.RULES['english.observation_table_headers'] }, [], { provider_id: PROV }).configured).toBe(true)
+    const d = [{ id: 5, scope: 'global', field: 'aer', rule_key: 'minimum_patterns', value: BL.AER['aer.minimum_patterns'] }]
+    expect(E.byteKeys('band_ladder.aer', {}, d, { provider_id: PROV })).toMatchObject({ configured: true, used: [5] })
+  })
+
+  test('the harness runs only behind its whole manifest; a changed key or page is NOT_RUN', async () => {
+    const T = await BL.loadToday()
+    const cases = pick(['ladder-html', 'ladder-md']).map(([id, text, content_type, field]) => ({ evidence_id: id, evidence_sha256: sha256(Buffer.from(text)), text, content_type, field, keys: BL.RULES }))
+    expect((await BLC.runPinned(cases, { T, pinned: null })).status).toBe(2)
+    const m = await BLC.pinManifest(cases, { T })
+    expect(m).toMatchObject({ harness: 'band_ladder', count: 2 })
+    const ok = await BLC.runPinned(cases, { T, pinned: m })
+    expect(ok.status).toBe(0)
+    expect(ok.rows.every((r) => r.equal && r.backed && r.resliced && r.dispatched && r.manifest === m.digest)).toBe(true)
+    expect((await BLC.runPinned([{ ...cases[0], keys: { ...BL.RULES, 'english.tests': ['Other Test'] } }, cases[1]], { T, pinned: m })).status).toBe(2)
+    expect((await BLC.runPinned([{ ...cases[0], evidence_sha256: '' }, cases[1]], { T, pinned: m })).status).toBe(2)
+    expect((await BLC.runPinned(cases, { T, pinned: m.digest })).status).toBe(2)  // a bare digest is not a pin
+  })
+
+  test('pin and run per provider and field: ladders on HTML and Markdown match today; board columns match; a refusal is a config gap', async () => {
+    const ids = ['ev-ladder-html', 'ev-ladder-md', 'ev-boards-html', 'ev-boards-md'].map((x) => x.slice(3))
+    const keys = { 'band_ladder.english': { ...BL.RULES }, 'band_ladder.aer': { ...BL.AER } }
+    const { pin, manifests } = await E.buildPin(read(ids, keys), store())
+    expect(pin.harnesses['band_ladder.english'].count).toBe(4)
+    expect(pin.harnesses['band_ladder.aer'].count).toBe(4)
+    expect(Object.keys(manifests)).toEqual(expect.arrayContaining([`band_ladder.english@${PROV}`, `band_ladder.aer@${PROV}`]))
+    expect(pin.unwired).toEqual(['pdf_cell_grid', 'fee_schedule_block'])
+    const out = await E.runAll(pin, manifests, read(ids, keys), store())
+    expect(out.notRun).toBeUndefined()
+    const en = Object.fromEntries(out.results['band_ladder.english'].rows.map((r) => [r.evidence_id, r]))
+    expect(E.classify(en['ev-ladder-html'])).toBe('match')
+    expect(E.classify(en['ev-ladder-md'])).toBe('match')
+    const aer = Object.fromEntries(out.results['band_ladder.aer'].rows.map((r) => [r.evidence_id, r]))
+    expect(E.classify(aer['ev-boards-html'])).toBe('match')
+    expect(E.classify(aer['ev-boards-md'])).toBe('match')
+    // the field's required key missing is the operation's refusal, pre-classed as a configuration gap
+    const k2 = { 'band_ladder.english': { 'english.observation_table_headers': BL.RULES['english.observation_table_headers'] } }
+    const p2 = await E.buildPin(read(['ladder-html'], k2), store())
+    const o2 = await E.runAll(p2.pin, p2.manifests, read(['ladder-html'], k2), store())
+    expect(o2.results['band_ladder.english'].rows[0].answer.refusal).toBe('RULE_KEY_MISSING')
+    expect(E.classify(o2.results['band_ladder.english'].rows[0])).toBe('config_gap')
+    // a changed key is NOT_RUN for that provider before any comparison
+    const k3 = { ...keys, 'band_ladder.aer': { 'aer.minimum_patterns': ['gpa=x(\\d)'] } }
+    expect((await E.runAll(pin, manifests, read(ids, k3), store())).notRun).toMatch(/^band_ladder\.aer \(/)
+    expect(JSON.stringify(E.report(out.results, pin))).not.toContain(texts['ev-ladder-html'])
   })
 })

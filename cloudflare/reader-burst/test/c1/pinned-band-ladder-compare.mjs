@@ -16,6 +16,7 @@ import crypto from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { loadOps } from './fee-compare.mjs'
 import { loadToday, observationRow } from './band-ladder-corpus.mjs'
+import { evidenceHashProblems, caseEntry, buildManifest, opsBuild, sourcesBuild, gate, notRun } from './pinned-manifest.mjs'
 
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex')
 const canon = (v) => Array.isArray(v) ? '[' + v.map(canon).join(',') + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}' : JSON.stringify(v ?? null)
@@ -117,6 +118,63 @@ export async function runLedger(cases, { O, T, pinned } = {}) {
   }
   const failed = rows.some((r) => !(r.backed && r.resliced) || (!r.equal && r.class === null))
   return { status: failed ? 1 : 0, set, rows }
+}
+
+// ---- the semantic manifest (Programme Control 22 Dec 2026 10:16 and 11:16, R133; Untether-Equivalence, release 148 item 4) ------------------------
+// runPinned is runLedger behind the complete manifest every phase 4 harness requires: per case the signed evidence SHA-256 and the stored text's, and a
+// digest of the content type, the field, the keys, the rules as dispatched and today's readings of the same bytes (the baseline); globally the C1 build
+// and the baseline readers' sources. No pin, an incomplete one, a missing evidence hash or a fixture that differs from the pin is NOT_RUN (status 2).
+export const BASELINE = 'english: engine_english_policy_observation_v1 quoted table row (observationRow); aer: htmlTableGrid + entryCellMinimum'
+export const BASELINE_SOURCES = ['cloudflare/reader-burst/test/c1/band-ladder-corpus.mjs', 'supabase/functions/coverage-sweep/d74-proof.ts',
+  'supabase/functions/coverage-sweep/entry-cells.ts', 'supabase/functions/coverage-sweep/entry-html-table.ts']
+export const SPEC = { harness: 'band_ladder', baselineSources: true, identityNullable: ['course_id'], pins: ['content_type', 'field', 'keys', 'rules', 'expected'] }
+
+/** Today's readings of the page alone (the baseline side of englishRow and boardRow), in the order the comparison counts rows and cells. */
+export function baselineOf(T, c) {
+  const grids = todayGrids(T, c), out = []
+  if (c.field === 'aer') {
+    T.entryMinimumsUse(c.keys['aer.minimum_patterns'], c.keys['aer.grade_scale_patterns'] ?? null)
+    grids.forEach((g, ti) => { for (let ri = 1; ri < g.length; ri++) for (let col = 1; col < g[0].length; col++) {
+      const cell = g[ri][col] ?? '', m = cell && g[0][col] && g[ri][0] ? T.entryCellMinimum(cell) : null
+      out.push([ti, ri, col, m ? { board: g[0][col], label: g[ri][0], grade: m.grade, value: m.value, scale: m.scale } : null])
+    } })
+    return out
+  }
+  grids.forEach((g, ti) => {
+    const lines = g.map((r) => '| ' + r.join(' | ') + ' |')
+    for (let ri = 1; ri < g.length; ri++) { const given = c.today_rows?.[`t${ti}:${ri}`]; out.push([ti, ri, given !== undefined ? given : observationRow(lines, ri, c.keys, T.pgRegex)]) }
+  })
+  return out
+}
+function pinnedSet(cases) {
+  const set = caseSet(cases)
+  if (!set.ok) return set
+  const unhashed = evidenceHashProblems(cases)
+  return unhashed.length ? { ok: false, reason: 'evidence hash missing, blank or not a SHA-256', unhashed } : set
+}
+/** The semantic manifest of a complete case set under this build and today's readers (throws on an incomplete set). */
+export async function pinManifest(cases, { T, root } = {}) {
+  const set = pinnedSet(cases)
+  if (!set.ok) throw Error(`case set ${set.reason}`)
+  T = T ?? await loadToday(root)
+  return buildManifest(SPEC, { build: { ops: opsBuild(root) }, baseline: { reader: BASELINE, sources: sourcesBuild(BASELINE_SOURCES, root) },
+    entries: cases.map((c) => caseEntry({ key: String(c.evidence_id), evidence_id: c.evidence_id, evidence_sha256: c.evidence_sha256, text: c.text, identity: { course_id: c.course_id ?? null },
+      pins: { content_type: c.content_type, field: c.field, keys: c.keys, rules: { field: c.field, keys: c.keys }, expected: baselineOf(T, c) } })) })
+}
+/** runLedger behind the whole manifest; each row also says whether the operation answered and, when it refused, the refusal (for the phase 4 classes). */
+export async function runPinned(cases, { O, T, pinned = null, root } = {}) {
+  if (pinned === null || pinned === undefined) return notRun('unpinned run: a complete pinned manifest is required (the pin is null)')
+  const set = pinnedSet(cases)
+  if (!set.ok) return notRun(`case set ${set.reason}`, { set })
+  T = T ?? await loadToday(root)
+  const g = gate(SPEC, pinned, await pinManifest(cases, { T, root }))
+  if (!g.ok) return notRun(g.reason, { set, missing: g.missing, differs: g.differs })
+  const r = await runLedger(cases, { O: O ?? await loadOps(), T })
+  const by = new Map(cases.map((c) => [c.evidence_id, c]))
+  return { ok: r.status === 0, status: r.status, set, manifest: pinned.digest, rows: r.rows.map((row) => {
+    const dispatched = row.baseline_reader !== null
+    return { ...row, evidence_sha256: by.get(row.evidence_id).evidence_sha256, manifest: pinned.digest, dispatched, answer: { ok: dispatched, refusal: dispatched ? null : row.note } }
+  }) }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
