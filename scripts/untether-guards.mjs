@@ -1,0 +1,124 @@
+#!/usr/bin/env node
+// CF-247 UNTETHER-01 phase 7 guards (Engine-UntetherGuards; V743-UNTETHER-PROGRAMME.md section 5 phase 7; COORD-S1 release 148 item 1).
+// Report mode until the cutover (scripts/untether/guard-mode.json): the guards list and count what they find and never fail; the cutover
+// release switches each to enforce, where any finding fails.
+//
+//   allowlist  Every database function, edge function and scheduled job must be classed CORE, CONSUMER, ADMIN-READ or REGISTER in the
+//              generated inventory (scripts/untether-inventory.mjs, the reviewed classes in scripts/untether/classes.json). With --snapshot
+//              (the live snapshot the inventory workflow takes) it judges all three kinds; without it, only the edge functions this repository
+//              holds (their class is decided from the repository alone).
+//   literals   No provider UUID, university name or host, course code, country branch or catalogue literal (the inventory's literal kinds)
+//              in engine code (supabase/functions) or migrations (supabase/migrations; in enforce mode only those after
+//              literals_migrations_after). Configuration fixtures (tests/fixtures) and tests are not engine code.
+//
+// Literal VALUES are never printed, only kinds, counts and file names: the output goes to public repositories and run summaries.
+//
+// Usage: node scripts/untether-guards.mjs allowlist [--snapshot s.json] [--deployed d.json] [--json]
+//        node scripts/untether-guards.mjs literals [--json]
+import fs from 'node:fs'
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { buildInventory, loadRules, readRepo, readSnapshot, literalCounts } from './untether-inventory.mjs'
+
+const ROOT = process.cwd()
+export const KEPT = ['CORE', 'CONSUMER', 'ADMIN-READ', 'REGISTER']
+export const GUARDED_KINDS = ['function', 'edge_function', 'job']
+
+export function guardMode(file = path.join(ROOT, 'scripts/untether/guard-mode.json')) {
+  const m = JSON.parse(fs.readFileSync(file, 'utf8'))
+  for (const k of ['allowlist', 'literals']) if (!['report', 'enforce'].includes(m[k])) throw new Error(`guard-mode.json: ${k} must be report or enforce`)
+  return m
+}
+
+const EMPTY_SNAPSHOT = { functions: [], relations: [], jobs: [], triggers: [], view_refs: [], rollup_targets: [], admission_rules: [], register: [], settings: [], consumer: [{}] }
+
+// The allow-list guard: objects of the guarded kinds whose class is not a kept class.
+export function allowlistFindings({ snap = null, repo = null, rules = null, deployed = [] } = {}) {
+  // Without a snapshot the live chain roots name nothing, so the repository-only build leaves the chains out (as the inventory spec does).
+  const r = rules || (snap ? loadRules() : { ...loadRules(), chains: [] })
+  const rows = buildInventory(snap || EMPTY_SNAPSHOT, repo || readRepo({ rules: r }), r, { screens: [], deployed })
+  const kinds = snap ? GUARDED_KINDS : ['edge_function']
+  const judged = rows.filter((x) => kinds.includes(x.kind))
+  const outside = judged.filter((x) => !KEPT.includes(x.cls))
+  const byKindClass = {}
+  for (const x of outside) { const k = `${x.kind}:${x.cls}`; byKindClass[k] = (byKindClass[k] || 0) + 1 }
+  return { scope: snap ? 'live' : 'repository', judged: judged.length, outside: outside.length, byKindClass,
+           objects: outside.map((x) => ({ kind: x.kind, object: x.sig || x.key, cls: x.cls })).sort((a, b) => (a.kind + a.object).localeCompare(b.kind + b.object)) }
+}
+
+function walk(dir, keep) {
+  const out = []
+  if (!fs.existsSync(dir)) return out
+  for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, d.name)
+    if (d.isDirectory()) out.push(...walk(p, keep)); else if (keep(p)) out.push(p)
+  }
+  return out.sort()
+}
+const rel = (p) => path.relative(ROOT, p).split(path.sep).join('/')
+const migVersion = (f) => (path.basename(f).match(/^(\d{14})_/) || [])[1] || null
+
+// The literal guard: literal kinds found in engine code and migrations (configuration fixtures and tests are not engine code).
+export function literalFindings({ migrationsAfter = null } = {}) {
+  const areas = {
+    edge_functions: walk(path.join(ROOT, 'supabase/functions'), (p) => /\.(ts|js|mjs)$/.test(p) && !/(^|\/)(tests?|__tests__)\//.test(rel(p)) && !/\.test\.(ts|js)$/.test(p)),
+    migrations: walk(path.join(ROOT, 'supabase/migrations'), (p) => p.endsWith('.sql')).filter((f) => !migrationsAfter || (migVersion(f) && migVersion(f) > migrationsAfter)),
+  }
+  const out = { migrations_after: migrationsAfter, areas: {} }
+  for (const [area, files] of Object.entries(areas)) {
+    const byKind = {}; const perFile = []
+    for (const f of files) {
+      const c = literalCounts(fs.readFileSync(f, 'utf8'))
+      const n = Object.values(c).reduce((a, b) => a + b, 0)
+      if (!n) continue
+      perFile.push({ file: rel(f), total: n, kinds: c })
+      for (const [k, v] of Object.entries(c)) byKind[k] = (byKind[k] || 0) + v
+    }
+    perFile.sort((a, b) => b.total - a.total || a.file.localeCompare(b.file))
+    out.areas[area] = { files_scanned: files.length, files_with_literals: perFile.length, total: perFile.reduce((a, b) => a + b.total, 0), byKind, files: perFile }
+  }
+  out.total = Object.values(out.areas).reduce((a, b) => a + b.total, 0)
+  return out
+}
+
+function print(name, mode, f, json) {
+  if (json) { console.log(JSON.stringify({ guard: name, mode, ...f }, null, 1)); return }
+  if (name === 'allowlist') {
+    console.log(`Allow-list guard (${mode}, ${f.scope}): ${f.outside} of ${f.judged} objects outside CORE, CONSUMER, ADMIN-READ and REGISTER`)
+    for (const [k, n] of Object.entries(f.byKindClass).sort()) console.log(`  ${k}: ${n}`)
+  } else {
+    console.log(`Literal guard (${mode}${f.migrations_after ? `, migrations after ${f.migrations_after}` : ''}): ${f.total} literals`)
+    for (const [a, s] of Object.entries(f.areas)) {
+      console.log(`  ${a}: ${s.total} literals in ${s.files_with_literals} of ${s.files_scanned} files ${JSON.stringify(s.byKind)}`)
+      for (const x of s.files.slice(0, 10)) console.log(`    ${x.file}: ${x.total} ${JSON.stringify(x.kinds)}`)
+    }
+  }
+}
+
+export async function main(argv) {
+  const [guard, ...rest] = argv
+  const a = {}
+  for (let i = 0; i < rest.length; i++) { const k = rest[i].replace(/^--/, ''); a[k] = rest[i + 1] && !rest[i + 1].startsWith('--') ? rest[++i] : true }
+  const mode = guardMode()
+  if (guard === 'allowlist') {
+    const snap = a.snapshot ? readSnapshot(a.snapshot) : null
+    let deployed = []
+    if (a.deployed) {
+      const list = JSON.parse(fs.readFileSync(a.deployed, 'utf8'))
+      if (!Array.isArray(list) || !list.length) throw new Error('the deployed edge function list is empty or unreadable (fail closed)')
+      deployed = list.map((f) => f.slug || f.name).filter(Boolean)
+    }
+    const f = allowlistFindings({ snap, deployed })
+    print('allowlist', mode.allowlist, f, a.json)
+    return mode.allowlist === 'enforce' && f.outside > 0 ? 1 : 0
+  }
+  if (guard === 'literals') {
+    const f = literalFindings({ migrationsAfter: mode.literals === 'enforce' ? mode.literals_migrations_after : null })
+    print('literals', mode.literals, f, a.json)
+    return mode.literals === 'enforce' && f.total > 0 ? 1 : 0
+  }
+  console.error('usage: untether-guards.mjs allowlist|literals [--snapshot s.json] [--deployed d.json] [--json]')
+  return 2
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] || '').href) main(process.argv.slice(2)).then((code) => process.exit(code))

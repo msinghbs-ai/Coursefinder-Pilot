@@ -3,7 +3,7 @@
 # the deployed edge functions, and generates INVENTORY.md and INVENTORY.csv (artifact "untether-inventory", and committed to the branch
 # untether-inventory-snapshot, never merged, as the component register does; S1-Build copies them to admin docs/platform/v743-untether/).
 # With check=true it is the live check: it compares the live classes with the admin copy and fails on any difference. It writes nothing to
-# the database.
+# the database. It also runs the phase 7 allow-list guard on the live snapshot (report mode until the cutover; scripts/untether/guard-mode.json).
 name: Untether inventory
 on:
   workflow_dispatch:
@@ -47,6 +47,12 @@ jobs:
         run: |
           set -o pipefail
           node scripts/untether-inventory.mjs --snapshot "$RUNNER_TEMP/snapshot.json" --deployed "$RUNNER_TEMP/deployed.json" --commit "$GITHUB_SHA" --out out | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Allow-list guard (UNTETHER-01 phase 7, live; report mode until the cutover)
+        run: |
+          set -o pipefail
+          echo '### Allow-list guard' >> "$GITHUB_STEP_SUMMARY"
+          node scripts/untether-guards.mjs allowlist --snapshot "$RUNNER_TEMP/snapshot.json" --deployed "$RUNNER_TEMP/deployed.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          node scripts/untether-guards.mjs allowlist --snapshot "$RUNNER_TEMP/snapshot.json" --deployed "$RUNNER_TEMP/deployed.json" --json > out/ALLOWLIST-GUARD.json || true
       - uses: actions/upload-artifact@v4
         with:
           name: untether-inventory

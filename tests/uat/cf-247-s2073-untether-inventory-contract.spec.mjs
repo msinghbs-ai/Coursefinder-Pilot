@@ -210,7 +210,7 @@ test('fail closed: a missing snapshot section, an empty deployed list and a hidd
   expect(code).not.toBe(0)
   const wf = fs.readFileSync('.github/workflows/untether-inventory.yml', 'utf8')
   expect(wf).not.toContain("echo '[]'")
-  expect((wf.match(/set -o pipefail/g) || []).length).toBe(2)
+  expect((wf.match(/set -o pipefail/g) || []).length).toBe(3)  // generate, live check and the phase 7 allow-list guard (release 148)
 })
 
 // COORD-S1 release 53 §2 and release 56 (Gate A HOLD corrections)
