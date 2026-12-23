@@ -51,6 +51,7 @@ import * as DEADLINE from '../../cloudflare/reader-burst/test/c1/pinned-deadline
 import * as ACCORDION from '../../cloudflare/reader-burst/test/c1/pinned-accordion-compare.mjs'
 import * as LABELLED from '../../cloudflare/reader-burst/test/c1/pinned-labelled-compare.mjs'
 import * as LIST from '../../cloudflare/reader-burst/test/c1/pinned-list-compare.mjs'
+import * as TABLE from '../../cloudflare/reader-burst/test/c1/pinned-table-compare.mjs'
 import { loadToday as accordionToday } from '../../cloudflare/reader-burst/test/c1/accordion-corpus.mjs'
 import { loadToday as labelledToday } from '../../cloudflare/reader-burst/test/c1/labelled-corpus.mjs'
 import { loadToday as listToday } from '../../cloudflare/reader-burst/test/c1/list-corpus.mjs'
@@ -62,10 +63,9 @@ export const PIN_FORMAT = 'untether-equivalence-pin/1'
 export const OVERLAY_STATES = ['draft', 'qualified', 'active', 'rolled_back']
 export const MONTH_KEYS = [['all', 'month_names'], ['all', 'month_abbreviations'], ['all', 'day_ordinal_suffixes']]
 /** C1 harnesses not wired into this run yet: listed in every pin and report, so a partial run can never pass gate C. Each has its reason. */
-export const UNWIRED = ['official_link_identity', 'table', 'pdf_cell_grid', 'band_ladder', 'fee_schedule_block']
+export const UNWIRED = ['official_link_identity', 'pdf_cell_grid', 'band_ladder', 'fee_schedule_block']
 export const UNWIRED_REASONS = {
   official_link_identity: 'needs the dispatcher facts of each course and kind (codes, owners, addresses, hosts) beside the stored bytes',
-  table: 'no pinned comparison harness yet (corpus only)',
   pdf_cell_grid: 'its harness pins positioned PDF pages, not stored bytes: the PDF page reader step is not wired',
   band_ladder: 'its harness pins positioned PDF pages, not stored bytes: the PDF page reader step is not wired',
   fee_schedule_block: 'its harness runs under Deno with the schedule registrations: not wired into this node runner',
@@ -213,6 +213,9 @@ export const BYTE_HARNESSES = {
     needs: ['all.duration_patterns', 'all.delivery_patterns'] },  // today's labelled baseline reads duration and delivery only
   list: { module: LIST, today: listToday, field: 'english', keys: ['english.band_list_connectors', 'all.section_heading_patterns'],
     needs: ['english.band_list_connectors', 'all.section_heading_patterns'] },
+  // release 152 item 2: cases only where all.table_column_roles is configured; baseline today's grid (htmlTableGrid) cell by cell. Every field the
+  // table operation serves reads the same generic key (release 57), so one dispatch field is enough: the first the operation lists.
+  table: { module: TABLE, today: TABLE.loadToday, field: 'intakes', keys: ['all.table_column_roles'], needs: ['all.table_column_roles'] },
 }
 export const BYTE_KEYS = [...new Set(Object.values(BYTE_HARNESSES).flatMap((h) => h.keys))]
 
@@ -224,7 +227,9 @@ select json_build_object(${BYTE_KEYS.map((k) => { const [f, ...r] = k.split('.')
   coalesce((select json_agg(json_build_object('evidence_id', evidence_id, 'evidence_sha256', content_hash, 'storage_path', storage_path, 'base_url', source_url)
     order by evidence_id) from c), '[]'::json) copies`
 
-const filled = (v) => Array.isArray(v) ? v.some((x) => String(x ?? '').trim() !== '') : v !== null && v !== undefined && v !== '' && typeof v !== 'object'
+const filled = (v) => Array.isArray(v) ? v.some((x) => String(x ?? '').trim() !== '')
+  : v !== null && typeof v === 'object' ? Object.keys(v).length > 0  // a map key (all.table_column_roles) is configured when it names one pattern
+  : v !== null && v !== undefined && v !== ''
 /** A byte harness's keys for one provider: each live value, or the provider's (country's, global) draft over it. */
 export function byteKeys(harness, live, overlay, prov) {
   const keys = {}, used = []
@@ -324,10 +329,11 @@ export function report(results, pin) {
     }
   }
   const total = Object.fromEntries(classes.map((k) => [k, Object.values(per).reduce((s, x) => s + x[k], 0)]))
+  const zero = Object.entries(pin.harnesses ?? {}).filter(([, x]) => !x.count).map(([h]) => h)
   const complete = pin.unwired.length === 0 && pin.unreadable === 0 && !(pin.byte_faults ?? []).length && !(pin.central?.missing ?? []).length
   return { format: 'untether-equivalence-report/1', pin: pin.digest, set: pin.set, overlay: pin.overlay, per, total, rows,
     gate_c: { ready_for_review: total.run_fault === 0, complete, unwired: pin.unwired, unwired_reasons: pin.unwired_reasons ?? {}, unreadable_copies: pin.unreadable,
-      unreadable_stored_copies: (pin.byte_faults ?? []).length, central_term_copies_missing: (pin.central?.missing ?? []).length,
+      zero_case_harnesses: zero, unreadable_stored_copies: (pin.byte_faults ?? []).length, central_term_copies_missing: (pin.central?.missing ?? []).length,
       note: complete ? 'every harness wired and every copy readable' : 'partial run: unwired harnesses or unreadable copies remain, so gate C cannot pass on this run' } }
 }
 
@@ -338,7 +344,9 @@ export function reportMarkdown(r) {
   for (const [h, x] of Object.entries(r.per)) L.push(`| ${h} | ${x.match} | ${x.config_gap} | ${x.review} | ${x.run_fault} |`)
   L.push(`| **Total** | ${r.total.match} | ${r.total.config_gap} | ${r.total.review} | ${r.total.run_fault} |`, '',
     `Gate C: ${r.gate_c.note}. Unwired: ${r.gate_c.unwired.join(', ') || 'none'}. Copies without a page text reading: ${r.gate_c.unreadable_copies}. Stored copies unreadable or not the signed bytes: ${r.gate_c.unreadable_stored_copies ?? 0}. Providers with no central term copy: ${r.gate_c.central_term_copies_missing ?? 0}.`, '',
-    ...r.gate_c.unwired.map((h) => `- ${h}: ${r.gate_c.unwired_reasons?.[h] ?? 'not wired'}`), '',
+    ...r.gate_c.unwired.map((h) => `- ${h}: ${r.gate_c.unwired_reasons?.[h] ?? 'not wired'}`),
+    // release 152: zero cases is reported as zero cases, never as proved
+    ...(r.gate_c.zero_case_harnesses ?? []).map((h) => `- ${h}: 0 configured cases (wired; nothing compared, so nothing proved)`), '',
     'Class (c), design cannot express it, is assigned by the reviewer (COORD-S1 or SS-Programme-Control) and goes to the Platform Admin as one line; the value stays unwritten.')
   return L.join('\n') + '\n'
 }

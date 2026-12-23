@@ -1,4 +1,4 @@
-// Guards: UNTETHER-01 phase 4 (COORD-S1 release 148 item 4; programme §5 phase 4, gate C): the rolled-back comparison run reads only the pinned stored evidence set (cohort, cutoff and digest are run inputs, never code), reads the database only in read-only transactions, applies the drafted configuration by scope (provider over country over global, never a rejected, withdrawn or superseded draft), refuses to compare without a sealed pin that equals the set, overlay and month keys read now, decides each case by the C1 harness's own runLedger, pre-classes every row (match, config_gap, review, run_fault) and never lets a partial run pass gate C; the central term page is the set's second, separately digested component, selected by rule (release 151)
+// Guards: UNTETHER-01 phase 4 (COORD-S1 release 148 item 4; programme §5 phase 4, gate C): the rolled-back comparison run reads only the pinned stored evidence set (cohort, cutoff and digest are run inputs, never code), reads the database only in read-only transactions, applies the drafted configuration by scope (provider over country over global, never a rejected, withdrawn or superseded draft), refuses to compare without a sealed pin that equals the set, overlay and month keys read now, decides each case by the C1 harness's own runLedger, pre-classes every row (match, config_gap, review, run_fault) and never lets a partial run pass gate C; the central term page is the set's second, separately digested component, selected by rule (release 151); the table harness has cases only where all.table_column_roles is configured, compares the chosen table with today's grid cell by cell, and reports 0 cases as 0 cases, never as proved (release 152)
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import * as E from '../../scripts/untether/equivalence.mjs'
@@ -8,6 +8,8 @@ import crypto from 'node:crypto'
 import * as ACC from '../../cloudflare/reader-burst/test/c1/accordion-corpus.mjs'
 import * as LST from '../../cloudflare/reader-burst/test/c1/list-corpus.mjs'
 import { CENTRAL_CASES } from '../../cloudflare/reader-burst/test/c1/deadline-corpus.mjs'
+import { S3_TABLE } from '../../cloudflare/reader-burst/test/c1/table-corpus.mjs'
+import * as TBL from '../../cloudflare/reader-burst/test/c1/pinned-table-compare.mjs'
 
 const RUNNER = 'scripts/untether/equivalence.mjs'
 const WORKFLOW = '.github/workflows/untether-equivalence.yml'
@@ -250,5 +252,56 @@ test.describe('Untether-Equivalence: the central term page, second set component
     expect(rep.gate_c.complete).toBe(false)
     expect(E.reportMarkdown(rep)).toContain('Providers with no central term copy: 1')
     expect((await E.runAll(pin, manifests, read([]), store())).notRun).toMatch(/no central term copy differ from the pin/)
+  })
+})
+
+test.describe('Untether-Equivalence: the table harness (release 152 item 2)', () => {
+  const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex')
+  const fx = (k) => S3_TABLE[k]
+  const copies = ['reordered-columns', 'two-equal-tables'].map((k) => ({ evidence_id: `ev-${k}`, evidence_sha256: sha256(Buffer.from(fx(k).html)), storage_path: `x/${k}.html.gz`, base_url: null }))
+  const store = () => async (cs) => new Map(cs.map((c) => [c.evidence_id, E.checkBytes(zlib.gzipSync(Buffer.from(fx(c.evidence_id.slice(3)).html)), c.evidence_sha256)]))
+  const read = (keys) => ({ set: { ...P, digest: DIGEST, pins: 2, copies: 2 }, unreadable: 0, overlay: { ids: [], digest: 'b'.repeat(64) },
+    month: { keys: ENGLISH, used: [], missing: [] }, harness: { term_date_join: { cases: [], used: [] }, term_row_deadline: { cases: [], used: [] } },
+    bytes: keys ? { [PROV]: { copies, keys: { table: keys } } } : {} })
+
+  test('wired; a case only where the map is configured; the required roles are the roles the configuration names', () => {
+    expect(E.UNWIRED).not.toContain('table')
+    expect(E.BYTE_HARNESSES.table.keys).toEqual(['all.table_column_roles'])
+    expect(E.byteKeys('table', {}, [], { provider_id: PROV }).configured).toBe(false)
+    expect(E.byteKeys('table', { 'all.table_column_roles': {} }, [], { provider_id: PROV }).configured).toBe(false)
+    expect(E.byteKeys('table', { 'all.table_column_roles': fx('reordered-columns').roles }, [], { provider_id: PROV }).configured).toBe(true)
+    const d = [{ id: 7, scope: 'provider', provider_id: PROV, field: 'all', rule_key: 'table_column_roles', value: { '^A$': 'x' } }]
+    expect(E.byteKeys('table', {}, d, { provider_id: PROV })).toMatchObject({ configured: true, used: [7] })
+    expect(TBL.rolesOf({ '^Value$': 'value', '^Name$': 'label', '^Other$': 'label' })).toEqual(['label', 'value'])
+    expect(TBL.BASELINE_SOURCES).toEqual(['supabase/functions/coverage-sweep/entry-html-table.ts'])
+    // no header word, role or label in the harness or the runner
+    expect(fs.readFileSync('cloudflare/reader-burst/test/c1/pinned-table-compare.mjs', 'utf8')).not.toMatch(/Offshore|Onshore|Key dates|'\^Name/)
+  })
+
+  test('pin and run: the chosen table equals today\'s grid cell by cell; a hold is a difference, never a pass', async () => {
+    const keys = { 'all.table_column_roles': fx('reordered-columns').roles }
+    const { pin, manifests } = await E.buildPin(read(keys), store())
+    expect(pin.harnesses.table.count).toBe(2)
+    const out = await E.runAll(pin, manifests, read(keys), store())
+    expect(out.notRun).toBeUndefined()
+    const rows = Object.fromEntries(out.results.table.rows.map((r) => [r.evidence_id, r]))
+    expect(rows['ev-reordered-columns']).toMatchObject({ equal: true, backed: true, resliced: true, dispatched: true })
+    expect(E.classify(rows['ev-reordered-columns'])).toBe('match')
+    expect(rows['ev-two-equal-tables'].equal).toBe(false)
+    expect(rows['ev-two-equal-tables'].note).toMatch(/^C1 holds: /)
+    expect(E.classify(rows['ev-two-equal-tables'])).toBe('review')
+    // a changed map is NOT_RUN before any comparison
+    const r2 = read({ 'all.table_column_roles': { '^Name$': 'label' } })
+    expect((await E.runAll(pin, manifests, r2, store())).notRun).toMatch(/^table \(/)
+    // the cell compare names the first differing cell
+    expect(TBL.compare([[['A', 'B']]], { id: 't0', header: [{ text: 'A' }, { text: 'C' }], rows: [] })).toEqual({ equal: false, note: 'cell 0:1 differs' })
+  })
+
+  test('zero configured cases is reported as zero cases, never as proved', async () => {
+    const { pin } = await E.buildPin(read(null), store())
+    expect(pin.harnesses.table).toEqual({ count: 0, manifest: null, providers: {} })
+    const rep = E.report({ table: { rows: [] } }, pin)
+    expect(rep.gate_c.zero_case_harnesses).toContain('table')
+    expect(E.reportMarkdown(rep)).toContain('- table: 0 configured cases (wired; nothing compared, so nothing proved)')
   })
 })
