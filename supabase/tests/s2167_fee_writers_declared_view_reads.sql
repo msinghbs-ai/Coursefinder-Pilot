@@ -8,12 +8,13 @@
 --       not read it, a bound page's own evidence, an unknown module;
 --   (3) security.reader_job_admit_fees_governed_v2 on the job for the three courses is governed (no longer "no fee readings") and writes each
 --       course's fee: an active row whose evidence is the view copy, amount and year as read, notes naming the bound page and the view copy;
---       declared_view_rows names both evidence ids;
+--       declared_view_rows names both evidence ids; the table's identity gate is unchanged: a course whose bound page was bound under a proof
+--       the country's tuition policy does not accept is held (identity_gate), never written active;
 --   (4) no active fee row of the three courses written in the test carries an amount its evidence read does not print.
 -- A missing prerequisite fails the test (s2167-setup). Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
-declare j uuid; evs uuid[]; v_courses uuid[] := '{}'; x record; c1 uuid; n int; r jsonb; v_res text := ''; v_other text; v_bound_ev uuid; v_before uuid[];
+declare j uuid; evs uuid[]; v_courses uuid[] := '{}'; x record; c1 uuid; n int; r jsonb; v_res text := ''; v_other text; v_bound_ev uuid; v_before uuid[]; n_held int;
 begin
   -- (1)
   select rj.id into j from pipeline.reader_jobs rj where left(rj.id::text, 8) = 'c61881fa' and rj.route = 'fields_v1';
@@ -71,9 +72,18 @@ begin
    where f.course_id = any (v_courses) and f.status = 'active' and f.evidence_id = any (evs)
      and f.fee_year = (r2.output->'fee'->>'year')::int and f.notes like 'declared fees view of the bound page %'
      and strpos(f.notes, f.evidence_id::text) > 0;
-  if n <> 3 then raise exception '(3) % of 3 courses hold an active fee from their view copy; claimed %, held %, admit %',
-                                n, r->>'claimed', r->>'held', left((r->'admit'->'counts')::text, 300) || ' ' || left((r->'admit'->'rows')::text, 600); end if;
-  v_res := v_res || format('(3) governed: claimed %s held %s; counts %s; 3 active fees from view copies; ', r->>'claimed', r->>'held', r->'admit'->'counts');
+  -- the table's identity gate (unchanged) still quarantines a row whose course's bound page was bound under a proof the country's tuition policy
+  -- does not accept: such a course is held (identity_gate), never written active, and counts as taken by the writer
+  select count(*) into n_held from jsonb_array_elements(r->'admit'->'rows') w
+   where w->>'outcome' = 'held' and w->>'reason' = 'identity_gate' and (w->>'course_id')::uuid = any (v_courses)
+     and exists (select 1 from pipeline.coverage_course_pages p join catalogue.courses c on c.id = p.course_id
+                  where p.course_id = (w->>'course_id')::uuid and p.status = 'bound' and p.identity_basis is not null
+                    and not security.coverage_identity_allowed(c.provider_id, p.identity_basis, 'tuition'))
+     and not exists (select 1 from catalogue.course_fees f where f.course_id = (w->>'course_id')::uuid and f.status = 'active' and f.evidence_id = any (evs));
+  if n < 1 or n + n_held <> 3 then raise exception '(3) % of 3 courses hold an active fee from their view copy, % held by the identity gate; claimed %, held %, admit %',
+                                n, n_held, r->>'claimed', r->>'held', left((r->'admit'->'counts')::text, 300) || ' ' || left((r->'admit'->'rows')::text, 600); end if;
+  v_res := v_res || format('(3) governed: claimed %s held %s; counts %s; %s active fees from view copies, %s held by the identity gate; ',
+                           r->>'claimed', r->>'held', r->'admit'->'counts', n, n_held);
 
   -- (4) no written amount off the read
   select count(*) into n from catalogue.course_fees f
