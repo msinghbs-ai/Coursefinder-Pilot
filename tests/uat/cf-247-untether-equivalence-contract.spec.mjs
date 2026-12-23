@@ -1,4 +1,4 @@
-// Guards: UNTETHER-01 phase 4 (COORD-S1 release 148 item 4; programme §5 phase 4, gate C): the rolled-back comparison run reads only the pinned stored evidence set (cohort, cutoff and digest are run inputs, never code), reads the database only in read-only transactions, applies the drafted configuration by scope (provider over country over global, never a rejected, withdrawn or superseded draft), refuses to compare without a sealed pin that equals the set, overlay and month keys read now, decides each case by the C1 harness's own runLedger, pre-classes every row (match, config_gap, review, run_fault) and never lets a partial run pass gate C
+// Guards: UNTETHER-01 phase 4 (COORD-S1 release 148 item 4; programme §5 phase 4, gate C): the rolled-back comparison run reads only the pinned stored evidence set (cohort, cutoff and digest are run inputs, never code), reads the database only in read-only transactions, applies the drafted configuration by scope (provider over country over global, never a rejected, withdrawn or superseded draft), refuses to compare without a sealed pin that equals the set, overlay and month keys read now, decides each case by the C1 harness's own runLedger, pre-classes every row (match, config_gap, review, run_fault) and never lets a partial run pass gate C; the central term page is the set's second, separately digested component, selected by rule (release 151)
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import * as E from '../../scripts/untether/equivalence.mjs'
@@ -7,6 +7,7 @@ import zlib from 'node:zlib'
 import crypto from 'node:crypto'
 import * as ACC from '../../cloudflare/reader-burst/test/c1/accordion-corpus.mjs'
 import * as LST from '../../cloudflare/reader-burst/test/c1/list-corpus.mjs'
+import { CENTRAL_CASES } from '../../cloudflare/reader-burst/test/c1/deadline-corpus.mjs'
 
 const RUNNER = 'scripts/untether/equivalence.mjs'
 const WORKFLOW = '.github/workflows/untether-equivalence.yml'
@@ -181,5 +182,73 @@ test.describe('Untether-Equivalence: stored bytes (accordion, labelled value, li
     // a changed configured key is NOT_RUN for that provider before any comparison
     const r3 = read(); r3.bytes[PROV].keys.accordion = { 'aer.heading_sections': ['start=Other'] }
     expect((await E.runAll(pin, manifests, r3, store())).notRun).toMatch(/^accordion \(/)
+  })
+})
+
+test.describe('Untether-Equivalence: the central term page, second set component (release 151)', () => {
+  const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex')
+  const [, lay, text, year] = CENTRAL_CASES[0]
+  const ev = { evidence_id: 'ev-central', evidence_sha256: sha256(Buffer.from(text)), storage_path: 'x/central.html.gz' }
+  const OTHER = '22222222-2222-4222-8222-222222222222'
+  const store = (over = {}) => async (cs) => new Map(cs.map((c) => [c.evidence_id, over[c.evidence_id] ?? E.checkBytes(zlib.gzipSync(Buffer.from(text)), c.evidence_sha256)]))
+  const read = (missing = []) => ({ set: { ...P, digest: DIGEST, pins: 1, copies: 1 }, unreadable: 0, overlay: { ids: [], digest: 'b'.repeat(64) },
+    month: { keys: ENGLISH, used: [], missing: [] },
+    harness: { term_date_join: { cases: [], used: [] }, term_row_deadline: { cases: [], used: [] },
+      central_deadline_join: { cases: [{ op: 'central_deadline_join', provider_id: PROV, evidence_id: ev.evidence_id, evidence_sha256: ev.evidence_sha256, text,
+        layout: lay, formats: DATE_FORMATS, year, today: [] }], used: [] } },
+    central: { copies: [ev], missing } })
+
+  test('selected by rule, separately digested, one set digest over both; the central join is wired', () => {
+    expect(E.UNWIRED).not.toContain('central_deadline_join')
+    expect(E.UNWIRED_REASONS.central_deadline_join).toBeUndefined()
+    const sql = E.setSql(P)
+    // the first component is unchanged byte for byte, so its digest is the one pinned before
+    expect(sql).toContain("string_agg(entity_type||'|'||entity_id||'|'||evidence_id||'|'||content_hash, E'\\n' order by entity_type, entity_id)")
+    expect(sql).toContain("convert_to('linked:'||d1.digest||E'\\ncentral_term:'||d2.digest, 'UTF8')")
+    expect(sql).toContain('d1.digest linked_digest, d2.digest central_digest')
+    // the rule: configured layout and page addresses, own host, the same cutoff, a signed page text reading; a provider with no copy stays in the digest
+    const c = E.centralCte(P)
+    expect(c).toContain("security.reader_rule_v1(au.provider_id, 'intakes', 'central_term_layout', '[]'::jsonb)) <> '{}'::jsonb")
+    expect(c).toContain("security.reader_rule_v1(au.provider_id, 'intakes', 'central_term_pages', '[]'::jsonb)")
+    expect(c).toContain("security.provider_page_host_v1(cp.provider_id, e.source_url) = 'own'")
+    expect(c).toContain("e.captured_at <= '2026-01-01T00:00:00Z'::timestamptz")
+    expect(c).toContain('t.evidence_sha256 = e.content_hash')
+    expect(c).toContain('left join lateral')
+    expect(sql).toContain("coalesce(evidence_id::text, '')")
+    expect(E.HARNESSES.central_deadline_join.keys).toEqual({ layout: 'central_term_layout', formats: 'date_formats' })
+    expect(E.HARNESSES.central_deadline_join.sql(P, PROV)).toContain('security.central_term_dates_v1(printed')
+    expect(E.centralSql(P)).toContain('from cc order by provider_id')
+  })
+
+  test('pin and run: the central case is decided by the deadline harness, and its stored bytes are checked', async () => {
+    const { pin, manifests } = await E.buildPin(read(), store())
+    expect(pin.harnesses.central_deadline_join.count).toBe(1)
+    expect(pin.central).toEqual({ copies: ['ev-central'], missing: [] })
+    expect(pin.byte_faults).toEqual([])
+    const out = await E.runAll(pin, manifests, read(), store())
+    expect(out.notRun).toBeUndefined()
+    expect(out.results.central_deadline_join.rows).toHaveLength(1)
+    expect(out.results.central_deadline_join.rows[0]).toMatchObject({ provider_id: PROV, dispatched: true })
+    // bytes that are not the signed ones are a run fault sealed in the pin
+    const bad = store({ 'ev-central': { fault: 'EVIDENCE_HASH_MISMATCH' } })
+    expect((await E.runAll(pin, manifests, read(), bad)).notRun).toMatch(/unreadable stored copies differ/)
+    const p2 = await E.buildPin(read(), bad)
+    expect(p2.pin.byte_faults).toEqual([{ evidence_id: 'ev-central', refusal: 'EVIDENCE_HASH_MISMATCH' }])
+    expect(E.report((await E.runAll(p2.pin, p2.manifests, read(), bad)).results, p2.pin).total.run_fault).toBe(1)
+  })
+
+  test('a provider whose rule yields no copy is a run fault, never filled; a change in that list stops the run', async () => {
+    const { pin, manifests } = await E.buildPin(read([OTHER]), store())
+    expect(pin.central.missing).toEqual([OTHER])
+    expect(E.FAULT_REFUSALS).toContain('CENTRAL_TERM_COPY_MISSING')
+    const out = await E.runAll(pin, manifests, read([OTHER]), store())
+    const miss = out.results.central_deadline_join.rows.find((r) => r.provider_id === OTHER)
+    expect(miss).toMatchObject({ evidence_id: null, dispatched: false, answer: { refusal: 'CENTRAL_TERM_COPY_MISSING' } })
+    expect(E.classify(miss)).toBe('run_fault')
+    const rep = E.report(out.results, pin)
+    expect(rep.gate_c.central_term_copies_missing).toBe(1)
+    expect(rep.gate_c.complete).toBe(false)
+    expect(E.reportMarkdown(rep)).toContain('Providers with no central term copy: 1')
+    expect((await E.runAll(pin, manifests, read([]), store())).notRun).toMatch(/no central term copy differ from the pin/)
   })
 })
