@@ -52,6 +52,7 @@ import * as ACCORDION from '../../cloudflare/reader-burst/test/c1/pinned-accordi
 import * as LABELLED from '../../cloudflare/reader-burst/test/c1/pinned-labelled-compare.mjs'
 import * as LIST from '../../cloudflare/reader-burst/test/c1/pinned-list-compare.mjs'
 import * as TABLE from '../../cloudflare/reader-burst/test/c1/pinned-table-compare.mjs'
+import * as LINK from '../../cloudflare/reader-burst/test/c1/pinned-link-compare.mjs'
 import { loadToday as accordionToday } from '../../cloudflare/reader-burst/test/c1/accordion-corpus.mjs'
 import { loadToday as labelledToday } from '../../cloudflare/reader-burst/test/c1/labelled-corpus.mjs'
 import { loadToday as listToday } from '../../cloudflare/reader-burst/test/c1/list-corpus.mjs'
@@ -63,15 +64,14 @@ export const PIN_FORMAT = 'untether-equivalence-pin/1'
 export const OVERLAY_STATES = ['draft', 'qualified', 'active', 'rolled_back']
 export const MONTH_KEYS = [['all', 'month_names'], ['all', 'month_abbreviations'], ['all', 'day_ordinal_suffixes']]
 /** C1 harnesses not wired into this run yet: listed in every pin and report, so a partial run can never pass gate C. Each has its reason. */
-export const UNWIRED = ['official_link_identity', 'pdf_cell_grid', 'band_ladder', 'fee_schedule_block']
+export const UNWIRED = ['pdf_cell_grid', 'band_ladder', 'fee_schedule_block']
 export const UNWIRED_REASONS = {
-  official_link_identity: 'needs the dispatcher facts of each course and kind (codes, owners, addresses, hosts) beside the stored bytes',
   pdf_cell_grid: 'its harness pins positioned PDF pages, not stored bytes: the PDF page reader step is not wired',
   band_ladder: 'its harness pins positioned PDF pages, not stored bytes: the PDF page reader step is not wired',
   fee_schedule_block: 'its harness runs under Deno with the schedule registrations: not wired into this node runner',
 }
 export const CONFIG_REFUSALS = ['RULE_KEY_MISSING', 'RULE_KEY_UNKNOWN', 'RULE_VALUE_INVALID', 'RULE_FIELD_MISMATCH']
-export const FAULT_REFUSALS = ['EVIDENCE_HASH_MISMATCH', 'STORED_COPY_UNREADABLE', 'CENTRAL_TERM_COPY_MISSING', 'RULE_DIGEST_MISMATCH', 'BUILD_MISMATCH', 'BINDING_MISMATCH', 'ITEM_MISMATCH', 'REQUEST_MISMATCH',
+export const FAULT_REFUSALS = ['EVIDENCE_HASH_MISMATCH', 'STORED_COPY_UNREADABLE', 'CENTRAL_TERM_COPY_MISSING', 'PINNED_FACT_CHANGED', 'LINK_CASE_NOT_IN_PIN', 'LINK_CASE_GONE', 'RULE_DIGEST_MISMATCH', 'BUILD_MISMATCH', 'BINDING_MISMATCH', 'ITEM_MISMATCH', 'REQUEST_MISMATCH',
   'REQUEST_IDENTITY_MISSING', 'SIGNATURE', 'SIGNING_KEY_MISSING', 'TOO_LARGE', 'TRUNCATED', 'CONTENT_TYPE_UNSUPPORTED']
 
 const lit = (s) => "'" + String(s).replace(/'/g, "''") + "'"
@@ -227,6 +227,122 @@ select json_build_object(${BYTE_KEYS.map((k) => { const [f, ...r] = k.split('.')
   coalesce((select json_agg(json_build_object('evidence_id', evidence_id, 'evidence_sha256', content_hash, 'storage_path', storage_path, 'base_url', source_url)
     order by evidence_id) from c), '[]'::json) copies`
 
+/** official_link_identity (COORD-S1 release 152 item 1, option (a)). Cases by rule from the sealed set: each pinned copy of an active course with a page
+ *  text reading signed with its hash, for its course and each kind its link state gives: no_link (no active official link); course_url (an active
+ *  link and an empty course_url; the address that link carries, as d74_link_proofs_v1 orders the links); rebind (an active link whose own copy has no
+ *  page text reading; one per course, the primary link first). The facts (code and title owners, own-code identifiers, code pattern, hosts, views,
+ *  international views, the two link settings, the reporting year) are read as d74_link_proofs_v1 and d74_link_rules_v1 build them; today's answer is
+ *  computed on the pinned copy with the same expressions (the basis CASE and security.d74_link_page_refusal_v1); the dispatcher's reasons (look-back
+ *  and retry windows, run limit, dispositions, locks, Layer 4, filled or held links) stay outside, as the harness treats them. A copy whose content
+ *  type the operation cannot read here (a PDF needs the PDF page reader step) is listed as not compared, never passed. */
+export const LINK_KEYS = ['all.official_link_bases', 'all.link_not_found_patterns', 'all.link_refuse_url_patterns', 'all.link_year_url_patterns',
+  'all.link_query_allowed_patterns', 'all.course_page_preference', 'all.domestic_view_patterns', 'all.feed_page_template']
+export const LINK_TYPES = ['text/html', 'text/markdown', 'text/plain']  // the content types op-official-link.ts answer() reads
+export const linkSql = (p, provider) => `with ${pinsCte(p, provider)},
+courses as materialized (select c.id, c.course_url, coalesce(c.canonical_title, '') title, lower(regexp_replace(coalesce(c.canonical_title, ''), '[^[:alnum:]]', '', 'g')) t,
+    coalesce(array(select upper(btrim(cr.registration_code)) from catalogue.course_registrations cr
+                    where cr.course_id = c.id and lower(cr.scheme) = 'cricos' and coalesce(cr.status, 'active') = 'active'), '{}') codes,
+    exists (select 1 from catalogue.course_links l where l.course_id = c.id and l.link_type = 'official_course' and l.status = 'active') has_link
+  from catalogue.courses c where c.provider_id = ${lit(provider)}::uuid and c.lifecycle_status = 'active'),
+code_owner as materialized (select x.code, case when count(distinct x.id) = 1 then min(x.id::text)::uuid end course_id
+  from courses co cross join lateral (select unnest(co.codes) code, co.id) x group by x.code),
+title_owner as materialized (select co.t, case when count(*) = 1 then min(co.id::text)::uuid end course_id from courses co where length(co.t) >= 8 group by co.t),
+bs as materialized (select security.official_link_bases_v1(${lit(provider)}::uuid) b, security.mapping_course_code_pattern_v1(${lit(provider)}::uuid) code_re,
+    security.d74_link_rules_v1(${lit(provider)}::uuid, y.y) rules, y.y from (select security.d74_reporting_year_v1() y) y),
+ident as (select ci.identifier, array_agg(distinct ci.course_id::text order by ci.course_id::text) ids from catalogue.course_identifiers ci join courses c2 on c2.id = ci.course_id
+   where ci.provider_id = ${lit(provider)}::uuid and ci.scheme = 'provider_course_code' group by ci.identifier),
+pcopy as (select p.evidence_id, p.content_hash, co.id course_id, co.has_link, co.course_url, e.source_url, e.storage_path, e.mime_type, rd.output o
+   from pins p join courses co on co.id = p.entity_id join pipeline.evidence_artifacts e on e.id = p.evidence_id
+   cross join lateral (select r.output from pipeline.reader_job_results r where r.evidence_id = p.evidence_id and r.route = 'page_text_v1' and r.status = 'ok'
+     and r.evidence_sha256 = p.content_hash order by r.recorded_at desc limit 1) rd
+  where p.entity_type = 'course'),
+k as (select pcopy.*, 'no_link'::text kind, null::text fixed_url from pcopy where not pcopy.has_link
+  union all
+  select pcopy.*, 'course_url', (select l.url from catalogue.course_links l where l.course_id = pcopy.course_id and l.link_type = 'official_course' and l.status = 'active'
+      order by l.is_primary desc, (l.evidence_id = pcopy.evidence_id) desc, l.last_verified_at desc nulls last, l.id limit 1)
+    from pcopy where pcopy.has_link and nullif(btrim(coalesce(pcopy.course_url, '')), '') is null
+  union all
+  select pcopy.*, 'rebind', x.url from pcopy cross join lateral (select l.url from catalogue.course_links l where l.course_id = pcopy.course_id and l.link_type = 'official_course'
+      and l.status = 'active' and not exists (select 1 from pipeline.evidence_artifacts e0 join pipeline.reader_job_results r on r.evidence_id = e0.id and r.route = 'page_text_v1'
+        and r.status = 'ok' and r.evidence_sha256 is not distinct from e0.content_hash where e0.id = l.evidence_id and e0.storage_path is not null)
+      order by l.is_primary desc, l.id limit 1) x),
+pg as (select k.*,
+    array(select distinct upper(x->>'code') from jsonb_array_elements(case when jsonb_typeof(k.o->'codes') = 'array' then k.o->'codes' else '[]'::jsonb end) x
+           where coalesce(x->>'kind', 'cricos') = 'cricos' and nullif(btrim(x->>'code'), '') is not null) pcodes,
+    array(select lower(regexp_replace(coalesce(h, ''), '[^[:alnum:]]', '', 'g')) from (select k.o->>'title' h union all select split_part(k.o->>'title', ' | ', 1) union all
+           select x->>'text' from jsonb_array_elements(case when jsonb_typeof(k.o->'headings') = 'array' then k.o->'headings' else '[]'::jsonb end) x
+            where coalesce((x->>'level')::int, 1) = 1) hh where coalesce(h, '') <> '') ptitles,
+    coalesce(nullif(btrim(k.o->>'title'), ''), (select x->>'text' from jsonb_array_elements(case when jsonb_typeof(k.o->'headings') = 'array' then k.o->'headings' else '[]'::jsonb end) x
+      where nullif(btrim(x->>'text'), '') is not null order by coalesce((x->>'level')::int, 1) limit 1)) ptitle
+  from k),
+ad as (select pg.*, case when pg.kind in ('rebind', 'course_url') then pg.fixed_url when pg.ptitle is not null then pg.source_url
+    else security.d74_link_feed_address_v1(${lit(provider)}::uuid, pg.source_url) end link_url from pg),
+j as (select a.*, co.codes ccodes, co.title ctitle, case
+    when cardinality(co.codes) > 0 and a.pcodes && co.codes
+         and not exists (select 1 from unnest(a.pcodes) pc join code_owner o on o.code = pc where o.course_id is distinct from a.course_id)
+         and 'cricos_code' = any ((select b from bs)::text[]) then 'cricos_code'
+    when (select code_re from bs) is not null and 'adapter_code' = any ((select b from bs)::text[])
+         and (select array_agg(ci.course_id) from catalogue.course_identifiers ci join courses c2 on c2.id = ci.course_id
+               where ci.provider_id = ${lit(provider)}::uuid and ci.scheme = 'provider_course_code'
+                 and ci.identifier = upper(substring(coalesce(substring(split_part(a.link_url, '#', 1) from '^https?://[^/?#]+(/[^?#]*)'), '') from (select code_re from bs))))
+             = array[a.course_id]
+         and not exists (select 1 from unnest(a.pcodes) pc join code_owner o on o.code = pc where o.course_id is distinct from a.course_id) then 'adapter_code'
+    when length(co.t) >= 8 and (select o.course_id from title_owner o where o.t = co.t) = a.course_id and co.t = any (a.ptitles)
+         and not exists (select 1 from unnest(a.pcodes) pc join code_owner o on o.code = pc where o.course_id is distinct from a.course_id)
+         and 'exact_title' = any ((select b from bs)::text[]) then 'exact_title'
+    when a.kind = 'no_link' and length(co.t) >= 12 and (select o.course_id from title_owner o where o.t = co.t) = a.course_id
+         and exists (select 1 from unnest(a.ptitles) tt where tt <> co.t and position(co.t in tt) > 0)
+         and not exists (select 1 from unnest(a.pcodes) pc join code_owner o on o.code = pc where o.course_id is distinct from a.course_id) then 'partial_title'
+  end basis from ad a join courses co on co.id = a.course_id),
+cases as (select j.*, json_build_object('url', j.link_url, 'basis', j.basis, 'reason', case when j.link_url is null then 'LINK_DATA_COPY_NO_TEMPLATE'
+    else coalesce(security.d74_link_page_refusal_v1(${lit(provider)}::uuid, (select rules from bs), j.link_url, coalesce(j.ptitle, j.o->>'title', 'data copy'), j.o->>'text',
+      cardinality(j.pcodes), (select y from bs)), case when j.basis is null then 'IDENTITY_UNPROVED' else 'ROW_VERIFIED' end) end) today from j)
+select (select json_build_object('year', bs.y, 'code_owners', (select coalesce(jsonb_object_agg(code, course_id), '{}'::jsonb) from code_owner),
+    'title_owners', (select coalesce(jsonb_object_agg(t, course_id), '{}'::jsonb) from title_owner),
+    'identifiers', (select coalesce(jsonb_object_agg(identifier, to_jsonb(ids)), '{}'::jsonb) from ident), 'code_pattern', bs.code_re,
+    'hosts', coalesce(bs.rules->'hosts', '[]'::jsonb), 'views', coalesce(bs.rules->'views', '[]'::jsonb),
+    'international_views', (select coalesce(jsonb_agg(v), '[]'::jsonb) from jsonb_array_elements(case when jsonb_typeof(security.toolset_setting('pipeline', 'course_link.international_views')) = 'array'
+      then security.toolset_setting('pipeline', 'course_link.international_views') else '[]'::jsonb end) v where jsonb_typeof(v) = 'string'),
+    'max_codes', (bs.rules->>'max_codes')::numeric::integer, 'head_chars', (bs.rules->>'head_chars')::numeric::integer) from bs) shared,
+  json_build_object(${LINK_KEYS.map((k) => { const [f, ...r] = k.split('.'); return `${lit(k)}, security.reader_rule_v1(${lit(provider)}::uuid, ${lit(f)}, ${lit(r.join('.'))}, null)` }).join(', ')}) keys,
+  coalesce((select json_agg(json_build_object('evidence_id', evidence_id, 'evidence_sha256', content_hash, 'storage_path', storage_path, 'content_type', mime_type,
+    'kind', kind, 'source_url', source_url, 'fixed_url', fixed_url, 'course', json_build_object('id', course_id, 'codes', to_jsonb(ccodes), 'title', ctitle), 'today', today)
+    order by evidence_id, course_id, kind) from cases), '[]'::json) cases`
+
+/** One link case's request facts: the case's own (kind, addresses, course) and the provider's shared facts, as op-official-link.ts takes them. */
+export const linkFacts = (c, shared) => ({ kind: c.kind, source_url: c.source_url, ...(c.fixed_url ? { fixed_url: c.fixed_url } : {}), year: shared.year, course: c.course,
+  code_owners: shared.code_owners, title_owners: shared.title_owners, identifiers: shared.identifiers, code_pattern: shared.code_pattern ?? null,
+  hosts: shared.hosts, views: shared.views, international_views: shared.international_views, max_codes: shared.max_codes, head_chars: shared.head_chars })
+const linkKey = (c) => `${c.evidence_id}|${c.course.id}|${c.kind}`
+/** The link keys for one provider: each live value, or the provider's (country's, global) draft over it. */
+export function linkKeys(live, overlay, prov) {
+  const keys = {}, used = []
+  for (const k of LINK_KEYS) {
+    const [f, ...r] = k.split('.'), d = draftFor(overlay, prov, f, r.join('.'))
+    if (d) used.push(d.id)
+    const v = d ? d.value : live?.[k]
+    if (v !== null && v !== undefined) keys[k] = v
+  }
+  return { keys, used }
+}
+/** The pinned link inputs of one provider (written beside the manifests and digested in the pin): shared facts, keys and every case. */
+export const linkPinned = (x) => seal({ format: 'untether-link-cases/1', shared: x.shared, keys: x.keys, cases: [...x.cases].sort((a, b) => (linkKey(a) < linkKey(b) ? -1 : 1)) })
+/** The per-case drift between the pinned inputs and a read now: each pinned case whose facts, keys or today's answer changed, each case gone, each new. */
+export function linkDrift(pinned, now) {
+  const out = [], nowBy = new Map((now?.cases ?? []).map((c) => [linkKey(c), c]))
+  const sharedChanged = canon(pinned.shared) !== canon(now?.shared ?? null), keysChanged = canon(pinned.keys) !== canon(now?.keys ?? null)
+  for (const c of pinned.cases) {
+    const n = nowBy.get(linkKey(c))
+    if (!n) { out.push({ key: linkKey(c), evidence_id: c.evidence_id, refusal: 'LINK_CASE_GONE' }); continue }
+    const fields = [sharedChanged && 'shared facts', keysChanged && 'keys', ...['evidence_sha256', 'storage_path', 'content_type', 'source_url', 'fixed_url', 'course', 'today']
+      .filter((f) => canon(c[f]) !== canon(n[f]))].filter(Boolean)
+    if (fields.length) out.push({ key: linkKey(c), evidence_id: c.evidence_id, refusal: 'PINNED_FACT_CHANGED', detail: fields.join(', ') })
+  }
+  const held = new Set(pinned.cases.map(linkKey))
+  for (const n of now?.cases ?? []) if (!held.has(linkKey(n))) out.push({ key: linkKey(n), evidence_id: n.evidence_id, refusal: 'LINK_CASE_NOT_IN_PIN' })
+  return out
+}
+
 const filled = (v) => Array.isArray(v) ? v.some((x) => String(x ?? '').trim() !== '')
   : v !== null && typeof v === 'object' ? Object.keys(v).length > 0  // a map key (all.table_column_roles) is configured when it names one pattern
   : v !== null && v !== undefined && v !== ''
@@ -330,10 +446,11 @@ export function report(results, pin) {
   }
   const total = Object.fromEntries(classes.map((k) => [k, Object.values(per).reduce((s, x) => s + x[k], 0)]))
   const zero = Object.entries(pin.harnesses ?? {}).filter(([, x]) => !x.count).map(([h]) => h)
-  const complete = pin.unwired.length === 0 && pin.unreadable === 0 && !(pin.byte_faults ?? []).length && !(pin.central?.missing ?? []).length
+  const complete = pin.unwired.length === 0 && pin.unreadable === 0 && !(pin.byte_faults ?? []).length && !(pin.central?.missing ?? []).length && !(pin.link_not_compared ?? []).length
   return { format: 'untether-equivalence-report/1', pin: pin.digest, set: pin.set, overlay: pin.overlay, per, total, rows,
     gate_c: { ready_for_review: total.run_fault === 0, complete, unwired: pin.unwired, unwired_reasons: pin.unwired_reasons ?? {}, unreadable_copies: pin.unreadable,
       zero_case_harnesses: zero, unreadable_stored_copies: (pin.byte_faults ?? []).length, central_term_copies_missing: (pin.central?.missing ?? []).length,
+      link_copies_not_compared: (pin.link_not_compared ?? []).length,
       note: complete ? 'every harness wired and every copy readable' : 'partial run: unwired harnesses or unreadable copies remain, so gate C cannot pass on this run' } }
 }
 
@@ -343,7 +460,7 @@ export function reportMarkdown(r) {
     '| Harness | Match | Config gap (a?) | Review (a or b) | Run fault |', '|---|---:|---:|---:|---:|']
   for (const [h, x] of Object.entries(r.per)) L.push(`| ${h} | ${x.match} | ${x.config_gap} | ${x.review} | ${x.run_fault} |`)
   L.push(`| **Total** | ${r.total.match} | ${r.total.config_gap} | ${r.total.review} | ${r.total.run_fault} |`, '',
-    `Gate C: ${r.gate_c.note}. Unwired: ${r.gate_c.unwired.join(', ') || 'none'}. Copies without a page text reading: ${r.gate_c.unreadable_copies}. Stored copies unreadable or not the signed bytes: ${r.gate_c.unreadable_stored_copies ?? 0}. Providers with no central term copy: ${r.gate_c.central_term_copies_missing ?? 0}.`, '',
+    `Gate C: ${r.gate_c.note}. Unwired: ${r.gate_c.unwired.join(', ') || 'none'}. Copies without a page text reading: ${r.gate_c.unreadable_copies}. Stored copies unreadable or not the signed bytes: ${r.gate_c.unreadable_stored_copies ?? 0}. Providers with no central term copy: ${r.gate_c.central_term_copies_missing ?? 0}. Link cases not compared (content type the operation cannot read here, such as PDF): ${r.gate_c.link_copies_not_compared ?? 0}.`, '',
     ...r.gate_c.unwired.map((h) => `- ${h}: ${r.gate_c.unwired_reasons?.[h] ?? 'not wired'}`),
     // release 152: zero cases is reported as zero cases, never as proved
     ...(r.gate_c.zero_case_harnesses ?? []).map((h) => `- ${h}: 0 configured cases (wired; nothing compared, so nothing proved)`), '',
@@ -388,10 +505,22 @@ export async function readAll(p, q = query) {
     if (Object.keys(per).length) bytes[pr] = { copies, keys: per }
   }
   const ids = [...new Set([...mk.used, ...Object.values(harness).flatMap((x) => x.used), ...byteUsed])].sort((a, b) => a - b)
+  // official_link_identity: per provider, its cases (every readable content type the operation takes) and the copies it cannot read here
+  const link = {}, linkUsed = new Set()
+  for (const pr of providers) {
+    const [{ shared, keys: liveKeys, cases }] = await q(linkSql(p, pr))
+    if (!cases?.length) continue
+    const k = linkKeys(liveKeys, overlay, { provider_id: pr })
+    for (const id of k.used) linkUsed.add(id)
+    link[pr] = { shared, keys: k.keys, cases: cases.filter((c) => LINK_TYPES.includes(String(c.content_type).toLowerCase())),
+      not_compared: cases.filter((c) => !LINK_TYPES.includes(String(c.content_type).toLowerCase())).map((c) => ({ key: linkKey(c), content_type: c.content_type })) }
+  }
   const cen = await q(centralSql(p))
   const central = { copies: cen.filter((r) => r.evidence_id).map(({ evidence_id, evidence_sha256, storage_path }) => ({ evidence_id, evidence_sha256, storage_path })),
     missing: cen.filter((r) => !r.evidence_id).map((r) => r.provider_id).sort() }
-  return { bytes, central, set: { cohort: p.cohort, cutoff: p.cutoff, digest: set.digest, pins: Number(set.pins), copies: Number(set.copies),
+  for (const id of linkUsed) if (!ids.includes(id)) ids.push(id)
+  ids.sort((a, b) => a - b)
+  return { bytes, central, link, set: { cohort: p.cohort, cutoff: p.cutoff, digest: set.digest, pins: Number(set.pins), copies: Number(set.copies),
       components: { linked: set.linked_digest, central_term: set.central_digest }, central_providers: Number(set.central_providers), central_copies: Number(set.central_copies) },
     unreadable: Number(set.without_text),
     overlay: { ids, digest: pinOf(overlay.filter((d) => ids.includes(d.id)).map((d) => [d.id, d.scope, d.provider_id, d.country_code, d.field, d.rule_key, d.value])) },
@@ -427,6 +556,20 @@ async function centralFaults(read, fetchText) {
     .map((c) => ({ evidence_id: c.evidence_id, refusal: texts.get(c.evidence_id)?.fault ?? 'STORED_COPY_UNREADABLE' }))
 }
 
+/** One provider's link harness cases, built from its pinned inputs and its copies' checked bytes (a copy that faults has no case). */
+async function linkCases(x, fetchText) {
+  const copies = [...new Map(x.cases.map((c) => [c.evidence_id, { evidence_id: c.evidence_id, evidence_sha256: c.evidence_sha256, storage_path: c.storage_path }])).values()]
+  const texts = await fetchText(copies)
+  const faults = copies.filter((c) => !texts.get(c.evidence_id) || texts.get(c.evidence_id).fault)
+    .map((c) => ({ evidence_id: c.evidence_id, refusal: texts.get(c.evidence_id)?.fault ?? 'STORED_COPY_UNREADABLE' }))
+  const cases = x.cases.filter((c) => texts.get(c.evidence_id)?.text !== undefined).map((c) => ({ evidence_id: c.evidence_id, evidence_sha256: c.evidence_sha256,
+    text: texts.get(c.evidence_id).text, content_type: c.content_type, facts: linkFacts(c, x.shared), keys: x.keys, today: c.today }))
+  return { cases, faults }
+}
+const linkFault = (pr, d) => ({ provider_id: pr, evidence_id: d.evidence_id, equal: false, backed: false, dispatched: false, answer: { refusal: d.refusal, detail: d.detail ?? d.key } })
+const notComparedOf = (read) => Object.entries(read.link ?? {}).flatMap(([pr, x]) => x.not_compared.map((n) => ({ provider_id: pr, ...n })))
+  .sort((a, b) => (a.provider_id + a.key < b.provider_id + b.key ? -1 : 1))
+
 /** Seal the phase 4 pin from a read (each harness's own manifest inside; a byte harness's manifest per provider). */
 export async function buildPin(read, fetchText = fetchCopies) {
   if (read.month.missing.length) throw Error(`month keys missing: ${read.month.missing.join(', ')}`)
@@ -453,10 +596,23 @@ export async function buildPin(read, fetchText = fetchCopies) {
       harnesses[h] = { count, manifest: count ? pinOf(pp) : null, providers: pp }
     }
   } else for (const h of Object.keys(BYTE_HARNESSES)) harnesses[h] = { count: 0, manifest: null, providers: {} }
+  // official_link_identity: per provider, the pinned inputs (written beside the manifests, digested here) and the harness manifest of its cases
+  const link = {}
+  if (Object.keys(read.link ?? {}).length) {
+    for (const pr of Object.keys(read.link).sort()) {
+      const pinned = linkPinned(read.link[pr]), { cases, faults: f } = await linkCases(pinned, fetchText)
+      faults.push(...f)
+      manifests[`official_link_identity-cases@${pr}`] = pinned
+      if (cases.length) manifests[`official_link_identity@${pr}`] = await LINK.pinManifest(cases)
+      link[pr] = { count: cases.length, manifest: cases.length ? manifests[`official_link_identity@${pr}`].digest : null, cases: pinned.digest }
+    }
+  }
+  const lc = Object.values(link).reduce((s, x) => s + x.count, 0)
+  harnesses.official_link_identity = { count: lc, manifest: Object.keys(link).length ? pinOf(link) : null, providers: link }
   faults.push(...await centralFaults(read, fetchText))
   const pin = seal({ format: PIN_FORMAT, set: read.set, overlay: read.overlay, month_keys: pinOf(read.month.keys), harnesses, unwired: UNWIRED,
     unwired_reasons: UNWIRED_REASONS, unreadable: read.unreadable, byte_faults: sortedFaults(faults),
-    central: { copies: (read.central?.copies ?? []).map((c) => c.evidence_id).sort(), missing: read.central?.missing ?? [] } })
+    central: { copies: (read.central?.copies ?? []).map((c) => c.evidence_id).sort(), missing: read.central?.missing ?? [] }, link_not_compared: notComparedOf(read) })
   return { pin, manifests }
 }
 
@@ -503,6 +659,29 @@ export async function runAll(pin, manifests, read, fetchText = fetchCopies) {
       if (held.some((pr) => !ran.includes(pr))) return { notRun: `${h}: the pin holds providers this read has no cases for` }
     }
   }
+  // official_link_identity on the pinned inputs; a case whose facts, keys or today's answer changed since the pin is a run fault, never re-read
+  results.official_link_identity = { rows: [] }
+  if (canon(notComparedOf(read)) !== canon(pin.link_not_compared ?? [])) return { notRun: 'the link copies not compared (content type) differ from the pin' }
+  const lp = pin.harnesses.official_link_identity?.providers ?? {}
+  const linkProviders = [...new Set([...Object.keys(lp), ...Object.keys(read.link ?? {})])].sort()
+  if (linkProviders.length) {
+    const { O } = await byteTools()
+    for (const pr of linkProviders) {
+      const pinned = manifests[`official_link_identity-cases@${pr}`]
+      if (!pinned) { results.official_link_identity.rows.push(...linkDrift({ shared: null, keys: null, cases: [] }, read.link[pr]).map((d) => linkFault(pr, d))); continue }
+      const drift = linkDrift(pinned, read.link[pr]), { cases, faults: f } = await linkCases(pinned, fetchText)
+      faults.push(...f)
+      let rows = []
+      if (cases.length) {
+        const r = await LINK.runLedger(cases, { O, pinned: manifests[`official_link_identity@${pr}`] ?? null })
+        if (r.status === 2) return { notRun: `official_link_identity (${pr}): ${r.reason ?? r.error ?? 'NOT_RUN'}`, detail: { missing: r.missing, differs: r.differs } }
+        rows = r.rows.map((row) => ({ ...row, provider_id: pr }))
+      }
+      const changed = new Map(drift.filter((d) => d.refusal !== 'LINK_CASE_NOT_IN_PIN').map((d) => [d.key, d]))
+      rows = rows.map((row) => { const d = changed.get(`${row.evidence_id}|${row.course}|${row.kind}`); return d ? linkFault(pr, d) : row })
+      results.official_link_identity.rows.push(...rows, ...drift.filter((d) => d.refusal === 'LINK_CASE_NOT_IN_PIN').map((d) => linkFault(pr, d)))
+    }
+  }
   faults.push(...await centralFaults(read, fetchText))
   if (canon(sortedFaults(faults)) !== canon(pin.byte_faults ?? [])) return { notRun: 'the unreadable stored copies differ from the pin' }
   // a cohort provider whose rule yields no central copy is a run fault for the central join (never filled from an older page)
@@ -545,7 +724,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (why.length) notRun(why.join('; '))
   // a database harness has one manifest; a byte harness one per provider (manifest-<harness>@<provider>.json), each named in the pin
   const files = Object.entries(pin.harnesses).filter(([, x]) => x.manifest).flatMap(([h, x]) =>
-    x.providers ? Object.entries(x.providers).map(([pr, y]) => [`${h}@${pr}`, y.manifest]) : [[h, x.manifest]])
+    x.providers ? Object.entries(x.providers).flatMap(([pr, y]) => [...(y.manifest ? [[`${h}@${pr}`, y.manifest]] : []), ...(y.cases ? [[`${h}-cases@${pr}`, y.cases]] : [])])
+      : [[h, x.manifest]])
   const manifests = Object.fromEntries(files.map(([name, want]) => {
     const m = JSON.parse(fs.readFileSync(path.join(dir, `manifest-${name}.json`), 'utf8'))
     if (m.digest !== want) notRun(`manifest-${name}.json is not the manifest the pin names`)

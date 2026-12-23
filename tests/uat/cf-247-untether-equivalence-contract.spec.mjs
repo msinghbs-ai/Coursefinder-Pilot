@@ -1,4 +1,4 @@
-// Guards: UNTETHER-01 phase 4 (COORD-S1 release 148 item 4; programme §5 phase 4, gate C): the rolled-back comparison run reads only the pinned stored evidence set (cohort, cutoff and digest are run inputs, never code), reads the database only in read-only transactions, applies the drafted configuration by scope (provider over country over global, never a rejected, withdrawn or superseded draft), refuses to compare without a sealed pin that equals the set, overlay and month keys read now, decides each case by the C1 harness's own runLedger, pre-classes every row (match, config_gap, review, run_fault) and never lets a partial run pass gate C; the central term page is the set's second, separately digested component, selected by rule (release 151); the table harness has cases only where all.table_column_roles is configured, compares the chosen table with today's grid cell by cell, and reports 0 cases as 0 cases, never as proved (release 152)
+// Guards: UNTETHER-01 phase 4 (COORD-S1 release 148 item 4; programme §5 phase 4, gate C): the rolled-back comparison run reads only the pinned stored evidence set (cohort, cutoff and digest are run inputs, never code), reads the database only in read-only transactions, applies the drafted configuration by scope (provider over country over global, never a rejected, withdrawn or superseded draft), refuses to compare without a sealed pin that equals the set, overlay and month keys read now, decides each case by the C1 harness's own runLedger, pre-classes every row (match, config_gap, review, run_fault) and never lets a partial run pass gate C; the central term page is the set's second, separately digested component, selected by rule (release 151); the table harness has cases only where all.table_column_roles is configured, compares the chosen table with today's grid cell by cell, and reports 0 cases as 0 cases, never as proved (release 152); official_link_identity takes its cases by rule from the sealed set, pins their facts, keys and today's answer beside the manifests, runs on the pinned inputs and makes any case whose inputs changed a run fault, and lists the copies it cannot read as not compared (release 152)
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import * as E from '../../scripts/untether/equivalence.mjs'
@@ -10,6 +10,7 @@ import * as LST from '../../cloudflare/reader-burst/test/c1/list-corpus.mjs'
 import { CENTRAL_CASES } from '../../cloudflare/reader-burst/test/c1/deadline-corpus.mjs'
 import { S3_TABLE } from '../../cloudflare/reader-burst/test/c1/table-corpus.mjs'
 import * as TBL from '../../cloudflare/reader-burst/test/c1/pinned-table-compare.mjs'
+import * as LNK from '../../cloudflare/reader-burst/test/c1/link-corpus.mjs'
 
 const RUNNER = 'scripts/untether/equivalence.mjs'
 const WORKFLOW = '.github/workflows/untether-equivalence.yml'
@@ -303,5 +304,72 @@ test.describe('Untether-Equivalence: the table harness (release 152 item 2)', ()
     const rep = E.report({ table: { rows: [] } }, pin)
     expect(rep.gate_c.zero_case_harnesses).toContain('table')
     expect(E.reportMarkdown(rep)).toContain('- table: 0 configured cases (wired; nothing compared, so nothing proved)')
+  })
+})
+
+test.describe('Untether-Equivalence: official_link_identity (release 152 item 1)', () => {
+  const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex')
+  const page = LNK.html({ body: 'CRICOS code 012345A.' })
+  const F = LNK.FACTS({ kind: 'no_link' })
+  const shared = { year: F.year, code_owners: F.code_owners, title_owners: F.title_owners, identifiers: F.identifiers, code_pattern: F.code_pattern, hosts: F.hosts,
+    views: F.views, international_views: F.international_views, max_codes: F.max_codes, head_chars: F.head_chars }
+  const kase = (over = {}) => ({ evidence_id: 'ev-link', evidence_sha256: sha256(Buffer.from(page)), storage_path: 'x/link.html.gz', content_type: 'text/html', kind: 'no_link',
+    source_url: F.source_url, fixed_url: null, course: F.course, today: { url: F.source_url, basis: 'cricos_code', reason: 'ROW_VERIFIED' }, ...over })
+  const store = () => async (cs) => new Map(cs.map((c) => [c.evidence_id, E.checkBytes(zlib.gzipSync(Buffer.from(page)), c.evidence_sha256)]))
+  const read = (link) => ({ set: { ...P, digest: DIGEST, pins: 1, copies: 1 }, unreadable: 0, overlay: { ids: [], digest: 'b'.repeat(64) },
+    month: { keys: ENGLISH, used: [], missing: [] }, harness: { term_date_join: { cases: [], used: [] }, term_row_deadline: { cases: [], used: [] } }, link })
+  const one = (c = kase(), nc = []) => ({ [PROV]: { shared, keys: { 'all.official_link_bases': LNK.BASES_ALL }, cases: [c], not_compared: nc } })
+
+  test('cases by rule from the sealed set, with the same expressions as the live link proofs', () => {
+    expect(E.UNWIRED).not.toContain('official_link_identity')
+    const sql = E.linkSql(P, PROV)
+    expect(sql).toContain(`and provider_id = '${PROV}'::uuid`)
+    expect(sql).toContain("c.lifecycle_status = 'active'")
+    for (const k of ["'no_link'::text kind", "'course_url'", "'rebind'"]) expect(sql).toContain(k)
+    expect(sql).toContain('security.d74_reporting_year_v1()')
+    expect(sql).toContain('security.d74_link_rules_v1(')
+    expect(sql).toContain('security.d74_link_page_refusal_v1(')
+    expect(sql).toContain('security.mapping_course_code_pattern_v1(')
+    expect(sql).toContain("r.route = 'page_text_v1' and r.status = 'ok'")
+    expect(sql).toContain("where p.entity_type = 'course'")
+    expect(E.LINK_TYPES).toEqual(['text/html', 'text/markdown', 'text/plain'])
+    expect(E.linkFacts(kase(), shared)).toEqual(F)
+  })
+
+  test('drift between the pinned inputs and a read now is named per case', () => {
+    const pinned = E.linkPinned(one()[PROV])
+    expect(E.linkDrift(pinned, one()[PROV])).toEqual([])
+    const d = E.linkDrift(pinned, one(kase({ course: { ...F.course, title: 'Changed' } }))[PROV])
+    expect(d).toEqual([{ key: `ev-link|${F.course.id}|no_link`, evidence_id: 'ev-link', refusal: 'PINNED_FACT_CHANGED', detail: 'course' }])
+    expect(E.linkDrift(pinned, { ...one()[PROV], cases: [] })[0].refusal).toBe('LINK_CASE_GONE')
+    expect(E.linkDrift(pinned, one(kase({ kind: 'rebind', fixed_url: F.source_url }))[PROV]).map((x) => x.refusal).sort()).toEqual(['LINK_CASE_GONE', 'LINK_CASE_NOT_IN_PIN'])
+    expect(E.linkDrift(pinned, { ...one()[PROV], shared: { ...shared, year: 2028 } })[0]).toMatchObject({ refusal: 'PINNED_FACT_CHANGED', detail: 'shared facts' })
+  })
+
+  test('pin and run on the pinned inputs; a changed fact is a run fault for that case, never re-read', async () => {
+    const { pin, manifests } = await E.buildPin(read(one()), store())
+    expect(pin.harnesses.official_link_identity.count).toBe(1)
+    expect(pin.harnesses.official_link_identity.providers[PROV].cases).toBe(manifests[`official_link_identity-cases@${PROV}`].digest)
+    const out = await E.runAll(pin, manifests, read(one()), store())
+    expect(out.notRun).toBeUndefined()
+    const row = out.results.official_link_identity.rows[0]
+    expect(row).toMatchObject({ provider_id: PROV, equal: true, backed: true, dispatched: true })
+    expect(E.classify(row)).toBe('match')
+    const o2 = await E.runAll(pin, manifests, read(one(kase({ course: { ...F.course, codes: ['054321B'] } }))), store())
+    expect(o2.results.official_link_identity.rows).toHaveLength(1)
+    expect(o2.results.official_link_identity.rows[0].answer).toMatchObject({ refusal: 'PINNED_FACT_CHANGED', detail: 'course' })
+    expect(E.classify(o2.results.official_link_identity.rows[0])).toBe('run_fault')
+  })
+
+  test('copies the operation cannot read here are listed as not compared, and gate C stays incomplete', async () => {
+    const nc = [{ key: `ev-pdf|${F.course.id}|no_link`, content_type: 'application/pdf' }]
+    const { pin, manifests } = await E.buildPin(read(one(kase(), nc)), store())
+    expect(pin.link_not_compared).toEqual([{ provider_id: PROV, ...nc[0] }])
+    const out = await E.runAll(pin, manifests, read(one(kase(), nc)), store())
+    const rep = E.report(out.results, pin)
+    expect(rep.gate_c.link_copies_not_compared).toBe(1)
+    expect(rep.gate_c.complete).toBe(false)
+    expect(E.reportMarkdown(rep)).toContain('Link cases not compared (content type the operation cannot read here, such as PDF): 1')
+    expect((await E.runAll(pin, manifests, read(one()), store())).notRun).toMatch(/link copies not compared/)
   })
 })
