@@ -9,6 +9,14 @@
 // before the cutoff. The cohort, the cutoff and the digest are run inputs, never code. A run whose set digest differs from the pinned one is
 // NOT_RUN before anything is compared.
 //
+// Second component, the central term page (COORD-S1 release 151, option (a)): selected by rule, never by copy. For every cohort provider with an
+// active intakes.central_term_layout, its newest stored copy captured at or before the same cutoff whose address matches one of its configured
+// intakes.central_term_pages, on the university's own host (GOLD2), with a page text reading signed with its hash: the page
+// d74_deadline_central_proofs_v1 reads, by the same rule. The component has its own digest (a provider whose rule yields no copy is in it with no
+// evidence); the set digest is the digest of both component digests, so neither can change under the same pin. A provider with no copy is a run
+// fault for central_deadline_join (CENTRAL_TERM_COPY_MISSING), never filled from an older page; its copy's stored bytes are checked as every other
+// pinned copy's are. Nothing is captured, written or linked.
+//
 // Drafted configuration (programme phase 2): the newest draft per scope, field and key in pipeline.reader_rule_drafts whose state is one of
 // OVERLAY_STATES (a rejected, withdrawn or superseded draft is never used). A draft overrides the live value for its scope; a provider draft wins
 // over a country draft, and a country draft over a global one. The draft ids used are pinned (overlay digest).
@@ -54,9 +62,8 @@ export const PIN_FORMAT = 'untether-equivalence-pin/1'
 export const OVERLAY_STATES = ['draft', 'qualified', 'active', 'rolled_back']
 export const MONTH_KEYS = [['all', 'month_names'], ['all', 'month_abbreviations'], ['all', 'day_ordinal_suffixes']]
 /** C1 harnesses not wired into this run yet: listed in every pin and report, so a partial run can never pass gate C. Each has its reason. */
-export const UNWIRED = ['central_deadline_join', 'official_link_identity', 'table', 'pdf_cell_grid', 'band_ladder', 'fee_schedule_block']
+export const UNWIRED = ['official_link_identity', 'table', 'pdf_cell_grid', 'band_ladder', 'fee_schedule_block']
 export const UNWIRED_REASONS = {
-  central_deadline_join: 'the central term page the configuration names (intakes.central_term_pages) is not one of the pinned copies: the set keeps each linked entity\'s newest copy, and the central page has no entity link (set definition question to COORD-S1)',
   official_link_identity: 'needs the dispatcher facts of each course and kind (codes, owners, addresses, hosts) beside the stored bytes',
   table: 'no pinned comparison harness yet (corpus only)',
   pdf_cell_grid: 'its harness pins positioned PDF pages, not stored bytes: the PDF page reader step is not wired',
@@ -64,7 +71,7 @@ export const UNWIRED_REASONS = {
   fee_schedule_block: 'its harness runs under Deno with the schedule registrations: not wired into this node runner',
 }
 export const CONFIG_REFUSALS = ['RULE_KEY_MISSING', 'RULE_KEY_UNKNOWN', 'RULE_VALUE_INVALID', 'RULE_FIELD_MISMATCH']
-export const FAULT_REFUSALS = ['EVIDENCE_HASH_MISMATCH', 'STORED_COPY_UNREADABLE', 'RULE_DIGEST_MISMATCH', 'BUILD_MISMATCH', 'BINDING_MISMATCH', 'ITEM_MISMATCH', 'REQUEST_MISMATCH',
+export const FAULT_REFUSALS = ['EVIDENCE_HASH_MISMATCH', 'STORED_COPY_UNREADABLE', 'CENTRAL_TERM_COPY_MISSING', 'RULE_DIGEST_MISMATCH', 'BUILD_MISMATCH', 'BINDING_MISMATCH', 'ITEM_MISMATCH', 'REQUEST_MISMATCH',
   'REQUEST_IDENTITY_MISSING', 'SIGNATURE', 'SIGNING_KEY_MISSING', 'TOO_LARGE', 'TRUNCATED', 'CONTENT_TYPE_UNSUPPORTED']
 
 const lit = (s) => "'" + String(s).replace(/'/g, "''") + "'"
@@ -87,12 +94,32 @@ l as (select l.provider_id, l.entity_type, l.entity_id, e.id, e.content_hash,
   where e.storage_path is not null and e.content_hash is not null and e.captured_at <= ${lit(cutoff)}::timestamptz),
 pins as (select provider_id, entity_type, entity_id, id evidence_id, content_hash from l where rn = 1)`
 }
-export const setSql = (p) => `with ${pinsCte(p)}
-select encode(sha256(convert_to(string_agg(entity_type||'|'||entity_id||'|'||evidence_id||'|'||content_hash, E'\\n' order by entity_type, entity_id), 'UTF8')), 'hex') digest,
+/** The central term component (release 151): one row per cohort provider with an active central_term_layout, its rule-selected copy or none. */
+export const centralCte = ({ cutoff }) => `cp as (select au.provider_id, security.reader_rule_v1(au.provider_id, 'intakes', 'central_term_pages', '[]'::jsonb) pages from au
+   where security.reader_layout_v1(security.reader_rule_v1(au.provider_id, 'intakes', 'central_term_layout', '[]'::jsonb)) <> '{}'::jsonb),
+cc as (select cp.provider_id, x.id evidence_id, x.content_hash, x.storage_path from cp left join lateral (
+  select e.id, e.content_hash, e.storage_path from pipeline.evidence_artifacts e
+    join pipeline.reader_job_results t on t.evidence_id = e.id and t.route = 'page_text_v1' and t.status = 'ok' and t.evidence_sha256 = e.content_hash
+   where e.entity_id = cp.provider_id and e.storage_path is not null and e.content_hash ~ '^[0-9a-f]{64}$' and e.captured_at <= ${lit(cutoff)}::timestamptz
+     and exists (select from jsonb_array_elements_text(case when jsonb_typeof(cp.pages) = 'array' then cp.pages else '[]'::jsonb end) pg where e.source_url ~ pg)
+     and security.provider_page_host_v1(cp.provider_id, e.source_url) = 'own' and nullif(t.output->>'text', '') is not null
+   order by e.captured_at desc nulls last, t.recorded_at desc, e.id limit 1) x on true)`
+export const setSql = (p) => `with ${pinsCte(p)},
+${centralCte(p)},
+d1 as (select encode(sha256(convert_to(string_agg(entity_type||'|'||entity_id||'|'||evidence_id||'|'||content_hash, E'\\n' order by entity_type, entity_id), 'UTF8')), 'hex') digest,
   count(*) pins, count(distinct evidence_id) copies,
   count(distinct evidence_id) filter (where not exists (select from pipeline.reader_job_results t where t.evidence_id = pins.evidence_id
     and t.evidence_sha256 = pins.content_hash and t.route = 'page_text_v1' and t.status = 'ok' and nullif(t.output->>'text', '') is not null)) without_text
-from pins`
+  from pins),
+d2 as (select encode(sha256(convert_to(coalesce(string_agg(provider_id||'|'||coalesce(evidence_id::text, '')||'|'||coalesce(content_hash, ''), E'\\n' order by provider_id), ''), 'UTF8')), 'hex') digest,
+  count(*) providers, count(evidence_id) copies from cc)
+select encode(sha256(convert_to('linked:'||d1.digest||E'\\ncentral_term:'||d2.digest, 'UTF8')), 'hex') digest, d1.digest linked_digest, d2.digest central_digest,
+  d1.pins, d1.copies, d1.without_text, d2.providers central_providers, d2.copies central_copies
+from d1, d2`
+/** The central component's rows (whole cohort): each provider's selected copy, or none (a run fault for central_deadline_join). */
+export const centralSql = (p) => `with ${pinsCte(p)},
+${centralCte(p)}
+select provider_id, evidence_id, content_hash evidence_sha256, storage_path from cc order by provider_id`
 
 /** The cohort's providers, one read batch each (the item 4 estimate's bounded batches). */
 export const providersSql = ({ cohort }) => `select provider_id from security.maintenance_cohort_resolve_v1(${lit(cohort)}) where match_state = 'matched' order by provider_id`
@@ -150,6 +177,27 @@ select coalesce(json_agg(json_build_object('op', 'term_row_deadline', 'provider_
   'intake_id', intake_id, 'text', printed, 'layout', layout, 'formats', formats, 'year', intake_year, 'terms', terms, 'start', start_date,
   'today', security.term_rows_select_v1(security.term_rows_read_v1(printed, lay, intake_year), lay, terms, start_date))
   order by evidence_id, intake_id), '[]'::json) cases from s`,
+  },
+  // the central term page (release 151): the second set component's copy, read for each intake year the provider's pinned courses hold, as
+  // d74_deadline_central_proofs_v1 reads it per year (date formats configured); today's answer is security.central_term_dates_v1 on the same text
+  central_deadline_join: {
+    module: DEADLINE, field: 'intakes', keys: { layout: 'central_term_layout', formats: 'date_formats' },
+    sql: (p, provider = null) => `with ${pinsCte(p, provider)},
+${centralCte(p)},
+y as (select distinct i.intake_year yr from pins p join catalogue.courses c on c.id = p.entity_id and c.provider_id = p.provider_id
+    join catalogue.course_intakes i on i.course_id = c.id and i.status = 'active' and i.start_date is not null and i.intake_year is not null
+   where p.entity_type = 'course'),
+r as (select cc.provider_id, cc.evidence_id, cc.content_hash, y.yr, t.printed,
+    security.reader_rule_v1(cc.provider_id, 'intakes', 'central_term_layout', '[]'::jsonb) layout, security.reader_rule_v1(cc.provider_id, 'intakes', 'date_formats', null) formats
+    from cc cross join y
+    cross join lateral (select t.output->>'text' printed from pipeline.reader_job_results t
+      where t.evidence_id = cc.evidence_id and t.evidence_sha256 = cc.content_hash and t.route = 'page_text_v1' and t.status = 'ok'
+        and nullif(t.output->>'text', '') is not null order by t.recorded_at desc limit 1) t
+   where cc.evidence_id is not null and jsonb_typeof(security.reader_rule_v1(cc.provider_id, 'intakes', 'date_formats', null)) = 'array')
+select coalesce(json_agg(json_build_object('op', 'central_deadline_join', 'provider_id', provider_id, 'evidence_id', evidence_id, 'evidence_sha256', content_hash,
+  'text', printed, 'layout', layout, 'formats', formats, 'year', yr,
+  'today', coalesce((select jsonb_agg(to_jsonb(c)) from security.central_term_dates_v1(printed, security.reader_layout_v1(layout) || jsonb_build_object('date_formats', formats), yr) c), '[]'::jsonb))
+  order by evidence_id, yr), '[]'::json) cases from r`,
   },
 }
 
@@ -276,20 +324,20 @@ export function report(results, pin) {
     }
   }
   const total = Object.fromEntries(classes.map((k) => [k, Object.values(per).reduce((s, x) => s + x[k], 0)]))
-  const complete = pin.unwired.length === 0 && pin.unreadable === 0 && !(pin.byte_faults ?? []).length
+  const complete = pin.unwired.length === 0 && pin.unreadable === 0 && !(pin.byte_faults ?? []).length && !(pin.central?.missing ?? []).length
   return { format: 'untether-equivalence-report/1', pin: pin.digest, set: pin.set, overlay: pin.overlay, per, total, rows,
     gate_c: { ready_for_review: total.run_fault === 0, complete, unwired: pin.unwired, unwired_reasons: pin.unwired_reasons ?? {}, unreadable_copies: pin.unreadable,
-      unreadable_stored_copies: (pin.byte_faults ?? []).length,
+      unreadable_stored_copies: (pin.byte_faults ?? []).length, central_term_copies_missing: (pin.central?.missing ?? []).length,
       note: complete ? 'every harness wired and every copy readable' : 'partial run: unwired harnesses or unreadable copies remain, so gate C cannot pass on this run' } }
 }
 
 export function reportMarkdown(r) {
   const L = ['# Untether-Equivalence difference report (UNTETHER-01 phase 4)', '',
-    `Pin \`${r.pin}\` · set ${r.set.cohort} at ${r.set.cutoff}, digest \`${r.set.digest}\` (${r.set.pins} pins, ${r.set.copies} copies) · overlay drafts ${r.overlay.ids.join(', ') || 'none'}`, '',
+    `Pin \`${r.pin}\` · set ${r.set.cohort} at ${r.set.cutoff}, digest \`${r.set.digest}\` (${r.set.pins} pins, ${r.set.copies} copies; central term copies ${r.set.central_copies ?? 0} of ${r.set.central_providers ?? 0} providers) · overlay drafts ${r.overlay.ids.join(', ') || 'none'}`, '',
     '| Harness | Match | Config gap (a?) | Review (a or b) | Run fault |', '|---|---:|---:|---:|---:|']
   for (const [h, x] of Object.entries(r.per)) L.push(`| ${h} | ${x.match} | ${x.config_gap} | ${x.review} | ${x.run_fault} |`)
   L.push(`| **Total** | ${r.total.match} | ${r.total.config_gap} | ${r.total.review} | ${r.total.run_fault} |`, '',
-    `Gate C: ${r.gate_c.note}. Unwired: ${r.gate_c.unwired.join(', ') || 'none'}. Copies without a page text reading: ${r.gate_c.unreadable_copies}. Stored copies unreadable or not the signed bytes: ${r.gate_c.unreadable_stored_copies ?? 0}.`, '',
+    `Gate C: ${r.gate_c.note}. Unwired: ${r.gate_c.unwired.join(', ') || 'none'}. Copies without a page text reading: ${r.gate_c.unreadable_copies}. Stored copies unreadable or not the signed bytes: ${r.gate_c.unreadable_stored_copies ?? 0}. Providers with no central term copy: ${r.gate_c.central_term_copies_missing ?? 0}.`, '',
     ...r.gate_c.unwired.map((h) => `- ${h}: ${r.gate_c.unwired_reasons?.[h] ?? 'not wired'}`), '',
     'Class (c), design cannot express it, is assigned by the reviewer (COORD-S1 or SS-Programme-Control) and goes to the Platform Admin as one line; the value stays unwritten.')
   return L.join('\n') + '\n'
@@ -332,7 +380,12 @@ export async function readAll(p, q = query) {
     if (Object.keys(per).length) bytes[pr] = { copies, keys: per }
   }
   const ids = [...new Set([...mk.used, ...Object.values(harness).flatMap((x) => x.used), ...byteUsed])].sort((a, b) => a - b)
-  return { bytes, set: { cohort: p.cohort, cutoff: p.cutoff, digest: set.digest, pins: Number(set.pins), copies: Number(set.copies) }, unreadable: Number(set.without_text),
+  const cen = await q(centralSql(p))
+  const central = { copies: cen.filter((r) => r.evidence_id).map(({ evidence_id, evidence_sha256, storage_path }) => ({ evidence_id, evidence_sha256, storage_path })),
+    missing: cen.filter((r) => !r.evidence_id).map((r) => r.provider_id).sort() }
+  return { bytes, central, set: { cohort: p.cohort, cutoff: p.cutoff, digest: set.digest, pins: Number(set.pins), copies: Number(set.copies),
+      components: { linked: set.linked_digest, central_term: set.central_digest }, central_providers: Number(set.central_providers), central_copies: Number(set.central_copies) },
+    unreadable: Number(set.without_text),
     overlay: { ids, digest: pinOf(overlay.filter((d) => ids.includes(d.id)).map((d) => [d.id, d.scope, d.provider_id, d.country_code, d.field, d.rule_key, d.value])) },
     month: mk, harness }
 }
@@ -356,7 +409,15 @@ const byteTools = async () => {
   ops ??= await loadOps()
   return { T: todays, O: ops }
 }
-const sortedFaults = (f) => f.sort((a, b) => a.evidence_id.localeCompare(b.evidence_id))
+const sortedFaults = (f) => [...new Map(f.map((x) => [x.evidence_id, x])).values()].sort((a, b) => a.evidence_id.localeCompare(b.evidence_id))
+/** The central component's copies, read and checked as every pinned copy is (signed bytes or a run fault). */
+async function centralFaults(read, fetchText) {
+  const copies = read.central?.copies ?? []
+  if (!copies.length) return []
+  const texts = await fetchText(copies)
+  return copies.filter((c) => !texts.get(c.evidence_id) || texts.get(c.evidence_id).fault)
+    .map((c) => ({ evidence_id: c.evidence_id, refusal: texts.get(c.evidence_id)?.fault ?? 'STORED_COPY_UNREADABLE' }))
+}
 
 /** Seal the phase 4 pin from a read (each harness's own manifest inside; a byte harness's manifest per provider). */
 export async function buildPin(read, fetchText = fetchCopies) {
@@ -384,8 +445,10 @@ export async function buildPin(read, fetchText = fetchCopies) {
       harnesses[h] = { count, manifest: count ? pinOf(pp) : null, providers: pp }
     }
   } else for (const h of Object.keys(BYTE_HARNESSES)) harnesses[h] = { count: 0, manifest: null, providers: {} }
+  faults.push(...await centralFaults(read, fetchText))
   const pin = seal({ format: PIN_FORMAT, set: read.set, overlay: read.overlay, month_keys: pinOf(read.month.keys), harnesses, unwired: UNWIRED,
-    unwired_reasons: UNWIRED_REASONS, unreadable: read.unreadable, byte_faults: sortedFaults(faults) })
+    unwired_reasons: UNWIRED_REASONS, unreadable: read.unreadable, byte_faults: sortedFaults(faults),
+    central: { copies: (read.central?.copies ?? []).map((c) => c.evidence_id).sort(), missing: read.central?.missing ?? [] } })
   return { pin, manifests }
 }
 
@@ -432,7 +495,14 @@ export async function runAll(pin, manifests, read, fetchText = fetchCopies) {
       if (held.some((pr) => !ran.includes(pr))) return { notRun: `${h}: the pin holds providers this read has no cases for` }
     }
   }
+  faults.push(...await centralFaults(read, fetchText))
   if (canon(sortedFaults(faults)) !== canon(pin.byte_faults ?? [])) return { notRun: 'the unreadable stored copies differ from the pin' }
+  // a cohort provider whose rule yields no central copy is a run fault for the central join (never filled from an older page)
+  const missing = read.central?.missing ?? []
+  if (canon(missing) !== canon(pin.central?.missing ?? [])) return { notRun: 'the providers with no central term copy differ from the pin' }
+  results.central_deadline_join ??= { rows: [] }
+  results.central_deadline_join.rows.push(...missing.map((pr) => ({ provider_id: pr, evidence_id: null, equal: false, backed: false, dispatched: false,
+    answer: { refusal: 'CENTRAL_TERM_COPY_MISSING' } })))
   // each unreadable copy is a run fault row, so gate C cannot pass while any remains
   results.stored_bytes = { rows: faults.map((f) => ({ evidence_id: f.evidence_id, equal: false, backed: false, dispatched: false, answer: { refusal: f.refusal } })) }
   return { results }
