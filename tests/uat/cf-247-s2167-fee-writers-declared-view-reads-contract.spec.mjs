@@ -42,7 +42,7 @@ test('the two fee writers take the view read; the row names both the view copy a
 })
 
 test('the rolled-back test covers naming, the refusals and the governed write on the named job', () => {
-  for (const k of ["left(x.id::text, 8) = 'c61881fa'", "('d10e5d64', 'b18e64c6', '5bdf3cea')",
+  for (const k of ["left(rj.id::text, 8) = 'c61881fa'", "('d10e5d64', 'b18e64c6', '5bdf3cea')",
     '(2) a read that is not the international view was named', "(2) a read printing another course''s code was named",
     '(2) a read with no fee object was named for the fee writers', '(2) a copy was named under a job that did not read it',
     '(2) a bound page was named as a view copy', '(2) an unknown module was named',

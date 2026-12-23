@@ -16,7 +16,7 @@ do $t$
 declare j uuid; evs uuid[]; v_courses uuid[] := '{}'; x record; c1 uuid; n int; r jsonb; v_res text := ''; v_other text; v_bound_ev uuid; v_before uuid[];
 begin
   -- (1)
-  select x.id into j from pipeline.reader_jobs x where left(x.id::text, 8) = 'c61881fa' and x.route = 'fields_v1';
+  select rj.id into j from pipeline.reader_jobs rj where left(rj.id::text, 8) = 'c61881fa' and rj.route = 'fields_v1';
   if j is null then raise exception 's2167-setup: the named job was not found'; end if;
   evs := array(select r.evidence_id from pipeline.reader_job_item_results r
                 where r.job_id = j and left(r.evidence_id::text, 8) in ('d10e5d64', 'b18e64c6', '5bdf3cea') and r.status = 'ok'
