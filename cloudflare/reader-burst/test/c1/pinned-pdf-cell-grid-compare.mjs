@@ -19,6 +19,7 @@ import crypto from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { loadOps } from './fee-compare.mjs'
 import { loadToday } from './pdf-cell-corpus.mjs'
+import { evidenceHashProblems, caseEntry, buildManifest, opsBuild, sourcesBuild, gate, notRun, isHex64 } from './pinned-manifest.mjs'
 
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex')
 const canon = (v) => Array.isArray(v) ? '[' + v.map(canon).join(',') + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}' : JSON.stringify(v ?? null)
@@ -72,6 +73,50 @@ export async function runLedger(cases, { O, T, pinned } = {}) {
   }
   const failed = rows.some((r) => !(r.backed && r.resliced) || (!r.equal && r.class === null))
   return { status: failed ? 1 : 0, set, rows }
+}
+
+// ---- the semantic manifest (Programme Control 22 Dec 2026 10:16 and 11:16, R133; Untether-Equivalence, release 148 item 4) ------------------------
+// runPinned is runLedger behind the complete manifest every phase 4 harness requires. Per case: the signed SHA-256 of the stored PDF, the SHA-256 of
+// its positioned pages (the text the operation is handed here), and a digest of the field, keys, rules and input as dispatched, the document's page
+// count and page allowance, and today's answer on the same pages (the baseline). Globally: the C1 build, the baseline sources and the PDF page
+// extractor the pages were read with (global.extractor). No pin, an incomplete one, a missing hash or any change is NOT_RUN (status 2).
+export const BASELINE = 'server.ts pdfTablesScoped over pdf.ts pdfTables'
+export const BASELINE_SOURCES = ['cloudflare/reader-burst/container/server.ts', 'supabase/functions/coverage-sweep/entry-pdf-scope.ts', 'supabase/functions/coverage-sweep/pdf.ts']
+export const SPEC = { harness: 'pdf_cell_grid', baselineSources: true, global: ['extractor'], identityNullable: ['course_id'],
+  pins: ['content_type', 'field', 'keys', 'rules', 'input', 'doc_pages', 'max_pages', 'expected'] }
+function pinnedSet(cases) {
+  const set = caseSet(cases)
+  if (!set.ok) return set
+  const unhashed = evidenceHashProblems(cases)
+  return unhashed.length ? { ok: false, reason: 'evidence hash missing, blank or not a SHA-256', unhashed } : set
+}
+/** The semantic manifest of a complete case set (each case's evidence_sha256 the stored PDF's) under this build, today's reader and the extractor. */
+export async function pinManifest(cases, { T, root, extractor } = {}) {
+  const set = pinnedSet(cases)
+  if (!set.ok) throw Error(`case set ${set.reason}`)
+  if (!isHex64(extractor)) throw Error('the PDF page extractor digest is required')
+  T = T ?? await loadToday(root)
+  return buildManifest(SPEC, { build: { ops: opsBuild(root) }, baseline: { reader: BASELINE, sources: sourcesBuild(BASELINE_SOURCES, root) }, global: { extractor },
+    entries: cases.map((c) => caseEntry({ key: String(c.evidence_id), evidence_id: c.evidence_id, evidence_sha256: c.evidence_sha256, text: canon(c.pages), identity: { course_id: c.course_id ?? null },
+      pins: { content_type: 'application/pdf', field: c.field, keys: c.keys, rules: { field: c.field, keys: c.keys }, input: c.header_columns ?? null, doc_pages: c.doc_pages,
+        max_pages: Number(c.max_pages ?? c.doc_pages), expected: c.today ?? T.pdfTablesScoped(c.pages).t } })) })
+}
+/** runLedger behind the whole manifest (`extractor`: the digest of the extractor this run read the pages with); each row also says whether the operation answered and, when it refused (other than an unproven document,
+ *  which is compared with today), the refusal (for the phase 4 classes). */
+export async function runPinned(cases, { O, T, pinned = null, root, extractor = null } = {}) {
+  if (pinned === null || pinned === undefined) return notRun('unpinned run: a complete pinned manifest is required (the pin is null)')
+  const set = pinnedSet(cases)
+  if (!set.ok) return notRun(`case set ${set.reason}`, { set })
+  T = T ?? await loadToday(root)
+  if (!isHex64(extractor)) return notRun('the PDF page extractor digest of this run is required')
+  const g = gate(SPEC, pinned, await pinManifest(cases, { T, root, extractor }))
+  if (!g.ok) return notRun(g.reason, { set, missing: g.missing, differs: g.differs })
+  const r = await runLedger(cases, { O: O ?? await loadOps(), T })
+  const by = new Map(cases.map((c) => [c.evidence_id, c]))
+  return { ok: r.status === 0, status: r.status, set, manifest: pinned.digest, rows: r.rows.map((row) => {
+    const refusal = !row.backed && /^[A-Z_]+$/.test(String(row.note ?? '')) ? row.note : null
+    return { ...row, evidence_sha256: by.get(row.evidence_id).evidence_sha256, manifest: pinned.digest, dispatched: refusal === null, answer: { ok: refusal === null, refusal } }
+  }) }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {

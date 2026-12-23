@@ -1,4 +1,4 @@
-// Guards: UNTETHER-01 phase 4 (COORD-S1 release 148 item 4; programme §5 phase 4, gate C): the rolled-back comparison run reads only the pinned stored evidence set (cohort, cutoff and digest are run inputs, never code), reads the database only in read-only transactions, applies the drafted configuration by scope (provider over country over global, never a rejected, withdrawn or superseded draft), refuses to compare without a sealed pin that equals the set, overlay and month keys read now, decides each case by the C1 harness's own runLedger, pre-classes every row (match, config_gap, review, run_fault) and never lets a partial run pass gate C; the central term page is the set's second, separately digested component, selected by rule (release 151); the table harness has cases only where all.table_column_roles is configured, compares the chosen table with today's grid cell by cell, and reports 0 cases as 0 cases, never as proved (release 152); official_link_identity takes its cases by rule from the sealed set, pins their facts, keys and today's answer beside the manifests, runs on the pinned inputs and makes any case whose inputs changed a run fault, and lists the copies it cannot read as not compared (release 152); the band ladder is wired as one byte harness per field it serves (english ladders, aer board columns) over the stored HTML and Markdown copies, behind its whole semantic manifest, with the operation's own rule keys (release 148 item 4)
+// Guards: UNTETHER-01 phase 4 (COORD-S1 release 148 item 4; programme §5 phase 4, gate C): the rolled-back comparison run reads only the pinned stored evidence set (cohort, cutoff and digest are run inputs, never code), reads the database only in read-only transactions, applies the drafted configuration by scope (provider over country over global, never a rejected, withdrawn or superseded draft), refuses to compare without a sealed pin that equals the set, overlay and month keys read now, decides each case by the C1 harness's own runLedger, pre-classes every row (match, config_gap, review, run_fault) and never lets a partial run pass gate C; the central term page is the set's second, separately digested component, selected by rule (release 151); the table harness has cases only where all.table_column_roles is configured, compares the chosen table with today's grid cell by cell, and reports 0 cases as 0 cases, never as proved (release 152); official_link_identity takes its cases by rule from the sealed set, pins their facts, keys and today's answer beside the manifests, runs on the pinned inputs and makes any case whose inputs changed a run fault, and lists the copies it cannot read as not compared (release 152); the band ladder is wired as one byte harness per field it serves (english ladders, aer board columns) over the stored HTML and Markdown copies, behind its whole semantic manifest, with the operation's own rule keys (release 148 item 4); pdf_cell_grid reads every pinned stored PDF into positioned pages with the container's own extraction (unpdf at the version the image imports, pdf.ts pdfPages, within entry.pdf_max_pages), pins the extractor in its manifest, and makes a PDF it cannot read a run fault (release 148 item 4)
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import * as E from '../../scripts/untether/equivalence.mjs'
@@ -13,6 +13,8 @@ import * as TBL from '../../cloudflare/reader-burst/test/c1/pinned-table-compare
 import * as LNK from '../../cloudflare/reader-burst/test/c1/link-corpus.mjs'
 import * as BL from '../../cloudflare/reader-burst/test/c1/band-ladder-corpus.mjs'
 import * as BLC from '../../cloudflare/reader-burst/test/c1/pinned-band-ladder-compare.mjs'
+import * as PDFC from '../../cloudflare/reader-burst/test/c1/pdf-cell-corpus.mjs'
+import * as PDFP from '../../scripts/untether/pdf-pages.mjs'
 
 const RUNNER = 'scripts/untether/equivalence.mjs'
 const WORKFLOW = '.github/workflows/untether-equivalence.yml'
@@ -426,7 +428,7 @@ test.describe('Untether-Equivalence: band ladder (release 148 item 4, sixth part
     expect(pin.harnesses['band_ladder.english'].count).toBe(4)
     expect(pin.harnesses['band_ladder.aer'].count).toBe(4)
     expect(Object.keys(manifests)).toEqual(expect.arrayContaining([`band_ladder.english@${PROV}`, `band_ladder.aer@${PROV}`]))
-    expect(pin.unwired).toEqual(['pdf_cell_grid', 'fee_schedule_block'])
+    expect(pin.unwired).not.toContain('band_ladder')
     const out = await E.runAll(pin, manifests, read(ids, keys), store())
     expect(out.notRun).toBeUndefined()
     const en = Object.fromEntries(out.results['band_ladder.english'].rows.map((r) => [r.evidence_id, r]))
@@ -445,5 +447,67 @@ test.describe('Untether-Equivalence: band ladder (release 148 item 4, sixth part
     const k3 = { ...keys, 'band_ladder.aer': { 'aer.minimum_patterns': ['gpa=x(\\d)'] } }
     expect((await E.runAll(pin, manifests, read(ids, k3), store())).notRun).toMatch(/^band_ladder\.aer \(/)
     expect(JSON.stringify(E.report(out.results, pin))).not.toContain(texts['ev-ladder-html'])
+  })
+})
+
+test.describe('Untether-Equivalence: pdf_cell_grid and the PDF page reader step (release 148 item 4, seventh part)', () => {
+  const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex')
+  // invented documents: the stored "PDF" bytes stand for their positioned pages, which the injected reader returns (the live reader is unpdf + pdfPages)
+  const docs = { 'ev-ruled': [PDFC.ruledPage(1)], 'ev-footer': PDFC.footerDocument() }
+  const bytesOf = (id) => Buffer.from(`%PDF-invented ${id}`)
+  const copies = Object.keys(docs).map((id) => ({ evidence_id: id, evidence_sha256: sha256(bytesOf(id)), storage_path: `x/${id}.pdf` }))
+  const store = (over = {}) => async (cs, _env, opts) => new Map(cs.map((c) => [c.evidence_id, over[c.evidence_id] ?? E.checkBytes(zlib.gzipSync(bytesOf(c.evidence_id)), c.evidence_sha256, opts)]))
+  const reader = async (extractor = 'e'.repeat(64)) => ({ T: await PDFC.loadToday(), extractor,
+    positioned: async (b, n) => { const id = String(b).replace('%PDF-invented ', ''); if (!docs[id]) throw Error('not a PDF'); return { numPages: docs[id].length, pages: docs[id].slice(0, n) } } })
+  const read = (keys = {}, cs = copies) => ({ set: { ...P, digest: DIGEST, pins: cs.length, copies: cs.length }, unreadable: 0, overlay: { ids: [], digest: 'b'.repeat(64) },
+    month: { keys: ENGLISH, used: [], missing: [] }, harness: { term_date_join: { cases: [], used: [] }, term_row_deadline: { cases: [], used: [] } },
+    pdf: { [PROV]: { copies: cs, keys, max_pages: 40 } } })
+
+  test('wired: every pinned PDF, the page allowance from its setting, the container\'s extractor at the version the image imports', () => {
+    expect(E.UNWIRED).toEqual(['fee_schedule_block'])
+    expect(E.UNWIRED_REASONS.pdf_cell_grid).toBeUndefined()
+    expect(E.PDF_HARNESS.keys).toEqual(['all.pdf_page_scope_patterns', 'all.table_column_roles'])
+    const sql = E.pdfSql(P, PROV)
+    expect(sql).toContain("where e.mime_type = 'application/pdf'")
+    expect(sql).toContain("security.pipeline_num_v1('entry.pdf_max_pages', 40)")
+    const d = [{ id: 4, scope: 'provider', provider_id: PROV, field: 'all', rule_key: 'pdf_page_scope_patterns', value: ['^schedule'] }]
+    expect(E.pdfKeys({}, d, { provider_id: PROV })).toEqual({ keys: { 'all.pdf_page_scope_patterns': ['^schedule'] }, used: [4] })
+    // the extractor is the image's: unpdf at the version server.ts imports (the workflow installs that version), and pdf.ts pdfPages
+    expect(PDFP.containerUnpdf()).toMatch(/^\d+\.\d+\.\d+$/)
+    expect(fs.readFileSync(WORKFLOW, 'utf8')).toContain('cloudflare/reader-burst/container/server.ts | head -1)')
+    expect(fs.readFileSync('scripts/untether/pdf-pages.mjs', 'utf8')).toContain('T.pdfPages(doc, OPS, maxPages)')
+    expect(PDFP.extractorDigest('1.0.0')).not.toBe(PDFP.extractorDigest('1.0.1'))
+    // the checked bytes of a PDF are kept as bytes, never as text
+    const b = bytesOf('ev-ruled')
+    expect(E.checkBytes(zlib.gzipSync(b), sha256(b), { keep: true })).toEqual({ bytes: b })
+  })
+
+  test('pin and run on the positioned pages; a changed extractor or page allowance is NOT_RUN; an unreadable PDF is a run fault', async () => {
+    const R = await reader()
+    const { pin, manifests } = await E.buildPin(read(), store(), { pdf: R })
+    expect(pin.harnesses.pdf_cell_grid.count).toBe(2)
+    expect(manifests[`pdf_cell_grid@${PROV}`]).toMatchObject({ harness: 'pdf_cell_grid', count: 2, global: { extractor: R.extractor } })
+    const out = await E.runAll(pin, manifests, read(), store(), { pdf: R })
+    expect(out.notRun).toBeUndefined()
+    const rows = Object.fromEntries(out.results.pdf_cell_grid.rows.map((r) => [r.evidence_id, r]))
+    expect(rows['ev-ruled']).toMatchObject({ equal: true, backed: true, resliced: true, dispatched: true, provider_id: PROV })
+    expect(E.classify(rows['ev-ruled'])).toBe('match')
+    expect(rows['ev-footer'].dispatched).toBe(true)
+    expect(JSON.stringify(E.report(out.results, pin))).not.toContain('Schedule of Things')
+    // another extractor, or another page allowance, is NOT_RUN before any comparison
+    expect((await E.runAll(pin, manifests, read(), store(), { pdf: await reader('f'.repeat(64)) })).notRun).toMatch(/^pdf_cell_grid \(/)
+    const r2 = read(); r2.pdf[PROV].max_pages = 1
+    expect((await E.runAll(pin, manifests, r2, store(), { pdf: R })).notRun).toMatch(/^pdf_cell_grid \(/)
+    // a PDF the extraction cannot read has no case and is a run fault, in the pin and in the run
+    const bad = [...copies, { evidence_id: 'ev-broken', evidence_sha256: sha256(bytesOf('ev-broken')), storage_path: 'x/broken.pdf' }]
+    const p3 = await E.buildPin(read({}, bad), store(), { pdf: R })
+    expect(p3.pin.byte_faults).toEqual([{ evidence_id: 'ev-broken', refusal: 'PDF_PAGES_UNREADABLE' }])
+    const o3 = await E.runAll(p3.pin, p3.manifests, read({}, bad), store(), { pdf: R })
+    expect(o3.results.stored_bytes.rows.map((r) => r.answer.refusal)).toEqual(['PDF_PAGES_UNREADABLE'])
+    expect(E.report(o3.results, p3.pin).gate_c.complete).toBe(false)
+    // the harness alone: no pin or a bare digest is NOT_RUN
+    const c = (await E.buildPin(read(), store(), { pdf: R })).manifests[`pdf_cell_grid@${PROV}`]
+    expect((await PDFC.loadToday()) && (await import('../../cloudflare/reader-burst/test/c1/pinned-pdf-cell-grid-compare.mjs')).runPinned([], { pinned: null })).resolves.toMatchObject({ status: 2 })
+    expect(c.digest).toMatch(/^[0-9a-f]{64}$/)
   })
 })

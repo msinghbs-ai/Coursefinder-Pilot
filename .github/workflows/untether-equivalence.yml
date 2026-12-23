@@ -48,6 +48,11 @@ jobs:
           node-version: 22
       - name: Install (esbuild for the C1 operations; no lockfile)
         run: npm install --package-lock=false --ignore-scripts --no-audit --no-fund
+      - name: Install the PDF page extractor (unpdf, the version the container image imports; no lockfile)
+        run: |
+          V=$(sed -n 's/.*from "npm:unpdf@\([0-9.]*\)".*/\1/p' cloudflare/reader-burst/container/server.ts | head -1)
+          if [ -z "$V" ]; then echo "::error::the unpdf version is not readable in server.ts"; exit 1; fi
+          npm install --package-lock=false --no-save --ignore-scripts --no-audit --no-fund "unpdf@$V"
       - name: Check settings
         run: |
           if [ -z "$REF" ]; then echo "Repository variable SUPABASE_PROJECT_REF is not set"; exit 1; fi
