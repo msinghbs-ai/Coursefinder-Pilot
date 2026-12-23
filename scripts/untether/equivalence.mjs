@@ -282,10 +282,13 @@ export function pdfKeys(live, overlay, prov) {
  *  international views, the two link settings, the reporting year) are read as d74_link_proofs_v1 and d74_link_rules_v1 build them; today's answer is
  *  computed on the pinned copy with the same expressions (the basis CASE and security.d74_link_page_refusal_v1); the dispatcher's reasons (look-back
  *  and retry windows, run limit, dispositions, locks, Layer 4, filled or held links) stay outside, as the harness treats them. A copy whose content
- *  type the operation cannot read here (a PDF needs the PDF page reader step) is listed as not compared, never passed. */
+ *  type the operation cannot read is listed as not compared, never passed. A PDF copy is read on the container's positioned pages (pdf-pages.mjs;
+ *  release 148 item 4, eighth part) within entry.pdf_max_pages, the operation's answerPdf deciding it. */
 export const LINK_KEYS = ['all.official_link_bases', 'all.link_not_found_patterns', 'all.link_refuse_url_patterns', 'all.link_year_url_patterns',
   'all.link_query_allowed_patterns', 'all.course_page_preference', 'all.domestic_view_patterns', 'all.feed_page_template']
 export const LINK_TYPES = ['text/html', 'text/markdown', 'text/plain']  // the content types op-official-link.ts answer() reads
+export const LINK_PDF = 'application/pdf'  // read by answerPdf on the container's positioned pages (release 148 item 4, eighth part)
+const linkReadable = (c) => [...LINK_TYPES, LINK_PDF].includes(String(c.content_type).toLowerCase().split(';')[0].trim())
 export const linkSql = (p, provider) => `with ${pinsCte(p, provider)},
 courses as materialized (select c.id, c.course_url, coalesce(c.canonical_title, '') title, lower(regexp_replace(coalesce(c.canonical_title, ''), '[^[:alnum:]]', '', 'g')) t,
     coalesce(array(select upper(btrim(cr.registration_code)) from catalogue.course_registrations cr
@@ -351,7 +354,8 @@ select (select json_build_object('year', bs.y, 'code_owners', (select coalesce(j
     'hosts', coalesce(bs.rules->'hosts', '[]'::jsonb), 'views', coalesce(bs.rules->'views', '[]'::jsonb),
     'international_views', (select coalesce(jsonb_agg(v), '[]'::jsonb) from jsonb_array_elements(case when jsonb_typeof(security.toolset_setting('pipeline', 'course_link.international_views')) = 'array'
       then security.toolset_setting('pipeline', 'course_link.international_views') else '[]'::jsonb end) v where jsonb_typeof(v) = 'string'),
-    'max_codes', (bs.rules->>'max_codes')::numeric::integer, 'head_chars', (bs.rules->>'head_chars')::numeric::integer) from bs) shared,
+    'max_codes', (bs.rules->>'max_codes')::numeric::integer, 'head_chars', (bs.rules->>'head_chars')::numeric::integer,
+    'pdf_max_pages', security.pipeline_num_v1('entry.pdf_max_pages', 40)::int) from bs) shared,
   json_build_object(${LINK_KEYS.map((k) => { const [f, ...r] = k.split('.'); return `${lit(k)}, security.reader_rule_v1(${lit(provider)}::uuid, ${lit(f)}, ${lit(r.join('.'))}, null)` }).join(', ')}) keys,
   coalesce((select json_agg(json_build_object('evidence_id', evidence_id, 'evidence_sha256', content_hash, 'storage_path', storage_path, 'content_type', mime_type,
     'kind', kind, 'source_url', source_url, 'fixed_url', fixed_url, 'course', json_build_object('id', course_id, 'codes', to_jsonb(ccodes), 'title', ctitle), 'today', today)
@@ -509,7 +513,7 @@ export function reportMarkdown(r) {
     '| Harness | Match | Config gap (a?) | Review (a or b) | Run fault |', '|---|---:|---:|---:|---:|']
   for (const [h, x] of Object.entries(r.per)) L.push(`| ${h} | ${x.match} | ${x.config_gap} | ${x.review} | ${x.run_fault} |`)
   L.push(`| **Total** | ${r.total.match} | ${r.total.config_gap} | ${r.total.review} | ${r.total.run_fault} |`, '',
-    `Gate C: ${r.gate_c.note}. Unwired: ${r.gate_c.unwired.join(', ') || 'none'}. Copies without a page text reading: ${r.gate_c.unreadable_copies}. Stored copies unreadable or not the signed bytes: ${r.gate_c.unreadable_stored_copies ?? 0}. Providers with no central term copy: ${r.gate_c.central_term_copies_missing ?? 0}. Link cases not compared (content type the operation cannot read here, such as PDF): ${r.gate_c.link_copies_not_compared ?? 0}.`, '',
+    `Gate C: ${r.gate_c.note}. Unwired: ${r.gate_c.unwired.join(', ') || 'none'}. Copies without a page text reading: ${r.gate_c.unreadable_copies}. Stored copies unreadable or not the signed bytes: ${r.gate_c.unreadable_stored_copies ?? 0}. Providers with no central term copy: ${r.gate_c.central_term_copies_missing ?? 0}. Link cases not compared (content type the operation cannot read): ${r.gate_c.link_copies_not_compared ?? 0}.`, '',
     ...r.gate_c.unwired.map((h) => `- ${h}: ${r.gate_c.unwired_reasons?.[h] ?? 'not wired'}`),
     // release 152: zero cases is reported as zero cases, never as proved
     ...(r.gate_c.zero_case_harnesses ?? []).map((h) => `- ${h}: 0 configured cases (wired; nothing compared, so nothing proved)`), '',
@@ -561,8 +565,8 @@ export async function readAll(p, q = query) {
     if (!cases?.length) continue
     const k = linkKeys(liveKeys, overlay, { provider_id: pr })
     for (const id of k.used) linkUsed.add(id)
-    link[pr] = { shared, keys: k.keys, cases: cases.filter((c) => LINK_TYPES.includes(String(c.content_type).toLowerCase())),
-      not_compared: cases.filter((c) => !LINK_TYPES.includes(String(c.content_type).toLowerCase())).map((c) => ({ key: linkKey(c), content_type: c.content_type })) }
+    link[pr] = { shared, keys: k.keys, cases: cases.filter(linkReadable),
+      not_compared: cases.filter((c) => !linkReadable(c)).map((c) => ({ key: linkKey(c), content_type: c.content_type })) }
   }
   // pdf_cell_grid: per provider, its pinned PDF copies, the keys (drafts applied) and the page allowance
   const pdf = {}, pdfUsed = new Set()
@@ -616,14 +620,32 @@ async function centralFaults(read, fetchText) {
     .map((c) => ({ evidence_id: c.evidence_id, refusal: texts.get(c.evidence_id)?.fault ?? 'STORED_COPY_UNREADABLE' }))
 }
 
-/** One provider's link harness cases, built from its pinned inputs and its copies' checked bytes (a copy that faults has no case). */
-async function linkCases(x, fetchText) {
-  const copies = [...new Map(x.cases.map((c) => [c.evidence_id, { evidence_id: c.evidence_id, evidence_sha256: c.evidence_sha256, storage_path: c.storage_path }])).values()]
-  const texts = await fetchText(copies)
-  const faults = copies.filter((c) => !texts.get(c.evidence_id) || texts.get(c.evidence_id).fault)
+const isPdf = (c) => String(c.content_type).toLowerCase().split(';')[0].trim() === LINK_PDF
+/** One provider's link harness cases, built from its pinned inputs and its copies' checked bytes (a copy that faults has no case). A PDF copy is read
+ *  into positioned pages by the container's extraction (pdf-pages.mjs) within the page allowance the pinned facts carry (entry.pdf_max_pages); one it
+ *  cannot read is PDF_PAGES_UNREADABLE. */
+async function linkCases(x, fetchText, pdfGiven) {
+  const uniq = (cs) => [...new Map(cs.map((c) => [c.evidence_id, { evidence_id: c.evidence_id, evidence_sha256: c.evidence_sha256, storage_path: c.storage_path }])).values()]
+  const textCopies = uniq(x.cases.filter((c) => !isPdf(c))), pdfCopies = uniq(x.cases.filter(isPdf))
+  const texts = textCopies.length ? await fetchText(textCopies) : new Map()
+  const faults = textCopies.filter((c) => !texts.get(c.evidence_id) || texts.get(c.evidence_id).fault)
     .map((c) => ({ evidence_id: c.evidence_id, refusal: texts.get(c.evidence_id)?.fault ?? 'STORED_COPY_UNREADABLE' }))
-  const cases = x.cases.filter((c) => texts.get(c.evidence_id)?.text !== undefined).map((c) => ({ evidence_id: c.evidence_id, evidence_sha256: c.evidence_sha256,
-    text: texts.get(c.evidence_id).text, content_type: c.content_type, facts: linkFacts(c, x.shared), keys: x.keys, today: c.today }))
+  const pages = new Map()
+  if (pdfCopies.length) {
+    const reader = await pdfToolOf(pdfGiven), got = await fetchText(pdfCopies, undefined, { keep: true }), max = Number(x.shared?.pdf_max_pages)
+    for (const c of pdfCopies) {
+      const b = got.get(c.evidence_id)
+      if (!b || b.fault || !b.bytes) { faults.push({ evidence_id: c.evidence_id, refusal: b?.fault ?? 'STORED_COPY_UNREADABLE' }); continue }
+      try { const d = await reader.positioned(b.bytes, max); pages.set(c.evidence_id, { pages: d.pages, pdf: { doc_pages: d.numPages, max_pages: max, extractor: reader.extractor } }) }
+      catch { faults.push({ evidence_id: c.evidence_id, refusal: 'PDF_PAGES_UNREADABLE' }) }
+    }
+  }
+  const cases = x.cases.filter((c) => (isPdf(c) ? pages.has(c.evidence_id) : texts.get(c.evidence_id)?.text !== undefined)).map((c) => {
+    const base = { evidence_id: c.evidence_id, evidence_sha256: c.evidence_sha256, content_type: c.content_type, facts: linkFacts(c, x.shared), keys: x.keys, today: c.today }
+    if (!isPdf(c)) return { ...base, text: texts.get(c.evidence_id).text }
+    const pg = pages.get(c.evidence_id)
+    return { ...base, text: canon(pg.pages), pages: pg.pages, pdf: pg.pdf }
+  })
   return { cases, faults }
 }
 const linkFault = (pr, d) => ({ provider_id: pr, evidence_id: d.evidence_id, equal: false, backed: false, dispatched: false, answer: { refusal: d.refusal, detail: d.detail ?? d.key } })
@@ -677,7 +699,7 @@ export async function buildPin(read, fetchText = fetchCopies, { pdf: pdfGiven } 
   const link = {}
   if (Object.keys(read.link ?? {}).length) {
     for (const pr of Object.keys(read.link).sort()) {
-      const pinned = linkPinned(read.link[pr]), { cases, faults: f } = await linkCases(pinned, fetchText)
+      const pinned = linkPinned(read.link[pr]), { cases, faults: f } = await linkCases(pinned, fetchText, pdfGiven)
       faults.push(...f)
       manifests[`official_link_identity-cases@${pr}`] = pinned
       if (cases.length) manifests[`official_link_identity@${pr}`] = await LINK.pinManifest(cases)
@@ -760,7 +782,7 @@ export async function runAll(pin, manifests, read, fetchText = fetchCopies, { pd
     for (const pr of linkProviders) {
       const pinned = manifests[`official_link_identity-cases@${pr}`]
       if (!pinned) { results.official_link_identity.rows.push(...linkDrift({ shared: null, keys: null, cases: [] }, read.link[pr]).map((d) => linkFault(pr, d))); continue }
-      const drift = linkDrift(pinned, read.link[pr]), { cases, faults: f } = await linkCases(pinned, fetchText)
+      const drift = linkDrift(pinned, read.link[pr]), { cases, faults: f } = await linkCases(pinned, fetchText, pdfGiven)
       faults.push(...f)
       let rows = []
       if (cases.length) {

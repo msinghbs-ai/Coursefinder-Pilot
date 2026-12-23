@@ -1,4 +1,4 @@
-// Guards: UNTETHER-01 phase 4 (COORD-S1 release 148 item 4; programme §5 phase 4, gate C): the rolled-back comparison run reads only the pinned stored evidence set (cohort, cutoff and digest are run inputs, never code), reads the database only in read-only transactions, applies the drafted configuration by scope (provider over country over global, never a rejected, withdrawn or superseded draft), refuses to compare without a sealed pin that equals the set, overlay and month keys read now, decides each case by the C1 harness's own runLedger, pre-classes every row (match, config_gap, review, run_fault) and never lets a partial run pass gate C; the central term page is the set's second, separately digested component, selected by rule (release 151); the table harness has cases only where all.table_column_roles is configured, compares the chosen table with today's grid cell by cell, and reports 0 cases as 0 cases, never as proved (release 152); official_link_identity takes its cases by rule from the sealed set, pins their facts, keys and today's answer beside the manifests, runs on the pinned inputs and makes any case whose inputs changed a run fault, and lists the copies it cannot read as not compared (release 152); the band ladder is wired as one byte harness per field it serves (english ladders, aer board columns) over the stored HTML and Markdown copies, behind its whole semantic manifest, with the operation's own rule keys (release 148 item 4); pdf_cell_grid reads every pinned stored PDF into positioned pages with the container's own extraction (unpdf at the version the image imports, pdf.ts pdfPages, within entry.pdf_max_pages), pins the extractor in its manifest, and makes a PDF it cannot read a run fault (release 148 item 4)
+// Guards: UNTETHER-01 phase 4 (COORD-S1 release 148 item 4; programme §5 phase 4, gate C): the rolled-back comparison run reads only the pinned stored evidence set (cohort, cutoff and digest are run inputs, never code), reads the database only in read-only transactions, applies the drafted configuration by scope (provider over country over global, never a rejected, withdrawn or superseded draft), refuses to compare without a sealed pin that equals the set, overlay and month keys read now, decides each case by the C1 harness's own runLedger, pre-classes every row (match, config_gap, review, run_fault) and never lets a partial run pass gate C; the central term page is the set's second, separately digested component, selected by rule (release 151); the table harness has cases only where all.table_column_roles is configured, compares the chosen table with today's grid cell by cell, and reports 0 cases as 0 cases, never as proved (release 152); official_link_identity takes its cases by rule from the sealed set, pins their facts, keys and today's answer beside the manifests, runs on the pinned inputs and makes any case whose inputs changed a run fault, and lists the copies it cannot read as not compared (release 152); the band ladder is wired as one byte harness per field it serves (english ladders, aer board columns) over the stored HTML and Markdown copies, behind its whole semantic manifest, with the operation's own rule keys (release 148 item 4); pdf_cell_grid reads every pinned stored PDF into positioned pages with the container's own extraction (unpdf at the version the image imports, pdf.ts pdfPages, within entry.pdf_max_pages), pins the extractor in its manifest, and makes a PDF it cannot read a run fault (release 148 item 4); official_link_identity reads a stored PDF copy on the same positioned pages (the operation's answerPdf), with the allowance and extractor pinned, instead of listing it as not compared (release 148 item 4)
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import * as E from '../../scripts/untether/equivalence.mjs'
@@ -368,15 +368,42 @@ test.describe('Untether-Equivalence: official_link_identity (release 152 item 1)
   })
 
   test('copies the operation cannot read here are listed as not compared, and gate C stays incomplete', async () => {
-    const nc = [{ key: `ev-pdf|${F.course.id}|no_link`, content_type: 'application/pdf' }]
+    const nc = [{ key: `ev-csv|${F.course.id}|no_link`, content_type: 'text/csv' }]
     const { pin, manifests } = await E.buildPin(read(one(kase(), nc)), store())
     expect(pin.link_not_compared).toEqual([{ provider_id: PROV, ...nc[0] }])
     const out = await E.runAll(pin, manifests, read(one(kase(), nc)), store())
     const rep = E.report(out.results, pin)
     expect(rep.gate_c.link_copies_not_compared).toBe(1)
     expect(rep.gate_c.complete).toBe(false)
-    expect(E.reportMarkdown(rep)).toContain('Link cases not compared (content type the operation cannot read here, such as PDF): 1')
+    expect(E.reportMarkdown(rep)).toContain('Link cases not compared (content type the operation cannot read): 1')
     expect((await E.runAll(pin, manifests, read(one()), store())).notRun).toMatch(/link copies not compared/)
+  })
+
+  // release 148 item 4, eighth part: a PDF copy is read on the container's positioned pages (the PDF page reader step), never listed as not compared
+  const pdfPage = { p: 1, width: 600, height: 842, rules: [], items: [{ x: 60, y: 800, w: 200, h: 14, s: F.course.title }, { x: 60, y: 760, w: 200, h: 10, s: 'CRICOS code 012345A.' }] }
+  const pdfBytes = Buffer.from('%PDF-invented link')
+  const pkase = (over = {}) => kase({ evidence_id: 'ev-link-pdf', evidence_sha256: sha256(pdfBytes), storage_path: 'x/link.pdf', content_type: 'application/pdf', ...over })
+  const pstore = () => async (cs, _env, opts) => new Map(cs.map((c) => [c.evidence_id, E.checkBytes(zlib.gzipSync(c.evidence_id === 'ev-link-pdf' ? pdfBytes : Buffer.from(page)), c.evidence_sha256, opts)]))
+  const preader = (extractor = 'e'.repeat(64), fail = false) => ({ T: null, extractor, positioned: async (_b, n) => { if (fail) throw Error('not a PDF'); return { numPages: 1, pages: [pdfPage].slice(0, n) } } })
+  const pone = (c = pkase()) => ({ [PROV]: { shared: { ...shared, pdf_max_pages: 40 }, keys: { 'all.official_link_bases': LNK.BASES_ALL }, cases: [c], not_compared: [] } })
+
+  test('a PDF copy is compared on its positioned pages, the allowance and the extractor pinned; one the extraction cannot read is a run fault', async () => {
+    expect(E.LINK_PDF).toBe('application/pdf')
+    expect(E.linkSql(P, PROV)).toContain("'pdf_max_pages', security.pipeline_num_v1('entry.pdf_max_pages', 40)::int")
+    const { pin, manifests } = await E.buildPin(read(pone()), pstore(), { pdf: preader() })
+    expect(pin.link_not_compared).toEqual([])
+    expect(pin.harnesses.official_link_identity.count).toBe(1)
+    const out = await E.runAll(pin, manifests, read(pone()), pstore(), { pdf: preader() })
+    expect(out.notRun).toBeUndefined()
+    const row = out.results.official_link_identity.rows[0]
+    expect(row).toMatchObject({ provider_id: PROV, evidence_id: 'ev-link-pdf', dispatched: true })
+    expect(row.answer.refusal).toBeNull()
+    expect(row.answer.result.copy ?? row.answer.result.basis ?? row.answer.result.hold).toBeTruthy()
+    // another extractor is NOT_RUN before any comparison (the link manifest pins it)
+    expect((await E.runAll(pin, manifests, read(pone()), pstore(), { pdf: preader('f'.repeat(64)) })).notRun).toMatch(/^official_link_identity \(/)
+    // a PDF the extraction cannot read has no case and is a run fault
+    const p2 = await E.buildPin(read(pone()), pstore(), { pdf: preader('e'.repeat(64), true) })
+    expect(p2.pin.byte_faults).toEqual([{ evidence_id: 'ev-link-pdf', refusal: 'PDF_PAGES_UNREADABLE' }])
   })
 })
 
