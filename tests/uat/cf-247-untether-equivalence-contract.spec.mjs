@@ -3,6 +3,10 @@ import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import * as E from '../../scripts/untether/equivalence.mjs'
 import { S3_TERM, DATE_FORMATS, ENGLISH } from '../../cloudflare/reader-burst/test/c1/term-corpus.mjs'
+import zlib from 'node:zlib'
+import crypto from 'node:crypto'
+import * as ACC from '../../cloudflare/reader-burst/test/c1/accordion-corpus.mjs'
+import * as LST from '../../cloudflare/reader-burst/test/c1/list-corpus.mjs'
 
 const RUNNER = 'scripts/untether/equivalence.mjs'
 const WORKFLOW = '.github/workflows/untether-equivalence.yml'
@@ -115,5 +119,67 @@ test.describe('Untether-Equivalence: pin, gate, run and report', () => {
     expect(rep.gate_c.unwired.length).toBeGreaterThan(0)
     expect(E.reportMarkdown(rep)).toContain('gate C cannot pass on this run')
     expect(JSON.stringify(rep)).not.toContain(read().harness.term_date_join.cases[0].text)
+  })
+})
+
+test.describe('Untether-Equivalence: stored bytes (accordion, labelled value, list)', () => {
+  const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex')
+  const html = { a: ACC.CASES[0][1], b: LST.CASES[0][1] }
+  const copies = Object.entries(html).map(([k, t]) => ({ evidence_id: `ev-${k}`, evidence_sha256: sha256(Buffer.from(t)), storage_path: `x/${k}.html.gz`, base_url: null }))
+  const store = (over = {}) => async (cs) => new Map(cs.map((c) => [c.evidence_id, over[c.evidence_id] ?? E.checkBytes(zlib.gzipSync(Buffer.from(html[c.evidence_id.slice(3)])), c.evidence_sha256)]))
+  const keys = { accordion: { ...ACC.HEADING_RULES }, list: { ...LST.RULES } }
+  const read = () => ({ set: { ...P, digest: DIGEST, pins: 2, copies: 2 }, unreadable: 0, overlay: { ids: [], digest: 'b'.repeat(64) },
+    month: { keys: ENGLISH, used: [], missing: [] }, harness: { term_date_join: { cases: [], used: [] }, term_row_deadline: { cases: [], used: [] } },
+    bytes: { [PROV]: { copies, keys } } })
+
+  test('the stored bytes are the signed ones: inflated when gzip, a different SHA-256 is EVIDENCE_HASH_MISMATCH', () => {
+    const t = Buffer.from(html.a)
+    expect(E.checkBytes(zlib.gzipSync(t), sha256(t))).toEqual({ text: html.a })
+    expect(E.checkBytes(t, sha256(t))).toEqual({ text: html.a })
+    expect(E.checkBytes(zlib.gzipSync(t), 'e'.repeat(64))).toEqual({ fault: 'EVIDENCE_HASH_MISMATCH' })
+    expect(E.FAULT_REFUSALS).toEqual(expect.arrayContaining(['EVIDENCE_HASH_MISMATCH', 'STORED_COPY_UNREADABLE']))
+    const src = fs.readFileSync(RUNNER, 'utf8')
+    expect(src).toContain("/storage/v1/object/evidence/")
+    expect(src).not.toMatch(/method: '(POST|PUT|PATCH|DELETE)'[^\n]*storage/)
+  })
+
+  test('a harness has cases only where a needed key is configured; a draft overrides the live value', () => {
+    expect(E.UNWIRED).not.toEqual(expect.arrayContaining(['accordion', 'labelled_value', 'list']))
+    for (const h of E.UNWIRED) expect(E.UNWIRED_REASONS[h]).toBeTruthy()
+    expect(E.byteKeys('labelled_value', { 'fees.amount_forms': ['{trim}'] }, [], { provider_id: PROV }).configured).toBe(false)
+    const d = [{ id: 9, scope: 'provider', provider_id: PROV, field: 'all', rule_key: 'duration_patterns', value: ['x'] }]
+    const k = E.byteKeys('labelled_value', {}, d, { provider_id: PROV })
+    expect(k).toMatchObject({ configured: true, used: [9] })
+    expect(k.keys['all.duration_patterns']).toEqual(['x'])
+    expect(E.byteKeys('list', { 'english.band_list_connectors': [' '] }, [], { provider_id: PROV }).configured).toBe(false)
+    expect(E.copiesSql(P, PROV)).toContain("where e.mime_type = 'text/html'")
+  })
+
+  test('pin and run per provider on the checked bytes; a changed or unreadable copy stops the run or faults it', async () => {
+    const { pin, manifests } = await E.buildPin(read(), store())
+    expect(pin.harnesses.accordion.count).toBe(2)
+    expect(pin.harnesses.list.count).toBe(2)
+    expect(pin.harnesses.labelled_value).toEqual({ count: 0, manifest: null, providers: {} })
+    expect(Object.keys(manifests)).toEqual(expect.arrayContaining([`accordion@${PROV}`, `list@${PROV}`]))
+    expect(pin.byte_faults).toEqual([])
+    const out = await E.runAll(pin, manifests, read(), store())
+    expect(out.notRun).toBeUndefined()
+    expect(out.results.accordion.rows).toHaveLength(2)
+    expect(out.results.accordion.rows.every((r) => r.provider_id === PROV)).toBe(true)
+    expect(out.results.stored_bytes.rows).toEqual([])
+    // a copy that cannot be read is faulted in the pin, and the run must see the same fault
+    const bad = store({ 'ev-b': { fault: 'STORED_COPY_UNREADABLE' } })
+    expect((await E.runAll(pin, manifests, read(), bad)).notRun).toMatch(/unreadable stored copies differ/)
+    const p2 = await E.buildPin(read(), bad)
+    expect(p2.pin.byte_faults).toEqual([{ evidence_id: 'ev-b', refusal: 'STORED_COPY_UNREADABLE' }])
+    const o2 = await E.runAll(p2.pin, p2.manifests, read(), bad)
+    expect(o2.results.stored_bytes.rows).toHaveLength(1)
+    const rep = E.report(o2.results, p2.pin)
+    expect(rep.total.run_fault).toBe(1)
+    expect(rep.gate_c.complete).toBe(false)
+    expect(JSON.stringify(rep)).not.toContain(html.a)
+    // a changed configured key is NOT_RUN for that provider before any comparison
+    const r3 = read(); r3.bytes[PROV].keys.accordion = { 'aer.heading_sections': ['start=Other'] }
+    expect((await E.runAll(pin, manifests, r3, store())).notRun).toMatch(/^accordion \(/)
   })
 })

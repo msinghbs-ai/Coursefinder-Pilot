@@ -19,6 +19,13 @@
 //   run  — read again; NOT_RUN unless the set digest, the overlay and every harness's case set equal the pin; then each harness's own runLedger
 //          decides each case, and the difference report classes every row (classify).
 //
+// Stored bytes (release 148 item 4, harness wiring): the page-level harnesses (accordion, labelled value, list) read each pinned HTML copy's stored
+// bytes from the evidence bucket (a GET of the object; the service key is read from the management API, as archive_export.py reads it), inflated
+// when gzip, and refuse any copy whose SHA-256 is not the signed content hash (EVIDENCE_HASH_MISMATCH) or that cannot be read
+// (STORED_COPY_UNREADABLE): both are recorded in the pin and are run faults, so gate C cannot pass while one remains. Bytes are held one provider at
+// a time and never written: the pin and the report hold digests only. A harness has cases for a provider only where one of its needed keys is
+// configured (live or drafted). The harnesses still unwired are listed in every pin and report with their reason (UNWIRED_REASONS).
+//
 // Classes (programme phase 4): the machine only pre-classes. match; config_gap (the operation refused for a rule key or value: class (a)
 // candidate); review (a reading difference or an unbacked answer: (a) or (b), decided by the reviewer); run_fault (an integrity refusal: the run
 // itself is wrong, gate C cannot pass). Class (c) (design cannot express it) is the reviewer's call and goes to the Platform Admin as one line.
@@ -33,14 +40,31 @@ import { pathToFileURL } from 'node:url'
 import { sha, canon, pinOf, isHex64, seal } from '../../cloudflare/reader-burst/test/c1/pinned-manifest.mjs'
 import * as TERM from '../../cloudflare/reader-burst/test/c1/pinned-term-compare.mjs'
 import * as DEADLINE from '../../cloudflare/reader-burst/test/c1/pinned-deadline-compare.mjs'
+import * as ACCORDION from '../../cloudflare/reader-burst/test/c1/pinned-accordion-compare.mjs'
+import * as LABELLED from '../../cloudflare/reader-burst/test/c1/pinned-labelled-compare.mjs'
+import * as LIST from '../../cloudflare/reader-burst/test/c1/pinned-list-compare.mjs'
+import { loadToday as accordionToday } from '../../cloudflare/reader-burst/test/c1/accordion-corpus.mjs'
+import { loadToday as labelledToday } from '../../cloudflare/reader-burst/test/c1/labelled-corpus.mjs'
+import { loadToday as listToday } from '../../cloudflare/reader-burst/test/c1/list-corpus.mjs'
+import { loadOps } from '../../cloudflare/reader-burst/test/c1/fee-compare.mjs'
+import { gunzipSync } from 'node:zlib'
+import { createHash } from 'node:crypto'
 
 export const PIN_FORMAT = 'untether-equivalence-pin/1'
 export const OVERLAY_STATES = ['draft', 'qualified', 'active', 'rolled_back']
 export const MONTH_KEYS = [['all', 'month_names'], ['all', 'month_abbreviations'], ['all', 'day_ordinal_suffixes']]
-/** C1 harnesses not wired into this run yet: listed in every pin and report, so a partial run can never pass gate C. */
-export const UNWIRED = ['central_deadline_join', 'official_link_identity', 'accordion', 'labelled_value', 'list', 'table', 'pdf_cell_grid', 'band_ladder', 'fee_schedule_block']
+/** C1 harnesses not wired into this run yet: listed in every pin and report, so a partial run can never pass gate C. Each has its reason. */
+export const UNWIRED = ['central_deadline_join', 'official_link_identity', 'table', 'pdf_cell_grid', 'band_ladder', 'fee_schedule_block']
+export const UNWIRED_REASONS = {
+  central_deadline_join: 'the central term page the configuration names (intakes.central_term_pages) is not one of the pinned copies: the set keeps each linked entity\'s newest copy, and the central page has no entity link (set definition question to COORD-S1)',
+  official_link_identity: 'needs the dispatcher facts of each course and kind (codes, owners, addresses, hosts) beside the stored bytes',
+  table: 'no pinned comparison harness yet (corpus only)',
+  pdf_cell_grid: 'its harness pins positioned PDF pages, not stored bytes: the PDF page reader step is not wired',
+  band_ladder: 'its harness pins positioned PDF pages, not stored bytes: the PDF page reader step is not wired',
+  fee_schedule_block: 'its harness runs under Deno with the schedule registrations: not wired into this node runner',
+}
 export const CONFIG_REFUSALS = ['RULE_KEY_MISSING', 'RULE_KEY_UNKNOWN', 'RULE_VALUE_INVALID', 'RULE_FIELD_MISMATCH']
-export const FAULT_REFUSALS = ['EVIDENCE_HASH_MISMATCH', 'RULE_DIGEST_MISMATCH', 'BUILD_MISMATCH', 'BINDING_MISMATCH', 'ITEM_MISMATCH', 'REQUEST_MISMATCH',
+export const FAULT_REFUSALS = ['EVIDENCE_HASH_MISMATCH', 'STORED_COPY_UNREADABLE', 'RULE_DIGEST_MISMATCH', 'BUILD_MISMATCH', 'BINDING_MISMATCH', 'ITEM_MISMATCH', 'REQUEST_MISMATCH',
   'REQUEST_IDENTITY_MISSING', 'SIGNATURE', 'SIGNING_KEY_MISSING', 'TOO_LARGE', 'TRUNCATED', 'CONTENT_TYPE_UNSUPPORTED']
 
 const lit = (s) => "'" + String(s).replace(/'/g, "''") + "'"
@@ -129,6 +153,72 @@ select coalesce(json_agg(json_build_object('op', 'term_row_deadline', 'provider_
   },
 }
 
+/** The byte harnesses: page-level reads of a pinned copy's stored bytes (HTML), run per provider so no more than one provider's pages are held at
+ *  once. `keys` are the configured keys the case carries (a draft may override each); `needs` are the keys of which at least one must be non-empty
+ *  for the provider to have cases (no configured key: nothing to compare); `field` is the field the operation is dispatched for. */
+export const BYTE_HARNESSES = {
+  accordion: { module: ACCORDION, today: accordionToday, field: 'aer', keys: ['all.section_heading_patterns', 'aer.heading_sections'],
+    needs: ['all.section_heading_patterns', 'aer.heading_sections'] },
+  labelled_value: { module: LABELLED, today: labelledToday, field: 'fees',
+    keys: ['fees.autobuild_label_patterns', 'fees.amount_forms', 'fees.currency_patterns', 'fees.basis_patterns', 'all.duration_patterns', 'all.duration_unit_words',
+      'all.delivery_patterns', 'all.delivery_mode_words', 'all.delivery_exclude_patterns'],
+    needs: ['all.duration_patterns', 'all.delivery_patterns'] },  // today's labelled baseline reads duration and delivery only
+  list: { module: LIST, today: listToday, field: 'english', keys: ['english.band_list_connectors', 'all.section_heading_patterns'],
+    needs: ['english.band_list_connectors', 'all.section_heading_patterns'] },
+}
+export const BYTE_KEYS = [...new Set(Object.values(BYTE_HARNESSES).flatMap((h) => h.keys))]
+
+/** One provider's pinned HTML copies (storage path, signed hash, address) and its live values of every byte-harness key. */
+export const copiesSql = (p, provider) => `with ${pinsCte(p, provider)},
+c as (select distinct p.evidence_id, p.content_hash, e.storage_path, e.source_url from pins p join pipeline.evidence_artifacts e on e.id = p.evidence_id
+   where e.mime_type = 'text/html')
+select json_build_object(${BYTE_KEYS.map((k) => { const [f, ...r] = k.split('.'); return `${lit(k)}, security.reader_rule_v1(${lit(provider)}::uuid, ${lit(f)}, ${lit(r.join('.'))}, null)` }).join(', ')}) keys,
+  coalesce((select json_agg(json_build_object('evidence_id', evidence_id, 'evidence_sha256', content_hash, 'storage_path', storage_path, 'base_url', source_url)
+    order by evidence_id) from c), '[]'::json) copies`
+
+const filled = (v) => Array.isArray(v) ? v.some((x) => String(x ?? '').trim() !== '') : v !== null && v !== undefined && v !== '' && typeof v !== 'object'
+/** A byte harness's keys for one provider: each live value, or the provider's (country's, global) draft over it. */
+export function byteKeys(harness, live, overlay, prov) {
+  const keys = {}, used = []
+  for (const k of BYTE_HARNESSES[harness].keys) {
+    const [f, ...r] = k.split('.'), d = draftFor(overlay, prov, f, r.join('.'))
+    if (d) used.push(d.id)
+    const v = d ? d.value : live?.[k]
+    if (v !== null && v !== undefined) keys[k] = v
+  }
+  return { keys, used, configured: BYTE_HARNESSES[harness].needs.some((k) => filled(keys[k])) }
+}
+
+/** The stored bytes of a pinned copy, as the container takes them (op-contract.ts): inflated when gzip, and its SHA-256 must equal the signed
+ *  content hash. A copy that cannot be read, or whose bytes are not the signed ones, is a run fault (never skipped, never read in part). */
+export function checkBytes(raw, signed) {
+  const buf = raw[0] === 0x1f && raw[1] === 0x8b ? gunzipSync(raw) : raw
+  const got = createHash('sha256').update(buf).digest('hex')
+  return got === signed ? { text: buf.toString('utf8') } : { fault: 'EVIDENCE_HASH_MISMATCH' }
+}
+
+let serviceKey = null
+/** Read stored copies from the evidence bucket (read only: a GET of each object), a few at a time. */
+export async function fetchCopies(copies, env = process.env) {
+  if (!serviceKey) {
+    const r = await fetch(`https://api.supabase.com/v1/projects/${env.REF}/api-keys?reveal=true`, { headers: { authorization: `Bearer ${env.SUPABASE_ACCESS_TOKEN}` } })
+    if (!r.ok) throw Error(`api keys read failed (HTTP ${r.status})`)
+    serviceKey = (await r.json()).find((k) => k.name === 'service_role')?.api_key
+    if (!serviceKey) throw Error('no service_role key in the project')
+  }
+  const out = new Map(), queue = [...copies]
+  const one = async (c) => {
+    try {
+      const r = await fetch(`https://${env.REF}.supabase.co/storage/v1/object/evidence/${c.storage_path.split('/').map(encodeURIComponent).join('/')}`,
+        { headers: { authorization: `Bearer ${serviceKey}`, apikey: serviceKey } })
+      out.set(c.evidence_id, r.ok ? checkBytes(Buffer.from(await r.arrayBuffer()), c.evidence_sha256) : { fault: 'STORED_COPY_UNREADABLE' })
+    } catch { out.set(c.evidence_id, { fault: 'STORED_COPY_UNREADABLE' }) }
+  }
+  // fixed: download parallelism of a hand-started read-only run (a technical value, not an operational limit)
+  await Promise.all(Array.from({ length: 8 }, async () => { while (queue.length) await one(queue.shift()) }))
+  return out
+}
+
 /** The overlay value for one provider, field and key: provider draft, then country draft, then global draft; undefined when none. */
 export function draftFor(overlay, { provider_id, country_code }, field, key) {
   const m = (d) => d.field === field && d.rule_key === key
@@ -165,7 +255,7 @@ export function applyOverlay(harness, cases, overlay, countryOf = () => null) {
 
 /** One ledger row's class (programme phase 4 pre-class; the reviewer decides (a), (b) or (c)). */
 export function classify(row) {
-  if (row.equal && row.backed) return 'match'
+  if (row.equal && row.backed && row.resliced !== false) return 'match'
   const refusal = row.answer?.refusal ?? null
   if (!row.dispatched && FAULT_REFUSALS.includes(refusal)) return 'run_fault'
   if (!row.dispatched && CONFIG_REFUSALS.includes(refusal)) return 'config_gap'
@@ -182,13 +272,14 @@ export function report(results, pin) {
       const k = classify(row)
       per[h][k]++
       if (k !== 'match') rows.push({ harness: h, class: k, provider_id: row.provider_id ?? null, evidence_id: row.evidence_id, intake_id: row.intake_id ?? null,
-        refusal: row.answer?.refusal ?? null, detail: row.answer?.detail ?? null, key: row.answer?.key ?? null, equal: row.equal, backed: row.backed, today: row.today, c1: row.c1 })
+        refusal: row.answer?.refusal ?? null, detail: row.answer?.detail ?? row.note ?? null, harness_class: row.class ?? null, key: row.answer?.key ?? null, equal: row.equal, backed: row.backed, today: row.today, c1: row.c1 })
     }
   }
   const total = Object.fromEntries(classes.map((k) => [k, Object.values(per).reduce((s, x) => s + x[k], 0)]))
-  const complete = pin.unwired.length === 0 && pin.unreadable === 0
+  const complete = pin.unwired.length === 0 && pin.unreadable === 0 && !(pin.byte_faults ?? []).length
   return { format: 'untether-equivalence-report/1', pin: pin.digest, set: pin.set, overlay: pin.overlay, per, total, rows,
-    gate_c: { ready_for_review: total.run_fault === 0, complete, unwired: pin.unwired, unreadable_copies: pin.unreadable,
+    gate_c: { ready_for_review: total.run_fault === 0, complete, unwired: pin.unwired, unwired_reasons: pin.unwired_reasons ?? {}, unreadable_copies: pin.unreadable,
+      unreadable_stored_copies: (pin.byte_faults ?? []).length,
       note: complete ? 'every harness wired and every copy readable' : 'partial run: unwired harnesses or unreadable copies remain, so gate C cannot pass on this run' } }
 }
 
@@ -198,7 +289,8 @@ export function reportMarkdown(r) {
     '| Harness | Match | Config gap (a?) | Review (a or b) | Run fault |', '|---|---:|---:|---:|---:|']
   for (const [h, x] of Object.entries(r.per)) L.push(`| ${h} | ${x.match} | ${x.config_gap} | ${x.review} | ${x.run_fault} |`)
   L.push(`| **Total** | ${r.total.match} | ${r.total.config_gap} | ${r.total.review} | ${r.total.run_fault} |`, '',
-    `Gate C: ${r.gate_c.note}. Unwired: ${r.gate_c.unwired.join(', ') || 'none'}. Copies without a page text reading: ${r.gate_c.unreadable_copies}.`, '',
+    `Gate C: ${r.gate_c.note}. Unwired: ${r.gate_c.unwired.join(', ') || 'none'}. Copies without a page text reading: ${r.gate_c.unreadable_copies}. Stored copies unreadable or not the signed bytes: ${r.gate_c.unreadable_stored_copies ?? 0}.`, '',
+    ...r.gate_c.unwired.map((h) => `- ${h}: ${r.gate_c.unwired_reasons?.[h] ?? 'not wired'}`), '',
     'Class (c), design cannot express it, is assigned by the reviewer (COORD-S1 or SS-Programme-Control) and goes to the Platform Admin as one line; the value stays unwritten.')
   return L.join('\n') + '\n'
 }
@@ -219,7 +311,7 @@ export async function readAll(p, q = query) {
   const overlay = await q(overlaySql())
   const [live] = await q(monthSql())
   const mk = monthKeys(overlay, live)
-  const harness = {}
+  const harness = {}, byteUsed = new Set()
   const providers = (await q(providersSql(p))).map((r) => r.provider_id)
   for (const [h, def] of Object.entries(HARNESSES)) {
     const cases = []
@@ -227,16 +319,47 @@ export async function readAll(p, q = query) {
     const o = applyOverlay(h, cases, overlay)
     harness[h] = { cases: o.cases, used: o.used }
   }
-  const ids = [...new Set([...mk.used, ...Object.values(harness).flatMap((x) => x.used)])].sort((a, b) => a - b)
-  return { set: { cohort: p.cohort, cutoff: p.cutoff, digest: set.digest, pins: Number(set.pins), copies: Number(set.copies) }, unreadable: Number(set.without_text),
+  // the byte harnesses: per provider, its HTML copies and the keys each harness carries (bytes are read later, one provider at a time)
+  const bytes = {}
+  for (const pr of providers) {
+    const [{ keys: live, copies }] = await q(copiesSql(p, pr))
+    const per = {}
+    for (const h of Object.keys(BYTE_HARNESSES)) {
+      const k = byteKeys(h, live, overlay, { provider_id: pr })
+      for (const id of k.used) byteUsed.add(id)
+      if (k.configured && copies.length) per[h] = k.keys
+    }
+    if (Object.keys(per).length) bytes[pr] = { copies, keys: per }
+  }
+  const ids = [...new Set([...mk.used, ...Object.values(harness).flatMap((x) => x.used), ...byteUsed])].sort((a, b) => a - b)
+  return { bytes, set: { cohort: p.cohort, cutoff: p.cutoff, digest: set.digest, pins: Number(set.pins), copies: Number(set.copies) }, unreadable: Number(set.without_text),
     overlay: { ids, digest: pinOf(overlay.filter((d) => ids.includes(d.id)).map((d) => [d.id, d.scope, d.provider_id, d.country_code, d.field, d.rule_key, d.value])) },
     month: mk, harness }
 }
 
 const strip = (cases) => cases.map(({ provider_id, ...c }) => c)  // the harness case shape (provider kept only for the report)
 
-/** Seal the phase 4 pin from a read (each harness's own manifest inside). */
-export async function buildPin(read) {
+/** Each provider's byte-harness cases, built from its copies' checked bytes; the bytes of one provider are dropped before the next is read. */
+async function* byteCases(read, fetchText) {
+  for (const pr of Object.keys(read.bytes ?? {}).sort()) {
+    const { copies, keys } = read.bytes[pr], texts = await fetchText(copies)
+    const faults = copies.filter((c) => texts.get(c.evidence_id)?.fault).map((c) => ({ evidence_id: c.evidence_id, refusal: texts.get(c.evidence_id).fault }))
+    const ok = copies.filter((c) => texts.get(c.evidence_id)?.text !== undefined)
+    const cases = Object.fromEntries(Object.entries(keys).map(([h, k]) => [h, ok.map((c) => ({ evidence_id: c.evidence_id, evidence_sha256: c.evidence_sha256,
+      text: texts.get(c.evidence_id).text, content_type: 'text/html', field: BYTE_HARNESSES[h].field, keys: k, base_url: c.base_url ?? null }))]))
+    yield { provider: pr, cases, faults }
+  }
+}
+let todays = null, ops = null
+const byteTools = async () => {
+  todays ??= Object.fromEntries(await Promise.all(Object.entries(BYTE_HARNESSES).map(async ([h, d]) => [h, await d.today()])))
+  ops ??= await loadOps()
+  return { T: todays, O: ops }
+}
+const sortedFaults = (f) => f.sort((a, b) => a.evidence_id.localeCompare(b.evidence_id))
+
+/** Seal the phase 4 pin from a read (each harness's own manifest inside; a byte harness's manifest per provider). */
+export async function buildPin(read, fetchText = fetchCopies) {
   if (read.month.missing.length) throw Error(`month keys missing: ${read.month.missing.join(', ')}`)
   const manifests = {}, harnesses = {}
   for (const [h, x] of Object.entries(read.harness)) {
@@ -244,7 +367,25 @@ export async function buildPin(read) {
     manifests[h] = await HARNESSES[h].module.pinManifest(strip(x.cases), read.month.keys)
     harnesses[h] = { count: x.cases.length, manifest: manifests[h].digest }
   }
-  const pin = seal({ format: PIN_FORMAT, set: read.set, overlay: read.overlay, month_keys: pinOf(read.month.keys), harnesses, unwired: UNWIRED, unreadable: read.unreadable })
+  const faults = []
+  if (Object.keys(read.bytes ?? {}).length) {
+    const { T } = await byteTools(), parts = Object.fromEntries(Object.keys(BYTE_HARNESSES).map((h) => [h, {}]))
+    for await (const b of byteCases(read, fetchText)) {
+      faults.push(...b.faults)
+      for (const [h, cases] of Object.entries(b.cases)) {
+        if (!cases.length) continue
+        const m = await BYTE_HARNESSES[h].module.pinManifest(cases, { T: T[h] })
+        manifests[`${h}@${b.provider}`] = m
+        parts[h][b.provider] = { count: cases.length, manifest: m.digest }
+      }
+    }
+    for (const [h, pp] of Object.entries(parts)) {
+      const count = Object.values(pp).reduce((s, x) => s + x.count, 0)
+      harnesses[h] = { count, manifest: count ? pinOf(pp) : null, providers: pp }
+    }
+  } else for (const h of Object.keys(BYTE_HARNESSES)) harnesses[h] = { count: 0, manifest: null, providers: {} }
+  const pin = seal({ format: PIN_FORMAT, set: read.set, overlay: read.overlay, month_keys: pinOf(read.month.keys), harnesses, unwired: UNWIRED,
+    unwired_reasons: UNWIRED_REASONS, unreadable: read.unreadable, byte_faults: sortedFaults(faults) })
   return { pin, manifests }
 }
 
@@ -259,7 +400,7 @@ export function checkPin(pin, read, setDigest) {
   return why
 }
 
-export async function runAll(pin, manifests, read) {
+export async function runAll(pin, manifests, read, fetchText = fetchCopies) {
   const results = {}
   for (const [h, x] of Object.entries(read.harness)) {
     if (!x.cases.length) { results[h] = { rows: [] }; continue }
@@ -268,6 +409,32 @@ export async function runAll(pin, manifests, read) {
     // the harness keeps case order: put each provider back for the report
     results[h] = { rows: r.rows.map((row, i) => ({ ...row, provider_id: x.cases[i].provider_id })) }
   }
+  // byte harnesses, one provider at a time: the same providers and case sets as the pin, and the same unreadable copies
+  const faults = []
+  for (const h of Object.keys(BYTE_HARNESSES)) results[h] = { rows: [] }
+  if (Object.keys(read.bytes ?? {}).length) {
+    const { T, O } = await byteTools()
+    for await (const b of byteCases(read, fetchText)) {
+      faults.push(...b.faults)
+      const mine = new Set(read.bytes[b.provider].copies.map((c) => c.evidence_id))
+      if (canon(sortedFaults([...b.faults])) !== canon((pin.byte_faults ?? []).filter((f) => mine.has(f.evidence_id))))
+        return { notRun: `the unreadable stored copies differ from the pin (provider ${b.provider})` }
+      for (const [h, cases] of Object.entries(b.cases)) {
+        if (!cases.length) continue
+        if (!pin.harnesses[h]?.providers?.[b.provider]) return { notRun: `${h}: provider ${b.provider} has cases the pin does not hold` }
+        const r = await BYTE_HARNESSES[h].module.runLedger(cases, { O, T: T[h], pinned: manifests[`${h}@${b.provider}`] ?? null })
+        if (r.status === 2) return { notRun: `${h} (${b.provider}): ${r.reason ?? r.error ?? 'NOT_RUN'}`, detail: { missing: r.missing, differs: r.differs } }
+        results[h].rows.push(...r.rows.map((row) => ({ ...row, provider_id: b.provider })))
+      }
+    }
+    for (const h of Object.keys(BYTE_HARNESSES)) {
+      const held = Object.keys(pin.harnesses[h]?.providers ?? {}), ran = [...new Set(results[h].rows.map((r) => r.provider_id))]
+      if (held.some((pr) => !ran.includes(pr))) return { notRun: `${h}: the pin holds providers this read has no cases for` }
+    }
+  }
+  if (canon(sortedFaults(faults)) !== canon(pin.byte_faults ?? [])) return { notRun: 'the unreadable stored copies differ from the pin' }
+  // each unreadable copy is a run fault row, so gate C cannot pass while any remains
+  results.stored_bytes = { rows: faults.map((f) => ({ evidence_id: f.evidence_id, equal: false, backed: false, dispatched: false, answer: { refusal: f.refusal } })) }
   return { results }
 }
 
@@ -298,10 +465,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const pin = JSON.parse(fs.readFileSync(a.pin, 'utf8')), dir = path.dirname(a.pin)
   const why = checkPin(pin, read, a.setDigest)
   if (why.length) notRun(why.join('; '))
-  const manifests = Object.fromEntries(Object.entries(pin.harnesses).filter(([, x]) => x.manifest).map(([h, x]) => {
-    const m = JSON.parse(fs.readFileSync(path.join(dir, `manifest-${h}.json`), 'utf8'))
-    if (m.digest !== x.manifest) notRun(`manifest-${h}.json is not the manifest the pin names`)
-    return [h, m]
+  // a database harness has one manifest; a byte harness one per provider (manifest-<harness>@<provider>.json), each named in the pin
+  const files = Object.entries(pin.harnesses).filter(([, x]) => x.manifest).flatMap(([h, x]) =>
+    x.providers ? Object.entries(x.providers).map(([pr, y]) => [`${h}@${pr}`, y.manifest]) : [[h, x.manifest]])
+  const manifests = Object.fromEntries(files.map(([name, want]) => {
+    const m = JSON.parse(fs.readFileSync(path.join(dir, `manifest-${name}.json`), 'utf8'))
+    if (m.digest !== want) notRun(`manifest-${name}.json is not the manifest the pin names`)
+    return [name, m]
   }))
   const t0 = Date.now(), out = await runAll(pin, manifests, read)
   if (out.notRun) notRun(out.notRun, out.detail)
