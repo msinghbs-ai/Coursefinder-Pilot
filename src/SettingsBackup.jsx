@@ -3,6 +3,7 @@
 // A backup holds every provider's Published switch and every setting value (daily at 6:50 am Melbourne, by hand, and before every restore).
 // Pick a backup to see what differs now (who changed it last), download it as a SQL file, or put it back: all, providers, settings or the
 // rows ticked. Reads and writes: public.admin_settings_backup (Platform Admin only).
+import{shownWords}from'./lib/shown-words.js' // CF-247 UI-V743-Wording (release 148 item 3): server text in today's words
 import React,{useEffect,useState}from'react'
 import{DatabaseBackup,Download,RefreshCw,RotateCcw}from'lucide-react'
 import{supabase}from'./lib/supabase'
@@ -72,7 +73,7 @@ function BackupDiff({id,focus,onError,onDone}){
         <td><small>{p.last_change?`${fmtDateTime(p.last_change.at)} · ${p.last_change.by}`:'—'}</small></td></tr>)}</tbody></table></div>}
     {ss.length>0&&<div className="dq-table-wrap"><table className="dq-table" data-backup-settings><thead><tr><th/><th>Setting</th><th>In the backup</th><th>Now</th><th>Last changed</th></tr></thead>
       <tbody>{ss.map(s=>{const k=`s:${s.toolset_key}/${s.key}`;return <tr key={k}><td><input type="checkbox" aria-label={`Choose ${s.label}`} checked={!!pick[k]} onChange={()=>toggle(k)}/></td>
-        <td><strong>{s.label||s.key}</strong><small>{s.section||s.toolset_key} · {s.key}</small></td><td><code>{show(s.then_value)}</code></td><td><code>{show(s.now_value)}</code></td>
+        <td><strong>{shownWords(s.label||s.key)}</strong><small>{shownWords(s.section||s.toolset_key)} · {s.key}</small></td><td><code>{show(s.then_value)}</code></td><td><code>{show(s.now_value)}</code></td>
         <td><small>{s.updated_at?fmtDateTime(s.updated_at):''}{s.updated_by?` · ${s.updated_by}`:''}{s.reason?` · ${s.reason}`:''}</small></td></tr>})}</tbody></table></div>}
     {ps.length===0&&ss.length===0&&<Empty text="Nothing differs from this backup: publishing and settings are the same now as when it was taken."/>}
     <div className="backup-restore" data-backup-restore style={{marginTop:16,paddingTop:12,borderTop:'1px solid var(--m-border)'}}>

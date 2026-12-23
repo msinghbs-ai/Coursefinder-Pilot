@@ -43,7 +43,7 @@ export default function Automations({onError}){
   const everyJob=data?.jobs||[],rank=Number(data?.rank||0),retiredCount=everyJob.filter(isRetired).length
   const jobs=useMemo(()=>retired?everyJob:everyJob.filter(j=>!isRetired(j)),[everyJob,retired])
   const areas=useMemo(()=>[...new Set(jobs.map(j=>j.area))],[jobs])
-  const shown=jobs.filter(j=>(area==='all'||j.area===area)&&(show==='all'||(show==='paused'&&!j.active)||(show==='failed'&&Number(j.failed_24h)>0))&&(!q||`${j.label} ${j.description} ${j.job}`.toLowerCase().includes(q.toLowerCase())))
+  const shown=jobs.filter(j=>(area==='all'||j.area===area)&&(show==='all'||(show==='paused'&&!j.active)||(show==='failed'&&Number(j.failed_24h)>0))&&(!q||`${shownWords(j.label)} ${j.description} ${j.job}`.toLowerCase().includes(q.toLowerCase())))
   if(!data&&!failed)return <section className="ui-card"><Loading label="Loading automations…"/></section>
   if(failed&&!data)return <section className="ui-card"><Empty text={`Automations could not be loaded: ${failed}`}/><Button compact onClick={load}><RefreshCw size={14}/>Try again</Button></section>
   const paused=jobs.filter(j=>!j.active).length,failing=jobs.filter(j=>Number(j.failed_24h)>0).length,runs=jobs.reduce((n,j)=>n+Number(j.runs_24h||0),0)
@@ -82,8 +82,8 @@ function Dispatchers({jobs}){
       const last=lanes.map(j=>j.last).filter(Boolean).sort((a,b)=>String(b.at).localeCompare(String(a.at)))[0],took=replacedBy(jobs,d.job)
       const tone=!lanes.length?'neutral':on<lanes.length?'warning':bad?'danger':'success'
       return <article key={d.job} className="ui-au-dispatcher" data-au-dispatcher={d.job}>
-        <header><strong>{d.label}</strong><StatusChip value={tone} tone={tone} label={!lanes.length?'Not found':on===lanes.length?(bad?'Failures in 24 hours':'Running'):`${on} of ${lanes.length} lanes on`}/></header>
-        <code>{d.job}</code><p>{d.what}</p>
+        <header><strong>{shownWords(d.label)}</strong><StatusChip value={tone} tone={tone} label={!lanes.length?'Not found':on===lanes.length?(bad?'Failures in 24 hours':'Running'):`${on} of ${lanes.length} lanes on`}/></header>
+        <code>{d.job}</code><p>{shownWords(d.what)}</p>
         <dl><div><dt>Lanes</dt><dd>{fmtNumber(lanes.length)}</dd></div><div><dt>Runs in 24 hours</dt><dd>{fmtNumber(runs)}</dd></div><div><dt>Failed</dt><dd className={bad?'ui-bad':''}>{fmtNumber(bad)}</dd></div><div><dt>Legacy jobs replaced</dt><dd data-au-replaced>{fmtNumber(took)}</dd></div></dl>
         <small>{last?`Last run ${fmtDateTime(last.at)}`:'Not run yet'}</small>
       </article>})}</div>
@@ -104,7 +104,7 @@ function AreaPanel({area,jobs,all,rank,busy,act,filtered}){
 }
 
 // UI audit Phase 1 (24 Oct 2026): a decision reference "(Decision 262 …)" is for the change log, not the row; the full text stays on hover
-export const plainDescription=t=>String(t||'').replace(/\s*\((?:Decision|Decisions)\s+\d+[^)]*\)/gi,'').replace(/\s{2,}/g,' ').trim()
+export const plainDescription=t=>shownWords(String(t||'').replace(/\s*\((?:Decision|Decisions)\s+\d+[^)]*\)/gi,'').replace(/\s{2,}/g,' ').trim()) // UI-V743-Wording: catalogue text in today's words
 function JobRow({j,rank,busy,act}){
   const s=describeSchedule(j.schedule),[batch,setBatch]=useState(j.batch==null?'':String(j.batch))
   useEffect(()=>setBatch(j.batch==null?'':String(j.batch)),[j.batch])
@@ -112,7 +112,7 @@ function JobRow({j,rank,busy,act}){
   // SS-016 UR-08 (Platform Admin 1 Nov 2026 22:01): the same words as the Platform guide: who changes it, and how its values get in
   const owner=controlOwner(j.control_rank),adm=ADMISSION_PATHS.find(x=>x.job===j.job)
   return <tr className={j.active?'':'is-off'} data-job={j.job}>
-    <td title={j.job}><strong>{j.label||j.job}</strong><span className="ui-au-desc" title={j.description||undefined}>{plainDescription(j.description)}</span>{j.catalogued===false&&<Badge tone="warning" data-uncatalogued-job>Not catalogued: no label or owner</Badge>}
+    <td title={j.job}><strong>{shownWords(j.label||j.job)}</strong><span className="ui-au-desc" title={j.description||undefined}>{plainDescription(j.description)}</span>{j.catalogued===false&&<Badge tone="warning" data-uncatalogued-job>Not catalogued: no label or owner</Badge>}
       <span className="ui-code" data-control-owner={owner}>Changed by {owner}</span>{adm&&<span className="ui-code" data-admission-path={adm.path} title={adm.person}>{ADMISSION_WORDS[adm.path]}{adm.path==='auto'?`: ${adm.switch}`:''}</span>}</td>
     <td>{s.text}{j.batch!=null&&<span className="ui-code">{fmtNumber(j.batch)} per run</span>}</td>
     <td>{last?<><StatusChip value={last.status} tone={st[0]} label={st[1]}/><span className="ui-code">{fmtDateTime(last.at)}{last.seconds!=null&&` · ${last.seconds}s`}</span>{last.message&&<span className="ui-au-error">{plainError(last.message)}</span>}</>:'Not run yet'}</td>
@@ -122,14 +122,14 @@ function JobRow({j,rank,busy,act}){
         {/* SS-016 UR-12 (Platform Admin 1 Nov 2026 22:01): the checks before removal, beside the retiring job */}
         <details data-retirement-criteria><summary>Checks before removal</summary><ul>{RETIREMENT_CRITERIA.map(c=><li key={c}>{c}</li>)}</ul></details></span>:allowed?<div className="ui-au-controls">
       <div className="ui-l3c-row-actions">
-        {j.active?<Button compact onClick={()=>act(j.job,'pause',{},`Pause "${j.label}"?`)} disabled={!can} aria-label="Pause" title="Pause"><Pause size={14}/></Button>
+        {j.active?<Button compact onClick={()=>act(j.job,'pause',{},`Pause "${shownWords(j.label)}"?`)} disabled={!can} aria-label="Pause" title="Pause"><Pause size={14}/></Button>
           :<Button compact variant="primary" onClick={()=>act(j.job,'resume')} disabled={!can}><Play size={14}/>Resume</Button>}
-        <Button compact onClick={()=>act(j.job,'run_now',{},`Run "${j.label}" now? It runs once, in addition to its schedule.`)} disabled={!can} aria-label="Run now" title="Run now (once, in addition to the schedule)"><Zap size={14}/></Button>
+        <Button compact onClick={()=>act(j.job,'run_now',{},`Run "${shownWords(j.label)}" now? It runs once, in addition to its schedule.`)} disabled={!can} aria-label="Run now" title="Run now (once, in addition to the schedule)"><Zap size={14}/></Button>
       </div>
-      <select className="ui-input ui-input-sm" value={s.every&&EVERY.some(x=>x[0]===s.every)?String(s.every):''} onChange={e=>{const v=Number(e.target.value);if(v)act(j.job,'set_every',{minutes:v},`Run "${j.label}" ${EVERY.find(x=>x[0]===v)[1].toLowerCase()}?`)}} disabled={!can} aria-label={`How often ${j.label} runs`}>
+      <select className="ui-input ui-input-sm" value={s.every&&EVERY.some(x=>x[0]===s.every)?String(s.every):''} onChange={e=>{const v=Number(e.target.value);if(v)act(j.job,'set_every',{minutes:v},`Run "${shownWords(j.label)}" ${EVERY.find(x=>x[0]===v)[1].toLowerCase()}?`)}} disabled={!can} aria-label={`How often ${shownWords(j.label)} runs`}>
         <option value="">{s.every&&EVERY.some(x=>x[0]===s.every)?'':'Change how often…'}</option>{EVERY.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
       {j.batch!=null&&<form className="ui-au-batch" onSubmit={e=>{e.preventDefault();act(j.job,'set_batch',{batch:Number(batch)})}}>
-        <input className="ui-input ui-input-sm" type="number" min="1" max="500" value={batch} onChange={e=>setBatch(e.target.value)} disabled={!can} aria-label={`Batch size for ${j.label}`}/>
+        <input className="ui-input ui-input-sm" type="number" min="1" max="500" value={batch} onChange={e=>setBatch(e.target.value)} disabled={!can} aria-label={`Batch size for ${shownWords(j.label)}`}/>
         <Button compact type="submit" disabled={!can||!(Number(batch)>=1&&Number(batch)<=500)||Number(batch)===Number(j.batch)}><Save size={14}/>Save</Button></form>}
     </div>:<span className="ui-muted" data-control-denied data-job-owner>{owner} only</span>}</td>}
   </tr>

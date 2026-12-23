@@ -7,6 +7,7 @@
 // Universities in the D74 pickers: Kick (a gap re-check and the D74 ticks for that university, run by the engine-kick target) and Pause (held in
 // the D74 pickers). Every value is read live: public.admin_engine_control_v1(); writes: public.admin_engine_control_write_v1(action, args) and
 // admin_toolsets_write('setting'). Every change needs a reason and is logged (pipeline.admin_control_events, area engine).
+import{shownWords}from'./lib/shown-words.js' // CF-247 UI-V743-Wording (release 148 item 3): server text in today's words
 import React,{useEffect,useMemo,useState}from'react'
 import{ArrowDown,ArrowUp,Gauge,Pause,Play,RefreshCw,RotateCcw,Zap}from'lucide-react'
 import{supabase}from'./lib/supabase'
@@ -53,10 +54,10 @@ function EngineMode({d,busy,setBusy,onDone,onError}){
     <p className="sd-desc" data-engine-mode-help>{m.help}</p>
     <div className="dq-table-wrap"><table className="dq-table" data-engine-modes><thead><tr><th>Mode</th><th>What it does</th><th>Targets that start first</th></tr></thead>
       <tbody>{modes.map(x=><tr key={x.value} className={Number(x.value)===Number(m.value)?'is-selected':''} data-engine-mode-option={x.value}>
-        <td><strong>{x.label}</strong>{Number(x.value)===Number(m.value)&&<small> · now</small>}</td><td>{x.help}</td><td><small>{(x.targets||[]).join(', ')||'—'}</small></td></tr>)}</tbody></table></div>
+        <td><strong>{shownWords(x.label)}</strong>{Number(x.value)===Number(m.value)&&<small> · now</small>}</td><td>{shownWords(x.help)}</td><td><small>{(x.targets||[]).join(', ')||'—'}</small></td></tr>)}</tbody></table></div>
     <p className="sd-desc"><small>Last changed {fmtDateTime(m.updated_at)}{m.reason?` · ${m.reason}`:''}{m.yearly_refresh_since?` · Yearly refresh since ${fmtDateTime(m.yearly_refresh_since)}`:''}. The mode is also on Settings › Settings (section Engine control).</small></p>
     <div className="fc-actions">
-      <select value={v} onChange={e=>setV(e.target.value)} aria-label="Engine mode">{modes.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select>
+      <select value={v} onChange={e=>setV(e.target.value)} aria-label="Engine mode">{modes.map(x=><option key={x.value} value={x.value}>{shownWords(x.label)}</option>)}</select>
       <input value={reason} onChange={e=>setReason(e.target.value)} placeholder={`Reason (at least ${REASON_MIN} characters)`} aria-label="Reason to change the engine mode"/>
       <Button compact variant="primary" onClick={save} disabled={!can} data-engine-mode-save>Change mode</Button>
     </div>

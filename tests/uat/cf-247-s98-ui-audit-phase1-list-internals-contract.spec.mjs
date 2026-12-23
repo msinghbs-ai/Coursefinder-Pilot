@@ -77,9 +77,10 @@ test('Platform health: route fragments become screen-named links, cron text beco
 })
 
 test('Scheduled jobs: the row shows the label only (slug on hover and in data-job); decision references leave the description; target ids sit on hover', () => {
-  expect(autos).toContain("export const plainDescription=t=>String(t||'').replace(/\\s*\\((?:Decision|Decisions)\\s+\\d+[^)]*\\)/gi,'')")
+  // UI-V743-Wording (release 148 item 3): the description is also drawn in today's words
+  expect(autos).toContain("export const plainDescription=t=>shownWords(String(t||'').replace(/\\s*\\((?:Decision|Decisions)\\s+\\d+[^)]*\\)/gi,'')")
   expect(autos).toContain('<tr className={j.active?\'\':\'is-off\'} data-job={j.job}>')
-  expect(autos).toContain('<td title={j.job}><strong>{j.label||j.job}</strong><span className="ui-au-desc" title={j.description||undefined}>{plainDescription(j.description)}</span>')
+  expect(autos).toContain('<td title={j.job}><strong>{shownWords(j.label||j.job)}</strong><span className="ui-au-desc" title={j.description||undefined}>{plainDescription(j.description)}</span>')
   expect(autos).not.toContain('<span className="ui-code">{j.job}</span>')
 })
 

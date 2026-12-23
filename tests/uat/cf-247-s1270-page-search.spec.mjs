@@ -177,7 +177,7 @@ test.describe('Settings', () => {
 
   test('a setting in another group opens that group: Onboarding is under Pipeline steps and Job sizes under Schedulers & Cadence', async ({ page }) => {
     await openSettings(page)
-    const list = await search(page, 'adapter proposals')
+    const list = await search(page, 'reader proposals') // UI-V743-Wording: the label is drawn and searched in today's words
     await list.locator('[data-ps-id="reg-setting:onboarding.proposal_attempts"] button').click()
     await expect(page.locator('[data-register-setting="onboarding.proposal_attempts"]')).toHaveClass(/ps-hit/)
     await expect.poll(() => inView(page, '[data-register-setting="onboarding.proposal_attempts"]')).toBe(true)

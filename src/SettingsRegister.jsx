@@ -62,12 +62,12 @@ function SettingRow({s,can,onSave}){
   const valid=yn||(ls?listValid(s,v):tx?v.trim()!=='':(Number.isFinite(n)&&(s.min==null||n>=Number(s.min))&&(s.max==null||n<=Number(s.max))))
   const save=async()=>{setBusy(true);setErr('');try{await onSave(s.key,yn?v==='true':ls?list:tx?v.trim():n,reason.trim());setReason('')}catch(e){setErr(errText(e))}finally{setBusy(false)}}
   return <div className="sr-row" data-register-setting={s.key}>
-    <div className="sr-text"><strong>{s.label}</strong>{s.help&&<small>{s.help}</small>}<small className="sr-used">Used by: {s.used_by||'—'}</small>
+    <div className="sr-text"><strong>{shownWords(s.label)}</strong>{s.help&&<small>{shownWords(s.help)}</small>}<small className="sr-used">Used by: {shownWords(s.used_by||'—')}</small>
       {s.updated_at&&<small className="sr-meta">{s.reason||'—'} · {fmtDateTime(s.updated_at)}</small>}</div>
     <div className="sr-edit">
       {can?<>
         {pv?<div className="sr-value is-providers"><ProviderListPicker value={v} onChange={setV} label={s.label} emptyText={listPlaceholder(s)||undefined}/></div>
-        :<label className="sr-value"><span className="sr-hide">{s.label}</span>{yn?<select className="fv-input" value={v} onChange={e=>setV(e.target.value)}><option value="true">Yes</option><option value="false">No</option></select>
+        :<label className="sr-value"><span className="sr-hide">{shownWords(s.label)}</span>{yn?<select className="fv-input" value={v} onChange={e=>setV(e.target.value)}><option value="true">Yes</option><option value="false">No</option></select>
           :ls?<input className="fv-input" type="text" placeholder={listPlaceholder(s)||undefined} value={v} onChange={e=>setV(e.target.value)}/>
           :tx?<input className="fv-input sr-text" type="text" data-setting-kind="text" value={v} onChange={e=>setV(e.target.value)}/>
           :<input className="fv-input" type="number" inputMode="numeric" min={s.min??undefined} max={s.max??undefined} value={v} onChange={e=>setV(e.target.value)}/>}{!yn&&!ls&&!tx&&<span>{s.unit}</span>}</label>}
@@ -117,7 +117,7 @@ export default function SettingsRegister({onError,onCount}){
       const cardSel=`[data-card="settings.register.${slug(sec.section)}"]`
       const show=()=>{setQ('');setChangedOnly(false);setTab(sec.hub)}
       out.push({id:`reg-section:${sec.section}`,kind:'section',label:shownWords(sec.section),path:`${sec.hub}`,help:SECTION_HELP[sec.section]||'',keywords:`${sec.hub} settings group`,jump:()=>{show();return cardSel},open:[cardSel]})
-      for(const x of sec.settings)out.push({id:`reg-setting:${x.key}`,kind:'setting',label:x.label,key:x.key,path:`${sec.hub} › ${shownWords(sec.section)}`,help:[x.help,x.used_by&&`Used by ${x.used_by}`].filter(Boolean).join(' '),keywords:`${x.unit||''} ${x.control_class==='automatic'?'automatic software tuned':''} ${x.changed?'changed by a person':''}`,
+      for(const x of sec.settings)out.push({id:`reg-setting:${x.key}`,kind:'setting',label:shownWords(x.label),key:x.key,path:`${sec.hub} › ${shownWords(sec.section)}`,help:shownWords([x.help,x.used_by&&`Used by ${x.used_by}`].filter(Boolean).join(' ')),keywords:`${x.unit||''} ${x.control_class==='automatic'?'automatic software tuned':''} ${x.changed?'changed by a person':''}`,
         jump:()=>{show();return `[data-register-setting="${x.key}"]`},open:[cardSel]})
     }
     return out
