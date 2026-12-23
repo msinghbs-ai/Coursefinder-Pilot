@@ -27,6 +27,9 @@
 //   run  — read again; NOT_RUN unless the set digest, the overlay and every harness's case set equal the pin; then each harness's own runLedger
 //          decides each case, and the difference report classes every row (classify).
 //
+// PDF pages (release 148 item 4, seventh part): pdf_cell_grid reads each pinned stored PDF into positioned pages with the container's own extraction
+// (pdf-pages.mjs: unpdf at the version server.ts imports, and pdf.ts pdfPages, within entry.pdf_max_pages); a PDF it cannot read is PDF_PAGES_UNREADABLE.
+//
 // Stored bytes (release 148 item 4, harness wiring): the page-level harnesses (accordion, labelled value, list, table; the band ladder per field, on
 // HTML and Markdown copies) read each pinned copy's stored
 // bytes from the evidence bucket (a GET of the object; the service key is read from the management API, as archive_export.py reads it), inflated
@@ -56,6 +59,8 @@ import * as TABLE from '../../cloudflare/reader-burst/test/c1/pinned-table-compa
 import * as LINK from '../../cloudflare/reader-burst/test/c1/pinned-link-compare.mjs'
 import * as LADDER from '../../cloudflare/reader-burst/test/c1/pinned-band-ladder-compare.mjs'
 import { loadToday as ladderToday } from '../../cloudflare/reader-burst/test/c1/band-ladder-corpus.mjs'
+import * as PDFGRID from '../../cloudflare/reader-burst/test/c1/pinned-pdf-cell-grid-compare.mjs'
+import { pdfReader } from './pdf-pages.mjs'
 import { loadToday as accordionToday } from '../../cloudflare/reader-burst/test/c1/accordion-corpus.mjs'
 import { loadToday as labelledToday } from '../../cloudflare/reader-burst/test/c1/labelled-corpus.mjs'
 import { loadToday as listToday } from '../../cloudflare/reader-burst/test/c1/list-corpus.mjs'
@@ -67,13 +72,12 @@ export const PIN_FORMAT = 'untether-equivalence-pin/1'
 export const OVERLAY_STATES = ['draft', 'qualified', 'active', 'rolled_back']
 export const MONTH_KEYS = [['all', 'month_names'], ['all', 'month_abbreviations'], ['all', 'day_ordinal_suffixes']]
 /** C1 harnesses not wired into this run yet: listed in every pin and report, so a partial run can never pass gate C. Each has its reason. */
-export const UNWIRED = ['pdf_cell_grid', 'fee_schedule_block']
+export const UNWIRED = ['fee_schedule_block']
 export const UNWIRED_REASONS = {
-  pdf_cell_grid: 'its harness pins positioned PDF pages, not stored bytes: the PDF page reader step is not wired',
   fee_schedule_block: 'its harness runs under Deno with the schedule registrations: not wired into this node runner',
 }
 export const CONFIG_REFUSALS = ['RULE_KEY_MISSING', 'RULE_KEY_UNKNOWN', 'RULE_VALUE_INVALID', 'RULE_FIELD_MISMATCH']
-export const FAULT_REFUSALS = ['EVIDENCE_HASH_MISMATCH', 'STORED_COPY_UNREADABLE', 'CENTRAL_TERM_COPY_MISSING', 'PINNED_FACT_CHANGED', 'LINK_CASE_NOT_IN_PIN', 'LINK_CASE_GONE', 'RULE_DIGEST_MISMATCH', 'BUILD_MISMATCH', 'BINDING_MISMATCH', 'ITEM_MISMATCH', 'REQUEST_MISMATCH',
+export const FAULT_REFUSALS = ['EVIDENCE_HASH_MISMATCH', 'STORED_COPY_UNREADABLE', 'PDF_PAGES_UNREADABLE', 'CENTRAL_TERM_COPY_MISSING', 'PINNED_FACT_CHANGED', 'LINK_CASE_NOT_IN_PIN', 'LINK_CASE_GONE', 'RULE_DIGEST_MISMATCH', 'BUILD_MISMATCH', 'BINDING_MISMATCH', 'ITEM_MISMATCH', 'REQUEST_MISMATCH',
   'REQUEST_IDENTITY_MISSING', 'SIGNATURE', 'SIGNING_KEY_MISSING', 'TOO_LARGE', 'TRUNCATED', 'CONTENT_TYPE_UNSUPPORTED']
 
 const lit = (s) => "'" + String(s).replace(/'/g, "''") + "'"
@@ -248,6 +252,29 @@ select json_build_object(${BYTE_KEYS.map((k) => { const [f, ...r] = k.split('.')
   coalesce((select json_agg(json_build_object('evidence_id', evidence_id, 'evidence_sha256', content_hash, 'storage_path', storage_path, 'base_url', source_url,
     'content_type', mime_type) order by evidence_id) from c), '[]'::json) copies`
 
+/** pdf_cell_grid (release 148 item 4, seventh part): every pinned stored PDF of a provider, read into positioned pages by the container's own
+ *  extraction (pdf-pages.mjs) within the page allowance (entry.pdf_max_pages, the setting the caller sends; G2). Both keys are optional (without the
+ *  scope key the document is read whole), so every pinned PDF is a case. Dispatched for the first field the table operation serves, as the table
+ *  harness is: every such field reads the same generic keys. */
+export const PDF_HARNESS = { field: 'intakes', keys: ['all.pdf_page_scope_patterns', 'all.table_column_roles'] }
+export const pdfSql = (p, provider) => `with ${pinsCte(p, provider)},
+c as (select distinct p.evidence_id, p.content_hash, e.storage_path from pins p join pipeline.evidence_artifacts e on e.id = p.evidence_id
+   where e.mime_type = 'application/pdf')
+select json_build_object(${PDF_HARNESS.keys.map((k) => { const [f, ...r] = k.split('.'); return `${lit(k)}, security.reader_rule_v1(${lit(provider)}::uuid, ${lit(f)}, ${lit(r.join('.'))}, null)` }).join(', ')}) keys,
+  security.pipeline_num_v1('entry.pdf_max_pages', 40)::int max_pages,
+  coalesce((select json_agg(json_build_object('evidence_id', evidence_id, 'evidence_sha256', content_hash, 'storage_path', storage_path) order by evidence_id) from c), '[]'::json) copies`
+/** The PDF keys for one provider: each live value, or the provider's (country's, global) draft over it. */
+export function pdfKeys(live, overlay, prov) {
+  const keys = {}, used = []
+  for (const k of PDF_HARNESS.keys) {
+    const [f, ...r] = k.split('.'), d = draftFor(overlay, prov, f, r.join('.'))
+    if (d) used.push(d.id)
+    const v = d ? d.value : live?.[k]
+    if (v !== null && v !== undefined) keys[k] = v
+  }
+  return { keys, used }
+}
+
 /** official_link_identity (COORD-S1 release 152 item 1, option (a)). Cases by rule from the sealed set: each pinned copy of an active course with a page
  *  text reading signed with its hash, for its course and each kind its link state gives: no_link (no active official link); course_url (an active
  *  link and an empty course_url; the address that link carries, as d74_link_proofs_v1 orders the links); rebind (an active link whose own copy has no
@@ -381,15 +408,16 @@ export function byteKeys(harness, live, overlay, prov) {
 
 /** The stored bytes of a pinned copy, as the container takes them (op-contract.ts): inflated when gzip, and its SHA-256 must equal the signed
  *  content hash. A copy that cannot be read, or whose bytes are not the signed ones, is a run fault (never skipped, never read in part). */
-export function checkBytes(raw, signed) {
+export function checkBytes(raw, signed, { keep = false } = {}) {
   const buf = raw[0] === 0x1f && raw[1] === 0x8b ? gunzipSync(raw) : raw
   const got = createHash('sha256').update(buf).digest('hex')
-  return got === signed ? { text: buf.toString('utf8') } : { fault: 'EVIDENCE_HASH_MISMATCH' }
+  if (got !== signed) return { fault: 'EVIDENCE_HASH_MISMATCH' }
+  return keep ? { bytes: buf } : { text: buf.toString('utf8') }  // keep: the checked bytes themselves (a PDF), not their text
 }
 
 let serviceKey = null
 /** Read stored copies from the evidence bucket (read only: a GET of each object), a few at a time. */
-export async function fetchCopies(copies, env = process.env) {
+export async function fetchCopies(copies, env = process.env, opts = {}) {
   if (!serviceKey) {
     const r = await fetch(`https://api.supabase.com/v1/projects/${env.REF}/api-keys?reveal=true`, { headers: { authorization: `Bearer ${env.SUPABASE_ACCESS_TOKEN}` } })
     if (!r.ok) throw Error(`api keys read failed (HTTP ${r.status})`)
@@ -401,7 +429,7 @@ export async function fetchCopies(copies, env = process.env) {
     try {
       const r = await fetch(`https://${env.REF}.supabase.co/storage/v1/object/evidence/${c.storage_path.split('/').map(encodeURIComponent).join('/')}`,
         { headers: { authorization: `Bearer ${serviceKey}`, apikey: serviceKey } })
-      out.set(c.evidence_id, r.ok ? checkBytes(Buffer.from(await r.arrayBuffer()), c.evidence_sha256) : { fault: 'STORED_COPY_UNREADABLE' })
+      out.set(c.evidence_id, r.ok ? checkBytes(Buffer.from(await r.arrayBuffer()), c.evidence_sha256, opts) : { fault: 'STORED_COPY_UNREADABLE' })
     } catch { out.set(c.evidence_id, { fault: 'STORED_COPY_UNREADABLE' }) }
   }
   // fixed: download parallelism of a hand-started read-only run (a technical value, not an operational limit)
@@ -536,12 +564,21 @@ export async function readAll(p, q = query) {
     link[pr] = { shared, keys: k.keys, cases: cases.filter((c) => LINK_TYPES.includes(String(c.content_type).toLowerCase())),
       not_compared: cases.filter((c) => !LINK_TYPES.includes(String(c.content_type).toLowerCase())).map((c) => ({ key: linkKey(c), content_type: c.content_type })) }
   }
+  // pdf_cell_grid: per provider, its pinned PDF copies, the keys (drafts applied) and the page allowance
+  const pdf = {}, pdfUsed = new Set()
+  for (const pr of providers) {
+    const [{ keys: liveKeys, max_pages, copies }] = await q(pdfSql(p, pr))
+    if (!copies?.length) continue
+    const k = pdfKeys(liveKeys, overlay, { provider_id: pr })
+    for (const id of k.used) pdfUsed.add(id)
+    pdf[pr] = { copies, keys: k.keys, max_pages: Number(max_pages) }
+  }
   const cen = await q(centralSql(p))
   const central = { copies: cen.filter((r) => r.evidence_id).map(({ evidence_id, evidence_sha256, storage_path }) => ({ evidence_id, evidence_sha256, storage_path })),
     missing: cen.filter((r) => !r.evidence_id).map((r) => r.provider_id).sort() }
-  for (const id of linkUsed) if (!ids.includes(id)) ids.push(id)
+  for (const id of [...linkUsed, ...pdfUsed]) if (!ids.includes(id)) ids.push(id)
   ids.sort((a, b) => a - b)
-  return { bytes, central, link, set: { cohort: p.cohort, cutoff: p.cutoff, digest: set.digest, pins: Number(set.pins), copies: Number(set.copies),
+  return { bytes, central, link, pdf, set: { cohort: p.cohort, cutoff: p.cutoff, digest: set.digest, pins: Number(set.pins), copies: Number(set.copies),
       components: { linked: set.linked_digest, central_term: set.central_digest }, central_providers: Number(set.central_providers), central_copies: Number(set.central_copies) },
     unreadable: Number(set.without_text),
     overlay: { ids, digest: pinOf(overlay.filter((d) => ids.includes(d.id)).map((d) => [d.id, d.scope, d.provider_id, d.country_code, d.field, d.rule_key, d.value])) },
@@ -593,8 +630,25 @@ const linkFault = (pr, d) => ({ provider_id: pr, evidence_id: d.evidence_id, equ
 const notComparedOf = (read) => Object.entries(read.link ?? {}).flatMap(([pr, x]) => x.not_compared.map((n) => ({ provider_id: pr, ...n })))
   .sort((a, b) => (a.provider_id + a.key < b.provider_id + b.key ? -1 : 1))
 
+/** One provider's pdf_cell_grid cases: each pinned PDF's checked bytes read into positioned pages by the container's extraction. A copy whose bytes
+ *  fault, or that the extraction cannot read, has no case and is a run fault (PDF_PAGES_UNREADABLE). */
+async function pdfCases(x, fetchText, reader) {
+  const got = await fetchText(x.copies, undefined, { keep: true }), faults = [], cases = []
+  for (const c of x.copies) {
+    const b = got.get(c.evidence_id)
+    if (!b || b.fault || !b.bytes) { faults.push({ evidence_id: c.evidence_id, refusal: b?.fault ?? 'STORED_COPY_UNREADABLE' }); continue }
+    let doc
+    try { doc = await reader.positioned(b.bytes, x.max_pages) } catch { faults.push({ evidence_id: c.evidence_id, refusal: 'PDF_PAGES_UNREADABLE' }); continue }
+    cases.push({ evidence_id: c.evidence_id, evidence_sha256: c.evidence_sha256, sha256: c.evidence_sha256, doc_pages: doc.numPages, pages: doc.pages,
+      field: PDF_HARNESS.field, keys: x.keys, max_pages: x.max_pages })
+  }
+  return { cases, faults }
+}
+let pdfTool = null
+const pdfToolOf = async (given) => given ?? (pdfTool ??= await pdfReader())
+
 /** Seal the phase 4 pin from a read (each harness's own manifest inside; a byte harness's manifest per provider). */
-export async function buildPin(read, fetchText = fetchCopies) {
+export async function buildPin(read, fetchText = fetchCopies, { pdf: pdfGiven } = {}) {
   if (read.month.missing.length) throw Error(`month keys missing: ${read.month.missing.join(', ')}`)
   const manifests = {}, harnesses = {}
   for (const [h, x] of Object.entries(read.harness)) {
@@ -632,6 +686,20 @@ export async function buildPin(read, fetchText = fetchCopies) {
   }
   const lc = Object.values(link).reduce((s, x) => s + x.count, 0)
   harnesses.official_link_identity = { count: lc, manifest: Object.keys(link).length ? pinOf(link) : null, providers: link }
+  // pdf_cell_grid: per provider, the positioned pages of its checked PDFs, sealed in its manifest with the extractor's digest
+  const pdfParts = {}
+  if (Object.keys(read.pdf ?? {}).length) {
+    const reader = await pdfToolOf(pdfGiven)
+    for (const pr of Object.keys(read.pdf).sort()) {
+      const { cases, faults: f } = await pdfCases(read.pdf[pr], fetchText, reader)
+      faults.push(...f)
+      if (!cases.length) continue
+      manifests[`pdf_cell_grid@${pr}`] = await PDFGRID.pinManifest(cases, { T: reader.T, extractor: reader.extractor })
+      pdfParts[pr] = { count: cases.length, manifest: manifests[`pdf_cell_grid@${pr}`].digest }
+    }
+  }
+  const pc = Object.values(pdfParts).reduce((s, x) => s + x.count, 0)
+  harnesses.pdf_cell_grid = { count: pc, manifest: pc ? pinOf(pdfParts) : null, providers: pdfParts }
   faults.push(...await centralFaults(read, fetchText))
   const pin = seal({ format: PIN_FORMAT, set: read.set, overlay: read.overlay, month_keys: pinOf(read.month.keys), harnesses, unwired: UNWIRED,
     unwired_reasons: UNWIRED_REASONS, unreadable: read.unreadable, byte_faults: sortedFaults(faults),
@@ -650,7 +718,7 @@ export function checkPin(pin, read, setDigest) {
   return why
 }
 
-export async function runAll(pin, manifests, read, fetchText = fetchCopies) {
+export async function runAll(pin, manifests, read, fetchText = fetchCopies, { pdf: pdfGiven } = {}) {
   const results = {}
   for (const [h, x] of Object.entries(read.harness)) {
     if (!x.cases.length) { results[h] = { rows: [] }; continue }
@@ -705,6 +773,23 @@ export async function runAll(pin, manifests, read, fetchText = fetchCopies) {
       results.official_link_identity.rows.push(...rows, ...drift.filter((d) => d.refusal === 'LINK_CASE_NOT_IN_PIN').map((d) => linkFault(pr, d)))
     }
   }
+  // pdf_cell_grid on the same pages: the same providers as the pin, each behind its own manifest (extractor included)
+  results.pdf_cell_grid = { rows: [] }
+  const pdfHeld = Object.keys(pin.harnesses.pdf_cell_grid?.providers ?? {}), pdfNow = []
+  if (Object.keys(read.pdf ?? {}).length) {
+    const reader = await pdfToolOf(pdfGiven), { O } = await byteTools()
+    for (const pr of Object.keys(read.pdf).sort()) {
+      const { cases, faults: f } = await pdfCases(read.pdf[pr], fetchText, reader)
+      faults.push(...f)
+      if (!cases.length) continue
+      pdfNow.push(pr)
+      if (!pdfHeld.includes(pr)) return { notRun: `pdf_cell_grid: provider ${pr} has cases the pin does not hold` }
+      const r = await PDFGRID.runPinned(cases, { O, T: reader.T, pinned: manifests[`pdf_cell_grid@${pr}`] ?? null, extractor: reader.extractor })
+      if (r.status === 2) return { notRun: `pdf_cell_grid (${pr}): ${r.reason ?? r.error ?? 'NOT_RUN'}`, detail: { missing: r.missing, differs: r.differs } }
+      results.pdf_cell_grid.rows.push(...r.rows.map((row) => ({ ...row, provider_id: pr })))
+    }
+  }
+  if (pdfHeld.some((pr) => !pdfNow.includes(pr))) return { notRun: 'pdf_cell_grid: the pin holds providers this read has no cases for' }
   faults.push(...await centralFaults(read, fetchText))
   if (canon(sortedFaults(faults)) !== canon(pin.byte_faults ?? [])) return { notRun: 'the unreadable stored copies differ from the pin' }
   // a cohort provider whose rule yields no central copy is a run fault for the central join (never filled from an older page)
