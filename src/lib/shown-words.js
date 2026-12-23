@@ -23,6 +23,17 @@ const SHOWN = [
   [/Enrich fields/g, 'Field fill'],
   [/Enrichment plan/g, 'Field fill plan'],
   [/\benrichment plan/g, 'field fill plan'],
+  // CF-247 UI-V743-Wording (COORD-S1 release 148 item 3, exit criterion 5): the rest of the server's settings and job texts. The two outside
+  // names ("Apollo contact enrichment", "Licensed enrichment") are kept; a setting key (enrich.focus_top_n) is a code, not a word.
+  [/Enrichment coverage/g, 'Field fill coverage'],
+  [/\benrichment coverage/g, 'field fill coverage'],
+  [/Enrich items/g, 'Field fill items'],
+  [/\benrichment (queue|items|category)/g, 'field fill $1'],
+  [/source-backed enrichment/g, 'source-backed field fill'],
+  [/(?<![Cc]ontact |[Ll]icensed )(?<![\w.-])enrichment(?![\w.-])/g, 'field fill'],
+  [/(?<![Cc]ontact |[Ll]icensed )(?<![\w.-])Enrichment(?![\w.-])/g, 'Field fill'],
+  [/(?<![\w.-])enrich(?![\w.-])/g, 'fill'],
+  [/(?<![\w.-])Enrich(?![\w.-])/g, 'Fill'],
   [/\(adapter_title\)/g, '(title read by the reader)'],
   [/\bAn adapter\b/g, 'A reader'],
   [/\ban adapter\b/g, 'a reader'],

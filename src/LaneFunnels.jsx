@@ -7,6 +7,7 @@
 // Server: public.admin_lane_funnel_v1 (rank 3 and above, SELECT only, counted by job lane-funnel). Pause / resume / run now are the EXISTING audited control
 // public.admin_automation_control (PIM Admin and above, with a reason); nothing else here writes. Settings are listed with their range and last change and
 // are changed on Settings > Pipeline settings (Platform Admin, with a reason).
+import{shownWords}from'./lib/shown-words.js' // CF-247 UI-V743-Wording (release 148 item 3): server text in today's words
 import React,{useEffect,useRef,useState}from'react'
 import{RefreshCw}from'lucide-react'
 import{supabase}from'./lib/supabase'
@@ -85,12 +86,12 @@ function Jobs({lane,rank,busy,onControl,asAt}){
 function Settings({lane}){
   const sw=lane.switches||[],set=lane.settings||[]
   return <div className="lf-settings" data-lf-settings={lane.lane}>
-    {sw.length>0&&<ul className="lf-switches">{sw.map(s=><li key={s.key} data-lf-switch={s.key}><code>{s.key}</code> {s.on==null?<StatusChip tone="neutral" label="Unknown (not registered)"/>:<StatusChip tone={s.on?'success':'warning'} label={s.on?'On':'Off'}/>}{s.label&&<small> {s.label}</small>}</li>)}</ul>}
+    {sw.length>0&&<ul className="lf-switches">{sw.map(s=><li key={s.key} data-lf-switch={s.key}><code>{s.key}</code> {s.on==null?<StatusChip tone="neutral" label="Unknown (not registered)"/>:<StatusChip tone={s.on?'success':'warning'} label={s.on?'On':'Off'}/>}{s.label&&<small> {shownWords(s.label)}</small>}</li>)}</ul>}
     {set.length===0?<p className="sl-sub">No setting is registered for this lane under its key prefixes.</p>:
       <div className="cf-table-wrap lf-frame"><table className="cf-table lf-set-table"><thead><tr><th>Setting</th><th className="num">Value</th><th>Range</th><th>Unit</th><th>Used by</th><th>Last change</th></tr></thead>
-        <tbody>{set.map(s=><tr key={s.key} data-lf-setting={s.key}><td data-label="Setting"><strong>{s.label||s.key}</strong><br/><small><code>{s.key}</code></small></td>
+        <tbody>{set.map(s=><tr key={s.key} data-lf-setting={s.key}><td data-label="Setting"><strong>{shownWords(s.label||s.key)}</strong><br/><small><code>{s.key}</code></small></td>
           <td className="num" data-label="Value">{typeof s.value==='boolean'?(s.value?'on':'off'):Array.isArray(s.value)?`${s.value.length} listed`:String(s.value??'unknown')}</td>
-          <td data-label="Range">{s.min!=null||s.max!=null?`${s.min??'—'} to ${s.max??'—'}`:'—'}</td><td data-label="Unit">{s.unit||'—'}</td><td data-label="Used by"><small>{s.used_by||'—'}</small></td>
+          <td data-label="Range">{s.min!=null||s.max!=null?`${s.min??'—'} to ${s.max??'—'}`:'—'}</td><td data-label="Unit">{s.unit||'—'}</td><td data-label="Used by"><small>{shownWords(s.used_by||'—')}</small></td>
           <td data-label="Last change"><small>{s.updated_at?fmtDateTime(s.updated_at):'—'}{s.reason?` · ${s.reason}`:''}</small></td></tr>)}</tbody></table></div>}
     <p className="sl-sub">Change a value on <a className="cf-link" href={hrefFor('environment','settings')} data-lf-settings-link>Settings &rsaquo; Pipeline settings</a> (Platform Admin, with a reason; the change is logged).</p>
   </div>

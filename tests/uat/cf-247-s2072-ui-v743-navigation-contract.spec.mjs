@@ -1,7 +1,8 @@
 // Guards: UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42 AEDT, admin #3876; UNTETHER-01 release 50; contract admin #3897): the menu follows the
 // v7.4.3 flow (Catalogue, Sources, Readers, Admission, Operations), every kept page keeps its key, slug and role floor, every address of the retired
 // Layer 2/3 page opens the page its tab moved to, and no retired word ("Layer 2/3", "Layer 3", "Build & enrich", "Enrich fields", "Enrichment plan",
-// "Adapter builder", "Build adapter") is drawn by a reachable screen.
+// "Adapter builder", "Build adapter") is drawn by a reachable screen. UI-V743-Wording (COORD-S1 release 148 item 3; UNTETHER-01 §8 exit criterion 5): no
+// "Adapter" is drawn either, and the settings and job texts the server sends are drawn through shownWords.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -120,4 +121,43 @@ test('no pipeline "Enrich" is drawn: only the three names in Amendment 2 remain'
   expect(hits).toEqual([])
   const cc = fs.readFileSync('src/CatalogueColumns.jsx', 'utf8')
   expect(cc).toContain('{shownWords(groupHeading(screen, g))}'); expect(cc).toContain('<span>{shownWords(c.label)}</span>')
+})
+
+// UI-V743-Wording (COORD-S1 release 148 item 3, UNTETHER-01 §8 exit criterion 5): "Adapter" is not drawn. Identifiers (adapter_state, data-adapter-*,
+// AdaptersWorkspace) are not words on a screen; a literal drawn through shownWords is checked as shownWords draws it.
+test('no "Adapter" is drawn by a reachable screen', () => {
+  const hits = [], RX = /(?<![\w-])[Aa]dapters?(?![\w-])/
+  for (const f of walk('src').filter((f) => /\.(jsx?|tsx?)$/.test(f)).map((f) => f.split(path.sep).join('/'))) {
+    if (NOT_SCREENS.has(f) || f === 'src/lib/shown-words.js') continue
+    const src = fs.readFileSync(f, 'utf8'), rewords = REWORDED_DATA.has(f) || /import ?\{[^}]*\bshownWords\b[^}]*\} ?from/.test(src)
+    for (const line of stripComments(src).split('\n')) {
+      for (const m of line.matchAll(/(?<![\w-])[Aa]dapters?(?![\w-])/g)) {
+        const e = enclosing(line, m.index), t = e?.t
+        if (t == null || !/ /.test(t.trim()) || /;|=>| = |\w\.\w/.test(t)) continue
+        if (RX.test(e.jsx || !rewords ? t : shownWords(t))) hits.push(`${f}: ${t.slice(0, 120)}`)
+      }
+    }
+  }
+  expect(hits).toEqual([])
+})
+
+// Texts of the kinds the server sends for settings and scheduled jobs (labels, help, used-by lines, job descriptions), as read on 24 Dec 2026.
+const SERVER_TEXTS = ['Adapter status', 'Layer 2/3 › Universities', 'Layer 3 AI validation', 'Enrichment coverage snapshot', 'Hourly snapshot of enrichment coverage.',
+  'Every 15 minutes: gives each enrichment queue a state', 'Enrich items skipped because the course is locked', 'Target T4: futile enrichment items a day',
+  'The enrichment category each lane belongs to', 'eligible for source-backed enrichment', 'universities waiting to admit or enrich every field']
+test('settings and job texts from the server are drawn in today\'s words; the outside names and setting keys stay', () => {
+  for (const t of SERVER_TEXTS) expect(shownWords(t), t).not.toMatch(/Layer 2\/3|Layer 3|(?<![\w.-])[Ee]nrich(?:ment)?(?![\w.-])|(?<![\w-])[Aa]dapters?(?![\w-])/)
+  for (const t of ['Apollo contact enrichment', 'Licensed enrichment', 'Enriched description', 'enrich.focus_top_n']) expect(shownWords(t)).toBe(t)
+  const draws = {
+    'src/SettingsRegister.jsx': ['<strong>{shownWords(s.label)}</strong>', '<small>{shownWords(s.help)}</small>', "Used by: {shownWords(s.used_by||'—')}", 'label:shownWords(x.label)'],
+    'src/Toolsets.jsx': ['<strong>{shownWords(s.label)}</strong>', '{shownWords(s.help)}'],
+    'src/ui-v1/KeyControls.jsx': ['<strong>{shownWords(s.label)}</strong>', '{shownWords(s.help)}'],
+    'src/LaneFunnels.jsx': ['{shownWords(s.label||s.key)}', "{shownWords(s.used_by||'—')}"],
+    'src/EngineControl.jsx': ['<strong>{shownWords(x.label)}</strong>', '{shownWords(x.help)}'],
+    'src/SettingsBackup.jsx': ['{shownWords(s.label||s.key)}', '{shownWords(s.section||s.toolset_key)}'],
+    'src/ui-v1/AutomationsView.jsx': ['{shownWords(j.label||j.job)}', '{shownWords(d.label)}', '{shownWords(d.what)}', 'export const plainDescription=t=>shownWords('],
+    'src/Progress.jsx': ['{shownWords(j.description)}', '{shownWords(x.what)}', '{shownWords(g.label)}'],
+    'src/AutomationProgress.jsx': ['{shownWords(t.title)}', '{shownWords(a.label)}'],
+  }
+  for (const [f, list] of Object.entries(draws)) { const src = fs.readFileSync(f, 'utf8'); for (const d of list) expect(src, `${f} ${d}`).toContain(d) }
 })

@@ -2,6 +2,7 @@
 // titles. Everything else stays in Advanced System Keys. The values come from the live settings (public.admin_toolsets_read); a change goes through the
 // same governed write the rest of Settings uses (admin_toolsets_write 'setting', with a reason of 4 or more characters, logged). No value is written here:
 // the list below only names WHICH existing settings are shown first (toolset and key), and the title, range and unit come from the database.
+import { shownWords } from '../lib/shown-words.js' // CF-247 UI-V743-Wording (release 148 item 3): server text in today's words
 import { useEffect, useState } from 'react'
 import './tokens.css'
 import './ui-kit.css'
@@ -25,7 +26,7 @@ function Row({ s, can, onSave }) {
   const valid = yn || (Number.isFinite(n) && v !== '' && (s.min == null || n >= Number(s.min)) && (s.max == null || n <= Number(s.max)))
   const go = async () => { setBusy(true); setErr(''); try { await onSave(s, yn ? v === 'true' : n, reason.trim()); setReason('') } catch (e) { setErr(e.message || 'The change was not saved.') } finally { setBusy(false) } }
   return <div className="ui-keyrow" data-key-control={`${s.toolset}.${s.key}`}>
-    <div><strong>{s.label}</strong>{s.help && <div className="ui-note">{s.help}</div>}<div className="ui-note">{s.toolset}.{s.key}{s.min != null && s.max != null ? ` · between ${s.min} and ${s.max}` : ''}{s.unit ? ` · ${s.unit}` : ''}</div></div>
+    <div><strong>{shownWords(s.label)}</strong>{s.help && <div className="ui-note">{shownWords(s.help)}</div>}<div className="ui-note">{s.toolset}.{s.key}{s.min != null && s.max != null ? ` · between ${s.min} and ${s.max}` : ''}{s.unit ? ` · ${s.unit}` : ''}</div></div>
     <div className="ui-keyedit">
       {yn ? <select className="ui-input" value={v} disabled={!can} aria-label={s.label} onChange={e => setV(e.target.value)}><option value="true">On</option><option value="false">Off</option></select>
         : <input className="ui-input" type="number" value={v} disabled={!can} aria-label={s.label} onChange={e => setV(e.target.value)} />}

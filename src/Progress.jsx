@@ -63,7 +63,7 @@ function Overview({group,setGroup,onError,part='operations'}){
   const budget=<section className="m-panel" aria-label="Firecrawl and AI today" data-progress-budget>
         <h3 className="sl-h4">Firecrawl and AI today</h3>
         <div className="cf-table-wrap"><table className="cf-table"><thead><tr><th>Purpose</th><th className="num">Used</th><th className="num">Share</th><th className="num">Refused</th></tr></thead><tbody>
-          {(b.groups||[]).map(g=><tr key={g.group} data-progress-share={g.group}><td>{g.label}</td><td className="num">{fmtNumber(Math.round(g.used))}</td>
+          {(b.groups||[]).map(g=><tr key={g.group} data-progress-share={g.group}><td>{shownWords(g.label)}</td><td className="num">{fmtNumber(Math.round(g.used))}</td>
             <td className="num"><StatusChip tone={Number(g.used)>=Number(g.share)?'danger':Number(g.used)>=0.8*Number(g.share)?'warning':'success'} label={`${pctText(g.used,g.share)} of ${fmtNumber(g.share)}`}/></td><td className="num">{fmtNumber(g.refused)}</td></tr>)}
           {(d.ai_today||[]).map(a=><tr key={a.use} data-progress-ai={a.use}><td>AI: {a.label}</td><td className="num">US${Number(a.spent||0).toFixed(2)}</td><td className="num">guard US${a.guard}</td><td className="num">—</td></tr>)}
         </tbody></table></div>
@@ -84,7 +84,7 @@ function Overview({group,setGroup,onError,part='operations'}){
     <section className="m-panel" aria-label="Needs attention" data-progress-needs>
       <h3 className="sl-h4">Needs attention</h3>
       <SnapshotStamp meta={d.notices_snapshot} label="Notices checked" what="progress-notices"/>
-      {needs.length===0?<Empty text="Nothing needs attention."/>:<ul className="pg-needs">{needs.map(n=><li key={n.key} className={`tone-${n.tone}`} data-progress-need={n.key}><AlertTriangle size={14} aria-hidden/><div><strong>{n.href?<a className="cf-link" href={n.href}>{n.title}</a>:n.title}</strong>{n.hint&&<small>{n.hint}</small>}</div></li>)}</ul>}
+      {needs.length===0?<Empty text="Nothing needs attention."/>:<ul className="pg-needs">{needs.map(n=><li key={n.key} className={`tone-${n.tone}`} data-progress-need={n.key}><AlertTriangle size={14} aria-hidden/><div><strong>{n.href?<a className="cf-link" href={n.href}>{shownWords(n.title)}</a>:n.title}</strong>{n.hint&&<small>{n.hint}</small>}</div></li>)}</ul>}
     </section>
     <section className="m-panel" aria-label="Journey stages" data-progress-stages>
       <h3 className="sl-h4">Where the universities are</h3>
@@ -142,7 +142,7 @@ function SelectedJourney({id,onClose,onChanged}){
       <div className="pg-bar"><h3 className="pg-sel-title">{j.name}</h3><span className="pg-spacer"/><Button compact onClick={onClose}>Close</Button></div>
       <p className="sd-desc">{[GROUP_LABEL[j.grp||''],j.country,`${fmtNumber(n.courses||0)} courses`,STAGE_NAME[j.stage]||j.stage,j.auto_admitted?'admitted automatically':null].filter(Boolean).join(' · ')}</p>
       <StagePills stage={j.stage} held={j.status==='stopped'}/>
-      <ol className="pg-steps" data-progress-steps>{(j.steps||[]).map((s,i)=><li key={i}><strong>{STAGE_NAME[s.stage]||s.stage}</strong> <small className="sl-sub">{fmtDateTime(s.from)}{s.to&&s.to!==s.from?` – ${fmtDateTime(s.to)}`:''}</small>{s.note&&<div className="sd-desc">{s.note}</div>}</li>)}
+      <ol className="pg-steps" data-progress-steps>{(j.steps||[]).map((s,i)=><li key={i}><strong>{STAGE_NAME[s.stage]||s.stage}</strong> <small className="sl-sub">{fmtDateTime(s.from)}{s.to&&s.to!==s.from?` – ${fmtDateTime(s.to)}`:''}</small>{s.note&&<div className="sd-desc">{shownWords(s.note)}</div>}</li>)}
         <li><strong>Now</strong> <small className="sl-sub">{fieldsText(n)}</small><div className="sd-desc">Scholarships: {schText({facts:n,waiting_ai:j.waiting_ai,sch_searched:Boolean(j.sch_status)})}.{j.status==='stopped'&&j.stop_reason?` Stopped: ${heldText(j.stop_reason)[0]}. ${heldText(j.stop_reason)[1]}`:''}</div></li></ol>
     </div>
     <div className="pg-sel-actions" data-progress-actions>
@@ -203,7 +203,7 @@ function JobUnis({job,stage}){
   if(!u.length)return <Empty text="This job works on the platform as a whole, not on particular universities."/>
   return <>{d.fallback&&<p className="sd-desc" data-progress-unis-fallback>Nothing for a particular university in the last hour. The universities now at this stage of the journey ({stage}):</p>}<table className="cf-table pg-unis" data-progress-unis={job}><thead><tr><th>University</th><th>Where it is</th><th>What this job did for it</th><th/></tr></thead><tbody>
     {u.map(x=><tr key={x.provider_id} data-progress-uni={x.provider_id}><td><strong>{x.name}</strong><br/><small className="sl-sub">{x.country}</small></td>
-      <td>{x.stage?<StagePills stage={x.stage}/>:'Not in onboarding'}</td><td>{x.what}</td>
+      <td>{x.stage?<StagePills stage={x.stage}/>:'Not in onboarding'}</td><td>{shownWords(x.what)}</td>
       <td>{x.onboarding_id&&<a className="cf-link" href={hrefFor('layer2','operations',{view:'journeys',id:x.onboarding_id,group:'all'})} data-progress-open-journey>Open journey →</a>}</td></tr>)}
   </tbody></table></>
 }
@@ -260,7 +260,7 @@ export function Running({rank,onError}){
           {d.can_manage&&<td className="tm-actions">{j.active?<Button compact disabled={busy} onClick={()=>control(j.job,'pause',`Pause the schedule of "${j.label||j.job}"? The run in progress finishes.`)}>Pause</Button>:<Button compact disabled={busy} onClick={()=>control(j.job,'resume',`Resume the schedule of "${j.label||j.job}"?`)}>Resume</Button>}
             <Button compact disabled={busy} onClick={()=>control(j.job,'run_now',`Run "${j.label||j.job}" once more now?`)}>Run now</Button></td>}
         </tr>
-        {isOpen&&<tr className="pg-expand"><td colSpan={d.can_manage?7:6}>{j.description&&<p className="sd-desc">{j.description}</p>}<JobUnis job={j.job} stage={j.stage}/></td></tr>}</React.Fragment>})}
+        {isOpen&&<tr className="pg-expand"><td colSpan={d.can_manage?7:6}>{j.description&&<p className="sd-desc">{shownWords(j.description)}</p>}<JobUnis job={j.job} stage={j.stage}/></td></tr>}</React.Fragment>})}
     </tbody></table></div>
     {(d.worker_errors||[]).length>0&&<section className="m-panel" data-worker-errors>
       <h3 className="sl-h4">Workers sending back errors</h3>

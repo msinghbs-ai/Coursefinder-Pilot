@@ -1,3 +1,4 @@
+import { shownWords } from './lib/shown-words.js' // CF-247 UI-V743-Wording (release 148 item 3): server text in today's words
 import React, { useEffect, useRef, useState } from 'react'
 import { Button, Loading, Metric, SectionTitle, StatusChip, fmtDateTime, fmtMoney, fmtNumber } from './ui-kit'
 import { hrefFor } from './nav-map'
@@ -165,7 +166,7 @@ export default function AutomationProgress({ rank = 0, client }) {
         <div className="intake-table-scroll"><table className="cf-table ap-table" data-testid="ap-observer">
           <thead><tr><th>Stage</th><th>Eligible</th><th>Processed or checked</th><th>Created or passed</th><th>Why zero</th><th>Stalled</th><th>Issue</th><th>Read</th></tr></thead>
           <tbody>{(s.observer?.transitions || []).map(t => <tr key={t.key} data-transition={t.key} data-stalled={t.stalled ? 'yes' : 'no'}>
-            <td>{t.title}</td><td>{n(t.eligible)}</td><td>{n(t.processed)}</td><td>{n(t.created)}</td><td>{t.zero_reason ? words(t.zero_reason) : (t.measure_error || '')}</td>
+            <td>{shownWords(t.title)}</td><td>{n(t.eligible)}</td><td>{n(t.processed)}</td><td>{n(t.created)}</td><td>{t.zero_reason ? words(t.zero_reason) : (t.measure_error || '')}</td>
             <td>{t.stalled ? `Yes, since ${fmtDateTime(t.stalled_since)}` : 'No'}</td><td>{t.issue || 'none'}</td><td>{when(t.measured_at)}</td></tr>)}
             {!(s.observer?.transitions || []).length && <tr><td colSpan={8}>Not read yet: the observer reads the intake chain at its next run.</td></tr>}</tbody></table></div>
       </section>
@@ -180,14 +181,14 @@ export default function AutomationProgress({ rank = 0, client }) {
       </div>
       <section className="ap-block" data-testid="ap-controls-settings" aria-label="Controls and settings">
         <h4>Controls and settings</h4>
-        <dl className="ap-facts">{summariseControls(s).map(r => <div key={r.label} data-held={r.held ? 'yes' : 'no'}><dt>{r.label}</dt><dd>{r.value}</dd></div>)}</dl>
+        <dl className="ap-facts">{summariseControls(s).map(r => <div key={r.label} data-held={r.held ? 'yes' : 'no'}><dt>{shownWords(r.label)}</dt><dd>{r.value}</dd></div>)}</dl>
         <p className="ap-note">These values are set in Settings with a reason and shown here as read; nothing on this screen changes them. <a className="cf-link" href={hrefFor('environment')}>Open Settings</a></p>
       </section>
       {!c.can_pause_resume && <p className="ap-note">Read only: Pause and Resume are for the {c.control_rank >= 6 ? 'Platform Admin' : 'PIM Admin'} and above, through the existing Automations control.</p>}
       <section className="ap-block" aria-label="Alerts">
         <h4>Alerts</h4>
         <ul className="ap-alerts">{alerts.map(a => <li key={a.code} data-alert={a.code} data-tripped={a.tripped ? 'yes' : 'no'}>
-          <StatusChip value={a.tripped ? 'raised' : 'clear'} tone={a.tripped ? 'danger' : 'success'} label={a.tripped ? 'Raised' : 'Clear'}/> <strong>{a.label}</strong>
+          <StatusChip value={a.tripped ? 'raised' : 'clear'} tone={a.tripped ? 'danger' : 'success'} label={a.tripped ? 'Raised' : 'Clear'}/> <strong>{shownWords(a.label)}</strong>
           {a.tripped && <> · {n(a.affected)} affected · last successful stage: {a.last_success_stage} · next action: {a.next_action}</>}
           {a.code === 'repeated_deterministic' && a.evidence && <small data-testid="ap-repeats"> · confirmed {n(a.evidence.confirmed)} · excluded: setting change {n(a.evidence.excluded_setting_change)}, reader revision {n(a.evidence.excluded_reader_revision)}, source update {n(a.evidence.excluded_source_update)} · unverified repeats {n(a.evidence.unverified_repeat)} (diagnostic, not raised)</small>}
           {a.fingerprint && <small> · raised by the {a.raised_by} as {a.fingerprint}{a.issue ? ` (${a.issue.ref}${a.issue.cleared ? ', condition cleared' : ''})` : ''}</small>}

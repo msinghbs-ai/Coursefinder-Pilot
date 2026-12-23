@@ -193,7 +193,7 @@ function Settings({title,t,rows,can,write}){
     <div className="cf-table-wrap"><table className="cf-table"><thead><tr><th>Setting</th><th>Value</th><th>Last change</th></tr></thead><tbody>
       {rows.map(s=>{const shown=s.kind==='list'?(s.value||[]).join(', '):String(s.value??'');const v=vals[s.key]??shown;const changed=String(v)!==shown
         const value=s.kind==='list'?v.split(',').map(x=>x.trim()).filter(Boolean):s.kind==='boolean'?v==='true':v
-        return <tr key={s.key} data-toolset-setting={`${t.key}.${s.key}`}><td><strong>{s.label}</strong><small className="sl-sub">{s.help}</small></td>
+        return <tr key={s.key} data-toolset-setting={`${t.key}.${s.key}`}><td><strong>{shownWords(s.label)}</strong><small className="sl-sub">{shownWords(s.help)}</small></td>
           <td><span className="sl-val tn-val">{s.kind==='boolean'?<select aria-label={s.label} value={v} disabled={!can} onChange={e=>setVals(x=>({...x,[s.key]:e.target.value}))}><option value="true">Yes</option><option value="false">No</option></select>
             :<input aria-label={s.label} className={s.kind==='number'?'':'tn-wide'} inputMode={s.kind==='number'?'decimal':'text'} value={v} disabled={!can} onChange={e=>setVals(x=>({...x,[s.key]:e.target.value}))}/>}
             <small>{s.kind==='text'?'':s.unit}{s.kind==='number'&&s.min!=null?` (${fmtNumber(s.min)} to ${fmtNumber(s.max)})`:''}</small>
