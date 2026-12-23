@@ -78,5 +78,5 @@ begin
   -- (4)
   if security.coverage_completeness_state('other_year') <> 'stale' or security.coverage_completeness_state('undated') <> 'ambiguous' then
     raise exception '(4) the completeness state map'; end if;
-  raise notice 'CF-DBTEST-PASSED s2168 %', r;
+  raise exception 'CF-DBTEST-PASSED s2168: %', r;
 end $t$;
