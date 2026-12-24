@@ -274,6 +274,28 @@ create table catalogue.courses (
   CHECK (((study_load_source IS NULL) OR (study_load_source = ANY (ARRAY['register'::text, 'provider_page'::text, 'manual'::text]))))
 );
 CREATE UNIQUE INDEX courses_provider_code_version_idx ON catalogue.courses USING btree (provider_id, COALESCE(course_code, stable_key), COALESCE(source_version, ''::text));
+create table catalogue.entry_course_links (
+  id uuid default gen_random_uuid() not null,
+  provider_id uuid not null,
+  label_key text not null,
+  course_label text not null,
+  course_id uuid,
+  state text not null,
+  method text not null,
+  cricos_code text,
+  candidates jsonb default '[]'::jsonb not null,
+  evidence jsonb default '{}'::jsonb not null,
+  reason text,
+  decided_by uuid,
+  decided_at timestamp with time zone,
+  created_at timestamp with time zone default now() not null,
+  updated_at timestamp with time zone default now() not null,
+  CHECK (((state <> 'confirmed'::text) OR (course_id IS NOT NULL))),
+  CHECK ((method = ANY (ARRAY['cricos'::text, 'title'::text, 'person'::text, 'none'::text]))),
+  PRIMARY KEY (id),
+  UNIQUE (provider_id, label_key),
+  CHECK ((state = ANY (ARRAY['confirmed'::text, 'unresolved'::text, 'rejected'::text])))
+);
 create table catalogue.provider_accreditations (
   id uuid default gen_random_uuid() not null,
   provider_id uuid not null,
@@ -413,6 +435,37 @@ create table catalogue.provider_outcomes (
   CHECK ((status = ANY (ARRAY['current'::text, 'superseded'::text, 'withdrawn'::text, 'review'::text])))
 );
 CREATE UNIQUE INDEX uq_provider_outcome_observation ON catalogue.provider_outcomes USING btree (provider_id, survey_id, metric_id, COALESCE(external_study_area_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(study_level_id, '00000000-0000-0000-0000-000000000000'::uuid), audience, source_cohort_code, collection_year_from, collection_year_to, source_id);
+create table catalogue.provider_qualification_requirements (
+  id uuid default gen_random_uuid() not null,
+  provider_id uuid not null,
+  qualification_code text not null,
+  qualification_label text not null,
+  applicability text not null,
+  applicable_countries text[] default '{}'::text[] not null,
+  level_label text,
+  study_level_id uuid,
+  min_grade text,
+  min_value numeric,
+  grade_scale text default 'none'::text not null,
+  conditions jsonb default '{}'::jsonb not null,
+  quote text not null,
+  source_url text,
+  source_id uuid,
+  evidence_id uuid,
+  content_hash text,
+  run_id uuid,
+  confidence numeric,
+  status text default 'proposed'::text not null,
+  status_reason text,
+  provenance jsonb default '{}'::jsonb not null,
+  created_at timestamp with time zone default now() not null,
+  updated_at timestamp with time zone default now() not null,
+  course_label text,
+  course_id uuid,
+  CHECK ((applicability = ANY (ARRAY['global'::text, 'countries'::text, 'unresolved'::text]))),
+  PRIMARY KEY (id),
+  CHECK ((status = ANY (ARRAY['proposed'::text, 'active'::text, 'inactive'::text, 'superseded'::text])))
+);
 create table catalogue.provider_registrations (
   id uuid default extensions.gen_random_uuid() not null,
   provider_id uuid not null,
@@ -514,6 +567,58 @@ create table pipeline.admit_ready_items (
   CHECK ((source = ANY (ARRAY['candidate'::text, 'proved_row'::text]))),
   UNIQUE (source, source_row_id),
   CHECK ((state = ANY (ARRAY['ready'::text, 'claimed'::text, 'waiting_proof'::text, 'written'::text, 'held'::text, 'judged'::text, 'already_filled'::text, 'not_lacking'::text])))
+);
+create sequence pipeline.aer_matrix_machine_admissions_id_seq;
+create table pipeline.aer_matrix_machine_admissions (
+  id bigint default nextval('pipeline.aer_matrix_machine_admissions_id_seq'::regclass) not null,
+  review_item_id uuid not null,
+  provider_id uuid,
+  run_id uuid,
+  mode text not null,
+  outcome text not null,
+  rule text default 'aer-matrix-machine-v1'::text not null,
+  reason_code text,
+  reason text,
+  checks jsonb default '{}'::jsonb not null,
+  rows_admitted integer,
+  decision_id uuid,
+  actor uuid,
+  withdrawn_at timestamp with time zone,
+  withdrawn_reason text,
+  created_at timestamp with time zone default now() not null,
+  updated_at timestamp with time zone default now() not null,
+  CHECK ((mode = ANY (ARRAY['shadow'::text, 'admit'::text]))),
+  CHECK ((outcome = ANY (ARRAY['would_admit'::text, 'admitted'::text, 'declined'::text, 'audit_sample'::text, 'withdrawn'::text]))),
+  PRIMARY KEY (id)
+);
+CREATE UNIQUE INDEX aer_matrix_machine_admissions_shadow_uq ON pipeline.aer_matrix_machine_admissions USING btree (review_item_id) WHERE (mode = 'shadow'::text);
+create sequence pipeline.aer_matrix_machine_validations_id_seq;
+create table pipeline.aer_matrix_machine_validations (
+  id bigint default nextval('pipeline.aer_matrix_machine_validations_id_seq'::regclass) not null,
+  validated_at timestamp with time zone default now() not null,
+  passed boolean not null,
+  detail jsonb default '{}'::jsonb not null,
+  validated_by uuid,
+  PRIMARY KEY (id)
+);
+create sequence pipeline.aer_source_attachments_id_seq;
+create table pipeline.aer_source_attachments (
+  id bigint default nextval('pipeline.aer_source_attachments_id_seq'::regclass) not null,
+  source_id uuid not null,
+  provider_id uuid not null,
+  how text not null,
+  classes text[] not null,
+  reason text not null,
+  ownership jsonb default '{}'::jsonb not null,
+  reused text,
+  content_hash text,
+  storage_path text,
+  attached_by uuid,
+  at timestamp with time zone default now() not null,
+  completed_at timestamp with time zone,
+  CHECK (((cardinality(classes) > 0) AND (classes <@ ARRAY['country_table'::text, 'international_qualification'::text, 'national_qualification'::text, 'undergraduate'::text, 'postgraduate'::text, 'course_specific'::text]))),
+  CHECK ((how = ANY (ARRAY['url'::text, 'pdf_upload'::text]))),
+  PRIMARY KEY (id)
 );
 create table pipeline.brain_gap_progress (
   gap_id bigint not null,
@@ -907,6 +1012,54 @@ create table pipeline.entity_completeness (
   CHECK ((scope_version > 0)),
   CHECK ((target_mask > 0))
 );
+create table pipeline.entry_matrix_runs (
+  id uuid default gen_random_uuid() not null,
+  provider_id uuid not null,
+  source_id uuid not null,
+  content_hash text not null,
+  state text default 'queued'::text not null,
+  attempts integer default 0 not null,
+  leased_until timestamp with time zone,
+  model_code text,
+  slices integer,
+  rows_admitted integer,
+  rows_dropped integer,
+  result jsonb,
+  cost_usd numeric default 0 not null,
+  error text,
+  review_item_id uuid,
+  created_at timestamp with time zone default now() not null,
+  done_at timestamp with time zone,
+  updated_at timestamp with time zone default now() not null,
+  previous_results jsonb default '[]'::jsonb not null,
+  PRIMARY KEY (id),
+  UNIQUE (source_id, content_hash),
+  CHECK ((state = ANY (ARRAY['queued'::text, 'leased'::text, 'done'::text, 'failed'::text])))
+);
+create table pipeline.entry_matrix_sources (
+  id uuid default gen_random_uuid() not null,
+  provider_id uuid not null,
+  url text not null,
+  title text,
+  rank integer default 1 not null,
+  found_via text not null,
+  status text default 'found'::text not null,
+  read_via text,
+  http_status integer,
+  evidence_id uuid,
+  content_hash text,
+  attempts integer default 0 not null,
+  read_at timestamp with time zone,
+  error text,
+  created_at timestamp with time zone default now() not null,
+  updated_at timestamp with time zone default now() not null,
+  CHECK ((found_via = ANY (ARRAY['search'::text, 'manual'::text]))),
+  PRIMARY KEY (id),
+  UNIQUE (provider_id, url),
+  CHECK ((read_via = ANY (ARRAY['stored'::text, 'direct'::text, 'firecrawl'::text]))),
+  CHECK ((status = ANY (ARRAY['found'::text, 'reading'::text, 'read'::text, 'failed'::text, 'robots_disallowed'::text, 'pdf_step_b'::text, 'inactive'::text]))),
+  CHECK ((url ~ '^https?://'::text))
+);
 create table pipeline.evidence_artifacts (
   id uuid default extensions.gen_random_uuid() not null,
   entity_id uuid,
@@ -1145,6 +1298,24 @@ create table pipeline.layer4_block_decisions (
   CHECK ((event_type = ANY (ARRAY['block'::text, 'unblock'::text]))),
   PRIMARY KEY (id),
   CHECK ((length(TRIM(BOTH FROM reason_code)) >= 3))
+);
+create table pipeline.layer4_decisions (
+  id uuid default gen_random_uuid() not null,
+  review_item_id uuid not null,
+  action text not null,
+  actor_id uuid not null,
+  reason text not null,
+  before_value jsonb,
+  proposed_value jsonb,
+  final_value jsonb,
+  evidence_id uuid,
+  layer2_state jsonb default '{}'::jsonb not null,
+  layer3_state jsonb default '{}'::jsonb not null,
+  scalar_resolution_id uuid,
+  change_control_ref text not null,
+  created_at timestamp with time zone default now() not null,
+  CHECK ((action = ANY (ARRAY['approve'::text, 'edit_and_approve'::text, 'reject'::text, 'request_more_evidence'::text, 'return_layer2'::text, 'return_layer3'::text, 'merge_existing'::text, 'accept_incoming'::text, 'keep_existing'::text, 'keep_separate'::text, 'map_provider_apply'::text, 'reject_import'::text]))),
+  PRIMARY KEY (id)
 );
 create table pipeline.layer4_review_items (
   id uuid default gen_random_uuid() not null,
@@ -1605,6 +1776,20 @@ create table pipeline.refresh_revisions (
   acknowledged_at timestamp with time zone,
   PRIMARY KEY (course_id, projection_contract, scope_key, input_revision),
   CHECK ((state = ANY (ARRAY['pending'::text, 'acknowledged'::text])))
+);
+create table pipeline.search_refresh_signals (
+  id uuid default gen_random_uuid() not null,
+  entity_type text not null,
+  entity_id uuid not null,
+  review_decision_id uuid not null,
+  reason text not null,
+  status text default 'queued'::text not null,
+  change_control_ref text default 'CF-CHG-20260825-038'::text not null,
+  created_at timestamp with time zone default now() not null,
+  completed_at timestamp with time zone,
+  PRIMARY KEY (id),
+  UNIQUE (review_decision_id),
+  CHECK ((status = ANY (ARRAY['queued'::text, 'processing'::text, 'completed'::text, 'cancelled'::text, 'blocked'::text])))
 );
 create table pipeline.sources (
   id uuid default extensions.gen_random_uuid() not null,
