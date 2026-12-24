@@ -30,7 +30,6 @@ create function fx.drain(p text, j text) returns int language plpgsql as $$
 declare r jsonb; n int := 0; begin
   loop r := security.d74_intake_batch_v1(fx.id(p), fx.id(j), fx.yr(), 200); exit when r->>'state' = 'done' and coalesce(r->>'written', '0') = '0' and r->>'batch' is null or n >= 9; n := n + 1; end loop; return n; end $$;
 
-\if :d74
 select fx.many('p1', 'j1');
 select fx.is('T10.1 D74 finishes the job in batches', (fx.drain('p1', 'j1') between 3 and 8)::text, 'true');
 select fx.is('T10.2 499 reach their own outcome and the malformed one is held once', fx.outcomes('p1'),
@@ -41,7 +40,6 @@ create table fx.before as select fx.outcomes('p1') o, (select count(*) from pipe
 select fx.drain('p1', 'j1');
 select fx.is('T10.3 the whole job again: no page is written or judged twice', (select (o = fx.outcomes('p1') and e = (select count(*) from pipeline.admin_control_events))::text from fx.before), 'true');
 
-\endif
 -- Admit now reads the same kind of job in one step: 500 good pages, one of them made malformed
 create function fx.now(p text, j text) returns text language plpgsql as $$
 begin return security.reader_job_admit_intakes_v1(fx.id(j))->>'counts'; exception when others then return 'the job failed: ' || split_part(sqlerrm, ':', 1); end $$;
