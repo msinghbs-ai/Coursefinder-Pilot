@@ -35,12 +35,8 @@ select fx.is('GATE-01.5 a version cannot switch off the stored copy, link or quo
   (select string_agg(reason, ', ' order by e.source_url) from security.d74_intake_proofs_v1(fx.id('p2'), fx.id('j3'), fx.yr()) r join pipeline.evidence_artifacts e on e.id = r.evidence_id),
   'RETAINED_HASH_MISMATCH, OFFICIAL_COURSE_BINDING_MISSING, QUOTE_NOT_ON_PAGE');
 
--- the roll-back as main has it, or fenced by the version it leaves (proposed-sql/gate-05-rollback-expected-version.sql)
-\if :fenced
-  create function fx.rollback() returns jsonb language sql as $$ select security.mapping_module_rollback_v2(fx.id('p1'), 'intakes', 2, 'fixture') $$;
-\else
-  create function fx.rollback() returns jsonb language sql as $$ select security.mapping_module_rollback_v1(fx.id('p1'), 'intakes', 'fixture') $$;
-\endif
+-- the roll-back names the version it leaves (s2180, security.mapping_module_rollback_v2)
+create function fx.rollback() returns jsonb language sql as $$ select security.mapping_module_rollback_v2(fx.id('p1'), 'intakes', 2, 'fixture') $$;
 -- GATE-05: switch to version 2, write with it, then roll back
 create table fx.before as select security.mapping_module_digest_v1(fx.id('p1'), 1, 'intakes') digest;
 select fx.is('GATE-05.1 a qualified version is switched on', fx.switch('p1', 'intakes', 2)->>'activated', 'true');
@@ -60,12 +56,6 @@ select fx.is('GATE-05.5 and cannot be edited', fx.err('update pipeline.mapping_m
 select fx.is('GATE-05.6 the version rolled back from no longer writes', (fx.write('p1', 'j2'))->>'reason', 'MAPPING_VERSION_NOT_QUALIFIED');
 select fx.is('GATE-05.6 a replay with the restored version writes nothing twice', (fx.write('p1', 'j1'))->>'written', '0');
 -- the roll-back's answer is lost and the same call is sent again
-\if :fenced
-  select fx.is('GATE-05.7 the same roll-back sent again is refused', fx.rollback()->>'refused', 'ACTIVE_VERSION_CHANGED');
-  select fx.is('GATE-05.7 and the restored version stays active', fx.pointer('p1', 'intakes'), '1');
-\else
-  -- GAP on main, reported to S1-Build: the repeat rolls back again and leaves the field with no version
-  select fx.is('GATE-05.7 GAP: the same roll-back sent again goes past the restored version', fx.rollback()->>'to_version', null);
-  select fx.is('GATE-05.7 GAP: the field is left with no active version', fx.pointer('p1', 'intakes'), 'none');
-\endif
+select fx.is('GATE-05.7 the same roll-back sent again is refused', fx.rollback()->>'refused', 'MAPPING_ROLLBACK_VERSION_CHANGED');
+select fx.is('GATE-05.7 and the restored version stays active', fx.pointer('p1', 'intakes'), '1');
 select fx.is('GATE-05.7 what was written still stays', fx.kept('c1') || ' / ' || fx.kept('c2'), fx.d(3, 1) || ' receipts 1 downstream 4 / ' || fx.d(3, 1) || ' receipts 1 downstream 4');
