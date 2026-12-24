@@ -85,12 +85,15 @@ begin
 
   -- (e)
   select i.id into ins from catalogue.course_intakes i
-   where i.status = 'active' and not exists (select from pipeline.manual_locks m where m.entity = 'course' and m.entity_id = i.course_id) limit 1;
+   where i.status = 'active' and not exists (select from pipeline.manual_locks m where m.entity = 'course' and m.entity_id = i.course_id)
+     and not exists (select from catalogue.course_intakes o where o.course_id = i.course_id and o.id <> i.id and o.status = 'active'
+                       and o.intake_year is not distinct from i.intake_year and o.campus_id is not distinct from i.campus_id and o.start_date is not distinct from i.start_date)
+   limit 1;
   r6 := security.value_withdraw_v1('catalogue.course_intakes', array[ins], 'probe of the start date path', 'S1-Build proof (rolled back)', null, null);
   if (r6->>'withdrawn')::int <> 1 or (select status from catalogue.course_intakes where id = ins) <> 'withdrawn' then raise exception 's2181 (e): %', r6; end if;
   select e.id into rec from pipeline.admin_control_events e where e.action = 'value_withdraw' and e.target = ins::text order by e.id desc limit 1;
-  if (security.value_restore_v1(array[rec], 'probe of the start date path', 'S1-Build proof (rolled back)')->>'restored')::int <> 1
-     or (select status from catalogue.course_intakes where id = ins) <> 'active' then raise exception 's2181 (e): restore of a start failed'; end if;
+  r6 := security.value_restore_v1(array[rec], 'probe of the start date path', 'S1-Build proof (rolled back)');
+  if (r6->>'restored')::int <> 1 or (select status from catalogue.course_intakes where id = ins) <> 'active' then raise exception 's2181 (e): restore of a start failed: %', r6; end if;
 
   raise exception 'CF-DBTEST-PASSED s2181 %', out;
 end $t$;
