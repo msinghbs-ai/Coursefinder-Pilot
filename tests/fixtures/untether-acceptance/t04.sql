@@ -49,18 +49,22 @@ select fx.course('p3', 'c3', 'Fixture award with two periods'), fx.course('p3', 
 select fx.copy('c3-a', 'c3', '', 'j3', 'Period A ' || fx.say(fx.d(8, 14)) || E'\nPeriod B ' || fx.say(fx.d(8, 21)), jsonb_build_array(fx.read('c3', 'Period A', fx.d(8, 14)), fx.read('c3', 'Period B', fx.d(8, 21))));
 select fx.is('T04.9 one page, two periods in one month: both are kept', (fx.write('p3', 'j3'))->>'written' || '', '2');
 
--- two matching views that disagree on the same period: read one after the other, the later reading replaces the earlier one, once
+-- two matching views that disagree on the same period, read one after the other: the live start stays and a person decides (s2180)
+create function fx.waiting(k text) returns text language sql stable as $$
+  select count(*)::text from pipeline.layer4_review_items l where l.entity_id = fx.id(k) and l.field_code = 'intakes' and l.status = 'pending' $$;
 select fx.copy('c4-a', 'c4', '', 'j4', 'Period A ' || fx.say(fx.d(8, 14)), jsonb_build_array(fx.read('c4', 'Period A', fx.d(8, 14))));
 select fx.write('p3', 'j4');
 select fx.copy('c4-b', 'c4', '?for=overseas', 'j5', 'Period A ' || fx.say(fx.d(8, 21)), jsonb_build_array(fx.read('c4', 'Period A', fx.d(8, 21))));
 select fx.write('p3', 'j5');
-select fx.is('T04.10 two views read in turn: one start is live, the later one', split_part(fx.kept('c4'), ' ', 1), fx.d(8, 21)::text);
+select fx.is('T04.10 a second view with another date for the same period: the live start stays', split_part(fx.kept('c4'), ' ', 1), fx.d(8, 14)::text);
+select fx.is('T04.10 and the second view waits for a person', fx.last('c4') || ' ' || fx.waiting('c4'), 'INTAKE_VIEWS_DISAGREE 1');
 select fx.write('p3', 'j4');
 select fx.write('p3', 'j5');
-select fx.is('T04.10 and repeating both runs does not swap it back and forth', fx.kept('c4'), fx.d(8, 21) || ' receipts 2 downstream 8');
--- GAP on main, put to S1-Build as a question: read in one run, neither view is preferred and both dates go live for the same period
+select fx.is('T04.10 repeating both runs changes nothing and asks once', fx.kept('c4') || ' ' || fx.waiting('c4'), fx.d(8, 14) || ' receipts 1 downstream 4 1');
+-- read in one run, neither view is preferred: neither date is written and one item names both copies (s2180)
 select fx.job('p3', 'j6');
 select fx.copy('c5-a', 'c5', '', 'j6', 'Period A ' || fx.say(fx.d(8, 14)), jsonb_build_array(fx.read('c5', 'Period A', fx.d(8, 14))));
 select fx.copy('c5-b', 'c5', '?for=overseas', 'j6', 'Period A ' || fx.say(fx.d(8, 21)), jsonb_build_array(fx.read('c5', 'Period A', fx.d(8, 21))));
 select fx.write('p3', 'j6');
-select fx.is('T04.11 GAP: two views read in one run leave two dates for one period', split_part(fx.kept('c5'), ' ', 1), fx.d(8, 14) || ',' || fx.d(8, 21));
+select fx.is('T04.11 two views read in one run: neither date is written', split_part(fx.kept('c5'), ' ', 1) || ' ' || fx.last('c5'), 'no-start INTAKE_VIEWS_DISAGREE');
+select fx.is('T04.11 one item for a person, naming both copies', fx.waiting('c5') || ' ' || (select jsonb_array_length(l.layer2_state->'evidence_ids')::text from pipeline.layer4_review_items l where l.entity_id = fx.id('c5')), '1 2');
