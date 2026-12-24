@@ -9,6 +9,7 @@ Each `<case>.sql` runs on its own temporary PostgreSQL cluster (`pg.mjs`), which
 | `live/` | The live text of functions that migrations patched in place, so no file holds their current text. All others load from main's migrations. |
 | `writer.sql` | The start date writer's live guards and receipt triggers, and its three stand-ins (proof selection, search document build, planned failure). |
 | `pointer.sql` | The active mapping-version pointer with its switch and roll-back routes, a signed-in fixture admin, and one stand-in (the case-results switch). |
+| `t06.mjs` | The page of case T06, read by main's own reader when the spec runs. |
 | `seed.sql` | Invented universities, courses, pages and rules. |
 
 **When a function changes.** A migration after the head that defines the function again is picked up by itself. One that patches it in place stops the case with a message: read the live text (`select pg_get_functiondef(...)`), save it in `live/`, and update its md5 and `head` in `functions.json`.

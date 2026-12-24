@@ -110,13 +110,14 @@ export function load(db, names) {
 }
 
 /** Runs one case file on its own cluster and returns the steps that passed; a failed step throws with what was found.
- * set: the function set in functions.json; before: files loaded after seed.sql and before the case (stubs, guards, proposed SQL). */
-export function runCase(file, { set, vars = {}, before = [] }) {
+ * set: the function set in functions.json; before: files loaded after seed.sql and before the case (stubs, guards, proposed SQL);
+ * sql: text a spec makes at run time (for example a page read by main's own reader), loaded last before the case. */
+export function runCase(file, { set, vars = {}, before = [], sql = '' }) {
   const db = cluster()
   try {
     load(db, MANIFEST.cases[set])
     const values = Object.entries(vars).map(([k, v]) => `\\set ${k} ${v}\n`).join('')
-    const text = [`${HERE}/seed.sql`, ...before, `${HERE}/${file}`].map((f) => fs.readFileSync(f, 'utf8')).join('\n')
+    const text = [...[`${HERE}/seed.sql`, ...before].map((f) => fs.readFileSync(f, 'utf8')), sql, fs.readFileSync(`${HERE}/${file}`, 'utf8')].join('\n')
     return db.sql(values + text).split('\n').filter((l) => l.startsWith('ok ')).map((l) => l.slice(3))
   } finally { db.stop() }
 }
