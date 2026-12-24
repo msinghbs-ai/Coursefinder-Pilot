@@ -65,17 +65,9 @@ update pipeline.evidence_artifacts set created_at = now() - interval '60 days' w
 select fx.now('k4');
 update pipeline.coverage_course_pages set evidence_id = fx.id('c5-a') where course_id = fx.id('c5');  -- the course is still bound to the older copy
 update pipeline.reader_job_results set recorded_at = clock_timestamp() where evidence_id = fx.id('c5-a');  -- and that copy is read again today
-\if :newest
-  select fx.is('T12.6 D74 keeps the amount of the newer copy', fx.both('c2') || ' ' || fx.fee_last('c2'), '0 AUD 42000 annual / 0 AUD 42000 annual FIELD_ALREADY_FILLED');
-  select fx.is('T12.6 Admit now keeps it too', fx.now('k3'), '{"unchanged:newer_copy_kept": 1}');
-  select fx.is('T12.6 and so do both consumers', fx.both('c5'), '0 AUD 42000 annual / 0 AUD 42000 annual');
-\else
-  -- GAP on main, reported to S1-Build and COORD-S1 (proposed-sql/t12-older-copy-never-replaces-newer.sql)
-  select fx.is('T12.6 GAP: D74 puts the amount of the older copy back', fx.both('c2'), '0 AUD 41000 annual / 0 AUD 41000 annual');
-  select fx.is('T12.6 GAP: Admit now does too', fx.now('k3'), '{"admitted": 1}');
-  select fx.is('T12.6 GAP: and both consumers answer it', fx.both('c5'), '0 AUD 41000 annual / 0 AUD 41000 annual');
-\endif
-
+select fx.is('T12.6 D74 keeps the amount of the newer copy', fx.both('c2') || ' ' || fx.fee_last('c2'), '0 AUD 42000 annual / 0 AUD 42000 annual FIELD_ALREADY_FILLED');
+select fx.is('T12.6 Admit now keeps it too', fx.now('k3'), '{"unchanged:newer_copy_kept": 1}');
+select fx.is('T12.6 and so do both consumers', fx.both('c5'), '0 AUD 42000 annual / 0 AUD 42000 annual');
 -- the ways back: withdraw a value, restore it
 create function fx.why(r jsonb, part text) returns text language sql immutable as $$ select coalesce(r#>>array[part, '0', 'why'], 'done') $$;
 create function fx.withdraw(k text, a int) returns text language sql as $$ select fx.why(security.value_withdraw_v1('catalogue.course_fees', array[fx.row_of(k, a)], 'the fixture withdraws it', 'fixture'), 'rows') $$;
