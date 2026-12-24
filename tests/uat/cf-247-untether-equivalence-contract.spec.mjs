@@ -28,7 +28,17 @@ test.describe('Untether-Equivalence: inputs and reads', () => {
     expect(E.checkInputs({ cohort: "x'; drop", cutoff: 'yesterday', setDigest: 'abc' })).toEqual(['cohort', 'cutoff', 'set-digest'])
     const sql = E.setSql(P)
     expect(sql).toContain("security.maintenance_cohort_resolve_v1('example-cohort') where match_state = 'matched'")
-    expect(sql).toContain('row_number() over (partition by l.entity_type, l.entity_id order by e.captured_at desc nulls last, e.id) rn')
+    expect(sql).toContain('row_number() over (partition by l.entity_type, l.entity_id order by l.captured_at desc nulls last, l.id) rn')
+    // release 189 §3 (i): a copy that value rows cite, none of them active, is not an entity's pin; value columns are read live (no table list)
+    expect(sql).toContain('from l left join lv on lv.evidence_id = l.id where lv.active_any is distinct from false')
+    expect(sql).toContain("case when vcol.has_status then 'status::text = ''active''' else 'true' end")
+    expect(sql).toContain("n.nspname in ('catalogue', 'scholarship', 'ranking', 'destination')")
+    expect(sql).not.toMatch(/catalogue\.course_fees|catalogue\.course_intakes/)
+    // (ii): an active-backing copy that does not read back is compared on the newest own readable copy of its address, in the registered form
+    expect(sql).toContain('where p0.backs_active and security.evidence_object_readback_v1(p0.id) is not null')
+    expect(sql).toContain("security.provider_page_host_v1(p0.provider_id, e.source_url) = 'own' and security.evidence_object_readback_v1(e.id) is null")
+    expect(sql).toContain("from pipeline.fee_schedule_registrations r where r.state = 'active' and r.url = p0.source_url having count(*) > 0), p0.mime_type)")
+    expect(sql).toContain('coalesce(sub.id, p0.id) evidence_id, coalesce(sub.content_hash, p0.content_hash) content_hash')
     expect(sql).toContain("e.captured_at <= '2026-01-01T00:00:00Z'::timestamptz")
     expect(sql).toContain("entity_type||'|'||entity_id||'|'||evidence_id||'|'||content_hash")
     expect(() => E.pinsCte(P, 'not-a-uuid')).toThrow(/uuid/)
@@ -564,13 +574,15 @@ test.describe('Untether-Equivalence: fee_schedule_block, the third set component
     unreadable: 0, overlay: { ids: [], digest: 'b'.repeat(64) }, month: { keys: ENGLISH, used: [], missing: [] },
     harness: { term_date_join: { cases: [], used: [] }, term_row_deadline: { cases: [], used: [] } }, fee: { cases, missing } })
 
-  test('selected by rule: active registrations of cohort providers, the newest own-host copy at the cutoff that brain_fee_schedule_work pairs; three component digests', () => {
+  test('selected by rule: active registrations of cohort providers, the newest own-host readable copy at the cutoff of the registered address in its registered form; three component digests', () => {
     expect(E.UNWIRED).toEqual([])
     const sql = E.feeCte(P)
     expect(sql).toContain("where r.state = 'active'")
     expect(sql).toContain("upper(btrim(pr.registration_code)) = upper(btrim(r.provider_cricos))")
     expect(sql).toContain("security.provider_page_host_v1(fr.provider_id, e.source_url) = 'own'")
-    expect(sql).toContain('exists (select from pipeline.brain_fee_schedule_work w where w.schedule_key = fr.schedule_key and w.evidence_id = e.id)')
+    expect(sql).not.toContain('brain_fee_schedule_work w')  // release 189 §3: no longer the copy a work row paired
+    expect(sql).toContain("and e.source_url = fr.reg->>'url' and e.mime_type = case when fr.reg->>'format' = 'html' then 'text/html' else 'application/pdf' end")
+    expect(sql).toContain('and security.evidence_object_readback_v1(e.id) is null')
     expect(sql).toContain("e.captured_at <= '2026-01-01T00:00:00Z'::timestamptz")
     expect(sql).toContain('order by e.captured_at desc nulls last, e.id limit 1) x on true')
     // the registration is named in the pin only by the SHA-256 of its key; the set digest is the digest of all three components
