@@ -2,19 +2,12 @@
 import { test, expect } from '@playwright/test'
 import { runCase } from '../fixtures/untether-acceptance/pg.mjs'
 
-const PROPOSED = 'tests/fixtures/proposed-sql/gate-04-controller-pair-isolation.sql'
 const steps = (list) => [...new Set(list.map((s) => Number(/^GATE-04\.(\d+) /.exec(s)[1])))]
 const ALL = [1, 2, 3, 4, 5, 6, 7, 8]
 
-test('GATE-04: a refusal, a lock and a stale answer stay with their own page; an unchanged replay writes nothing', () => {
-  const passed = runCase('gate-04.sql', { set: 'gap', vars: { isolated: 'false' } })
+test('GATE-04: a refusal, a lock and a stale answer stay with their own page; an unchanged replay writes nothing; one malformed pair is named and the run goes on (s2180)', () => {
+  const passed = runCase('gate-04.sql', { set: 'gap' })
   expect(steps(passed)).toEqual(ALL)
-  expect(passed).toHaveLength(23)
-})
-
-test('GATE-04 malformed child: with the proposed change the run goes on and names the pair', () => {
-  const passed = runCase('gate-04.sql', { set: 'gap', vars: { isolated: 'true' }, before: [PROPOSED] })
-  expect(steps(passed)).toEqual(ALL)
-  expect(passed.filter((s) => s.includes('GAP'))).toEqual([])
+  expect(passed.filter((s) => s.startsWith('GATE-04.8 '))).toHaveLength(4)
   expect(passed).toHaveLength(23)
 })
