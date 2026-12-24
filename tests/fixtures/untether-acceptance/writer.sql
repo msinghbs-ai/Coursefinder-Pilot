@@ -3,7 +3,6 @@
 -- Stand-ins, each named here and nowhere else:
 --   proof selection: the page proofs directly, as the live function does when no container or stored proof exists
 --   the search document build: one row per course with its live start dates, or a planned failure (fx.publish_fails)
-create extension dblink;  -- a second real session on this same scratch cluster, for contention
 create function security.d74_intake_proofs_pick_v1(p_provider uuid, p_job uuid, p_year integer)
 returns table(evidence_id uuid, row_number bigint, course_id uuid, campus_id uuid, start_date date, intake_label text, quote text, sha256 text, reason text)
 language sql as $$ select * from security.d74_intake_proofs_v1(p_provider, p_job, p_year) $$;
@@ -50,7 +49,3 @@ create function fx.kept(k text) returns text language sql stable as $$
     'downstream', (select count(*) from pipeline.d74_downstream_requests d where d.course_id = fx.id(k))) $$;
 create function fx.last(k text) returns text language sql stable as $$
   select d.reason from pipeline.d74_row_dispositions d join pipeline.d74_field_batches b on b.id = d.batch_id where d.course_id = fx.id(k) order by b.created_at desc limit 1 $$;
-select dblink_connect('other', format('host=%s dbname=%s user=%s', current_setting('unix_socket_directories'), current_database(), current_user));
--- runs one statement in the second session and returns its first value
-create function fx.other(q text) returns text language sql as $$ select x from dblink('other', q) t(x text) limit 1 $$;
-create function fx.other_do(q text) returns text language sql as $$ select dblink_exec('other', q) $$;
