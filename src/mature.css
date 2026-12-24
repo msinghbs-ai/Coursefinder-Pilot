@@ -295,6 +295,7 @@ header.cf-layer-header[data-layer-header] button{background:var(--cf-white);colo
 .tn-site{display:flex;gap:6px;align-items:center}.tn-site input{min-width:220px}
 .tn-infos{margin:0;font-size:var(--cf-fs-xs)}
 .tn-infos .cf-linkbtn{background:none;border:0;padding:0;color:var(--cf-slate-600);text-decoration:underline;cursor:pointer;font:inherit}
+[data-anchor="sch-credits"]{scroll-margin-top:240px} /* below the sticky page header and search, so the card's title shows */
 .is-focus{outline:3px solid var(--cf-indigo-300);outline-offset:3px;transition:outline-color .4s}
 @media (max-width:700px){.tn-acts{flex-direction:row;align-items:center;width:100%}.tn-site{flex-wrap:wrap}.tn-site input{min-width:0;width:100%}}
 @media (max-width:700px){.tn-item{flex-wrap:wrap}}

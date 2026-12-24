@@ -67,7 +67,7 @@ function Overview({group,setGroup,onError,part='operations'}){
             <td className="num"><StatusChip tone={Number(g.used)>=Number(g.share)?'danger':Number(g.used)>=0.8*Number(g.share)?'warning':'success'} label={`${pctText(g.used,g.share)} of ${fmtNumber(g.share)}`}/></td><td className="num">{fmtNumber(g.refused)}</td></tr>)}
           {(d.ai_today||[]).map(a=><tr key={a.use} data-progress-ai={a.use}><td>AI: {a.label}</td><td className="num">US${Number(a.spent||0).toFixed(2)}</td><td className="num">guard US${a.guard}</td><td className="num">—</td></tr>)}
         </tbody></table></div>
-        <small className="sd-desc">OpenRouter balance US${d.openrouter_usd!=null?Number(d.openrouter_usd).toFixed(2):'—'}. Change shares and guards on <a className="cf-link" href={hrefFor('environment','settings')}>Settings</a>. {fmtNumber(s.waiting_ai)} scholarship pages wait for the AI; each field's share is on <a className="cf-link" href={hrefFor('coverage','attributes')}>Coverage › Attributes</a>.</small>
+        <small className="sd-desc">OpenRouter balance US${d.openrouter_usd!=null?Number(d.openrouter_usd).toFixed(2):'—'}. Change shares and guards on <a className="cf-link" href={hrefFor('environment','settings')}>Settings</a>. {fmtNumber(s.waiting_ai)} scholarship pages wait for the AI; each field's share is on Settings › Pipeline settings › Field targets and checks.</small>
       </section>
   // SS-020 step 4 (Decision 269, 3 Nov 2026): Progress left Coverage. Its overview, journeys and hourly history are on Layer 2/3 › Operations
   // (part 'operations'); Firecrawl and AI today is on Models & services › Services & limits (part 'services')
