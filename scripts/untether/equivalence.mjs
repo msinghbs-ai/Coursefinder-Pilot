@@ -352,6 +352,10 @@ export function feeManifest(rows, cases, { deno, root } = {}) {
         pins: Object.fromEntries(Object.entries({ content_type: r.content_type, registration: c.reg, schedule: r.schedule, keys: c.keys, rules: { field: 'fees', keys: c.keys },
           input: r.input, max_pages: c.max_pages, expected: r.today }).map(([k, v]) => [k, pinOf(v)])) } }) })
 }
+/** The harness's ledger rows from its standard output: only lines it marks as ledger rows (FEE_LEDGER_MARK); anything else a library prints there
+ *  (the PDF reader prints font warnings) is not a row and is ignored. */
+export const FEE_LEDGER_MARK = 'FEE-LEDGER\t'
+export const parseFeeLedger = (out) => String(out).split('\n').filter((l) => l.startsWith(FEE_LEDGER_MARK)).map((l) => JSON.parse(l.slice(FEE_LEDGER_MARK.length)))
 /** The runner's Deno: { run(input) → ledger rows, digest }. The digest pins the Deno version, the harness source and the PDF row extractor it imports. */
 export function denoHarness({ root = process.cwd(), bin = process.env.DENO_BIN || 'deno' } = {}) {
   const version = execFileSync(bin, ['--version'], { encoding: 'utf8' }).split('\n')[0].trim()
@@ -363,7 +367,7 @@ export function denoHarness({ root = process.cwd(), bin = process.env.DENO_BIN |
     try {
       const out = execFileSync(bin, ['run', '--quiet', '--no-prompt', '--no-lock', '--node-modules-dir=none', '--allow-read', `--allow-write=${tmp}`, file, tmp],
         { input: JSON.stringify(input), encoding: 'utf8', maxBuffer: 1 << 30 })  // fixed: output buffer of a hand-started run (a technical value)
-      return out.trim().split('\n').filter(Boolean).map((l) => JSON.parse(l))
+      return parseFeeLedger(out)
     } finally { rmSync(tmp, { recursive: true, force: true }) }
   }
   return { run, digest, version }
