@@ -103,7 +103,7 @@ export function load(db, names) {
   const parts = names.map((n) => ({ n, ...source(n) }))
   db.sql(['set check_function_bodies = off;', ...parts.map((p) => `${p.sql.trim().replace(/;?$/, ';')}`)].join('\n'))
   const got = new Set(db.sql(`select n.nspname || '.' || p.proname || '=' || md5(pg_get_functiondef(p.oid))
-    from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('security', 'public', 'pipeline', 'private', 'search')`).split('\n'))
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('security', 'public', 'pipeline', 'private', 'search', 'api', 'scholarship')`).split('\n'))
   const wrong = parts.filter((p) => p.md5 && !got.has(`${p.n.split('(')[0]}=${p.md5}`)).map((p) => p.n)
   if (wrong.length) throw new Error(`loaded functions differ from the live record: ${wrong.join('; ')}`)
   return parts.length
