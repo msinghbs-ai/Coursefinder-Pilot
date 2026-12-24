@@ -1,0 +1,14 @@
+# Acceptance cases on a scratch PostgreSQL (Untether-Equivalence, releases 148 item 2 and 176)
+
+Each `<case>.sql` runs on its own temporary PostgreSQL cluster (`pg.mjs`), which is removed after the run. Nothing reaches a hosted database. The specs `tests/uat/cf-247-untether-acceptance-*` start them, so they run in the normal suite. They need the PostgreSQL 16 (or later) server programs under `/usr/lib/postgresql`, which GitHub's Ubuntu runners carry.
+
+| File | What it is |
+|---|---|
+| `tables.sql` | Live columns, keys, checks and unique indexes of the tables used. No rows, triggers or foreign keys. |
+| `functions.json` | Each function a case loads, with the md5 of its live `pg_get_functiondef`, and the live migration head when they were read. |
+| `live/` | The live text of functions that migrations patched in place, so no file holds their current text. All others load from main's migrations. |
+| `seed.sql` | Invented universities, courses, pages and rules. |
+
+**When a function changes.** A migration after the head that defines the function again is picked up by itself. One that patches it in place stops the case with a message: read the live text (`select pg_get_functiondef(...)`), save it in `live/`, and update its md5 and `head` in `functions.json`.
+
+**What a pass means.** The database logic behaves as the case says. It does not prove triggers, deployed workers, live receipts or the Website and Zoho.
