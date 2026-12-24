@@ -6,11 +6,15 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 
 const HERE = 'tests/fixtures/untether-acceptance'
 const MANIFEST = JSON.parse(fs.readFileSync(`${HERE}/functions.json`, 'utf8'))
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** The file of a live capture: the function's name, with an md5 of the arguments when it is overloaded. */
+export const fileName = (key) => key.includes('(') ? `${key.split('(')[0]}.${createHash('md5').update(key).digest('hex').slice(0, 8)}` : key
 
 let files
 function migrations() {
@@ -37,10 +41,17 @@ export function definition(name) {
   return hit
 }
 
-/** The text to load for one function, and whether it must carry the recorded live md5. */
-export function source(name) {
-  const entry = MANIFEST.functions[name]
-  if (!entry) throw new Error(`${name} is not in ${HERE}/functions.json`)
+/** The text to load for one function, and whether it must carry the recorded live md5. An overloaded function is keyed schema.name(arguments) and
+ * always loads its live capture, because the name alone does not say which definition is meant. */
+export function source(key) {
+  const entry = MANIFEST.functions[key]
+  if (!entry) throw new Error(`${key} is not in ${HERE}/functions.json`)
+  const name = key.split('(')[0]
+  if (name !== key) {
+    const newer = migrations().find((m) => m.version > MANIFEST.head && m.sql.includes(`function ${name}(`))
+    if (newer) throw new Error(`${key}: migration ${newer.version} defines this overloaded function after the recorded head; refresh its live capture (README.md)`)
+    return { sql: fs.readFileSync(`${HERE}/live/${fileName(key)}.sql`, 'utf8'), md5: entry }
+  }
   const newest = definition(name)
   if (newest && newest.version > MANIFEST.head) return { sql: newest.sql, md5: null }
   const patch = migrations().find((m) => m.version > MANIFEST.head && /pg_get_functiondef/.test(m.sql) && m.sql.includes(`'${name}(`))
@@ -91,20 +102,21 @@ export function load(db, names) {
   db.sql(fs.readFileSync(`${HERE}/tables.sql`, 'utf8'))
   const parts = names.map((n) => ({ n, ...source(n) }))
   db.sql(['set check_function_bodies = off;', ...parts.map((p) => `${p.sql.trim().replace(/;?$/, ';')}`)].join('\n'))
-  const got = Object.fromEntries(db.sql(`select n.nspname || '.' || p.proname || '=' || md5(pg_get_functiondef(p.oid))
-    from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('security', 'public', 'pipeline', 'private')`).split('\n').map((l) => l.split('=')))
-  const wrong = parts.filter((p) => p.md5 && got[p.n] !== p.md5).map((p) => `${p.n} ${got[p.n]} (live ${p.md5})`)
+  const got = new Set(db.sql(`select n.nspname || '.' || p.proname || '=' || md5(pg_get_functiondef(p.oid))
+    from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('security', 'public', 'pipeline', 'private', 'search')`).split('\n'))
+  const wrong = parts.filter((p) => p.md5 && !got.has(`${p.n.split('(')[0]}=${p.md5}`)).map((p) => p.n)
   if (wrong.length) throw new Error(`loaded functions differ from the live record: ${wrong.join('; ')}`)
   return parts.length
 }
 
-/** Runs one case file on its own cluster and returns the steps that passed; a failed step throws with what was found. */
-export function runCase(file, { vars = {}, before = [] } = {}) {
+/** Runs one case file on its own cluster and returns the steps that passed; a failed step throws with what was found.
+ * set: the function set in functions.json; before: files loaded after seed.sql and before the case (stubs, guards, proposed SQL). */
+export function runCase(file, { set, vars = {}, before = [] }) {
   const db = cluster()
   try {
-    load(db, Object.keys(MANIFEST.functions))
-    const set = Object.entries(vars).map(([k, v]) => `\\set ${k} ${v}\n`).join('')
+    load(db, MANIFEST.cases[set])
+    const values = Object.entries(vars).map(([k, v]) => `\\set ${k} ${v}\n`).join('')
     const text = [`${HERE}/seed.sql`, ...before, `${HERE}/${file}`].map((f) => fs.readFileSync(f, 'utf8')).join('\n')
-    return db.sql(set + text).split('\n').filter((l) => l.startsWith('ok ')).map((l) => l.slice(3))
+    return db.sql(values + text).split('\n').filter((l) => l.startsWith('ok ')).map((l) => l.slice(3))
   } finally { db.stop() }
 }
