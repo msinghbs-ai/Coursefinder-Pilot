@@ -16,7 +16,7 @@ do $t$
 declare
   yr_ids uuid[]; yr_prov int; adm uuid := 'd39577cf-a45b-40bf-bc24-86015102267d';
   r1 jsonb; r2 jsonb; r3 jsonb; r4 jsonb; r5 jsonb; r6 jsonb; ok boolean; n int; v_code text; v_amt numeric; w jsonb; served boolean;
-  rec bigint; ins uuid; out jsonb := '{}'::jsonb; d_ok boolean; d_why text;
+  rec bigint; ins uuid; out jsonb := '{}'::jsonb; d_ok boolean; d_why text; d_n int;
 begin
   -- (p)
   select array_agg(f.id order by f.id), count(distinct c.provider_id) into yr_ids, yr_prov
@@ -33,14 +33,14 @@ begin
     raise exception 's2181 (p): % of % year-as-amount rows withdrawn; refusals %', r1->>'withdrawn', cardinality(yr_ids),
       (select jsonb_object_agg(z.why, z.cnt) from (select x->>'why' why, count(*) cnt from jsonb_array_elements(r1->'rows') x where x->>'why' is not null group by 1) z);
   end if;
-  d_ok := (r2->>'withdrawn')::int = 1; d_why := r2->'rows'->0->>'why';
+  d_ok := (r2->>'withdrawn')::int = 1; d_why := r2->'rows'->0->>'why'; d_n := (r2->>'withdrawn')::int;
   if not d_ok and coalesce(d_why, '') not like 'GOLDEN_PAGE_HOLD%' then raise exception 's2181 (p): the Admit now row was refused for another reason: %', r2; end if;
   if not d_ok and (select status from catalogue.course_fees where id = adm) <> 'active' then raise exception 's2181 (p): a refused row changed'; end if;
   select count(*) into n from catalogue.course_fees where (id = any (yr_ids) or (d_ok and id = adm)) and status = 'inactive';
-  if n <> cardinality(yr_ids) + case when d_ok then 1 else 0 end then raise exception 's2181 (p): % rows inactive', n; end if;
+  if n <> cardinality(yr_ids) + d_n then raise exception 's2181 (p): % rows inactive', n; end if;
   select count(*) into n from pipeline.admin_control_events e where e.action = 'value_withdraw' and e.detail->>'approved_ref' = 'admin #5141'
      and (e.detail->>'row_id')::uuid = any (yr_ids || adm) and e.detail->'before'->>'status' = 'active' and e.detail->'before' ? 'amount';
-  if n <> cardinality(yr_ids) + case when d_ok then 1 else 0 end then raise exception 's2181 (p): % receipts with the old row', n; end if;
+  if n <> cardinality(yr_ids) + d_n then raise exception 's2181 (p): % receipts with the old row', n; end if;
   begin w := public.website_v3_course(v_code, 'IN'); exception when others then w := null; end;
   served := w is not null and position(trim_scale(v_amt)::text in w::text) > 0;
   out := out || jsonb_build_object('p', jsonb_build_object('year_as_amount_rows', cardinality(yr_ids), 'year_as_amount_providers', yr_prov, 'admit_now_rows', 1,
