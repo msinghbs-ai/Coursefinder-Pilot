@@ -18,7 +18,7 @@ test('menu: 20 pages (was 23; v2.15.363 added Catalogue › Entry requirements);
   expect(SECTIONS.find(s => s.label === 'Sources').pages).toEqual(['layer1', 'evidence'])
   expect(SECTIONS.find(s => s.label === 'Readers').pages).toEqual(['readers'])
   expect(SECTIONS.find(s => s.label === 'Admission').pages).toEqual(['layer4', 'delivery', 'coverage', 'governance'])
-  expect(PAGES.scholarships.tabs.map(t => t.key)).toEqual(['list', 'coverage', 'reading']) // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): Finding & reading
+  expect(PAGES.scholarships.tabs.map(t => t.key)).toEqual(['list', 'coverage']) // Finding & reading retired: UI-Untether-Cleanup (25 Dec 2026, COORD-S1 release 180 §2)
   expect(PAGES.coverage.tabs).toBeUndefined() // UI-CoverageCompletenessSimplification (20 Dec 2026): Course coverage only; before: ['courses', 'attributes']
   expect(PAGES.layer2).toBeUndefined() // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42)
   expect(PAGES.readers.tabs.map(t => t.key)).toEqual(['workbench', 'universities', 'maintenance'])
@@ -39,7 +39,7 @@ test('old addresses open the new places', () => {
   expect(to('coverage', { tab: 'progress', view: 'running' })).toEqual(['jobs', 'tasks', {}])
   expect(to('coverage', { tab: 'progress', view: 'levers' })).toEqual(['environment', 'settings', {}])
   expect(to('coverage', { tab: 'progress', view: 'journeys' })).toEqual(['delivery', '', { view: 'journeys' }]) // SS-020 step 4; UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): Operations is Data delivery
-  expect(to('layer-1-register', { tab: 'scholarships' })).toEqual(['scholarships', 'reading', {}]) // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42)
+  expect(to('layer-1-register', { tab: 'scholarships' })).toEqual(['scholarships', 'coverage', {}]) // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42)
   expect(to('layer-1-register', { tab: 'operations' })).toEqual(['layer1', '', {}])
   expect(to('pipeline-sources')).toEqual(['dashboard', '', {}])  // v7.2 PR-D D4 (9 Dec 2026): retired, opens the Dashboard
   expect(to('sources')).toEqual(['dashboard', '', {}])  // v7.2 PR-D D4 (9 Dec 2026): retired, opens the Dashboard
@@ -102,13 +102,14 @@ test.describe('mocked browser', () => {
     await expect(page.locator('[data-l1-sources]')).toHaveCount(0)
   })
 
-  test('Layer 2/3 › Scholarships shows finding (was Layer 1) and reading', async ({ page }) => {
-    await mockAdmin(page)
-    await page.goto('/#layer-2-discovery?tab=scholarships')
-    const m = page.locator('[data-scholarships-merged]')
-    await expect(m.locator('[data-scholarship-layer="1"]')).toBeVisible()
-    await expect(m.locator('[data-scholarship-layer="2"]')).toBeVisible()
-    await expect(m.locator('[data-sl-countries]')).toBeVisible()
+  test('the retired Finding & reading addresses open Scholarships › Coverage', async ({ page }) => {
+    await mockAdmin(page) // UI-Untether-Cleanup (25 Dec 2026, COORD-S1 release 180 §2)
+    for (const old of ['layer-2-discovery?tab=scholarships', 'layer-1-register?tab=scholarships', 'scholarships?tab=reading']) {
+      await page.goto('/#' + old)
+      await expect(page).toHaveURL(/#scholarships\?tab=coverage$/)
+      await expect(page.getByRole('tab', { name: 'Coverage' })).toHaveAttribute('aria-selected', 'true')
+    }
+    await expect(page.getByRole('tab', { name: 'Finding & reading' })).toHaveCount(0)
   })
 
   // v2.16.0 (Platform Admin written review 13 Nov 2026 22:10): "Scholarship Extraction configuration belongs in Models & Services" and "Do not

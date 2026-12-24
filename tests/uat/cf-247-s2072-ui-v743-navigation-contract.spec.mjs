@@ -33,8 +33,7 @@ test('labels, slugs and role floors (contract §1)', () => {
   expect([pg('delivery').label, pg('delivery').slug, pg('delivery').min]).toEqual(['Data delivery', 'data-delivery', 3])
   expect(pg('layer4').tabs.map((t) => t.key)).toEqual(['inbox', 'holds'])
   expect(pg('layer4').tabs.find((t) => t.key === 'holds').min).toBe(3)
-  expect(pg('scholarships').tabs.map((t) => t.key)).toEqual(['list', 'coverage', 'reading'])
-  expect(pg('scholarships').tabs.find((t) => t.key === 'reading').min).toBe(4)
+  expect(pg('scholarships').tabs.map((t) => t.key)).toEqual(['list', 'coverage']) // Finding & reading retired: UI-Untether-Cleanup, COORD-S1 release 180 §2
   for (const k of ['layer4', 'coverage', 'governance', 'health', 'jobs']) expect(pg(k), k).toBeTruthy()
   // the workbench stays a rank-5 tab; rank 4 sees the other two
   expect(allowedTabs(pg('readers'), 4).map((t) => t.key)).toEqual(['universities', 'maintenance'])
@@ -49,7 +48,7 @@ test('every address of the retired Layer 2/3 page opens the page its tab moved t
     expect(go(root, 'tab=maintenance')).toBe('readers?tab=maintenance')
     expect(go(root, 'tab=sources')).toBe('evidence?tab=pages')
     expect(go(root, 'tab=flags')).toBe('layer4?tab=holds')
-    expect(go(root, 'tab=scholarships')).toBe('scholarships?tab=reading')
+    expect(go(root, 'tab=scholarships')).toBe('scholarships?tab=coverage')
   }
   expect(go('adapter-builder')).toBe('readers?tab=workbench')
   expect(go('enrich-fields')).toBe('readers?tab=workbench')
@@ -153,7 +152,6 @@ test('settings and job texts from the server are drawn in today\'s words; the ou
     'src/SettingsRegister.jsx': ['<strong>{shownWords(s.label)}</strong>', '<small>{shownWords(s.help)}</small>', "Used by: {shownWords(s.used_by||'—')}", 'label:shownWords(x.label)'],
     'src/Toolsets.jsx': ['<strong>{shownWords(s.label)}</strong>', '{shownWords(s.help)}'],
     'src/ui-v1/KeyControls.jsx': ['<strong>{shownWords(s.label)}</strong>', '{shownWords(s.help)}'],
-    'src/LaneFunnels.jsx': ['{shownWords(s.label||s.key)}', "{shownWords(s.used_by||'—')}"],
     'src/EngineControl.jsx': ['<strong>{shownWords(x.label)}</strong>', '{shownWords(x.help)}'],
     'src/SettingsBackup.jsx': ['{shownWords(s.label||s.key)}', '{shownWords(s.section||s.toolset_key)}'],
     'src/ui-v1/AutomationsView.jsx': ['{shownWords(j.label||j.job)}', '{shownWords(d.label)}', '{shownWords(d.what)}', 'export const plainDescription=t=>shownWords('],

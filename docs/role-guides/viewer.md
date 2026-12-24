@@ -19,7 +19,7 @@ Read and search the catalogue: courses, providers, campuses, scholarships, entry
 ## 3. What you cannot do
 
 - Change any value, status or setting. Nothing you do changes data.
-- Open Layer 1 to Layer 4, Destination data, Reference data, Platform health, Scheduled jobs, Settings or Users & roles.
+- Open Registers, the Reader workbench, Data delivery or Layer 4 Review, Destination data, Reference data, Platform health, Scheduled jobs, Settings or Users & roles.
 
 ## 4. Pages you can open
 

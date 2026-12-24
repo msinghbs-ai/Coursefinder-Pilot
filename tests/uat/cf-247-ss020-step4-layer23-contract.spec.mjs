@@ -17,7 +17,7 @@ test('menu: Layer 2/3 in the approved order with its roles; Coverage keeps Cours
   // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): the Layer 2/3 tabs keep their floors at their new homes
   expect(PAGES.layer2).toBeUndefined()
   expect(PAGES.readers.tabs.map((t) => `${t.key}:${t.min}`)).toEqual(['workbench:5', 'universities:3', 'maintenance:4'])
-  expect([PAGES.delivery.min, PAGES.evidence.tabs.find((t) => t.key === 'pages').min, PAGES.layer4.tabs.find((t) => t.key === 'holds').min, PAGES.scholarships.tabs.find((t) => t.key === 'reading').min]).toEqual([3, 3, 3, 4])  // CF-247 s2003 (v7.4.3 UI-ReaderGateMaintenance, admin #3498)
+  expect([PAGES.delivery.min, PAGES.evidence.tabs.find((t) => t.key === 'pages').min, PAGES.layer4.tabs.find((t) => t.key === 'holds').min]).toEqual([3, 3, 3])  // CF-247 s2003 (v7.4.3 UI-ReaderGateMaintenance, admin #3498)
   expect(PAGES.coverage.tabs).toBeUndefined() // UI-CoverageCompletenessSimplification (20 Dec 2026): Course coverage only; before: ['courses:1', 'attributes:1']
 })
 
@@ -36,8 +36,9 @@ test('source: no control drawn twice; same reads; the Inbox change is one header
   const main = read('src/mature-main.jsx')
   expect(main).not.toContain('FieldCoverage')
   expect(main).toContain('<Progress part="services" onError={err}/>')
-  expect(main).toContain('<ScholarshipSettings rank={rank} onError={err}/>')
-  expect(read('src/ScholarshipCoverage.jsx')).toContain('data-scholarship-controls-moved')
+  // UI-Untether-Cleanup (COORD-S1 release 180 §2): the lane funnels and Scholarships › Finding & reading are retired
+  expect(main).not.toMatch(/LaneFunnels|ScholarshipLayer|ScholarshipSettings/)
+  for (const f of ['src/LaneFunnels.jsx', 'src/ScholarshipLayer.jsx']) expect(fs.existsSync(f), f).toBe(false)
   expect(read('src/ui-v1/AerCoverageView.jsx')).toContain('export function ReviewReadinessLine()')
   expect(read('src/Layer4Inbox.jsx').match(/SS-020/g)).toHaveLength(1)
 })

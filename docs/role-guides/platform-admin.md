@@ -12,7 +12,7 @@ Own the platform: approve and publish, activate sources, set limits and settings
 ## 2. What you can do
 
 - Everything every other role can.
-- Approve and publish destination data (Bulk Approve Drafts, Publish edition), activate Layer 1 sources after a dry run, approve central pages and fee schedules.
+- Approve and publish destination data (Bulk Approve Drafts, Publish edition), activate register sources after a dry run, approve central pages and fee schedules.
 - Change settings, models, services and limits; manage users and roles; edit the Links & Email Templates and the email delivery provider.
 - Everything a Curator does with completeness and provenance. The Missing field filter for Providers is the `missing` argument of the providers read (one list of fields); nothing in it writes to the catalogue.
 
@@ -24,7 +24,7 @@ Own the platform: approve and publish, activate sources, set limits and settings
 
 - **Courses**: Courses, Archived courses
 - **Providers**: Providers, Campuses, Logos & assets, Archived
-- **Scholarships**: Scholarships, Coverage, Finding & reading
+- **Scholarships**: Scholarships, Coverage
 - **Entry requirements**: Provider entry matrix, Course entry requirements, Sources, reads and holds, Resolution inspection
 - **Rankings & statistics**: Overview, Compare, Datasets
 - **Coverage & completeness**
@@ -47,7 +47,7 @@ Own the platform: approve and publish, activate sources, set limits and settings
 
 ## 5. Where to start
 
-- Dashboard: the five cards and Active failures, then Layer 1 Register and Layer 4 Review for what only you can do.
+- Dashboard: the five cards and Active failures, then Registers and Layer 4 Review for what only you can do.
 - Follow the Platform Admin SOP (Guides › Platform Admin SOP) for the daily routine.
 
 ## 6. Common tasks

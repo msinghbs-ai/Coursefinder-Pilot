@@ -59,7 +59,7 @@ export const BUDGET_GATES = [
     where: 'Models & services › Services & limits › Firecrawl credits', who: 'Platform Admin (top up at Firecrawl)' },
   { key: 'firecrawl-caps', gate: 'StudySearch caps: course-page search a month; scholarship credits per university', notices: ['firecrawl:cap_reached'],
     mode: 'Always applies: the work waits for the next month or the next 30-day window.',
-    where: 'Models & services › Services & limits › Course-page search budget; Scholarships › Finding & reading (scholarship credits)', who: 'Change: Platform Admin' },
+    where: 'Models & services › Services & limits › Course-page search budget; Models & services › Services & limits › Firecrawl › Daily budget (scholarship credits)', who: 'Change: Platform Admin' },
   { key: 'aer-gates', gate: 'Entry requirement (AER) programme gates', notices: [],
     mode: 'The reader runs only while "Entry matrices: reader on" is set; course-level reading runs one bounded batch a Platform Admin asks for. The AER daily AI guard follows the OpenRouter mode like every AI use.',
     where: 'Catalogue › Entry requirements › Course-level reading; Pipeline settings', who: 'Platform Admin' },

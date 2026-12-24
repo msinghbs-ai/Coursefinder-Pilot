@@ -62,7 +62,7 @@ export function noticePlan(n){
     case'firecrawl:low_balance':return{need:'outside',say:'Top up the Firecrawl account. Work stops by itself at the reserve.',go:go('Firecrawl credits',LIMITS.page,LIMITS.tab,'services.firecrawl-credits','services.firecrawl-credits')}
     case'firecrawl:cap_reached':return key.startsWith('firecrawl:2:course_link_cap')
       ?{need:'optional',say:'Raise the monthly cap if the search should carry on this month. Otherwise it carries on next month.',go:go('Course-page search budget',LIMITS.page,LIMITS.tab,'','search-cap')}
-      :{need:'optional',say:'Raise the scholarship cap if these pages should be read.',go:go('Scholarship credits','layer2','scholarships','','sch-credits')}
+      :{need:'optional',say:'Raise the scholarship cap if these pages should be read.',go:go('Scholarship credits',LIMITS.page,LIMITS.tab,'services.toolset.firecrawl','firecrawl:Daily budget')}
     case'openrouter:refused':return /:rate$/.test(key)?{need:'info',say:'Nothing to do: the pages are read again by themselves.',go:or}
       :{need:'outside',say:/:key_limit$/.test(key)?'Raise or clear the key’s limit at OpenRouter.':/:credit$/.test(key)?'Top up the OpenRouter balance.':'Check the key on Settings.',go:or}
     case'openrouter:low_balance':return{need:'outside',say:'Top up the OpenRouter account.',go:or}

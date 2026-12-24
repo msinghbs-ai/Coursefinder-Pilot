@@ -64,13 +64,13 @@ test('cancel safely: the plan\'s running steps\' tasks are cancelled through the
   for (const c of ['ok B1 cancel', 'ok B2', 'ok B3']) expect(fixtures).toContain(c)
 })
 
-test('retry, export and estimates reuse the existing RPCs and settings; the scholarship action shows the unit cost', () => {
+test('retry, export and estimates reuse the existing RPCs and settings; the scholarship action no longer asks for a unit cost', () => {
   for (const a of ["elsif p_action = 'retry' then", "elsif p_action = 'export' then", "elsif p_action = 'unit_costs' then"]) expect(m).toContain(a)
   expect(m).toContain("return public.admin_enrich_plan('run', jsonb_build_object('provider', v_pid, 'steps', v_steps,")
   expect(m).toContain("|| security.enrich_fields_estimate_v1(v_cc, v_pids, v_fields, coalesce((p_args->>'ai')::boolean, true), coalesce((p_args->>'scraper')::boolean, false));")
   for (const k of ['enrich.export_page_rows', 'enrich.retry_items_max', 'plans.export_days', 'plans.export_runs_per_page']) expect(m).toContain(`security.pipeline_num_v1('${k}'`)
   const sa = read('src/ScholarshipActions.jsx')
-  expect(sa).toContain("supabase.rpc('admin_enrich_plan',{p_action:'unit_costs',p_args:{}})")
+  expect(sa).not.toContain('admin_enrich_plan') // UI-Untether-Cleanup (25 Dec 2026, COORD-S1 release 180 §2)
   for (const c of ['ok D1 preview estimate', 'ok D2', 'ok F1 export', 'ok G1 plan retry', 'ok G2', 'ok G3 plan export', 'ok G4-G5']) expect(fixtures).toContain(c)
 })
 
