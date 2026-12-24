@@ -5,7 +5,7 @@
 --       reasons the proof selection gives now, grouped; the reasons that mean "no page of this course" (security.d74_binding_absent_reasons_v1)
 --       are counted together, so the count can be set beside the same selection read before the migration (S1-Build, 25 Dec 2026).
 --   (a) GATE-03 on recorded rows: D74 row dispositions of the last 45 days with OFFICIAL_COURSE_BINDING_MISSING, per field; how many the new
---       producers would name COURSE_* (no course resolved and the printed code names one course that is not active); for those rows the reader
+--       producers would name COURSE_* (no course resolved and the code printed on the copy, read from its reader results, names one course that is not active); the reader
 --       outcome (no_page or held, as field_check_d74_tg_v1 maps it) is the same under both reasons.
 --   (b) T04 on recorded rows: start rows of the last 45 days, written or verified, grouped by batch, course, named period and campus, with more
 --       than one day from more than one address: the count the new writer would have held (release 183 says none). The courses holding two live
@@ -45,7 +45,10 @@ begin
            exists (select from pipeline.evidence_artifacts e0 where e0.id = d.evidence_id and e0.storage_path is not null) stored
       from pipeline.d74_row_dispositions d join pipeline.d74_field_batches b on b.id = d.batch_id
      where d.reason = 'OFFICIAL_COURSE_BINDING_MISSING' and b.created_at > now() - interval '45 days'),  -- fixed: the release 183 measuring window
-  n as (select o.*, case when o.course_id is null then security.d74_inactive_course_reason_v1(o.provider_id, o.evidence_id, null) end new_reason from o)
+  pr as (select distinct o.provider_id, o.evidence_id from o where o.course_id is null),
+  nm as (select pr.provider_id, pr.evidence_id, security.d74_inactive_course_reason_v1(pr.provider_id, pr.evidence_id, null) new_reason from pr),
+  n as (select o.*, case when o.course_id is null then nm.new_reason end new_reason
+          from o left join nm on nm.provider_id = o.provider_id and nm.evidence_id = o.evidence_id)
   select jsonb_object_agg(field, x) into a from (
     select field, jsonb_build_object('rows', count(*), 'would_be_named', count(new_reason),
              'named', coalesce(jsonb_object_agg(new_reason, 1) filter (where new_reason is not null), '{}'::jsonb),

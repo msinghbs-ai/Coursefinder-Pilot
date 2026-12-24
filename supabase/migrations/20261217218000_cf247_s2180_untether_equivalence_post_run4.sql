@@ -139,7 +139,7 @@ begin
       from catalogue.course_registrations cr
       join catalogue.courses c on c.id = cr.course_id and c.provider_id = p_provider
      where lower(cr.scheme) = 'cricos'
-       and upper(btrim(cr.registration_code)) in (select upper(btrim(r.output->>'cricos')) from pipeline.reader_job_item_results r
+       and upper(btrim(cr.registration_code)) in (select upper(btrim(r.output->>'cricos')) from pipeline.reader_job_results r  -- by its key (evidence_id first)
                                                    where r.evidence_id = p_evidence and r.status = 'ok' and nullif(btrim(r.output->>'cricos'), '') is not null)
     having count(distinct c.id) = 1 and bool_and(c.lifecycle_status in ('suspended', 'inactive', 'archived'));
   end if;
