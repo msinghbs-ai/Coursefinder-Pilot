@@ -48,3 +48,29 @@ test('Firecrawl cap and reserve: settings the worker reads; none left in the cod
   expect(m).toContain("('firecrawl_cap', 2,")
   expect(m).toContain("('firecrawl_reserve', 2,")
 })
+
+// UI-Untether-Cleanup (25 Dec 2026, COORD-S1 release 183 §2; S1-Build's read of 25 Dec 05:27)
+const LIMITS = '/#models-services?card=services.toolset.firecrawl,services.scholarship-limits&at=sch-credits'
+test('browser: Scholarship limits on Services & limits shows the five settings still read, and none of the retiring ones', async ({ page }) => {
+  await mockAdmin(page)
+  await page.goto(LIMITS)
+  const c = page.locator('[data-card="services.scholarship-limits"]')
+  await expect(c).toHaveAttribute('data-card-open', 'true')
+  await expect(c.locator('[data-scholarship-limit]')).toHaveCount(5)
+  expect(await c.locator('[data-scholarship-limit]').evaluateAll((e) => e.map((x) => x.dataset.scholarshipLimit))).toEqual(['firecrawl_cap', 'firecrawl_reserve', 'discover_limit', 'candidate_read_limit', 'read_limit'])
+  await expect(c.locator('[data-scholarship-credits]')).toContainText('2,696 of 3,000 scholarship credits used, 304 left')
+  const row = c.locator('[data-scholarship-limit="discover_limit"]')
+  await expect(row).toContainText('1 to 6')
+  await row.getByRole('textbox').fill('4')
+  page.once('dialog', (d) => d.dismiss()) // no reason: nothing is sent
+  await row.getByRole('button', { name: 'Save' }).click()
+  expect(page.l3calls.filter((x) => x.p_action === 'setting')).toHaveLength(0)
+  page.once('dialog', (d) => d.accept('Testing a smaller run'))
+  await row.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(() => page.l3calls.find((x) => x.p_action === 'setting')?.p_args).toEqual({ key: 'discover_limit', value: '4', reason: 'Testing a smaller run' })
+})
+
+test('the scholarship credit notice opens Scholarship limits, where its cap is changed', () => {
+  expect(read('src/Toolsets.jsx')).toContain("go('Scholarship limits',LIMITS.page,LIMITS.tab,'services.toolset.firecrawl,services.scholarship-limits','sch-credits')")
+  expect(read('src/Toolsets.jsx')).toContain('<ScholarshipLimits onError={onError}/>')
+})
