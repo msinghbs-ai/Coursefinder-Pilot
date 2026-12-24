@@ -1,3 +1,31 @@
+-- CF-247 s2184 Untether-Equivalence (UNTETHER-01 §6, approved by name 19 Dec 2026 20:15): T12, an older stored copy never replaces a fee proved
+-- from a newer copy of the same address (COORD-S1 release 193 §2; acceptance case T12, S1-Build-Tests, Pilot #2553; proposal
+-- tests/fixtures/proposed-sql/t12-older-copy-never-replaces-newer.sql on that branch). Its own migration after s2183 (T10), before the run 5 re-pin,
+-- so run 5 measures the final writer. Generic engine rule, no catalogue value.
+--   security.native_fee_admit_v1, the one fee writer D74 and Admit now both use: when no identical live value is re-confirmed and no value was
+--   written after the reading was taken, a live fee of the same slot (course, year, audience, type) whose evidence is a stored copy of the same
+--   address (fragment ignored) stored after the reading's copy is kept, and the reading answers unchanged / newer_copy_kept. Copies are compared by
+--   when they were stored (created_at), not when they were read, so reading an older copy again never puts its amount back. Another address, a
+--   newer copy, a reading or live fee with no evidence is judged as before.
+--   Nothing already live changes: no row is written, withdrawn or moved by this migration. Rows already on an older copy (SAE 102299E and 105478M,
+--   release 193 §1) are COORD-S1's and stay as they are.
+--   Live definition replaced (s1567 to s2093 text, read 25 Dec 2026 AEDT; the migration stops if it differs):
+--       security.native_fee_admit_v1(jsonb, jsonb, text)                               definition md5 ceeb69a179735ecf5d5aac9647b546ed
+--   No table, setting, job or schedule. G3 untouched (no consumer object). Nothing dropped or deleted. No temporary objects.
+-- Replaces: the function listed above, in place
+-- Retires: nothing
+-- Guards: tests/uat/cf-247-s2184-untether-equivalence-t12-contract.spec.mjs; the acceptance case T12 (Pilot #2553);
+--   rolled-back database test supabase/tests/s2184_untether_equivalence_t12.sql
+
+set local lock_timeout = '10s';  -- fixed: lock wait for the function definition
+
+do $pre$
+begin
+  if md5(pg_get_functiondef('security.native_fee_admit_v1(jsonb,jsonb,text)'::regprocedure)) <> 'ceeb69a179735ecf5d5aac9647b546ed' then
+    raise exception 's2184 pre-flight: security.native_fee_admit_v1 differs from the definition read'; end if;
+end $pre$;
+
+-- security.native_fee_admit_v1(jsonb, jsonb, text)
 CREATE OR REPLACE FUNCTION security.native_fee_admit_v1(p_rows jsonb, p_fence jsonb DEFAULT NULL::jsonb, p_owner text DEFAULT NULL::text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -7,12 +35,13 @@ AS $function$
 -- s1567: one writer for new or changed fee rows: C27, C26, approved source, write (gates, locks, fence), C29, refresh intent, C30
 -- s1601: an unchanged fee is re-confirmed, never re-admitted; publication through refresh revisions; read-back judged by Website v3 and Zoho v3
 -- s1604: a reading never overwrites a value written after it was read (newer_value_kept)
-declare r jsonb; a jsonb; v_id uuid; v_status text; v_slot jsonb; v_prev jsonb; v_same uuid; v_newer uuid; v_out jsonb := '[]'::jsonb; v_res jsonb; v_courses uuid[] := '{}'; v_n jsonb := '{}'::jsonb; k text;
+-- s2184 (T12): a reading of an older stored copy never replaces a value proved from a newer copy of the same address (newer_copy_kept)
+declare r jsonb; a jsonb; v_id uuid; v_status text; v_slot jsonb; v_prev jsonb; v_same uuid; v_newer uuid; v_older boolean := false; v_out jsonb := '[]'::jsonb; v_res jsonb; v_courses uuid[] := '{}'; v_n jsonb := '{}'::jsonb; k text;
         v_pub jsonb; v_sample int := security.pipeline_num_v1('gdam.readback_consumer_sample', 50)::int;
 begin
   if p_fence is not null then perform security.mdg_present_v1(p_fence); end if;
   for r in select * from jsonb_array_elements(coalesce(p_rows, '[]'::jsonb)) loop
-    v_res := null; v_id := null; v_same := null; v_newer := null;
+    v_res := null; v_id := null; v_same := null; v_newer := null; v_older := false;
     if security.fee_row_is_vet_v1(r->>'row_text', r->>'source_fee_key') then v_res := jsonb_build_object('outcome', 'skipped', 'reason', 'vet_row');  -- C27
     else
       a := security.fee_annualise_v1((r->>'amount')::numeric, coalesce(r->>'period', 'year'), (r->>'periods_per_year')::numeric, (r->>'course_years')::numeric);  -- C26
@@ -36,8 +65,19 @@ begin
              and greatest(x.created_at, coalesce(x.updated_at, x.created_at)) > (r->>'read_at')::timestamptz
            order by greatest(x.created_at, coalesce(x.updated_at, x.created_at)) desc limit 1;
         end if;
+        -- CF-247 s2184 (T12, release 193 §2): a live value of the same slot proved from a newer stored copy of the same address is kept; copies are
+        -- compared by when they were stored, not when they were read, so reading an older copy again never puts its amount back (newer_copy_kept)
+        if v_same is null and v_newer is null and nullif(r->>'evidence_id', '') is not null then
+          select x.id into v_newer from catalogue.course_fees x
+            join pipeline.evidence_artifacts live on live.id = x.evidence_id join pipeline.evidence_artifacts mine on mine.id = (r->>'evidence_id')::uuid
+           where x.course_id = (r->>'course_id')::uuid and x.status = 'active' and x.fee_year = (r->>'fee_year')::int
+             and x.audience = coalesce(r->>'audience', 'international') and x.fee_type = coalesce(r->>'fee_type', 'provider_current_tuition')
+             and split_part(live.source_url, '#', 1) = split_part(mine.source_url, '#', 1) and live.created_at > mine.created_at
+           order by live.created_at desc limit 1;
+          v_older := v_newer is not null;
+        end if;
         if v_newer is not null then
-          v_res := jsonb_build_object('outcome', 'unchanged', 'reason', 'newer_value_kept', 'fee_id', v_newer);
+          v_res := jsonb_build_object('outcome', 'unchanged', 'reason', case when v_older then 'newer_copy_kept' else 'newer_value_kept' end, 'fee_id', v_newer);
         elsif v_same is not null then
           -- nothing is written: a write, even of last_verified_at, would mark the key dirty again (course_fees_mdg_capture)
           -- CF-247 s2093: unless the slot still holds another active row; then that row is superseded (receipt) and the live value re-confirmed
@@ -102,3 +142,4 @@ begin
                      from (select security.fee_readback_v2((x->>'fee_id')::uuid) b
                              from jsonb_array_elements(v_out) x where x->>'outcome' = 'admitted' limit v_sample) s group by 1) z));
 end $function$
+;
