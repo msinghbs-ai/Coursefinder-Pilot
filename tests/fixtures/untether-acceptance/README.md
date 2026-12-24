@@ -10,6 +10,7 @@ Each `<case>.sql` runs on its own temporary PostgreSQL cluster (`pg.mjs`), which
 | `writer.sql` | The start date writer's live guards and receipt triggers, and its three stand-ins (proof selection, search document build, planned failure). |
 | `pointer.sql` | The active mapping-version pointer with its switch and roll-back routes, a signed-in fixture admin, and one stand-in (the case-results switch). |
 | `fee.sql` | Both fee writers with the live guards on fees, the live search document build and the live Website and Zoho course answers. Its stand-ins are listed at its top. |
+| `entry.sql` | The machine check of a university's country table and its live row triggers, for the entry cases. Runs after `fee.sql`; what it leaves out is listed at its top. |
 | `t06.mjs` | The page of case T06, read by main's own reader when the spec runs. |
 | `seed.sql` | Invented universities, courses, pages and rules. |
 
