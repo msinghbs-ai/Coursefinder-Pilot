@@ -8,8 +8,9 @@
 --       producers would name COURSE_* (no course resolved and the code printed on the copy, read from its reader results, names one course that is not active); the reader
 --       outcome (no_page or held, as field_check_d74_tg_v1 maps it) is the same under both reasons.
 --   (b) T04 on recorded rows: start rows of the last 45 days, written or verified, grouped by batch, course, named period and campus, with more
---       than one day from more than one address: the count the new writer would have held (release 183 says none). The courses holding two live
---       starts in one month (any active D74 start) keep both: their periods are differently named.
+--       than one day from more than one address: the count the new writer would have held (release 183 says none). Live D74 starts: courses
+--       with two days in one month, how many of them are differently named periods (they keep both), and any period already live with two days
+--       (reported, not changed: the writer holds new disagreements only).
 --   (c) T06: the universities whose start date switch is live (the D74 writer now asks it; the writer has not run since 20 Dec).
 --   (d) GATE-05: v2 refuses a caller who is not the Platform Admin (42501); the fields live today with no active version (release 181: listed as
 --       NEEDS-PA, not repaired).
@@ -68,14 +69,13 @@ begin
      where bb.created_at > now() - interval '45 days' and d.reason in ('ADMITTED', 'ROW_VERIFIED', 'ROW_SUPERSEDES') and d.course_id is not null)  -- fixed: as (a)
   select jsonb_build_object('disagreeing_groups', count(*)) into b from (
     select 1 from w group by batch_id, course_id, lbl, campus having count(distinct sd) > 1 and count(distinct source_url) > 1) g;
-  with m as (
-    select i.course_id, i.intake_year, date_trunc('month', i.start_date) mon, count(*) n, count(distinct lower(btrim(i.intake_label))) labels
-      from catalogue.course_intakes i
-     where i.status = 'active' and i.start_date is not null and i.source_intake_key like 'd74:%'
-     group by 1, 2, 3 having count(*) > 1)
-  select jsonb_build_object('two_starts_one_month', count(*), 'all_differently_named', coalesce(bool_and(labels = n), true)) into b2 from m;
-  if (b->>'disagreeing_groups')::int > 0 then raise notice 's2180 (b): % disagreeing groups found on recorded rows', b->>'disagreeing_groups'; end if;
-  if not (b2->>'all_differently_named')::boolean then raise exception 's2180 (b): a course holds two starts of one month under one name: %', b2; end if;
+  with d as (
+    select i.course_id, i.intake_year, date_trunc('month', i.start_date) mon, lower(btrim(i.intake_label)) lbl, coalesce(i.campus_id::text, 'all') campus, i.start_date
+      from catalogue.course_intakes i where i.status = 'active' and i.start_date is not null and i.source_intake_key like 'd74:%'),
+  m as (select course_id, intake_year, mon, count(distinct start_date) days, count(distinct lbl) labels from d group by 1, 2, 3 having count(distinct start_date) > 1),
+  v as (select 1 from d group by course_id, intake_year, lbl, campus having count(distinct start_date) > 1)
+  select jsonb_build_object('two_days_one_month', (select count(*) from m), 'two_days_one_month_differently_named', (select count(*) from m where labels >= days),
+                            'live_same_period_two_days', (select count(*) from v)) into b2;
 
   -- (c)
   select jsonb_build_object('live_intakes_switches', count(*)) into c from pipeline.typed_admission_switches s
