@@ -43,7 +43,7 @@ begin
   begin
     perform security.reader_rule_set_v1('provider', c.pid, 'aer', 'sources', '["entry requirements page"]'::jsonb, 's2175 test text');
     raise exception 's2175 (1): a text that is not an address was taken';
-  exception when sqlstate '22023' then if position('is not a page address' in sqlerrm) = 0 then raise exception 's2175 (1) text: %', sqlerrm; end if;
+  exception when sqlstate '22023' then if position('page address' in sqlerrm) = 0 then raise exception 's2175 (1) text: %', sqlerrm; end if;
   end;
   select p.id into v_other from (select p0.id from catalogue.providers p0 where p0.lifecycle_status = 'active' and p0.id <> c.pid order by p0.id limit 20) p
    where security.provider_page_host_v1(p.id, c.url) is distinct from 'own' order by p.id limit 1;

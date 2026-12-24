@@ -7,15 +7,17 @@ const code = MIG.replace(/^\s*--.*$/gm, '')
 const DBT = fs.readFileSync('supabase/tests/s2175_aer_sources_rule_key.sql', 'utf8')
 
 test('definitions pinned; the key is generic and registered with label, unit and used_by', () => {
-  for (const m of ['16a8b25219fcf810795fdd1ae1796025', '0d4a71024f3ea69021acf39788c3ef49']) expect(code).toContain(`'${m}'`)
+  for (const m of ['16a8b25219fcf810795fdd1ae1796025', 'fef55995f6b553efc5486831880e362b']) expect(code).toContain(`'${m}'`)
   expect(code).toContain("values ('aer', 'sources', 'Entry requirement pages',")
   expect(code).toContain("'text_list', null, 0, 'addresses', 'security.aer_rule_sources_sync_v1, security.admit_now_aer_v1 (s2175)'")
 })
 
-test('a value is refused unless each address is a page on the university own site; no global list', () => {
-  expect(code).toContain("elsif k.value_kind = 'text_list' and p_field = 'aer' and p_key = 'sources' then")
-  expect(code).toContain("if p_provider is null and n > 0 then raise exception '%.% is set per university")
-  expect(code).toContain("if security.provider_page_host_v1(p_provider, x) is distinct from 'own' then")
+test('a value is refused unless each address is a page on the university own site; no global list; the role grammar is not touched', () => {
+  expect(code).toContain("if p_field = 'aer' and p_key = 'sources' then")
+  expect(code).toContain("if p_provider is null and jsonb_array_length(p_value) > 0 then raise exception '%.% is set per university")
+  expect(code).toContain("where security.provider_page_host_v1(p_provider, x) is distinct from 'own') then")
+  // the heading_sections grammar in reader_rule_check_v1 is the C1 accordion's contract: this change does not redefine it
+  expect(code).not.toContain('create or replace function security.reader_rule_check_v1')
 })
 
 test('the sync uses stored copies only, own host only, open copies only, and skips with a reason', () => {

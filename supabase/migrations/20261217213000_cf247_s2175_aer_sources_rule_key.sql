@@ -2,7 +2,8 @@
 -- own entry page addresses are configuration. Untether-Core is a §6 name of V743-UNTETHER-PROGRAMME, approved by name 20 Dec 2026 22:55 and in the
 -- "Two-day marathon" approval of 21 Dec 2026 22:26.
 --   * New generic reader rule key aer.sources (text list of page addresses, set per university with security.reader_rule_set_v1). A value is refused
---     unless each address is a page address on the university's own site (security.reader_rule_check_v1, one new branch; no global value).
+--     unless each address is a page address on the university's own site (security.reader_rule_apply_v1, one new check after the kind check;
+--     no global value). security.reader_rule_check_v1 is not edited (its live heading_sections grammar is the C1 accordion's contract).
 --   * security.aer_rule_sources_sync_v1(provider): each configured address with a stored copy (the newest open copy of that address captured for the
 --     university, valid_to not set) becomes or refreshes a pipeline.entry_matrix_sources row (found_via manual, read_via stored) so the live container
 --     route reads it beside the registered sources. An address is skipped with a reason: AER_SOURCE_NOT_OWN_HOST, AER_SOURCE_NO_STORED_COPY,
@@ -12,7 +13,7 @@
 --     unchanged, not read (S1-Build PROOF 24 Dec 20:53, Victoria University).
 --   * Live definitions edited (read 24 Dec 2026 21:31 AEDT; the migration stops if any differs):
 --       security.admit_now_aer_v1(uuid)                    md5 16a8b25219fcf810795fdd1ae1796025
---       security.reader_rule_check_v1(text,text,jsonb,uuid) md5 0d4a71024f3ea69021acf39788c3ef49
+--       security.reader_rule_apply_v1(text,uuid,text,text,jsonb,text,uuid) md5 fef55995f6b553efc5486831880e362b
 -- No catalogue value: no university, address, country, qualification, minimum or year. COORD-S1 sets each university's addresses as rule rows.
 -- G3 untouched. Nothing dropped or deleted. No job, no table, no setting (the key's list length is its own; the read keeps admit_now.aer_read_checks).
 -- Spend: none (stored copies only).
@@ -26,8 +27,8 @@ do $pre$
 begin
   if md5(pg_get_functiondef('security.admit_now_aer_v1(uuid)'::regprocedure)) <> '16a8b25219fcf810795fdd1ae1796025' then
     raise exception 's2175 pre-flight: security.admit_now_aer_v1 differs from the definition read'; end if;
-  if md5(pg_get_functiondef('security.reader_rule_check_v1(text,text,jsonb,uuid)'::regprocedure)) <> '0d4a71024f3ea69021acf39788c3ef49' then
-    raise exception 's2175 pre-flight: security.reader_rule_check_v1 differs from the definition read'; end if;
+  if md5(pg_get_functiondef('security.reader_rule_apply_v1(text,uuid,text,text,jsonb,text,uuid)'::regprocedure)) <> 'fef55995f6b553efc5486831880e362b' then
+    raise exception 's2175 pre-flight: security.reader_rule_apply_v1 differs from the definition read'; end if;
 end $pre$;
 
 insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind, allowed, min_items, unit, used_by, shown, sort, change_ref)
@@ -36,103 +37,48 @@ values ('aer', 'sources', 'Entry requirement pages',
         'text_list', null, 0, 'addresses', 'security.aer_rule_sources_sync_v1, security.admit_now_aer_v1 (s2175)', true, 85, 'CF-247 s2175 (release 168 addendum)')
 on conflict do nothing;
 
-create or replace function security.reader_rule_check_v1(p_field text, p_key text, p_value jsonb, p_provider uuid)
- RETURNS void
+create or replace function security.reader_rule_apply_v1(p_scope text, p_provider uuid, p_field text, p_key text, p_value jsonb, p_reason text, p_actor uuid)
+ RETURNS jsonb
  LANGUAGE plpgsql
- STABLE SECURITY DEFINER
+ SECURITY DEFINER
  SET search_path TO ''
 AS $function$
--- s1801: refuse a value that does not fit its key (kind, accepted choices, at least min_items, regular expressions that compile, campus ids of the provider)
-declare k pipeline.reader_rule_keys%rowtype; x text; n int;
+-- s1801: retire the active value (kept), write the new one, log before, after, reason and the reverse. A null value retires a provider row only.
+declare v_before jsonb; v_id bigint;
 begin
-  select * into k from pipeline.reader_rule_keys where field = p_field and rule_key = p_key;
-  if k.rule_key is null then raise exception 'unknown reader rule %.%', p_field, p_key using errcode = '22023'; end if;
-  if p_value is null then raise exception 'a value is needed for %.%', p_field, p_key using errcode = '22023'; end if;
-  if k.value_kind = 'enum' then
-    if jsonb_typeof(p_value) <> 'string' or not (k.allowed ? (p_value #>> '{}')) then
-      raise exception '%.% accepts only %', p_field, p_key, k.allowed using errcode = '22023'; end if;
-    return;
-  end if;
-  if k.value_kind = 'campus_map' then
-    if jsonb_typeof(p_value) <> 'object' then raise exception '%.% needs an object of printed name to campus id', p_field, p_key using errcode = '22023'; end if;
-    if p_provider is null and p_value <> '{}'::jsonb then raise exception '%.% is set per provider', p_field, p_key using errcode = '22023'; end if;
-    for x in select v from jsonb_each_text(p_value) e(nm, v) loop
-      if not pg_input_is_valid(x, 'uuid') or not exists (select 1 from catalogue.campuses c where c.id = x::uuid and c.provider_id = p_provider and c.status = 'active') then
-        raise exception '%.%: % is not an active campus of this provider', p_field, p_key, x using errcode = '22023'; end if;
-    end loop;
-    if exists (select 1 from jsonb_object_keys(p_value) nm where nm <> lower(btrim(nm)) or nm = '') then
-      raise exception '%.%: printed names are written in lower case, trimmed', p_field, p_key using errcode = '22023'; end if;
-    return;
-  end if;
-  -- CF-247 s2075 (release 57): a map is an object of pattern to text (for example a header pattern to a column role)
-  if k.value_kind = 'map' then
-    if jsonb_typeof(p_value) <> 'object' then raise exception '%.% needs an object of pattern to value', p_field, p_key using errcode = '22023'; end if;
-    for x in select e.key from jsonb_each(p_value) e loop
-      if btrim(x) = '' then raise exception '%.%: a pattern is empty', p_field, p_key using errcode = '22023'; end if;
-      begin perform '' ~* x; exception when others then raise exception '%.%: % is not a valid regular expression (%)', p_field, p_key, x, sqlerrm using errcode = '22023'; end;
-    end loop;
-    if exists (select 1 from jsonb_each(p_value) e where jsonb_typeof(e.value) <> 'string' or btrim(e.value #>> '{}') = '') then
-      raise exception '%.%: every value is a non-empty text', p_field, p_key using errcode = '22023'; end if;
-    if k.allowed is not null and exists (select 1 from jsonb_each_text(p_value) e where not (k.allowed ? e.value)) then
-      raise exception '%.% accepts only %', p_field, p_key, k.allowed using errcode = '22023'; end if;
-    return;
-  end if;
-  if jsonb_typeof(p_value) <> 'array' then raise exception '%.% needs a list', p_field, p_key using errcode = '22023'; end if;
-  n := jsonb_array_length(p_value);
-  if n < k.min_items then raise exception '%.% needs at least % value(s)', p_field, p_key, k.min_items using errcode = '22023'; end if;
-  if k.value_kind = 'number_pair' then
-    if n <> 2 or jsonb_typeof(p_value -> 0) <> 'number' or jsonb_typeof(p_value -> 1) <> 'number' or (p_value ->> 0)::numeric > (p_value ->> 1)::numeric then
-      raise exception '%.% needs two numbers, lowest first', p_field, p_key using errcode = '22023'; end if;
-    return;
-  end if;
-  if exists (select 1 from jsonb_array_elements(p_value) e where jsonb_typeof(e) <> 'string' or btrim(e #>> '{}') = '') then
-    raise exception '%.%: every value is a non-empty text', p_field, p_key using errcode = '22023'; end if;
-  if (select count(distinct e) from jsonb_array_elements_text(p_value) e) <> n then raise exception '%.%: a value is repeated', p_field, p_key using errcode = '22023'; end if;
-  if k.value_kind = 'enum_list' then
-    if exists (select 1 from jsonb_array_elements_text(p_value) e where not (k.allowed ? e)) then
-      raise exception '%.% accepts only %', p_field, p_key, k.allowed using errcode = '22023'; end if;
-  elsif k.value_kind in ('regex_list', 'pattern_list') then
-    for x in select e from jsonb_array_elements_text(p_value) e loop
-      if k.value_kind = 'pattern_list' and strpos(x, '{n}') = 0 then raise exception '%.%: each form names {n}', p_field, p_key using errcode = '22023'; end if;
-      begin
-        perform '' ~ replace(x, '{n}', '6');
-      exception when others then
-        raise exception '%.%: % is not a valid regular expression (%)', p_field, p_key, x, sqlerrm using errcode = '22023';
-      end;
-    end loop;
-    -- v7.2 close item 1: a calendar year heading line names {year}
-    if p_field = 'intakes' and p_key = 'calendar_year_heading_patterns' and exists (select 1 from jsonb_array_elements_text(p_value) e where strpos(e, '{year}') = 0) then
-      raise exception '%.%: each pattern names {year}', p_field, p_key using errcode = '22023';
+  if p_scope not in ('global', 'provider') then raise exception 'scope is global or provider' using errcode = '22023'; end if;
+  if (p_scope = 'global') <> (p_provider is null) then raise exception 'a global rule has no provider; a provider rule names one' using errcode = '22023'; end if;
+  if p_scope = 'provider' and not exists (select 1 from catalogue.providers p where p.id = p_provider) then raise exception 'unknown provider' using errcode = '22023'; end if;
+  if length(btrim(coalesce(p_reason, ''))) < 4 then raise exception 'give a reason (kept in the log)' using errcode = '22023'; end if;
+  -- CF-247 s2101: a global value is removed only by the C6 roll back of the draft that first set it (a transaction-local fence for this field
+  -- and key, set and cleared by security.reader_rule_draft_rollback_v1)
+  if p_value is null and p_scope = 'global'
+     and coalesce(current_setting('cf.reader_rule_first_set_rollback', true), '') is distinct from (p_field || '.' || p_key) then
+    raise exception 'a global rule cannot be removed; set its value' using errcode = '22023'; end if;
+  if p_value is not null then perform security.reader_rule_check_v1(p_field, p_key, p_value, p_provider);
+    -- CF-247 s2175 (release 168 addendum): aer.sources holds the university's own entry page addresses: set per university, each a page address on its own site
+    if p_field = 'aer' and p_key = 'sources' then
+      if p_provider is null and jsonb_array_length(p_value) > 0 then raise exception '%.% is set per university (its own entry page addresses)', p_field, p_key using errcode = '22023'; end if;
+      if exists (select 1 from jsonb_array_elements_text(p_value) x where x !~ '^https?://[^/[:space:]]+' or x ~ '[[:space:]]') then
+        raise exception '%.%: every value is a page address (http or https)', p_field, p_key using errcode = '22023'; end if;
+      if exists (select 1 from jsonb_array_elements_text(p_value) x where security.provider_page_host_v1(p_provider, x) is distinct from 'own') then
+        raise exception '%.%: an address is not on the university''s own site', p_field, p_key using errcode = '22023'; end if;
     end if;
-  elsif k.value_kind = 'text_list' and p_field = 'aer' and p_key = 'heading_sections' then  -- v7.2 PR-A A1
-    for x in select e from jsonb_array_elements_text(p_value) e loop
-      if strpos(x, '=') = 0 or btrim(substr(x, strpos(x, '=') + 1)) = ''
-         or lower(btrim(split_part(x, '=', 1))) !~ '^(start|start_prefix|stop|or|and|skip|audience|max_lines|international_marker|domestic_marker|edition|boundaries|marker_lines|kind:[a-z_]+)$' then
-        raise exception '%.%: % must be written "role=phrase" (start, start_prefix, stop, kind:<kind>, or, and, skip, audience, max_lines, international_marker, domestic_marker, edition, boundaries, marker_lines)', p_field, p_key, x using errcode = '22023'; end if;
-    end loop;
-    x := security.aer_heading_section_problem_v1(security.aer_heading_section_mapping_v1(p_value));
-    if x is not null then raise exception '%.%: %', p_field, p_key, x using errcode = '22023'; end if;
-  elsif k.value_kind = 'text_list' and p_field = 'aer' and p_key = 'sources' then  -- CF-247 s2175 (release 168 addendum): the university's own entry pages
-    if p_provider is null and n > 0 then raise exception '%.% is set per university (its own entry page addresses)', p_field, p_key using errcode = '22023'; end if;
-    for x in select e from jsonb_array_elements_text(p_value) e loop
-      if x !~ '^https?://[^/[:space:]]+' or x ~ '[[:space:]]' then raise exception '%.%: % is not a page address', p_field, p_key, x using errcode = '22023'; end if;
-      if security.provider_page_host_v1(p_provider, x) is distinct from 'own' then
-        raise exception '%.%: % is not on the university''s own site', p_field, p_key, x using errcode = '22023'; end if;
-    end loop;
-  elsif k.value_kind = 'text_list' and p_field = 'intakes' and p_key = 'period_aliases' then  -- s1841
-    for x in select e from jsonb_array_elements_text(p_value) e loop
-      if array_length(string_to_array(x, '='), 1) <> 2 or btrim(split_part(x, '=', 1)) = '' or btrim(split_part(x, '=', 2)) = '' then
-        raise exception '%.%: % must be written "page phrase=calendar label"', p_field, p_key, x using errcode = '22023'; end if;
-    end loop;
-  elsif k.value_kind = 'text_list' and p_field = 'intakes' and p_key = 'date_formats' then
-    for x in select e from jsonb_array_elements_text(p_value) e loop
-      if strpos(x, 'YYYY') = 0 or (strpos(x, 'DD') = 0) or (strpos(x, 'Mon') = 0 and strpos(x, 'MM') = 0) then  /* CF-247 s2023: a numeric month (MM) too */
-        raise exception '%.%: % must print the day (DD), the month (Month, Mon or MM) and the year (YYYY)', p_field, p_key, x using errcode = '22023'; end if;
-    end loop;
-  elsif k.value_kind = 'text_list' and p_field = 'intakes' and p_key = 'term_row_layout' then  -- CF-247 s2023
-    x := security.term_row_layout_problem_v1(p_value);
-    if x is not null then raise exception '%.%: %', p_field, p_key, x using errcode = '22023'; end if;
+  elsif not exists (select 1 from pipeline.reader_rule_keys where field = p_field and rule_key = p_key) then raise exception 'unknown reader rule %.%', p_field, p_key using errcode = '22023';
   end if;
+  update pipeline.reader_rules r set state = 'retired', retired_at = now()
+   where r.scope = p_scope and r.provider_id is not distinct from p_provider and r.field = p_field and r.rule_key = p_key and r.state = 'active'
+  returning r.value into v_before;
+  if p_value is not null then
+    insert into pipeline.reader_rules (scope, provider_id, field, rule_key, value, reason, created_by)
+    values (p_scope, p_provider, p_field, p_key, p_value, btrim(p_reason), p_actor) returning id into v_id;
+  end if;
+  insert into pipeline.admin_control_events (area, action, target, detail, actor)
+  values ('reader_rules', case when p_value is null then 'retire' else 'set' end, p_scope || ':' || coalesce(p_provider::text, '-') || ':' || p_field || '.' || p_key,
+          jsonb_build_object('scope', p_scope, 'provider_id', p_provider, 'field', p_field, 'key', p_key, 'before', v_before, 'after', p_value, 'reason', btrim(p_reason),
+                             'reverse', jsonb_build_object('scope', p_scope, 'provider_id', p_provider, 'field', p_field, 'key', p_key, 'value', v_before), 'change_ref', 'CF-247 s1801'),
+          p_actor);
+  return jsonb_build_object('ok', true, 'id', v_id, 'scope', p_scope, 'provider_id', p_provider, 'field', p_field, 'key', p_key, 'before', v_before, 'after', p_value);
 end $function$
 ;
 
@@ -313,8 +259,8 @@ begin
   if position('security.aer_rule_sources_sync_v1(u.provider_id)' in d) = 0 or position('''recorded:already_decided'' then ''unchanged''' in d) = 0
      or position('s.status <> ''inactive''' in d) = 0 then
     raise exception 's2175 read-back: security.admit_now_aer_v1 is not the s2175 definition'; end if;
-  if position('p_key = ''sources'' then  -- CF-247 s2175' in pg_get_functiondef('security.reader_rule_check_v1(text,text,jsonb,uuid)'::regprocedure)) = 0 then
-    raise exception 's2175 read-back: security.reader_rule_check_v1 has no aer.sources branch'; end if;
+  if position('CF-247 s2175 (release 168 addendum): aer.sources' in pg_get_functiondef('security.reader_rule_apply_v1(text,uuid,text,text,jsonb,text,uuid)'::regprocedure)) = 0 then
+    raise exception 's2175 read-back: security.reader_rule_apply_v1 has no aer.sources check'; end if;
   if has_function_privilege('authenticated', 'security.aer_rule_sources_sync_v1(uuid)', 'execute') then
     raise exception 's2175 read-back: security.aer_rule_sources_sync_v1 is executable by signed-in users'; end if;
 end $rb$;
