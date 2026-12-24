@@ -635,6 +635,10 @@ test.describe('Untether-Equivalence: fee_schedule_block, the third set component
     expect(sum.map((x) => [x.harness, x.class, x.refusal, x.count])).toEqual([['fee_schedule_block', 'run_fault', 'FEE_SCHEDULE_COPY_MISSING', 1], ['fee_schedule_block', 'run_fault', 'FEE_SCHEDULE_FORMAT_UNREADABLE', 1]])
     expect(E.noteKind('today\'s accordion "Entry for 2027 applicants" is not a C1 section, 3 rows')).toBe('today\'s accordion "…" is not a C1 section, # rows')
     expect(E.differenceSummaryMarkdown(rep)).toContain('| fee_schedule_block | run_fault | FEE_SCHEDULE_COPY_MISSING |')
+    // the shape of a difference names fields and machine codes only: never a value
+    const shape = E.differenceShape({ equal: false, backed: true, resliced: false, today: { url: 'https://x.example/a', basis: 'exact_title', reason: 'ROW_VERIFIED' }, c1: { url: 'https://x.example/b', basis: 'exact_title', reason: 'LINK_OLD_YEAR' } })
+    expect(shape).toEqual({ flags: 'equal no, backed yes, re-sliced no', differs: 'reason,url', today: 'ROW_VERIFIED/exact_title', c1: 'LINK_OLD_YEAR/exact_title' })
+    expect(JSON.stringify(E.differenceShape({ equal: false, today: { amount: 31000, title: 'Bachelor of Example' }, c1: { amount: 31500, title: 'Bachelor of Example' } }))).not.toMatch(/31|Example/)
     expect(E.reportMarkdown(rep)).toContain('Fee schedule registrations with no copy by the cutoff: 1.')
     // another Deno, a changed key or registration, or a changed list of missing registrations is NOT_RUN before any comparison
     expect((await E.runAll(pin, manifests, read(cases), store(), { fee: harness('e'.repeat(64)) })).notRun).toMatch(/^fee_schedule_block \(/)

@@ -592,7 +592,8 @@ export function report(results, pin) {
       const k = classify(row)
       per[h][k]++
       if (k !== 'match') rows.push({ harness: h, class: k, provider_id: row.provider_id ?? null, evidence_id: row.evidence_id, intake_id: row.intake_id ?? null,
-        refusal: row.answer?.refusal ?? null, detail: row.answer?.detail ?? row.note ?? null, harness_class: row.class ?? null, key: row.answer?.key ?? null, equal: row.equal, backed: row.backed, today: row.today, c1: row.c1 })
+        refusal: row.answer?.refusal ?? null, detail: row.answer?.detail ?? row.note ?? null, harness_class: row.class ?? null, key: row.answer?.key ?? null, equal: row.equal, backed: row.backed,
+        resliced: row.resliced ?? null, today: row.today, c1: row.c1 })
     }
   }
   const total = Object.fromEntries(classes.map((k) => [k, Object.values(per).reduce((s, x) => s + x[k], 0)]))
@@ -609,21 +610,35 @@ export function report(results, pin) {
 
 /** A note with what it quotes and its numbers taken out (a heading, an amount or a date is page content; the run log is public). */
 export const noteKind = (n) => (n == null ? null : String(n).replace(/"[^"]*"|'[^']*'|“[^”]*”/g, '"…"').replace(/\b\d[\d,.]*\b/g, '#').replace(/\s+/g, ' ').trim().slice(0, 100))
-/** The differences grouped for the reviewer (phase 4 report §): per harness, class, refusal, the harness's own class and the note's kind, with the
- *  count, the number of providers and up to three evidence ids. No page text, value or address. */
+/** A machine code (a reason, hold or basis the readers return: letters and underscores only), or null: never a value a page prints. */
+const codeOf = (v) => (typeof v === 'string' && /^[A-Za-z_]{2,60}$/.test(v) ? v : null)
+/** The shape of a difference, with no value in it: whether the readings are equal, the answer backed and its spans re-sliced; which fields of today's
+ *  answer and the operation's differ (names only); and the machine codes each side gives (reason, hold, basis). */
+export function differenceShape(x) {
+  const flags = `equal ${x.equal ? 'yes' : 'no'}, backed ${x.backed === false ? 'no' : 'yes'}, re-sliced ${x.resliced === false ? 'no' : 'yes'}`
+  const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null)
+  const t = obj(x.today), c = obj(x.c1)
+  const differs = t && c ? [...new Set([...Object.keys(t), ...Object.keys(c)])].filter((k) => canon(t[k]) !== canon(c[k])).sort().join(',') : ''
+  const codes = (o) => (o ? ['reason', 'hold', 'basis'].map((k) => codeOf(o[k])).filter(Boolean).join('/') : '')
+  return { flags, differs, today: codes(t) || codeOf(x.today) || '', c1: codes(c) || codeOf(x.c1) || '' }
+}
+/** The differences grouped for the reviewer (phase 4 report §): per harness, class, refusal, the harness's own class, the note's kind and the
+ *  difference's shape, with the count, the number of providers and up to three evidence ids. No page text, value or address. */
 export function differenceSummary(r) {
   const g = new Map()
   for (const x of r.rows) {
-    const k = [x.harness, x.class, x.refusal ?? '', x.harness_class ?? '', noteKind(x.detail) ?? ''].join('\u0001')
-    const e = g.get(k) ?? { harness: x.harness, class: x.class, refusal: x.refusal ?? null, harness_class: x.harness_class ?? null, note: noteKind(x.detail), count: 0, providers: new Set(), samples: [] }
+    const sh = differenceShape(x)
+    const k = [x.harness, x.class, x.refusal ?? '', x.harness_class ?? '', noteKind(x.detail) ?? '', sh.flags, sh.differs, sh.today, sh.c1].join('\u0001')
+    const e = g.get(k) ?? { harness: x.harness, class: x.class, refusal: x.refusal ?? null, harness_class: x.harness_class ?? null, note: noteKind(x.detail), ...sh, count: 0, providers: new Set(), samples: [] }
     e.count++; if (x.provider_id) e.providers.add(x.provider_id); if (x.evidence_id && e.samples.length < 3) e.samples.push(x.evidence_id)
     g.set(k, e)
   }
   return [...g.values()].map((e) => ({ ...e, providers: e.providers.size })).sort((a, b) => a.harness.localeCompare(b.harness) || b.count - a.count)
 }
 export function differenceSummaryMarkdown(r) {
-  const L = ['## Differences grouped (no page text, values or addresses)', '', '| Harness | Class | Refusal | Harness class | Note (kind) | Rows | Providers | Sample evidence |', '|---|---|---|---|---|---:|---:|---|']
-  for (const e of differenceSummary(r)) L.push(`| ${e.harness} | ${e.class} | ${e.refusal ?? ''} | ${e.harness_class ?? ''} | ${(e.note ?? '').replace(/\|/g, '/')} | ${e.count} | ${e.providers} | ${e.samples.join(' ')} |`)
+  const L = ['## Differences grouped (no page text, values or addresses)', '', '| Harness | Class | Refusal | Harness class | Note (kind) | Flags | Fields that differ | Today | C1 | Rows | Providers | Sample evidence |',
+    '|---|---|---|---|---|---|---|---|---|---:|---:|---|']
+  for (const e of differenceSummary(r)) L.push(`| ${e.harness} | ${e.class} | ${e.refusal ?? ''} | ${e.harness_class ?? ''} | ${(e.note ?? '').replace(/\|/g, '/')} | ${e.flags} | ${e.differs} | ${e.today} | ${e.c1} | ${e.count} | ${e.providers} | ${e.samples.join(' ')} |`)
   return L.join('\n') + '\n'
 }
 
