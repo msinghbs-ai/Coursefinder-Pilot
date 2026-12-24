@@ -42,9 +42,9 @@ select fx.is('GATE-03.3 start: a start of another year under the edition heading
 select fx.is('GATE-03.4 start: domestic view fails', fx.start_reason('home'), 'DOMESTIC_VIEW_SELECTED');
 select fx.is('GATE-03.5 start: a term the calendar does not date fails', fx.start_reason('closing'), 'RULE_B_NO_MATCHING_START');
 
--- suspended: refused while suspended, and the same page passes once the course is active, so the suspension is the only cause. Today the reason
--- names the missing binding, not the suspension; proposed-sql/gate-03-inactive-course-reason.sql holds the specific reason for S1-Build.
-select fx.is('GATE-03.6 start: suspended fails', fx.start_reason('paused'), :'suspended_start');
+-- suspended: refused while suspended, and the same page passes once the course is active, so the suspension is the only cause; the reason
+-- names the suspension (s2180, security.d74_inactive_course_reason_v1)
+select fx.is('GATE-03.6 start: suspended fails', fx.start_reason('paused'), 'COURSE_SUSPENDED');
 update catalogue.courses set lifecycle_status = 'active' where id = fx.id('paused');
 select fx.is('GATE-03.6 start: control, the same page passes when the course is active', fx.start_reason('paused'), 'ROW_VERIFIED');
 update catalogue.courses set lifecycle_status = 'suspended' where id = fx.id('paused');

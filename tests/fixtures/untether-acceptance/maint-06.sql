@@ -27,15 +27,9 @@ create function fx.try_write(p text, j text) returns text language plpgsql as $$
 begin return coalesce((fx.write(p, j))->>'written', '0'); exception when others then return split_part(sqlerrm, ':', 1); end $$;
 create table fx.lease (n int, l jsonb);
 insert into fx.lease select 1, security.mdg_resource_claim_v1(security.mdg_fence_key_v1(fx.id('c3'), 'intakes'), 'canonical_field', 'another worker');
-\if :isolated
-  select fx.is('MAINT-06.5 the healthy sibling is written while the lease is held', fx.try_write('p2', 'j2'), '1');
-  select fx.is('MAINT-06.5 the leased course waits with its own reason', fx.last('c3') || ' / ' || fx.last('c4'), 'NATIVE_FENCE_OR_DUPLICATE / ADMITTED');
-  select fx.is('MAINT-06.5 nothing is kept for the leased course', fx.kept('c3'), 'no-start receipts 0 downstream 0');
-\else
-  -- GAP on main, reported to S1-Build: the write is refused, but the healthy sibling is lost with it (proposed-sql/maint-06-intake-lease-isolation.sql)
-  select fx.is('MAINT-06.5 the lease is never overwritten', fx.try_write('p2', 'j2'), 'UNFENCED_GOVERNED_WRITE');
-  select fx.is('MAINT-06.5 GAP: the whole batch stops, nothing half-written', fx.kept('c3') || ' / ' || fx.kept('c4'), 'no-start receipts 0 downstream 0 / no-start receipts 0 downstream 0');
-\endif
+select fx.is('MAINT-06.5 the healthy sibling is written while the lease is held', fx.try_write('p2', 'j2'), '1');
+select fx.is('MAINT-06.5 the leased course waits with its own reason', fx.last('c3') || ' / ' || fx.last('c4'), 'NATIVE_FENCE_OR_DUPLICATE / ADMITTED');
+select fx.is('MAINT-06.5 nothing is kept for the leased course', fx.kept('c3'), 'no-start receipts 0 downstream 0');
 -- a writer outside governed work is turned away too, and the attempt is recorded
 insert into catalogue.course_intakes (course_id, intake_year, intake_label, start_date) values (fx.id('c3'), fx.yr(), 'Start', fx.d(5, 1));
 select fx.is('MAINT-06.6 an unclaimed write during the lease is not stored', fx.kept('c3'), 'no-start receipts 0 downstream 0');
@@ -54,7 +48,7 @@ begin
 exception when others then return split_part(sqlerrm, ':', 1); end $$;
 select fx.is('MAINT-06.7 the first holder cannot write', fx.stale_write(), 'STALE_CLAIM');
 select fx.is('MAINT-06.7 the new holder settles', (select security.mdg_resource_settle_v1(l->>'resource_key', (l->>'claim_id')::uuid, (l->>'generation')::bigint, 'done')->>'ok' from fx.lease where n = 2), 'true');
-select fx.is('MAINT-06.8 with the lease clear, what waited is written', fx.try_write('p2', 'j2'), case when :'isolated' = 'true' then '1' else '2' end);
+select fx.is('MAINT-06.8 with the lease clear, what waited is written', fx.try_write('p2', 'j2'), '1');
 select fx.is('MAINT-06.8 each start once', fx.kept('c3') || ' / ' || fx.kept('c4'), fx.d(3, 1) || ' receipts 1 downstream 4 / ' || fx.d(3, 1) || ' receipts 1 downstream 4');
 select fx.is('MAINT-06.8 and a replay writes nothing', fx.try_write('p2', 'j2'), '0');
 
