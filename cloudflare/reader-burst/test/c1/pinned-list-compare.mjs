@@ -34,7 +34,10 @@ export const BASELINE_SOURCES = ['supabase/functions/coverage-sweep/catalogue.ts
 export const SPEC = { harness: 'list', baselineSources: true, identityNullable: ['course_id'],
   pins: ['content_type', 'field', 'keys', 'band_words', 'base_url', 'site_host', 'rules', 'input', 'expected'] }
 const request = (c) => ({ rules: { field: c.field ?? 'english', keys: c.keys }, input: { inline_scope: 'all_blocks' } })
-const printed = (m) => m.replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/gi, ' ').replace(/&amp;/gi, '&').replace(/\s+/g, ' ').trim()
+// COORD-S1 release 163 §3 (s2172): a span is re-sliced with the operation's own registered printing (op-accordion printed(): op-html's quote-aware tag
+// boundary, S3-Build QA 21 Dec 07:31 LI1), loaded from the same build (O.accordion.printed). The regex copy below is the printing the harness used
+// before; it is kept only to count the rows it alone refused (reslice_regex_only), never to decide a row.
+const regexPrinted = (m) => m.replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/gi, ' ').replace(/&amp;/gi, '&').replace(/\s+/g, ' ').trim()
 const masked = (h) => h.replace(/<!--[\s\S]*?-->|<(script|style|template|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, (m) => ' '.repeat(m.length))
 const CODE = /\b([A-Z]{4}\d{4})\b/  // catalogue.ts CODE: today's award-code form, read here only to find today's list awards
 const fold = (s) => s.replace(/\s+/g, ' ').trim()
@@ -133,11 +136,13 @@ export async function runLedger(cases, { O, T, pinned = null, root } = {}) {
     const a = await O.ops.runOp({ op: 'list', op_version: 1, job_id: 'pinned-comparison', item_id: c.evidence_id,
       evidence: { evidence_id: c.evidence_id, sha256: sha(c.text), content_type: c.content_type, text: c.text }, rules, rule_digest: sha(O.contract.canonicalJson(rules)), input },
       { build, maxBytes: 1 << 26, maxPages: 1 })
-    let equal = false, cls = null, note = a.refusal ?? 'not dispatched', backed = false, resliced = false, awards = null, bands = null, central = null
+    let equal = false, cls = null, note = a.refusal ?? 'not dispatched', backed = false, resliced = false, regexOnly = false, awards = null, bands = null, central = null
     if (a.ok === true) {
       backed = Array.isArray(a.unbacked_values) && a.unbacked_values.length === 0
       const src = c.content_type === 'text/html' ? masked(c.text) : c.text
-      resliced = (a.spans ?? []).every((s) => (c.content_type === 'text/html' ? printed(src.slice(s.start, s.end)) : fold(src.slice(s.start, s.end))) === s.text)
+      const slice = (p) => (a.spans ?? []).every((s) => (c.content_type === 'text/html' ? p(src.slice(s.start, s.end)) : fold(src.slice(s.start, s.end))) === s.text)
+      resliced = slice(O.accordion.printed)
+      regexOnly = resliced && !slice(regexPrinted)
       awards = compareAwards(T, c, a.result.lists)
       bands = compareBands(T, c, a.result.lists)
       const diffs = [...awards.diffs, ...bands.diffs]
@@ -152,7 +157,7 @@ export async function runLedger(cases, { O, T, pinned = null, root } = {}) {
     if (!(equal || cls) || !backed || !resliced) failures++
     rows.push({ op: 'list', evidence_id: c.evidence_id, evidence_sha256: c.evidence_sha256, sha256: sha(c.text), manifest: pinned.digest, baseline_reader: BASELINE,
       baseline_output_digest: sha(canon([awards, bands])), c1_output_digest: a.ok === true ? sha(canon(a.result.lists.map((l) => [l.kind, l.heading, l.items.map((x) => [x.text, x.level, x.parent, (x.parts ?? []).map((p) => p.text)])]))) : null,
-      equal, class: cls, note, backed, resliced, case_set: set.digest, awards_checked: awards?.checked ?? null, band_runs_checked: bands?.checked ?? null, central_candidates: central,
+      equal, class: cls, note, backed, resliced, reslice_regex_only: regexOnly, case_set: set.digest, awards_checked: awards?.checked ?? null, band_runs_checked: bands?.checked ?? null, central_candidates: central,
       answer: { ok: a.ok === true, refusal: a.refusal ?? null, key: a.key ?? null, lists: a.result?.lists?.length ?? null, matched: a.result?.matched ?? null, complete: a.result?.complete ?? null, unbacked_values: a.unbacked_values ?? null } })
   }
   return { ok: failures === 0, status: failures ? 1 : 0, rows, set, manifest: pinned.digest }

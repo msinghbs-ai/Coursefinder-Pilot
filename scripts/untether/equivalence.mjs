@@ -585,12 +585,13 @@ export function classify(row) {
 /** The difference report: counts per harness, provider and class, and every non-matching row with its reason (no page text). */
 export function report(results, pin) {
   const classes = ['match', 'config_gap', 'review', 'run_fault']
-  const per = {}, rows = []
+  const per = {}, rows = [], regexOnly = {}
   for (const [h, r] of Object.entries(results)) {
     per[h] = Object.fromEntries(classes.map((k) => [k, 0]))
     for (const row of r.rows) {
       const k = classify(row)
       per[h][k]++
+      if (row.reslice_regex_only) regexOnly[h] = (regexOnly[h] ?? 0) + 1  // release 163 §3: rows only the harness's old regex slice refused
       if (k !== 'match') rows.push({ harness: h, class: k, provider_id: row.provider_id ?? null, evidence_id: row.evidence_id, intake_id: row.intake_id ?? null,
         refusal: row.answer?.refusal ?? null, detail: row.answer?.detail ?? row.note ?? null, harness_class: row.class ?? null, key: row.answer?.key ?? null, equal: row.equal, backed: row.backed,
         resliced: row.resliced ?? null, today: row.today, c1: row.c1 })
@@ -600,7 +601,7 @@ export function report(results, pin) {
   const zero = Object.entries(pin.harnesses ?? {}).filter(([, x]) => !x.count).map(([h]) => h)
   const complete = pin.unwired.length === 0 && pin.unreadable === 0 && !(pin.byte_faults ?? []).length && !(pin.central?.missing ?? []).length && !(pin.link_not_compared ?? []).length
     && !(pin.fee_schedule?.missing ?? []).length && !(pin.fee_schedule?.faults ?? []).length
-  return { format: 'untether-equivalence-report/1', pin: pin.digest, set: pin.set, overlay: pin.overlay, per, total, rows,
+  return { format: 'untether-equivalence-report/1', pin: pin.digest, set: pin.set, overlay: pin.overlay, per, total, rows, reslice_regex_only: regexOnly,
     gate_c: { ready_for_review: total.run_fault === 0, complete, unwired: pin.unwired, unwired_reasons: pin.unwired_reasons ?? {}, unreadable_copies: pin.unreadable,
       zero_case_harnesses: zero, unreadable_stored_copies: (pin.byte_faults ?? []).length, central_term_copies_missing: (pin.central?.missing ?? []).length,
       link_copies_not_compared: (pin.link_not_compared ?? []).length, fee_registrations_without_copy: (pin.fee_schedule?.missing ?? []).length,
@@ -652,6 +653,8 @@ export function reportMarkdown(r) {
     ...r.gate_c.unwired.map((h) => `- ${h}: ${r.gate_c.unwired_reasons?.[h] ?? 'not wired'}`),
     // release 152: zero cases is reported as zero cases, never as proved
     ...(r.gate_c.zero_case_harnesses ?? []).map((h) => `- ${h}: 0 configured cases (wired; nothing compared, so nothing proved)`), '',
+    // release 163 §3 (s2172): spans are re-sliced with the operation's registered printing; the rows the old regex slice alone would have refused
+    `Rows that re-slice under the operation's tag boundary but not under the harness's old regex slice (release 163 §3): ${Object.entries(r.reslice_regex_only ?? {}).map(([h, n]) => `${h} ${n}`).join(', ') || 'none'}.`, '',
     'Class (c), design cannot express it, is assigned by the reviewer (COORD-S1 or SS-Programme-Control) and goes to the Platform Admin as one line; the value stays unwritten.')
   return L.join('\n') + '\n'
 }
