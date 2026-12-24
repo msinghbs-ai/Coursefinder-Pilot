@@ -52,7 +52,10 @@ export function sumNative(parts: NativeResult[], chunkRows: number) {
   };
 }
 
-type VerifiedResult = { applied?: number; reason?: string; receipts?: unknown[]; native_result?: NativeResult; publication?: unknown };
+// CF-247 s2169 Engine-EvidenceRefresh: an unchanged value read from a newer copy of the same registered address moves its evidence (evidence_refresh_v1
+// receipts, never a fill); the chunks' counts add up, and the first refusal (the copy does not read back, another form, a held golden page) is kept
+type EvidenceRefresh = { moved?: number; receipts?: unknown[]; closed?: number; refused?: string };
+type VerifiedResult = { applied?: number; reason?: string; receipts?: unknown[]; native_result?: NativeResult; publication?: unknown; evidence_refresh?: EvidenceRefresh };
 
 export function sumVerified(parts: VerifiedResult[], chunkRows: number) {
   const stop = parts.find((p) => stopsTheList(p));
@@ -62,6 +65,12 @@ export function sumVerified(parts: VerifiedResult[], chunkRows: number) {
     receipts: parts.flatMap((p) => Array.isArray(p?.receipts) ? p.receipts : []),
     native_result: sumNative(parts.map((p) => p?.native_result).filter((x): x is NativeResult => !!x), chunkRows),
     publication: parts.map((p) => p?.publication).filter((x) => x != null),
+    evidence_refresh: (() => {
+      const rs = parts.map((p) => p?.evidence_refresh).filter((x): x is EvidenceRefresh => !!x);
+      const refused = rs.find((x) => typeof x.refused === "string" && x.refused !== "")?.refused;
+      return { moved: rs.reduce((s, x) => s + Number(x.moved ?? 0), 0), receipts: rs.flatMap((x) => Array.isArray(x.receipts) ? x.receipts : []),
+        closed: rs.reduce((s, x) => s + Number(x.closed ?? 0), 0), ...(refused ? { refused } : {}) };
+    })(),
     chunks: parts.length,
     chunk_rows: chunkRows,
     per_chunk: parts.map((p) => ({ applied: Number(p?.applied ?? 0), ...(p?.reason ? { reason: p.reason } : {}) })),
