@@ -40,7 +40,7 @@ begin
          jsonb_build_object('evidence_id', c.ev, 'quote', v_quote, 'mapping', '{"shape": "label_by_level", "levels": [{"header_contains": "Level", "study_level": "undergraduate"}]}'::jsonb),
          jsonb_build_object('evidence_id', c.ev, 'quote', v_quote, 'mapping', '{"shape": "not_a_shape"}'::jsonb),
          jsonb_build_object('evidence_id', c.ev, 'quote', 's2176 words that this page does not print anywhere', 'mapping', '{"shape": "label_by_level", "levels": []}'::jsonb),
-         jsonb_build_object('evidence_id', v_other, 'quote', v_quote, 'mapping', '{"shape": "label_by_level", "levels": []}'::jsonb))))), null);
+         jsonb_build_object('evidence_id', v_other, 'quote', v_quote, 'mapping', '{"shape": "label_by_level", "levels": []}'::jsonb)))), null);
   if r->>'state' <> 'draft_saved' or (r->>'aer_mapping_drafts')::int <> 1 then raise exception 's2176 (2): %', r; end if;
   if (select count(*) from pipeline.aer_table_mappings where provider_id = c.pid) <> v_maps_before then raise exception 's2176 (2): a mapping row was written by the run'; end if;
   select d.id into v_draft from pipeline.aer_mapping_drafts d where d.unifinder_run_id = v_run and d.source_id = c.sid and d.state = 'draft' and d.quote = v_quote;
