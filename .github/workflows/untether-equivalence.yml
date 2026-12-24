@@ -53,6 +53,11 @@ jobs:
           V=$(sed -n 's/.*from "npm:unpdf@\([0-9.]*\)".*/\1/p' cloudflare/reader-burst/container/server.ts | head -1)
           if [ -z "$V" ]; then echo "::error::the unpdf version is not readable in server.ts"; exit 1; fi
           npm install --package-lock=false --no-save --ignore-scripts --no-audit --no-fund "unpdf@$V"
+      # release 153: the fee_schedule_block harness runs under this runner's own Deno (pinned like coverage-sweep-deno-check); its version is pinned in
+      # the fee manifest (global.deno), so a run under another Deno is NOT_RUN
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.1.4  # pinned, the edge runtime's Deno 2 line
       - name: Check settings
         run: |
           if [ -z "$REF" ]; then echo "Repository variable SUPABASE_PROJECT_REF is not set"; exit 1; fi
