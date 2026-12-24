@@ -43,13 +43,14 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { checkProfiles, fcClient, fcFailed, type FcProfiles, type ScrapeProfile } from "../coverage-sweep/firecrawl.ts";  // the one Firecrawl client (logged in pipeline.firecrawl_calls)
 import { htmlToText, pageDataItems, robotsAllows } from "../coverage-sweep/extract.ts";
-import { challengeMarker, pageActions, pageIsEnglish, readableType, sameAddress } from "./page.ts";  // v7.2 close items 4 and 8: readableType, pageActions
+import { challengeMarker, landingHostRefusal, pageActions, pageIsEnglish, readableType, sameAddress } from "./page.ts";  // s2170: landingHostRefusal  // v7.2 close items 4 and 8: readableType, pageActions
 import { providerDocumentStructure } from "../coverage-sweep/provider-document-structure.ts";
 import { readProviderDocument, retainedDocumentBytes } from "./provider-document.ts";
 import { pageScripts } from "./scripts.ts";  // s1673  // s1614; s1647 challengeMarker
 
 // s1677 (6 Dec 2026, COORD-20261206-213): v1.4.0 deploys with s1677; s1673's Deploy on merge stopped at its migration, before any edge function.
-const VERSION = "ondemand-crawl-v1.13.0";  // CF-247 s1930 (part A, Platform Admin 12 Dec 2026 07:38 and 07:59): a page capture asks Firecrawl for what its capture lane's format profile says (lanes capture_<via>, or the lane the database names); a screenshot the profile asks for is fetched at once and kept beside the stored page, never a value source
+const VERSION = "ondemand-crawl-v1.14.0";  // CF-247 s2170 (COORD-S1 release 160 P0): a read that ends on another host is checked against that host's robots.txt before anything is stored
+// was v1.13.0:  // CF-247 s1930 (part A, Platform Admin 12 Dec 2026 07:38 and 07:59): a page capture asks Firecrawl for what its capture lane's format profile says (lanes capture_<via>, or the lane the database names); a screenshot the profile asks for is fetched at once and kept beside the stored page, never a value source
 // was v1.12.0:  // v7.2 close (Platform Admin 10 Dec 2026 07:52): a direct read keeps JSON and plain text; declared Firecrawl steps
 // was v1.11.0 (s1819, COORD-20261208-440): one read order for every capture (reader rule all.read_order; Firecrawl first by default)
 // was v1.9.0 (s1753): the university's own sitemap read by plain HTTP ($0)
@@ -117,10 +118,12 @@ async function readOrder(c: any, provider: string, read: string): Promise<string
 }
 // s1819: robots.txt is read once, before any route. A path it disallows, or a challenge in its place, stops every route; one the platform cannot read
 // stops none (Firecrawl applies robots.txt itself; RFC 9309 treats an unavailable robots.txt as unavailable, not as a refusal)
+// s2170: the text of <origin>/robots.txt, "" when the platform cannot read it
+const robotsText = (origin: string): Promise<string> => fetch(origin + "/robots.txt", { headers: { "user-agent": UA }, signal: AbortSignal.timeout(ROBOTS_TIMEOUT_MS) })
+  .then(async (r) => r.ok ? await r.text() : (await r.body?.cancel().catch(() => {}), "")).catch(() => "");
 async function robotsGate(url: string): Promise<"" | "ROBOTS_DISALLOWED" | "ROBOTS_CHALLENGE"> {
   const u = new URL(url);
-  const robots = await fetch(u.origin + "/robots.txt", { headers: { "user-agent": UA }, signal: AbortSignal.timeout(ROBOTS_TIMEOUT_MS) })
-    .then(async (r) => r.ok ? await r.text() : (await r.body?.cancel().catch(() => {}), "")).catch(() => "");
+  const robots = await robotsText(u.origin);
   if (robots && challengeMarker(robots)) return "ROBOTS_CHALLENGE";
   if (!robotsAllows(robots, u.pathname + u.search)) return "ROBOTS_DISALLOWED";
   return "";
@@ -282,6 +285,10 @@ async function capturePage(c: any, b: any): Promise<Outcome> {
     if (!ownHost(target, hosts)) return await fail(`REDIRECTED: ${target}`.slice(0, 200));
     const { data: rd } = await c.rpc("svc_ondemand_crawl_redirect_v1", { p_crawl: crawl, p_target: target });
     if (!rd?.ok) return await fail(`REDIRECTED: ${target}`.slice(0, 200));
+    // CF-247 s2170 (release 160 P0): on another host, that host's robots.txt is read for the final address; a refusal keeps redirected_to (recorded
+    // above) and stores nothing, for every route (direct, Firecrawl, original file)
+    const landing = await landingHostRefusal(url, target, robotsText, robotsAllows);
+    if (landing) return await fail(landing);
     if (!pageIsEnglish(cap.html)) return await fail("NOT_ENGLISH");  // D41, on the final page
     try { return { ...(await storePage(c, cap, job, crawl, provider, String(rd.redirected_to), fail)), redirected_to: String(rd.redirected_to) } } catch { return await fail("STORE_FAILED") }
   }
