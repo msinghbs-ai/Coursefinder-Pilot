@@ -53,7 +53,8 @@ test('s2061: the document year and audience are proved once; another year or no 
 })
 
 test('s2061: wiring, keys and no catalogue values in code', () => {
-  for (const s of ['const VERSION = "fee-schedule-etl-v0.9.30";', 'import { splitBlockConfigured, splitBlockRead, type SplitBlockRules } from "./split-block.ts";',
+  expect(IX).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.(3[0-9]|[4-9][0-9])";/)  // s2173: v0.9.31 keeps the s2061 split-block read
+  for (const s of ['import { splitBlockConfigured, splitBlockRead, type SplitBlockRules } from "./split-block.ts";',
                    'get("schedule_block_fee_patterns")', 'const split = retainedOnly && splitBlockConfigured(readRules.splitBlock)', 'const yearContext = split ? split.context : retainedOnly',
                    'if (!split && retainedOnly && sc.codes?.length && yearContext)', 'table_block: (row as any).block ?? null']) expect(IX).toContain(s)
   for (const k of ['schedule_block_year_patterns', 'schedule_block_fee_patterns', 'schedule_block_heading_patterns', 'schedule_block_end_patterns']) expect(MIG).toContain(`'${k}'`)

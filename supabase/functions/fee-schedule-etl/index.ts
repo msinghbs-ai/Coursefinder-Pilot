@@ -13,7 +13,7 @@ import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Fi
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.30";  // CF-247 s2061 Engine-FeeScheduleSplitBlock: a list whose year and international audience are printed once for the document (its title and audience lines) and whose courses are code-opened blocks with one configured fee line each is read through fees.schedule_block_* (split-block.ts). CF-247 s2042 Engine-FieldScopedFingerprint: the digest of the fee-schedule Acceptance Rules (fees.schedule_*, fees.period_patterns) is taken when the rules are read, carried on every verified row and compared by the verified apply, which holds the list if the rules changed since the read and writes the digest on each receipt. CF-247 s2031 Engine-FeeSchedulePreviewOverlay: mode preview_overlay reads the stored copy with request-scoped candidate rules and an optional candidate registration, writes nothing, and returns the rolled-back simulation of the existing proof path. CF-247 s2021 Engine-FeeScheduleFirstYearPeriod: a printed period outside the built-in units (first_year) is read through fees.period_patterns. CF-247 s2020: row provenance checks structural lines only, not other data rows. CF-247 s2017: a data row naming another audience or year holds its codes; the amount header is proved in the proven table only. CF-247 s2013: listed-code schedules read only the proven table block; literal code occurrences; heading windows never span data. CF-247 s2012: contiguous heading block; typed row provenance for scoped registrations. CF-247 s2010: a code-only multi-code cell is one row per code; a code printed elsewhere or a mixed cell is held. CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes
+const VERSION = "fee-schedule-etl-v0.9.31";  // CF-247 s2173 (COORD-S1 release 163 §2 and §4): a currency sign printed as its own cell is read with the amount beside it (currency-cells.ts); an apply whose bytes equal a readable stored copy of the registered address cites that copy and stores none (svc_fee_schedule_same_copy_v1). CF-247 s2061 Engine-FeeScheduleSplitBlock: a list whose year and international audience are printed once for the document (its title and audience lines) and whose courses are code-opened blocks with one configured fee line each is read through fees.schedule_block_* (split-block.ts). CF-247 s2042 Engine-FieldScopedFingerprint: the digest of the fee-schedule Acceptance Rules (fees.schedule_*, fees.period_patterns) is taken when the rules are read, carried on every verified row and compared by the verified apply, which holds the list if the rules changed since the read and writes the digest on each receipt. CF-247 s2031 Engine-FeeSchedulePreviewOverlay: mode preview_overlay reads the stored copy with request-scoped candidate rules and an optional candidate registration, writes nothing, and returns the rolled-back simulation of the existing proof path. CF-247 s2021 Engine-FeeScheduleFirstYearPeriod: a printed period outside the built-in units (first_year) is read through fees.period_patterns. CF-247 s2020: row provenance checks structural lines only, not other data rows. CF-247 s2017: a data row naming another audience or year holds its codes; the amount header is proved in the proven table only. CF-247 s2013: listed-code schedules read only the proven table block; literal code occurrences; heading windows never span data. CF-247 s2012: contiguous heading block; typed row provenance for scoped registrations. CF-247 s2010: a code-only multi-code cell is one row per code; a code printed elsewhere or a mixed cell is held. CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes
 // was v0.9.17 (v7.2 close item 3): a declared amount column header printed on the stored document goes with each row
 // was v0.9.16 (PR-B B1): hosts, English tables, amount cells, range and excluded titles are data, not code
 // v0.9.15 (header): s1801: route order from the reader rule fees.schedule_routes; s1819: Firecrawl runs wherever the order puts it; PR-A A5: fees kept as printed
@@ -267,6 +267,20 @@ async function scheduleReadRules(c: any, providerCricos: string, overlay?: Recor
   if (!Number.isFinite(r.range[0]) || !Number.isFinite(r.range[1])) throw Error("no amount range configured (reader rule fees.schedule_amount_range); nothing read");
   return r;
 }
+// CF-247 s2173 (COORD-S1 release 163 §4, Engine-EvidenceRefresh): a fee list row whose currency sign is printed as its own cell, separated from the
+// amount by white space (a PDF text item "$" beside "23,104", read as "$ | 23,104"), is read as one amount cell ("$ 23,104"), so the configured
+// amount cell patterns (fees.schedule_amount_cell_patterns) decide it as they decide "$23,104". A sign is any Unicode currency symbol, with an
+// optional prefix of up to three capital letters ("A$", "AU $"); nothing else is joined, and no university, code or amount is written here. A
+// title marker the exclude patterns name (a teach-out course) still rejects the row: the title cells are not touched.
+const SIGN_CELL = /^[A-Z]{0,3}\s?\p{Sc}$/u;
+export function joinCurrencySign(cells: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < cells.length; i++) {
+    if (SIGN_CELL.test(cells[i]) && i + 1 < cells.length && /^[0-9]/.test(cells[i + 1])) { out.push(`${cells[i]} ${cells[i + 1]}`); i++; continue; }
+    out.push(cells[i]);
+  }
+  return out;
+}
 function parseRows(rows: string[], rules: ReadRules) {
   const FEE_CELL = { test: (c: string) => rules.cells.some((r) => r.test(c)) };
   const out: { course_cricos: string; title: string; amount: number; raw: string; multi?: boolean }[] = [];
@@ -274,7 +288,7 @@ function parseRows(rows: string[], rules: ReadRules) {
   const held: { codes: string[]; reason: string }[] = [];  // s2010
   const isTitle = (c: string) => /[A-Za-z]{3,}.*\s/.test(c) && !CODE_CELL.test(c) && !MULTI_CODE_CELL.test(c) && !FEE_CELL.test(c);
   for (const raw of rows) {
-    const cells = raw.split(" | ").map((x) => x.trim()).filter(Boolean);
+    const cells = joinCurrencySign(raw.split(" | ").map((x) => x.trim()).filter(Boolean));  // CF-247 s2173: "$ | 23,104" is one amount cell
     // s2010: a cell holding two or more codes beside other text is held, never read
     const mixed = cells.filter((c) => cellCodes(c).mixed);
     if (mixed.length) { held.push({ codes: mixed.flatMap((c) => c.match(ANY_CODE) ?? []), reason: "MULTI_CODE_CELL_WITH_TEXT" }); rejected.push(raw); continue; }
@@ -682,9 +696,16 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
         if (parsed.rows.length < (only ? 1 : 10)) throw Error("too few rows parsed; apply refused");
         // s1608: a stored capture is itself the evidence (its own path and recorded sha-256); a direct read is stored as before
         const path = capture ? capture.storage_path : `layer2/AU/fee-schedules/${sc.provider_cricos}/${sc.fee_year}/${sha}.${isHtml ? "html" : "pdf"}`;
+        let reuse = "";  // CF-247 s2173 (release 163 §2): the path of a readable, open stored copy of the registered address with these bytes
         if (!capture) {
-          const up = await c.storage.from("evidence").upload(path, b, { contentType: isHtml ? "text/html" : "application/pdf", upsert: true });
-          if (up.error) throw Error("evidence upload failed: " + up.error.message);
+          const { data: same, error: sameErr } = await c.rpc("svc_fee_schedule_same_copy_v1", { p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year,
+            p_schedule: t(body.schedule), p_url: sc.url, p_sha256: sha });
+          if (sameErr) throw Error("same-copy check: " + sameErr.message);
+          reuse = typeof same?.storage_path === "string" ? same.storage_path : "";
+          if (!reuse) {  // nothing stored holds these bytes readable: store them, as before
+            const up = await c.storage.from("evidence").upload(path, b, { contentType: isHtml ? "text/html" : "application/pdf", upsert: true });
+            if (up.error) throw Error("evidence upload failed: " + up.error.message);
+          }
         }
         // CF-247 s1880 (PR C): the list is applied in chunks of reading.fee_schedule_apply_rows rows (a pipeline setting, never a number here), each
         // its own call to the same function under the 8 s statement limit, cut only between course codes; the chunks' answers are added up
@@ -705,7 +726,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
               p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year, p_schedule: t(body.schedule),
               p_evidence_id: capture!.evidence_id, p_sha256: capture!.content_hash, p_year_context: yearContext, p_rows: chunks[i] })
             : await c.rpc("svc_fee_schedule_apply", { p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year,
-              p_storage_path: path, p_url: sc.url, p_sha256: capture ? capture.content_hash : sha,
+              p_storage_path: reuse || path, p_url: sc.url, p_sha256: capture ? capture.content_hash : sha,  // s2173: the found copy's own path
               p_schedule: t(body.schedule), p_rows: chunks[i] });
           // the chunks before this one are written; the request can be sent again and skips them
           if (ae) throw Error(`chunk ${i + 1} of ${chunks.length}: ${ae.message} (${i} chunk(s) written; send the request again to resume)`);
