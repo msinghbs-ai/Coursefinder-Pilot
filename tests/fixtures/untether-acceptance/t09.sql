@@ -75,23 +75,12 @@ select fx.is('T09.6 nothing was written', fx.live('c3'), 'no-fee + no-start');
 select fx.split('p4', 1, 2), fx.both('p4', 'c4'), fx.read_with('p4', 'y1', 'c4', 1), fx.read_with('p4', 'y2', 'c4', 2);
 create function fx.now_fees(j text) returns text language sql as $$ select (security.reader_job_admit_fees_v1(fx.id(j))->'counts')::text $$;
 create function fx.now_dates(j text) returns text language sql as $$ select (security.reader_job_admit_intakes_v1(fx.id(j))->'counts')::text $$;
-\if :asks
-  select fx.is('T09.7 Admit now leaves both out', fx.now_fees('y2') || ' ' || fx.now_dates('y1'), '{} {"held:module_not_active": 1}');
-  select fx.is('T09.7 nothing was written', fx.live('c4'), 'no-fee + no-start');
-  select fx.is('T09.7 the fee writer names the university it left out', security.reader_job_admit_fees_v1(fx.id('y2'))->>'mapping_version_held', jsonb_build_array(fx.id('p4'))::text);
-\else
-  -- GAP on main, reported to S1-Build (proposed-sql/t09-admit-now-reading-made-with-active-version.sql)
-  select fx.is('T09.7 GAP: Admit now writes the fee read with version 2', fx.now_fees('y2'), '{"admitted": 1}');
-  select fx.is('T09.7 GAP: and the start date read with version 1', fx.now_dates('y1'), '{"admitted": 1}');
-  select fx.is('T09.7 GAP: both are live', fx.live('c4'), '0 AUD 43210 annual international + ' || fx.d(3, 1));
-\endif
+select fx.is('T09.7 Admit now leaves both out', fx.now_fees('y2') || ' ' || fx.now_dates('y1'), '{} {"held:module_not_active": 1}');
+select fx.is('T09.7 nothing was written', fx.live('c4'), 'no-fee + no-start');
+select fx.is('T09.7 the fee writer names the university it left out', security.reader_job_admit_fees_v1(fx.id('y2'))->>'mapping_version_held', jsonb_build_array(fx.id('p4'))::text);
 select fx.split('p5', 1, 2), fx.both('p5', 'c5'), fx.read_with('p5', 'z1', 'c5', 1), fx.read_with('p5', 'z2', 'c5', 2);
 select fx.is('T09.8 the right readings are admitted, each field from its own', fx.now_fees('z1') || ' ' || fx.now_dates('z2'), '{"admitted": 1} {"admitted": 1}');
 select fx.is('T09.8 both are live', fx.live('c5'), '0 AUD 43210 annual international + ' || fx.d(3, 1));
 select fx.split('p6', null, null), fx.both('p6', 'c6'), fx.read_with('p6', 'n1', 'c6', 1);
 select fx.is('T09.9 with no active version for start dates Admit now holds them', fx.now_dates('n1'), '{"held:module_not_active": 1}');
-\if :asks
-  select fx.is('T09.9 and the fee', fx.now_fees('n1'), '{}');
-\else
-  select fx.is('T09.9 GAP: but writes the fee', fx.now_fees('n1'), '{"admitted": 1}');
-\endif
+select fx.is('T09.9 and the fee', fx.now_fees('n1'), '{}');
