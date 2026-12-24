@@ -608,6 +608,26 @@ export function report(results, pin) {
       note: complete ? 'every harness wired and every copy readable' : 'partial run: unwired harnesses or unreadable copies remain, so gate C cannot pass on this run' } }
 }
 
+/** COORD-S1 release 162 item 1: the field each harness is dispatched for (the link operation is dispatched for 'all'). */
+export const harnessField = (h) => HARNESSES[h]?.field ?? BYTE_HARNESSES[h]?.field
+  ?? (h === 'pdf_cell_grid' ? PDF_HARNESS.field : h === FEE_SPEC.harness ? 'fees' : h === 'official_link_identity' ? 'all' : null)
+/** The class the run proposes: (a) for a configuration refusal only; (b) old code wrong and (c) design cannot express are the reviewer's. */
+const PROPOSED = { config_gap: 'a' }
+/** Release 162 item 1: one row per case, matches included, for the run-case table (pipeline.untether_phase4_run_cases): provider, field, harness,
+ *  evidence, today's answer (old value) and the operation's (new value), the run's class, the proposed class and the fault reason. The values are page
+ *  content, so these rows go to the database only, never into the artifact or the run log. */
+export function caseRows(results) {
+  const out = []
+  for (const [h, r] of Object.entries(results)) r.rows.forEach((row, i) => {
+    const k = classify(row), refusal = row.answer?.refusal ?? row.refusal ?? null
+    out.push({ harness: h, case_no: i, field: harnessField(h), provider_id: row.provider_id ?? null, evidence_id: row.evidence_id ?? null,
+      case_key: row.answer?.key ?? row.key ?? row.registration ?? row.intake_id ?? null, old_value: row.today ?? null, new_value: row.c1 ?? null,
+      class: k, proposed_class: PROPOSED[k] ?? null, fault_reason: k === 'run_fault' ? refusal : null, refusal, harness_class: row.class ?? null,
+      equal: !!row.equal, backed: row.backed ?? null, resliced: row.resliced ?? null })
+  })
+  return out
+}
+
 /** A note with what it quotes and its numbers taken out (a heading, an amount or a date is page content; the run log is public). */
 export const noteKind = (n) => (n == null ? null : String(n).replace(/"[^"]*"|'[^']*'|“[^”]*”/g, '"…"').replace(/\b\d[\d,.]*\b/g, '#').replace(/\s+/g, ' ').trim().slice(0, 100))
 /** A machine code (a reason, hold or basis the readers return: letters and underscores only), or null: never a value a page prints. */
@@ -1088,6 +1108,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   r.elapsed_s = Math.round((Date.now() - t0) / 1000)
   fs.writeFileSync(path.join(a.out, 'DIFFERENCE-REPORT.json'), JSON.stringify(r))
   fs.writeFileSync(path.join(a.out, 'DIFFERENCE-REPORT.md'), reportMarkdown(r) + '\n' + differenceSummaryMarkdown(r))
+  // release 162 item 1: every case (values included) to a file outside the artifact folder; publish-run.mjs stores it in the run-case table
+  if (a.cases) fs.writeFileSync(a.cases, caseRows(out.results).map((x) => JSON.stringify(x)).join('\n') + '\n')
   console.log(reportMarkdown(r))
   console.log(differenceSummaryMarkdown(r))
   // differences are the report's content, not a failure; a run fault means the run itself is wrong
