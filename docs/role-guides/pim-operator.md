@@ -16,13 +16,13 @@ Manage records: add and archive providers and courses, approve fee rules, reader
 
 ## 3. What you cannot do
 
-- Change settings, models, keys or users; approve destination data; activate a Layer 1 source (Platform Admin).
+- Change settings, models, keys or users; approve destination data; activate a register source (Platform Admin).
 
 ## 4. Pages you can open
 
 - **Courses**: Courses, Archived courses
 - **Providers**: Providers, Campuses, Logos & assets, Archived
-- **Scholarships**: Scholarships, Coverage, Finding & reading
+- **Scholarships**: Scholarships, Coverage
 - **Entry requirements**: Provider entry matrix, Course entry requirements, Sources, reads and holds, Resolution inspection
 - **Rankings & statistics**: Overview, Compare, Datasets
 - **Coverage & completeness**

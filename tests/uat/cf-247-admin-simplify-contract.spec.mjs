@@ -51,7 +51,7 @@ test('role gates are unchanged from the screens they came from', () => {
   // API usage (rank 4) is Settings › API usage; Storage & retention (rank 6) is Platform health › Storage; Capacity (rank 6) is on the Go-live checklist (rank 6);
   // Scholarship extraction (rank 3) is on Models & services › AI (now rank 3; the AI configuration inside stays rank 4)
   // UI-V743-Navigation: Layer 2/3 › Scholarships is Scholarships › Finding & reading (4); Universities is Reader workbench › Universities (3); Evidence is University pages & captures (tabs at 3)
-  expect([min('layer1'), min('scholarships', 'reading') + 2, min('readers', 'universities'), min('layer4', 'inbox'), min('jobs', 'jobs'), min('evidence', 'copies'), min('evidence', 'pages')]).toEqual([3 /* v2.16.26: Curators open Layer 1 (Platform Admin 17 Nov 2026 20:45) */, 6, 3, 3, 4, 3, 3])
+  expect([min('layer1'), min('readers', 'universities'), min('layer4', 'inbox'), min('jobs', 'jobs'), min('evidence', 'copies'), min('evidence', 'pages')]).toEqual([3 /* v2.16.26: Curators open Layer 1 (Platform Admin 17 Nov 2026 20:45) */, 3, 3, 4, 3, 3])
   expect([min('users', 'directory') /* v2.16.20: Users & roles has two tabs, both Platform Admin */, min('environment', 'settings'), min('migration'), 6, min('environment', 'api'), min('services', 'services') /* SS-020 step 3: Fetchers is in Services & limits */, min('health', 'storage'), min('services', 'ai'), min('layer4', 'holds') /* UI-V743-Navigation: Flags moved to Layer 4 Review, same floor */]).toEqual([6, 6, 6, 6, 4, 4, 6, 3, 3])
   expect(min('users', 'templates')).toBe(6)
   expect(canOpen('users', 5)).toBe(false)

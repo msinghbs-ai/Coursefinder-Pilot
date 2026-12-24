@@ -45,8 +45,7 @@ export const PAGES = {
     { key: 'list', label: 'Scholarships', min: 1 },
     // v2.15.240 (Platform Admin, 11 Oct 2026): each provider measured against its own scholarship listing page
     { key: 'coverage', label: 'Coverage', min: 3 },
-    // CF-247 UI-V743-Navigation: finding and reading scholarships moved here from the retired Layer 2/3 page
-    { key: 'reading', label: 'Finding & reading', min: 4 },
+    // UI-Untether-Cleanup (COORD-S1 release 180 §2): Finding & reading is retired; its addresses open Coverage
     // v2.15.249 (Platform Admin bugs 11/10-6): AI reads each stored scholarship page; models, qualification, instructions, answers.
     // v2.15.301 (Platform Admin, 20 Oct 2026): Extraction is on Models & services › AI (old address redirects). v2.16.0 (Platform Admin written
     // review 13 Nov 2026 22:10): its configuration is under the Scholarship pages service there; its operational results are a section of Coverage.
@@ -267,7 +266,7 @@ export const MOVED_LAYER23 = {
   plan: { page: 'readers', tab: 'workbench' },
   sources: { page: 'evidence', tab: 'pages' },
   flags: { page: 'layer4', tab: 'holds' },
-  scholarships: { page: 'scholarships', tab: 'reading' },
+  scholarships: { page: 'scholarships', tab: 'coverage' },
 }
 function movedLayer23(tab, p) {
   // v2.15.287 Build adapter (?tab=build&provider=) opened a university's build on Universities
@@ -310,7 +309,7 @@ export const RETIRED_AI_CARDS = {
   'services.ai.profiles': 'services.ai.models', 'services.ai-models': 'services.ai.models',
 }
 
-const MOVED_L1 = { imports: { page: 'rankings', tab: 'datasets' }, dates: { page: 'reference', tab: '', set: { type: 'dates' } }, links: { page: 'reference', tab: '', set: { type: 'links' } }, onboarding: { page: 'readers', tab: 'universities' }, scholarships: { page: 'scholarships', tab: 'reading' } }
+const MOVED_L1 = { imports: { page: 'rankings', tab: 'datasets' }, dates: { page: 'reference', tab: '', set: { type: 'dates' } }, links: { page: 'reference', tab: '', set: { type: 'links' } }, onboarding: { page: 'readers', tab: 'universities' }, scholarships: { page: 'scholarships', tab: 'coverage' } }
 
 const BY_SLUG = Object.fromEntries(Object.values(PAGES).map(p => [p.slug, p.key]))
 const BY_LABEL = Object.fromEntries(Object.values(PAGES).map(p => [slugify(p.label), p.key]))
@@ -428,7 +427,7 @@ export function resolveTarget(target, params = new URLSearchParams()) {
   if (hit.page === 'providers' && tab === 'onboarding') return { page: 'readers', tab: 'universities', params: p }
   if (hit.page === 'layer4' && tab === 'publishing') return { page: 'scholarships', tab: 'coverage', params: p }
   // v2.15.169 (Decision 249) moved Scholarships › Publishing to Layer 4; v2.15.253 retired that tab, so it opens Scholarships › Coverage.
-  if (hit.page === 'scholarships' && tab === 'publishing') return { page: 'scholarships', tab: 'coverage', params: p }
+  if (hit.page === 'scholarships' && ['publishing', 'reading'].includes(tab)) return { page: 'scholarships', tab: 'coverage', params: p }
   // v2.15.174: Scholarships › Course links retired; the old address opens the list
   if (hit.page === 'scholarships' && tab === 'links') return { page: 'scholarships', tab: 'list', params: p }
   return { page: hit.page, tab, params: p }

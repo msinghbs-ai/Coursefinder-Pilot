@@ -1,4 +1,4 @@
-<!-- sop-export: id=operator-sop; version=2.40; reviewed-release=2.17.0; source-commit=bc39c3d9fb4c+local; content-sha256=d932d6eeb42581ee1adbafa5f7321bb0ac10f34a4d823c49c2ba35a0ea7d056f -->
+<!-- sop-export: id=operator-sop; version=2.40; reviewed-release=2.17.0; source-commit=84b22fbcbc4c+local; content-sha256=92a386a9e54cbc8646f9c22605680eacfef63403b94966bcd5275d810a2c7c2b -->
 # StudySearch – Operator SOP
 
 **Version:** 2.40 (reviewed for platform release v2.17.0)  
@@ -105,7 +105,7 @@ How operators keep the data flowing and decide what automation cannot: the revie
 
 ## 8. What to pay attention to
 
-- Operations lane funnels: read each lane stage by stage. A green job, a stage transfer and published data are different things; a lane with items waiting for a person needs a decision from a person. Firecrawl allowance and remaining credits are read only; check the room above the reserved floor before asking for more course-link work.
+- Admission › Data delivery: read each stream in the first table. A green job, a value written and published data are different things; a stream with items waiting for a person needs a decision from a person. Firecrawl allowance and remaining credits are read only; check the room above the reserved floor before asking for more course-link work.
 - English faculty and course-group scores wait for Platform Admin approval and explicit binding; No rule yet and held course-specific cases remain visible without invented coverage.
 - Course descriptions: distinguish proposed, human-admitted and actually published counts. Review held evidence and use Previous on the final reviewer page.
 - Course descriptions (v2.16.50): each card says why it is held and what to do. Re-read (1-2 sentences) re-reads the stored page without marking the course bad; Approve all verified for provider asks you to type the count it shows.
@@ -126,7 +126,7 @@ How operators keep the data flowing and decide what automation cannot: the revie
 
 | Version | Date | Release | Change |
 |---|---|---|---|
-| 2.40 | 25 Dec 2026 | vUI-Untether-Cleanup | The Field fill controls on Admission › Data delivery and, on Platform health › Queues & yield, the Work queues and Why values are missing lists are retired. The 10-minute field check uses Run now on Data delivery; the weekly field fill plan step is retired. Each page names its v7.4.3 module. |
+| 2.40 | 25 Dec 2026 | vUI-Untether-Cleanup | The Field fill controls on Admission › Data delivery and, on Platform health › Queues & yield, the Work queues and Why values are missing lists are retired. The 10-minute field check uses Run now on Data delivery; the weekly field fill plan step is retired. The Lane funnels and Scholarships › Finding & reading are retired too (Scholarships › Coverage keeps Find, Publish, Hold and Withdraw). Each page names its v7.4.3 module. |
 | 2.39 | 20 Dec 2026 | vUI-CoverageCompletenessSimplification | Coverage & completeness is Course coverage only (no Attributes tab, no sections below the dashboard). The 10-minute field check reads Course coverage for the low fields, then Fill the gaps on Admission › Data delivery. |
 | 2.38 | 22 Nov 2026 | v2.16.84 | Rankings: how each ranking arrives (THE and ARWU read by Layer 1 readers; QS by annual file upload), how to prepare and upload a file, and linking universities that did not match, so the next edition matches by itself. |
 | 2.37 | 20 Nov 2026 | v2.16.71 | Layer 4 Review: work Human Action Required; leave System Queues (Auto-Recovering) to the platform unless a card offers Re-read from stored copy ($0). Every card: the Main hold reason in plain English and one action bar. Preview & Settle Batch on a rule group settles it with one decision, one reason and the typed confirmation. |

@@ -12,7 +12,7 @@ Keep the data pipeline moving: watch jobs and queues, run and pause them, and se
 ## 2. What you can do
 
 - Everything a Curator can.
-- Run, pause and resume scheduled jobs; read API usage and services and limits; re-infer a Layer 1 parser.
+- Run, pause and resume scheduled jobs; read API usage and services and limits; re-infer a register parser.
 
 ## 3. What you cannot do
 
@@ -22,7 +22,7 @@ Keep the data pipeline moving: watch jobs and queues, run and pause them, and se
 
 - **Courses**: Courses, Archived courses
 - **Providers**: Providers, Campuses, Logos & assets, Archived
-- **Scholarships**: Scholarships, Coverage, Finding & reading
+- **Scholarships**: Scholarships, Coverage
 - **Entry requirements**: Provider entry matrix, Course entry requirements, Sources, reads and holds, Resolution inspection
 - **Rankings & statistics**: Overview, Compare, Datasets
 - **Coverage & completeness**

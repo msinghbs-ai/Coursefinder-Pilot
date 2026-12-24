@@ -2,11 +2,11 @@
 // to know whether StudySearch is processing, admitting or publishing data."
 // One row per data stream: coverage (n of N), net admission gain over the short and long windows (admitted minus withdrawn, from each stream's own ledger
 // timestamps), Website and Zoho state, queue, holds with the largest exact reasons, processing speed, last and next run, and the automatic recovery status.
-// It reuses the lane funnels below it (queue and hold stages, the reason breakdown), the Provider Catalogue and the Course Catalogue for drill-down; it
+// It uses the Provider Catalogue and the Course Catalogue for drill-down; it
 // is not another dashboard. Server: public.admin_layer23('data_delivery') (rank 3 and above, the same gate as Operations; SELECT only, counted by job
 // data-delivery; s1217 adds the Autonomous PIM block from the same answer's `pim`, see PimDelivery.jsx). It reloads itself at the interval in Pipeline settings > Data delivery (stops while the tab is hidden), and has a Refresh button.
 // Unknown is never 0: a measure that is not counted, not built or failed shows "Not measured" or "Unknown" with the reason. A green job that admitted nothing
-// in the window carries a visible flag that links to the reason breakdown. Times are Melbourne time, to the second where the page was read.
+// in the window carries a visible flag that links to Layer 4 Review. Times are Melbourne time, to the second where the page was read.
 import React,{useCallback,useEffect,useRef,useState}from'react'
 import{RecordDrill}from'./RecordTrace' // CF-247 s1282 (DR-19 increment 2): record-level drill-down
 import{RefreshCw}from'lucide-react'
@@ -349,7 +349,7 @@ export function RecognitionDelivery({rpc}){
 
 function Stream({s,now,providerFilters,open,onToggle,rank=0}){
   const dr=s.drill||{}
-  const lanes=hrefFor('layer2','operations',{lane:s.lane})
+  const reasons=hrefFor('layer4','inbox')
   const filtersOk=dr.needs_provider_filters?providerFilters:true
   const link=(f,extra)=>dr.screen&&f&&filtersOk?href(dr.screen,f,extra):null
   const feedLink=(side,state)=>dr.screen==='providers'&&dr[side]&&providerFilters?href('providers',{[dr[side].key]:state}):null
@@ -370,7 +370,7 @@ function Stream({s,now,providerFilters,open,onToggle,rank=0}){
   return <details className="dd-stream" data-dd-stream={s.stream} data-dd-stale={s.stale?'true':'false'} open={open} onToggle={e=>onToggle(e.currentTarget.open)}>
     <summary>
       <div className="dd-name" data-dd-cell="name"><strong>{s.title}</strong>
-        {flags.map(f=><span key={f.code} className={`dd-flag tone-${FLAG_TONE[f.severity]||'neutral'}`} data-dd-flag={f.code} data-dd-queue-empty={f.queue_empty?'true':undefined} role="status"><span>{f.text}</span>{f.code.startsWith('green')&&<> <a href={lanes} onClick={e=>e.stopPropagation()} data-dd-reasons-link>See reasons</a></>}</span>)}
+        {flags.map(f=><span key={f.code} className={`dd-flag tone-${FLAG_TONE[f.severity]||'neutral'}`} data-dd-flag={f.code} data-dd-queue-empty={f.queue_empty?'true':undefined} role="status"><span>{f.text}</span>{f.code.startsWith('green')&&<> <a href={reasons} onClick={e=>e.stopPropagation()} data-dd-reasons-link>Open Layer 4 Review</a></>}</span>)}
       </div>
       {cells.map(([k,label,node])=><div className="dd-cell" key={k} data-label={label} data-dd-cell={k}>{node}</div>)}
     </summary>
@@ -387,7 +387,6 @@ function Stream({s,now,providerFilters,open,onToggle,rank=0}){
         <strong>Open in the catalogue</strong>
         {filled&&<a href={filled} data-dd-drill="filled">{dr.filled_label||'Filled'}</a>}{missing&&<a href={missing} data-dd-drill="missing">{dr.missing_label||'Missing'}</a>}
         {dr.screen&&!filled&&!missing&&dr.screen!=='providers'&&<a href={hrefFor(dr.screen)} data-dd-drill="open">Open the list</a>}
-        <a href={lanes} data-dd-drill="lane">Reason breakdown</a>
         {dr.needs_provider_filters&&!providerFilters&&<small data-dd-degraded>Provider Catalogue filters (Filled, Missing, Website and Zoho state) arrive when the Provider Catalogue columns release is live; these links appear then.</small>}
         {dr.note&&<small data-dd-drill-note>{dr.note}</small>}
       </div>

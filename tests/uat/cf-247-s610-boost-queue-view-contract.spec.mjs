@@ -36,7 +36,7 @@ test('only the Boost queue shows them: the Course catalogue has no tier or score
   expect(COURSE_COLUMNS.map((x) => x.key).filter((k) => /tier|priority|boost/.test(k))).toEqual([])
   const main = read('src/mature-main.jsx')
   expect(main).not.toMatch(/country_tier|priority_score/)
-  expect(main).toContain('<QueueWatch onError={onError}/><BoostQueue onError={onError}/></div>')
+  expect(main).toContain('<BoostQueue onError={onError}/></div>') // UI-Untether-Cleanup (25 Dec 2026): the Work queues list left the tab
   expect(screen).toContain("rpc('admin_boost_queue_read',{p_args:f})")
   for (const k of ['data-boost-queue', 'data-bq-tier', 'data-bq-country', 'data-bq-lane', 'data-bq-state', 'data-bq-sort', 'data-bq-summary', 'data-bq-row-score', 'data-bq-pager']) expect(screen).toContain(k)
   expect(screen.match(/rpc\('/g).length).toBe(1); expect(screen).not.toMatch(/_save|_set\b|_delete/)

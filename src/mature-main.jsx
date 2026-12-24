@@ -21,7 +21,7 @@ import'./ui-standard.css'
 import{CourseEditor,ProviderEditor,CreateRecord}from'./RecordEditor'
 import ArchivedReview from'./ArchivedReview'
 import CourseArchiveView from'./CourseArchive'
-import ScholarshipCoverage,{ScholarshipSettings}from'./ScholarshipCoverage'
+import ScholarshipCoverage from'./ScholarshipCoverage'
 import ScholarshipExtraction from'./ScholarshipExtraction'
 import ListEdit from'./ListEdit'
 import{CsvExport}from'./CsvExport' // CF-247 catalogue CSV export (Platform Admin 16 Nov 2026 22:12)
@@ -98,7 +98,6 @@ import{providerDescriptionRunApi}from'./provider-description-run-api'
 import{RunNowCard}from'./RunNow' // COORD-S1 release 62 (UI-OnDemandRunNow, Amendment 4): Run now on Admission › Data delivery
 import{AdmitNowCard}from'./AdmitNow' // CF-247 Admit now, the on-demand admission tool (COORD-S1 UI-11 to UI-18): beside Run now
 const ProcessResults=lazyPage(()=>import('./ProcessResults'))
-const LaneFunnels=lazyPage(()=>import('./LaneFunnels'))
 const DataDelivery=lazyPage(()=>import('./DataDelivery'))
 const Stats15m=lazyPage(()=>import('./Stats15m')) // UI-Untether-Cleanup: was drawn inside the retired Work queues list
 const BoostQueue=lazyPage(()=>import('./BoostQueue')) // v2.16.30: Platform health › Queues & yield › Boost queue (Country tier and Priority score, worked out on read)
@@ -110,7 +109,6 @@ const AdapterBuilderTab=lazyPage(()=>import('./AdapterBuilderTab'))
 const BuildAdapter=lazyPage(()=>import('./BuildAdapter'))
 const FieldCheckReport=lazyPage(()=>import('./FieldCheckReport'))  // CF-247 s1902: the field check ledger, per university
 const StudySearchCoverage=lazyPage(()=>import('./ui-v1/StudySearchCoverage/index.jsx')) // CF-247 s1946: Coverage & completeness › Courses
-const ScholarshipLayer=lazyPage(()=>import('./ScholarshipLayer'))
 const Progress=lazyPage(()=>import('./Progress'))
 const AdminTasks=lazyPage(()=>import('./AdminTasks'))
 const PlatformGuide=lazyPage(()=>import('./PlatformGuide'))
@@ -431,9 +429,8 @@ function Page({pageKey,tab,requestedTab='',routeParams,rank,actorId,onError,navi
         return <Catalogue key="provider" type="provider" onError={onError} navigate={navigate} initialId={focusId} rank={rank} preset={presetOf(routeParams)}/>
       // v2.15.301: Extraction is on Models & services › AI (old address redirects)
       case'entry':return <AerWorkspace tab={tab} rank={rank} onError={onError} navigate={navigate} routeParams={routeParams}/>
-      // CF-247 UI-V743-Navigation: Finding & reading moved here from the retired Layer 2/3 page (finding, then reading, then the settings)
-      case'scholarships':if(tab==='reading')return <div className="m-page-stack" data-scholarships-merged><SectionTitle title="Finding scholarships" subtitle="Countries switched on and the sources for each."/><ScholarshipLayer layer={1} rank={rank} onError={err}/><SectionTitle title="Reading scholarships" subtitle="Discovery and reading by country, refusals, the jobs and their limits."/><ScholarshipLayer layer={2} rank={rank} onError={err}/><ScholarshipSettings rank={rank} onError={err}/></div>
-        if(tab==='coverage')return <div className="m-page-stack"><ScholarshipCoverage rank={rank} onError={onError} navigate={navigate}/>{/* v2.16.0 (Platform Admin written review 13 Nov 2026 22:10): Coverage keeps the extraction's operational results and links to its configuration on Models & services › AI */}<LazyFold className="m-panel" data="scholarship-extraction" open={routeParams?.get?.('at')==='sch-extraction'} summary={<><strong data-anchor="sch-extraction">Extraction results</strong> <small>Pages waiting, cost today, re-check and re-read, and the AI's recent answers. Its configuration is in Models &amp; services</small></>}>{()=><ScholarshipExtraction part="results" onError={onError}/>}</LazyFold></div>;return <div className="m-page-stack"><AttachmentNotes focus="scholarships"/><ScholarshipWorkspace rank={rank} onError={onError} navigate={navigate} initialId={focusId}/></div>
+      // UI-Untether-Cleanup (COORD-S1 release 180 §2): Finding & reading is retired with the scholarship jobs it controlled; its addresses open Coverage
+      case'scholarships':if(tab==='coverage')return <div className="m-page-stack"><ScholarshipCoverage rank={rank} onError={onError} navigate={navigate}/>{/* v2.16.0 (Platform Admin written review 13 Nov 2026 22:10): Coverage keeps the extraction's operational results and links to its configuration on Models & services › AI */}<LazyFold className="m-panel" data="scholarship-extraction" open={routeParams?.get?.('at')==='sch-extraction'} summary={<><strong data-anchor="sch-extraction">Extraction results</strong> <small>Pages waiting, cost today, re-check and re-read, and the AI's recent answers. Its configuration is in Models &amp; services</small></>}>{()=><ScholarshipExtraction part="results" onError={onError}/>}</LazyFold></div>;return <div className="m-page-stack"><AttachmentNotes focus="scholarships"/><ScholarshipWorkspace rank={rank} onError={onError} navigate={navigate} initialId={focusId}/></div>
       case'destination':return <DestinationData tab={tab} rank={rank} onError={onError}/> // v2.16.19 RM0F (decision G-2)
       case'rankings':
         if(tab==='compare')return <ComparisonWorkspace routeParams={routeParams} navigate={navigate} onError={onError}/>
@@ -465,7 +462,7 @@ function Page({pageKey,tab,requestedTab='',routeParams,rank,actorId,onError,navi
             <AdaptersWorkspace merged rank={rank} actorId={actorId} onError={err} routeParams={routeParams}/></div>}
         return <div className="m-page-stack"><AdapterBuilderTab rank={rank} onError={err} initialProvider={routeParams?.get?.('provider')||''}/></div>
       // SS-020 step 4 (Decision 269): Operations takes in Progress (where the universities are, journeys, every hour); CF-247 UI-V743-Navigation: Admission › Data delivery
-      case'delivery':return <div className="m-page-stack"><RunNowCard rank={rank} onError={err}/><AdmitNowCard rank={rank} onError={err}/><Layer23Operations rank={rank} actorId={actorId} onError={err}/><LaneFunnels rank={rank} onError={err}/><IntakeRunValidate rank={rank}/><ProcessResults rank={rank}/><section data-operations-progress><Progress routeParams={routeParams} rank={rank} onError={onError}/></section></div>
+      case'delivery':return <div className="m-page-stack"><RunNowCard rank={rank} onError={err}/><AdmitNowCard rank={rank} onError={err}/><Layer23Operations rank={rank} actorId={actorId} onError={err}/><IntakeRunValidate rank={rank}/><ProcessResults rank={rank}/><section data-operations-progress><Progress routeParams={routeParams} rank={rank} onError={onError}/></section></div>
       // v2.15.252 (Platform Admin, 12 Oct 2026): Layer 3 AI validation and Layer 4 AI send-back tab retired; adapters admit the values.
       // v2.15.253 (Platform Admin, 12 Oct 2026): Flagged values, Fee rules, Attributes, Scholarship publishing and Blocks retired (old addresses redirect in nav-map.js).
       // v2.15.300 (Platform Admin, 20 Oct 2026): Review queue, AI could not decide and Websites to find retired into the Inbox kinds.

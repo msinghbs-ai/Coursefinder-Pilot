@@ -51,12 +51,12 @@ test('the refresh interval, the windows and the number of reasons are settings, 
   expect(M).toContain("'* * * * *', 'select security.data_delivery_refresh_v1()'")
 })
 
-test('it is the first panel on Operations, above the existing panels, and the lane funnels it links to stay', () => {
+test('it is the first panel on Operations, above the existing panels; the lane funnels are retired', () => {
   // above the notice strip (the alert cards), not inside the page stack below it
   expect(MAIN).toMatch(/\{dataFirst&&<DataDelivery rank=\{rank\} onError=\{err\}\/>\}\{notices&&<LayerNotices/)
   expect(MAIN).toMatch(/const dataFirst=pageKey==='delivery'\n/) // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): Layer 2/3 › Operations is the Data delivery page; data first on it
   expect(MAIN).not.toMatch(/<div className="m-page-stack"><DataDelivery/)
-  expect(MAIN).toContain('<LaneFunnels rank={rank} onError={err}/>')
+  expect(MAIN).not.toContain('LaneFunnels') // retired: UI-Untether-Cleanup (25 Dec 2026, COORD-S1 release 180 §2)
   expect(MAIN).toContain('function presetOf(')
   expect(MAIN).toMatch(/PRESET_KEYS=\[[^\]]*'hasIntake'[^\]]*'website'[^\]]*'zoho'/)
 })

@@ -82,6 +82,6 @@ test.describe('v2.15.327 notice links', () => {
     expect(src).not.toContain("'jobs','priority'")
     expect(src).not.toContain("'layer4','websites'")
     const all = fs.readdirSync('src').filter(f => /\.(jsx|js)$/.test(f)).map(f => fs.readFileSync('src/' + f, 'utf8')).join('\n')
-    for (const at of ['search-cap', 'sch-credits', 'settings-register', 'services.toolset.firecrawl.credits', 'services.firecrawl-credits']) expect(all).toContain(`"${at}"`)
+    for (const at of ['search-cap', 'settings-register', 'services.toolset.firecrawl.credits', 'services.firecrawl-credits']) expect(all).toContain(`"${at}"`)
   })
 })
