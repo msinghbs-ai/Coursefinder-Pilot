@@ -1,5 +1,5 @@
 -- The live columns, keys, checks and unique indexes of the tables the acceptance cases use (read-only capture; no row, trigger or foreign key).
-create schema extensions; create schema security; create schema pipeline; create schema private; create schema catalogue; create schema ref; create schema search;
+create schema extensions; create schema security; create schema pipeline; create schema private; create schema catalogue; create schema ref; create schema search; create schema scholarship; create schema api;
 create function extensions.gen_random_uuid() returns uuid language sql volatile as 'select pg_catalog.gen_random_uuid()';
 create table catalogue.campuses (
   id uuid default extensions.gen_random_uuid() not null,
@@ -35,6 +35,15 @@ create table catalogue.campuses (
   UNIQUE (stable_key)
 );
 CREATE UNIQUE INDEX uq_campuses_one_primary_per_provider ON catalogue.campuses USING btree (provider_id) WHERE (is_primary = true);
+create table catalogue.course_campuses (
+  course_id uuid not null,
+  campus_id uuid not null,
+  delivery_mode text default ''::text not null,
+  is_primary boolean default false not null,
+  source_id uuid,
+  evidence_id uuid,
+  PRIMARY KEY (course_id, campus_id, delivery_mode)
+);
 create table catalogue.course_english_requirements (
   id uuid default extensions.gen_random_uuid() not null,
   course_id uuid not null,
@@ -56,6 +65,38 @@ create table catalogue.course_english_requirements (
   PRIMARY KEY (id),
   CHECK (((score_grade IS NULL) OR (score_grade = ANY (ARRAY['A'::text, 'B'::text, 'C+'::text, 'C'::text])))),
   CHECK (((subtest_grades IS NULL) OR (jsonb_typeof(subtest_grades) = 'object'::text)))
+);
+create table catalogue.course_entry_requirements (
+  id uuid default gen_random_uuid() not null,
+  course_id uuid not null,
+  kind text not null,
+  audience text default 'international'::text not null,
+  country_id uuid,
+  description text not null,
+  min_grade text,
+  min_value numeric,
+  grade_scale text,
+  min_entry_score numeric,
+  min_entry_score_basis text,
+  benchmark_band text,
+  quote text not null,
+  source_url text,
+  evidence_id uuid,
+  confidence numeric,
+  as_at date default CURRENT_DATE not null,
+  status text default 'proposed'::text not null,
+  status_reason text,
+  provenance jsonb default '{}'::jsonb not null,
+  created_at timestamp with time zone default now() not null,
+  updated_at timestamp with time zone default now() not null,
+  CHECK ((audience = ANY (ARRAY['international'::text, 'domestic'::text, 'all'::text]))),
+  CHECK ((grade_scale = ANY (ARRAY['percentage'::text, 'points'::text, 'aggregate'::text, 'gpa'::text, 'letter'::text, 'rank'::text, 'none'::text]))),
+  CHECK ((kind = ANY (ARRAY['prior_qualification'::text, 'minimum_grade'::text, 'subject_prerequisite'::text, 'portfolio_interview'::text, 'work_experience'::text, 'other'::text, 'override'::text, 'general_note'::text]))),
+  PRIMARY KEY (id),
+  CHECK (((length(quote) >= 1) AND (length(quote) <= 300))),
+  CHECK (((min_entry_score IS NULL) OR (NULLIF(TRIM(BOTH FROM min_entry_score_basis), ''::text) IS NOT NULL))),
+  CHECK ((status = ANY (ARRAY['proposed'::text, 'active'::text, 'inactive'::text, 'superseded'::text, 'unverified'::text]))),
+  CHECK (((min_value IS NULL) OR ((grade_scale IS NOT NULL) AND (grade_scale <> 'none'::text))))
 );
 create table catalogue.course_fees (
   id uuid default extensions.gen_random_uuid() not null,
@@ -265,6 +306,18 @@ create table pipeline.admit_ready_items (
   UNIQUE (source, source_row_id),
   CHECK ((state = ANY (ARRAY['ready'::text, 'claimed'::text, 'waiting_proof'::text, 'written'::text, 'held'::text, 'judged'::text, 'already_filled'::text, 'not_lacking'::text])))
 );
+create table pipeline.brain_gap_progress (
+  gap_id bigint not null,
+  flag_id bigint not null,
+  class_key text not null,
+  version integer not null,
+  state text default 'queued'::text not null,
+  next_at timestamp with time zone default now() not null,
+  opened_at timestamp with time zone default now() not null,
+  finished_at timestamp with time zone,
+  PRIMARY KEY (gap_id),
+  CHECK ((state = ANY (ARRAY['queued'::text, 'solved'::text, 'exception'::text])))
+);
 create table pipeline.calendar_qualify_decisions (
   proposal_id uuid not null,
   provider_id uuid not null,
@@ -293,6 +346,19 @@ create table pipeline.calendar_qualify_decisions (
   PRIMARY KEY (proposal_id),
   CHECK ((verdict = ANY (ARRAY['approved'::text, 'held'::text, 'withdrawn'::text])))
 );
+create table pipeline.closure_fields (
+  field text not null,
+  attribute text not null,
+  label text not null,
+  d74_field text,
+  flag_fields text[] default '{}'::text[] not null,
+  year_list boolean default false not null,
+  sort integer default 0 not null,
+  active boolean default true not null,
+  updated_at timestamp with time zone default now() not null,
+  UNIQUE (attribute),
+  PRIMARY KEY (field)
+);
 create table pipeline.country_lane_capability (
   country_id uuid not null,
   semantic_lane text not null,
@@ -316,6 +382,68 @@ create table pipeline.country_lane_capability (
   CHECK ((mode = ANY (ARRAY['OFF'::text, 'DETERMINISTIC_ONLY'::text, 'SHADOW_ONLY'::text, 'FULL_ADMISSION'::text]))),
   PRIMARY KEY (country_id, semantic_lane, adapter_key, scope_key),
   CHECK ((qualification_state = ANY (ARRAY['OFF'::text, 'QUALIFYING'::text, 'QUALIFIED'::text, 'DRIFT_HOLD'::text, 'EXPIRED'::text, 'REVOKED'::text])))
+);
+create table pipeline.course_attribute_coverage (
+  course_id uuid not null,
+  provider_id uuid not null,
+  attribute text not null,
+  state text not null,
+  tier text not null,
+  computed_at timestamp with time zone default now() not null,
+  country_code text,
+  absence_class text,
+  PRIMARY KEY (course_id, attribute)
+);
+create table pipeline.course_completeness (
+  course_id uuid not null,
+  provider_id uuid,
+  tier text,
+  attributes integer not null,
+  admitted integer not null,
+  accounted integer not null,
+  completeness numeric(5,1) not null,
+  accounted_pct numeric(5,1) not null,
+  missing text[] default '{}'::text[] not null,
+  computed_at timestamp with time zone default now() not null,
+  country_code text,
+  PRIMARY KEY (course_id)
+);
+create table pipeline.course_field_absence (
+  course_id uuid not null,
+  field text not null,
+  absence_class text not null,
+  evidence_id uuid,
+  content_hash text,
+  reader_version text,
+  confidence numeric,
+  reason text,
+  next_eligible_at timestamp with time zone,
+  reeval_trigger text,
+  item_id bigint,
+  classified_at timestamp with time zone default now() not null,
+  resolved_at timestamp with time zone,
+  reporting_year integer,
+  PRIMARY KEY (course_id, field)
+);
+create table pipeline.course_page_cycle_state (
+  course_id uuid not null,
+  provider_id uuid not null,
+  link_url text,
+  refind_due_at timestamp with time zone default now() not null,
+  refind_at timestamp with time zone,
+  refind_outcome text,
+  candidates_captured text[],
+  candidate_crawls uuid[],
+  capture_at timestamp with time zone,
+  capture_crawl_id uuid,
+  capture_outcome text,
+  evidence_id uuid,
+  read_at timestamp with time zone,
+  read_job jsonb,
+  updated_at timestamp with time zone default now() not null,
+  vet_failures integer default 0 not null,
+  vet_reason text,
+  PRIMARY KEY (course_id)
 );
 create table pipeline.coverage_admission_countries (
   country_id uuid not null,
@@ -427,6 +555,39 @@ create table pipeline.d74_row_judgements (
   CHECK ((judgement_key ~ '^[0-9a-f]{32}$'::text)),
   PRIMARY KEY (provider_id, field, reporting_year, evidence_id, row_number)
 );
+create sequence pipeline.enrichment_flags_id_seq;
+create table pipeline.enrichment_flags (
+  id bigint default nextval('pipeline.enrichment_flags_id_seq'::regclass) not null,
+  entity text not null,
+  entity_key text not null,
+  provider_id uuid,
+  field text default ''::text not null,
+  reason_code text not null,
+  reason text not null,
+  source text not null,
+  flagged_at timestamp with time zone default now() not null,
+  cleared_at timestamp with time zone,
+  kind text default 'hard'::text not null,
+  state text default 'raised'::text not null,
+  tries integer default 1 not null,
+  checks integer default 0 not null,
+  evidence jsonb default '{}'::jsonb not null,
+  next_check_at timestamp with time zone,
+  input_mark text,
+  raised_by_kind text default 'auto'::text not null,
+  released_at timestamp with time zone,
+  released_by text,
+  release_kind text,
+  release_reason text,
+  updated_at timestamp with time zone default now() not null,
+  first_flagged_at timestamp with time zone,
+  UNIQUE (entity, entity_key, field, reason_code),
+  CHECK ((kind = ANY (ARRAY['hard'::text, 'soft'::text]))),
+  PRIMARY KEY (id),
+  CHECK ((raised_by_kind = ANY (ARRAY['auto'::text, 'person'::text]))),
+  CHECK ((release_kind = ANY (ARRAY['auto'::text, 'person'::text]))),
+  CHECK ((state = ANY (ARRAY['counting'::text, 'raised'::text, 'released'::text])))
+);
 create table pipeline.evidence_artifacts (
   id uuid default extensions.gen_random_uuid() not null,
   entity_id uuid,
@@ -455,6 +616,30 @@ create table pipeline.evidence_artifacts (
 );
 CREATE UNIQUE INDEX evidence_standard_group_hash_uq ON pipeline.evidence_artifacts USING btree (evidence_group_key, content_hash) WHERE ((retention_class = 'standard_365'::text) AND (evidence_group_key IS NOT NULL) AND (content_hash IS NOT NULL));
 CREATE UNIQUE INDEX layer2_evidence_group_capture_version_uq ON pipeline.evidence_artifacts USING btree (evidence_group_key, capture_version) WHERE ((evidence_group_key IS NOT NULL) AND (capture_version IS NOT NULL));
+create table pipeline.field_absence_classes (
+  code text not null,
+  label text not null,
+  meaning text not null,
+  verified_negative boolean default false not null,
+  coverage_state text,
+  reeval_trigger text not null,
+  sort integer default 0 not null,
+  active boolean default true not null,
+  updated_at timestamp with time zone default now() not null,
+  PRIMARY KEY (code),
+  CHECK ((reeval_trigger = ANY (ARRAY['page_change'::text, 'new_page'::text, 'identity_change'::text, 'intake_added'::text, 'date'::text, 'none'::text])))
+);
+create table pipeline.field_source_order (
+  field text not null,
+  rank integer not null,
+  source text not null,
+  active boolean default true not null,
+  note text,
+  updated_at timestamp with time zone default now() not null,
+  PRIMARY KEY (field, source),
+  CHECK (((rank >= 1) AND (rank <= 20))),
+  CHECK ((source = ANY (ARRAY['fee_list'::text, 'stored_page'::text, 'approved_calendar'::text, 'fresh_capture'::text])))
+);
 create table pipeline.field_supersessions (
   id bigint generated by default as identity not null,
   field text not null,
@@ -473,19 +658,134 @@ create table pipeline.field_supersessions (
   CHECK ((mode = ANY (ARRAY['new_row'::text, 'in_place'::text]))),
   PRIMARY KEY (id)
 );
-create table pipeline.manual_locks (
-  entity text not null,
+create table pipeline.gap_controller_cursor (
+  name text not null,
+  provider_id uuid,
+  course_id uuid,
+  attribute text,
+  passes integer default 0 not null,
+  updated_at timestamp with time zone default now() not null,
+  CHECK ((name = ANY (ARRAY['recheck'::text, 'rotation'::text]))),
+  PRIMARY KEY (name)
+);
+create sequence pipeline.gap_controller_runs_id_seq;
+create table pipeline.gap_controller_runs (
+  id bigint default nextval('pipeline.gap_controller_runs_id_seq'::regclass) not null,
+  run_at timestamp with time zone default now() not null,
+  reporting_year integer not null,
+  considered integer default 0 not null,
+  skipped_unchanged integer default 0 not null,
+  closed integer default 0 not null,
+  resolved integer default 0 not null,
+  actions jsonb default '{}'::jsonb not null,
+  submissions jsonb default '[]'::jsonb not null,
+  ms integer,
+  progress jsonb,
+  PRIMARY KEY (id)
+);
+create table pipeline.gap_controller_state (
+  course_id uuid not null,
+  attribute text not null,
+  reporting_year integer not null,
+  provider_id uuid not null,
+  action text not null,
+  outcome_class text,
+  reason text,
+  fingerprint text not null,
+  inputs jsonb default '{}'::jsonb not null,
+  executed jsonb,
+  decided_at timestamp with time zone default now() not null,
+  checked_at timestamp with time zone default now() not null,
+  resolved_at timestamp with time zone,
+  PRIMARY KEY (course_id, attribute, reporting_year)
+);
+create table pipeline.gap_read_receipts (
+  contract_key text not null,
+  provider_id uuid not null,
+  evidence_id uuid not null,
+  evidence_sha256 text,
+  route text default 'fields_v1'::text not null,
+  reporting_year integer not null,
+  mapping_sha256 text,
+  reader_build text,
+  state text not null,
+  token bigint default 1 not null,
+  job_id uuid,
+  attempts integer default 0 not null,
+  next_eligible_at timestamp with time zone,
+  reason text,
+  detail jsonb default '{}'::jsonb not null,
+  created_at timestamp with time zone default now() not null,
+  updated_at timestamp with time zone default now() not null,
+  settled_at timestamp with time zone,
+  last_checked_at timestamp with time zone default clock_timestamp() not null,
+  PRIMARY KEY (contract_key),
+  CHECK ((state = ANY (ARRAY['attached'::text, 'already_queued'::text, 'reused'::text, 'skipped_filled'::text, 'not_attached'::text, 'done'::text, 'failed_backoff'::text, 'due'::text, 'parked'::text, 'superseded'::text])))
+);
+create table pipeline.gap_read_targets (
+  contract_key text not null,
+  course_id uuid not null,
+  attribute text not null,
+  reporting_year integer not null,
+  outcome text default 'pending'::text not null,
+  updated_at timestamp with time zone default now() not null,
+  CHECK ((outcome = ANY (ARRAY['pending'::text, 'read'::text, 'skipped_unresolved'::text, 'parked'::text, 'superseded'::text]))),
+  PRIMARY KEY (contract_key, course_id, attribute, reporting_year)
+);
+create table pipeline.gap_reason_actions (
+  reason text not null,
+  action text not null,
+  absence_class text,
+  note text not null,
+  updated_at timestamp with time zone default now() not null,
+  view_action text,
+  CHECK ((action = ANY (ARRAY['closed'::text, 'layer4'::text, 'refind_page'::text, 'queue_read'::text, 'calendar_decision'::text, 'resolve'::text]))),
+  PRIMARY KEY (reason),
+  CHECK (((view_action IS NULL) OR (view_action = 'recapture_declared_view'::text)))
+);
+create table pipeline.gap_register (
+  id bigint generated by default as identity not null,
+  gap_kind text not null,
+  scope_kind text not null,
+  scope_key text not null,
+  provider_id uuid,
+  module text not null,
+  evidence jsonb not null,
+  opened_by text not null,
+  source_key text not null,
+  state text default 'open'::text not null,
+  opened_at timestamp with time zone default now() not null,
+  last_seen timestamp with time zone default now() not null,
+  UNIQUE (gap_kind, scope_kind, scope_key, module, source_key),
+  PRIMARY KEY (id),
+  CHECK ((state = ANY (ARRAY['open'::text, 'planned'::text, 'approved'::text, 'piloting'::text, 'adopted'::text, 'rejected'::text, 'closed'::text])))
+);
+create table pipeline.layer4_block_decisions (
+  id uuid default gen_random_uuid() not null,
+  entity_type text not null,
   entity_id uuid not null,
-  field text not null,
-  mode text not null,
-  set_by uuid,
-  set_at timestamp with time zone default now() not null,
-  CHECK ((entity = ANY (ARRAY['course'::text, 'provider'::text, 'campus'::text, 'scholarship'::text]))),
-  CHECK ((mode = ANY (ARRAY['value'::text, 'removed'::text]))),
-  PRIMARY KEY (entity, entity_id, field)
+  block_scope text not null,
+  event_type text not null,
+  reason_code text not null,
+  comment text,
+  actor_id uuid not null,
+  actor_email text,
+  expires_at timestamp with time zone,
+  review_at timestamp with time zone,
+  supersedes_decision_id uuid,
+  approval_context jsonb default '{}'::jsonb not null,
+  change_control_ref text default 'CF-CHG-20260901-051'::text not null,
+  created_at timestamp with time zone default now() not null,
+  CHECK ((block_scope = ANY (ARRAY['operational'::text, 'publication'::text, 'search'::text, 'data_quality_quarantine'::text]))),
+  CHECK (((expires_at IS NULL) OR (expires_at > created_at))),
+  CHECK (((review_at IS NULL) OR (review_at > created_at))),
+  CHECK ((entity_type = ANY (ARRAY['provider'::text, 'course'::text, 'campus'::text, 'scholarship'::text, 'provider_contact'::text]))),
+  CHECK ((event_type = ANY (ARRAY['block'::text, 'unblock'::text]))),
+  PRIMARY KEY (id),
+  CHECK ((length(TRIM(BOTH FROM reason_code)) >= 3))
 );
 create table pipeline.layer4_review_items (
-  id uuid default extensions.gen_random_uuid() not null,
+  id uuid default gen_random_uuid() not null,
   entity_type text not null,
   entity_id uuid not null,
   field_code text not null,
@@ -502,8 +802,21 @@ create table pipeline.layer4_review_items (
   created_at timestamp with time zone default now() not null,
   decided_at timestamp with time zone,
   claimed_at timestamp with time zone,
-  CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'edited_approved'::text, 'rejected'::text, 'more_evidence'::text, 'returned_layer2'::text, 'returned_layer3'::text, 'superseded'::text]))),
-  PRIMARY KEY (id)
+  PRIMARY KEY (id),
+  CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'edited_approved'::text, 'rejected'::text, 'more_evidence'::text, 'returned_layer2'::text, 'returned_layer3'::text, 'superseded'::text])))
+);
+CREATE UNIQUE INDEX layer4_review_items_course_entry_pending_uq ON pipeline.layer4_review_items USING btree (entity_id) WHERE ((field_code = 'course_entry_first_read'::text) AND (status = 'pending'::text));
+CREATE UNIQUE INDEX layer4_review_pending_interpretation_uq ON pipeline.layer4_review_items USING btree (layer3_interpretation_id) WHERE ((layer3_interpretation_id IS NOT NULL) AND (status = 'pending'::text));
+create table pipeline.manual_locks (
+  entity text not null,
+  entity_id uuid not null,
+  field text not null,
+  mode text not null,
+  set_by uuid,
+  set_at timestamp with time zone default now() not null,
+  CHECK ((entity = ANY (ARRAY['course'::text, 'provider'::text, 'campus'::text, 'scholarship'::text]))),
+  CHECK ((mode = ANY (ARRAY['value'::text, 'removed'::text]))),
+  PRIMARY KEY (entity, entity_id, field)
 );
 create table pipeline.mapping_module_activations (
   id bigint generated by default as identity not null,
@@ -707,6 +1020,18 @@ create table pipeline.reader_build_confirmations (
   CHECK (((build IS NULL) OR (build ~ '^[0-9a-f]{12}$'::text))),
   PRIMARY KEY (id)
 );
+create table pipeline.reader_dispatch_queue (
+  job_id uuid not null,
+  body jsonb not null,
+  state text default 'queued'::text not null,
+  attempts integer default 0 not null,
+  last_answer jsonb,
+  queued_at timestamp with time zone default now() not null,
+  dispatched_at timestamp with time zone,
+  opened_at timestamp with time zone,
+  PRIMARY KEY (job_id),
+  CHECK ((state = ANY (ARRAY['queued'::text, 'dispatched'::text, 'opened'::text, 'refused'::text, 'failed'::text])))
+);
 create table pipeline.reader_job_items (
   job_id uuid not null,
   evidence_id uuid not null,
@@ -907,6 +1232,23 @@ create table pipeline.typed_admission_switches (
   CHECK ((mode = ANY (ARRAY['report'::text, 'live'::text]))),
   PRIMARY KEY (provider_id, field)
 );
+create table pipeline.typed_field_outcomes (
+  id bigint generated by default as identity not null,
+  job_id uuid not null,
+  evidence_id text,
+  variant text,
+  provider_id text,
+  course_id text,
+  target_year text,
+  field text,
+  outcome text not null,
+  go jsonb default '[]'::jsonb not null,
+  held jsonb default '[]'::jsonb not null,
+  reasons text[] default '{}'::text[] not null,
+  recorded_at timestamp with time zone default now() not null,
+  PRIMARY KEY (id)
+);
+CREATE UNIQUE INDEX typed_field_outcomes_one ON pipeline.typed_field_outcomes USING btree (job_id, COALESCE(evidence_id, ''::text), COALESCE(variant, ''::text), COALESCE(course_id, ''::text), COALESCE(field, ''::text));
 create table pipeline.uni_adapter_mapping_versions (
   provider_id uuid not null,
   version integer not null,
@@ -997,6 +1339,15 @@ create table ref.countries (
   updated_at timestamp with time zone default now() not null,
   UNIQUE (iso_alpha2),
   UNIQUE (iso_alpha3),
+  PRIMARY KEY (id)
+);
+create table ref.english_tests (
+  id uuid default extensions.gen_random_uuid() not null,
+  code text not null,
+  name text not null,
+  score_scale jsonb default '{}'::jsonb not null,
+  status text default 'active'::text not null,
+  UNIQUE (code),
   PRIMARY KEY (id)
 );
 create table ref.provider_types (

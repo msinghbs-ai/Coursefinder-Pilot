@@ -75,3 +75,10 @@ end $$;
 
 select fx.rule(null, 'intakes', 'date_formats', '["FMDD FMMonth YYYY"]'), fx.rule(null, 'intakes', 'year_sources', '["quote"]'),
   fx.rule(null, 'intakes', 'on_filled', '"supersede_if_differs"'), fx.rule(null, 'all', 'domestic_view_patterns', '["[?&]view=home(&|$)"]');
+
+-- a second real session on this same scratch cluster, for contention
+create extension dblink;
+select dblink_connect('other', format('host=%s dbname=%s user=%s', current_setting('unix_socket_directories'), current_database(), current_user));
+-- runs one statement in the second session and returns its first value
+create function fx.other(q text) returns text language sql as $$ select x from dblink('other', q) t(x text) limit 1 $$;
+create function fx.other_do(q text) returns text language sql as $$ select dblink_exec('other', q) $$;
