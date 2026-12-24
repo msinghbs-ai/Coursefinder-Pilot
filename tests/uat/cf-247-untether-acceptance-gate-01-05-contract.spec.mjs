@@ -3,18 +3,11 @@ import { test, expect } from '@playwright/test'
 import { runCase } from '../fixtures/untether-acceptance/pg.mjs'
 
 const BASE = ['writer.sql', 'pointer.sql'].map((f) => `tests/fixtures/untether-acceptance/${f}`)
-const PROPOSED = 'tests/fixtures/proposed-sql/gate-05-rollback-expected-version.sql'
 const steps = (list) => [...new Set(list.map((s) => s.split(' ')[0]))]
 const ALL = [1, 2, 3, 4, 5].map((n) => `GATE-01.${n}`).concat([1, 2, 3, 4, 5, 6, 7].map((n) => `GATE-05.${n}`))
 
-test('GATE-01 and GATE-05: the active version decides, and a roll-back restores the prior version and keeps what was written', () => {
-  const passed = runCase('gate-01-05.sql', { set: 'pointer', vars: { fenced: 'false' }, before: BASE })
-  expect(steps(passed)).toEqual(ALL)
-  expect(passed).toHaveLength(28)
-})
-
-test('GATE-05 lost answer: with the proposed change a repeated roll-back is refused', () => {
-  const passed = runCase('gate-01-05.sql', { set: 'pointer', vars: { fenced: 'true' }, before: [...BASE, PROPOSED] })
+test('GATE-01 and GATE-05: the active version decides, a roll-back restores the prior version and keeps what was written, and a repeated roll-back is refused (s2180)', () => {
+  const passed = runCase('gate-01-05.sql', { set: 'pointer', before: BASE })
   expect(steps(passed)).toEqual(ALL)
   expect(passed.filter((s) => s.includes('GAP'))).toEqual([])
   expect(passed).toHaveLength(28)

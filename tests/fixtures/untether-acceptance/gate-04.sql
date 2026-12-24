@@ -117,16 +117,9 @@ update pipeline.uni_adapter_mapping_versions set mapping = '{"intakes": {"layout
 update pipeline.gap_controller_state set checked_at = now() - interval '2 days' where provider_id = fx.id('p3');
 select fx.gap('p1', 'c7');
 create function fx.try_tick() returns text language plpgsql as $$
-declare t jsonb; begin t := fx.tick(); return concat_ws(' ', 'errors', t#>>'{actions,error}', 'planned', t#>>'{progress,contracts_charged}'); exception when others then return 'the run failed'; end $$;
-\if :isolated
-  select fx.is('GATE-04.8 the malformed pairs stay on their own, the new page is sent', fx.try_tick(), 'errors 2 planned 1');
-  select fx.is('GATE-04.8 the sibling is on its way', fx.receipts('c7'), 'attached');
-  select fx.is('GATE-04.8 the run names what failed', (select count(*) || ' ' || bool_and(x->>'course_id' = fx.id('c4')::text) from
-    (select progress from pipeline.gap_controller_runs order by id desc limit 1) r, jsonb_array_elements(r.progress->'pair_errors') x), '2 true');
-\else
-  -- GAP on main, reported to S1-Build: one malformed pair undoes the whole run, and the next run too (proposed-sql/gate-04-controller-pair-isolation.sql)
-  select fx.is('GATE-04.8 GAP: one malformed pair fails the whole run', fx.try_tick(), 'the run failed');
-  select fx.is('GATE-04.8 GAP: the sibling at another university is not sent', fx.receipts('c7'), null);
-  select fx.is('GATE-04.8 GAP: the next run fails the same way', fx.try_tick(), 'the run failed');
-\endif
+declare t jsonb; begin t := fx.tick(); return concat_ws(' ', 'errors', t#>>'{actions,GAP_PAIR_DECISION_ERROR}', 'planned', t#>>'{progress,contracts_charged}'); exception when others then return 'the run failed'; end $$;
+select fx.is('GATE-04.8 the malformed pairs stay on their own, the new page is sent', fx.try_tick(), 'errors 2 planned 1');
+select fx.is('GATE-04.8 the sibling is on its way', fx.receipts('c7'), 'attached');
+select fx.is('GATE-04.8 the run names what failed', (select count(*) || ' ' || bool_and(x->>'course_id' = fx.id('c4')::text) from
+  (select progress from pipeline.gap_controller_runs order by id desc limit 1) r, jsonb_array_elements(r.progress->'pair_errors') x), '2 true');
 select fx.is('GATE-04.8 the malformed page keeps the answer it had', fx.receipts('c4'), 'done');
