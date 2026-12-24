@@ -30,17 +30,10 @@ select fx.is('T07.7 a fee D74 wrote is recognised by Admit now', (fx.fee_admit('
 
 -- the university prints a new amount
 select fx.job('p1', 'j3'), fx.fee_page('p1', 'j3', 'c1', 'c1-b', fx.q('44,320'), '44320');
-\if :replaces
-  select fx.is('T07.8 D74 replaces the old amount', (fx.fee_write('p1', 'j3'))->>'written', '1');
-  select fx.is('T07.8 one live fee, the new one', fx.fee_kept('c1'), '0 AUD 44320 annual international');
-  select fx.is('T07.8 both consumers move to it', fx.website('c1') || ' / ' || fx.zoho('c1'), '0 AUD 44320 annual / 0 AUD 44320 annual');
-  select fx.is('T07.8 the old amount is kept in the lineage', (select (s.before->0->>'amount')::float8 || ' ' || (f.status) from pipeline.field_supersessions s join catalogue.course_fees f on f.id = s.superseded_row_ids[1] where s.course_id = fx.id('c1')), '43210 superseded');
-\else
-  -- GAP on main, reported to S1-Build: the proved new amount is never written (proposed-sql/t07-d74-fee-replace-after-slot-rule.sql)
-  select fx.is('T07.8 GAP: D74 proves the new amount and writes nothing', (fx.fee_write('p1', 'j3'))->>'written', '0');
-  select fx.is('T07.8 GAP: undone by its own second replacement', fx.fee_last('c1'), 'SUPERSEDE_ROLLED_BACK');
-  select fx.is('T07.8 the old amount stays live, whole', fx.fee_kept('c1') || ' / ' || fx.website('c1'), '0 AUD 43210 annual international / 0 AUD 43210 annual');
-\endif
+select fx.is('T07.8 D74 replaces the old amount', (fx.fee_write('p1', 'j3'))->>'written', '1');
+select fx.is('T07.8 one live fee, the new one', fx.fee_kept('c1'), '0 AUD 44320 annual international');
+select fx.is('T07.8 both consumers move to it', fx.website('c1') || ' / ' || fx.zoho('c1'), '0 AUD 44320 annual / 0 AUD 44320 annual');
+select fx.is('T07.8 the old amount is kept in the lineage', (select (s.before->0->>'amount')::float8 || ' ' || (f.status) from pipeline.field_supersessions s join catalogue.course_fees f on f.id = s.superseded_row_ids[1] where s.course_id = fx.id('c1')), '43210 superseded');
 select fx.job('p2', 'j4'), fx.fee_page('p2', 'j4', 'c2', 'c2-b', fx.q('44,320'), '44320');
 select fx.is('T07.9 Admit now replaces the old amount', (fx.fee_admit('j4'))->>'counts', '{"admitted": 1}');
 select fx.is('T07.9 one live fee, and both consumers move to it', concat_ws(' / ', fx.fee_kept('c2'), fx.website('c2'), fx.zoho('c2')), '0 AUD 44320 annual international / 0 AUD 44320 annual / 0 AUD 44320 annual');
@@ -68,11 +61,5 @@ select fx.domestic('p4', 'j6', 'c4');
 select fx.fee_write('p4', 'j6');
 select fx.is('T07.11 D74 holds it', fx.fee_last('c4') || ' ' || fx.fee_kept('c4'), 'FEE_OUTSIDE_LEVEL_BAND no-fee');
 create table fx.band as select fx.fee_admit('j6') r;
-\if :band
-  select fx.is('T07.11 Admit now holds it, with the same reason', (select concat_ws(' ', r->>'counts', r#>>'{page_fee_year_held,0,reason}') from fx.band), '{} FEE_OUTSIDE_LEVEL_BAND');
-  select fx.is('T07.11 no consumer shows it', fx.website('c4') || ' / ' || fx.zoho('c4'), 'no-fee / no-fee');
-\else
-  -- GAP on main, reported to S1-Build and COORD-S1 (proposed-sql/t07-admit-now-fee-level-band.sql)
-  select fx.is('T07.11 GAP: Admit now writes it', (select r->>'counts' from fx.band), '{"admitted": 1}');
-  select fx.is('T07.11 GAP: both consumers show it as the international fee', fx.website('c4') || ' / ' || fx.zoho('c4'), '0 AUD 9100 annual / 0 AUD 9100 annual');
-\endif
+select fx.is('T07.11 Admit now holds it, with the same reason', (select concat_ws(' ', r->>'counts', r#>>'{page_fee_year_held,0,reason}') from fx.band), '{} FEE_OUTSIDE_LEVEL_BAND');
+select fx.is('T07.11 no consumer shows it', fx.website('c4') || ' / ' || fx.zoho('c4'), 'no-fee / no-fee');
