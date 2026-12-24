@@ -5,7 +5,7 @@
 // rule keys (live or drafted) the runner read and pinned. It has no network and no database: run with --allow-read and --allow-write to one temporary
 // folder only (today's reader is cut there before its server); it writes nothing else, captures nothing and spends nothing.
 //
-//   deno run --no-prompt --no-lock --node-modules-dir=none --allow-read --allow-write=<tmp> cloudflare/reader-burst/test/c1/pinned-fee-offline.ts <tmp> < cases.json > ledger.jsonl
+//   deno run --no-prompt --no-lock --node-modules-dir=none --allow-read --allow-write=<tmp> cloudflare/reader-burst/test/c1/pinned-fee-offline.ts <tmp> < cases.json | grep '^FEE-LEDGER'
 //
 // Each case is decided as the 36-pair history harness (pinned-fee-compare.ts) decides a pair: today's fee-schedule-etl reading and the operation's own
 // answer on the same bytes (PDF rows read by both and required equal), qualified by fee-compare.mjs qualifyAnswer. A copy whose bytes are not the signed
@@ -49,10 +49,12 @@ const tmp = await Deno.makeTempFile({ dir: tmpDir, suffix: ".ts" });
 await Deno.writeTextFile(tmp, src);
 const B = await import("file://" + tmp);
 
+// each ledger row is one line marked FEE-LEDGER and a tab (the runner reads only these lines: the PDF reader prints its own warnings to stdout)
+const row = (r: Record<string, unknown>) => console.log("FEE-LEDGER\t" + JSON.stringify(r));
 const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const b64 = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
 const fault = (c: Record<string, unknown>, refusal: string, detail: string | null = null) =>
-  console.log(JSON.stringify({ key: c.key, evidence_id: c.evidence_id, registration: c.registration, fault: refusal, detail }));
+  row({ key: c.key, evidence_id: c.evidence_id, registration: c.registration, fault: refusal, detail });
 
 for (const c of input.cases) {
   try {
@@ -85,11 +87,11 @@ for (const c of input.cases) {
     // deno-lint-ignore no-explicit-any
     const ans: any = await runOp(req as any, { build: "untether-equivalence", maxBytes: 200 * 1024 * 1024, maxPages: MAX_PAGES, pdf: (x: Uint8Array) => getDocumentProxy(x) });
     const q = qualifyAnswer({ today: a, answer: ans, legacyDiff: d, unregistered, schedule, source });
-    console.log(JSON.stringify({ key: c.key, evidence_id: c.evidence_id, registration: c.registration, content_type: type, source_sha256: await sha256Hex(sourceText),
+    row({ key: c.key, evidence_id: c.evidence_id, registration: c.registration, content_type: type, source_sha256: await sha256Hex(sourceText),
       schedule, input: inp, today: a, outcome_today: a.ok ? "read" : a.reason, outcome_c1: ans.ok ? "read" : `${ans.refusal}${ans.detail ? ":" + ans.detail : ""}`,
       answer: { ok: ans.ok, refusal: ans.refusal ?? null, detail: ans.detail ?? null, rows: ans.result?.rows ?? [], excluded: ans.result?.excluded ?? [], unbacked_values: ans.unbacked_values ?? null },
       c1_output_digest: await sha256Hex(canonicalJson(ans.result ?? null)), qualifying: q.qualifying, class: q.class, deltas: q.deltas, blocks: q.blocks, legacy_equal: q.legacy_equal,
-      ...(d.length ? { diff: d.slice(0, 20) } : {}) }));
+      ...(d.length ? { diff: d.slice(0, 20) } : {}) });
   } catch (e) {
     fault(c, "FEE_SCHEDULE_HARNESS_ERROR", String((e as Error).message).slice(0, 200));
   }

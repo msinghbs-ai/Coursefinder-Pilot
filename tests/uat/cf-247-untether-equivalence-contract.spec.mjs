@@ -606,6 +606,10 @@ test.describe('Untether-Equivalence: fee_schedule_block, the third set component
     const wf = fs.readFileSync(WORKFLOW, 'utf8')
     expect(wf).toContain('denoland/setup-deno@v2')
     expect(wf).toMatch(/deno-version: v\d+\.\d+\.\d+/)
+    // only the harness's marked ledger lines are rows: a warning a library prints to stdout (the PDF reader's font warnings) is ignored
+    expect(E.parseFeeLedger('Warning: TT: undefined function: 32\nFEE-LEDGER\t{"key":"a"}\n{"key":"not-marked"}\n')).toEqual([{ key: 'a' }])
+    expect(h).toContain('console.log("FEE-LEDGER\\t" + JSON.stringify(r))')
+    expect(h.match(/console\.log\(/g).length).toBe(1)
     // the 36-pair history manifest is not a case source of the phase 4 run
     expect(runner).not.toContain('fee_schedule_block/manifest.json')
   })
