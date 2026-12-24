@@ -648,7 +648,7 @@ test.describe('Models & services › AI, source and address map', () => {
     expect(resolveTarget('layer-3-ai', new URLSearchParams({ tab: 'models' })).unknown).toBe(true)  // v7.2 PR-D D4 (9 Dec 2026): the old address is retired
     const sx = resolveTarget('scholarships', new URLSearchParams({ tab: 'extraction' }))
     expect([sx.page, sx.tab, sx.params.get('service')]).toEqual(['services', 'ai', 'scholarship_extraction'])
-    expect(PAGES.scholarships.tabs.map(t => t.key)).toEqual(['list', 'coverage', 'reading']) // no tab was added for extraction; UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): Finding & reading moved here from Layer 2/3
+    expect(PAGES.scholarships.tabs.map(t => t.key)).toEqual(['list', 'coverage']) /* UI-Untether-Cleanup (25 Dec 2026, COORD-S1 release 180 §2): Scholarships › Finding & reading retired */ // no tab was added for extraction; UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): Finding & reading moved here from Layer 2/3
   })
 
   test('the old AI screens are gone from the source, and the page writes only through the contract\'s calls', () => {
