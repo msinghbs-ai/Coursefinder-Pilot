@@ -1,5 +1,5 @@
 -- The live columns, keys, checks and unique indexes of the tables the acceptance cases use (read-only capture; no row, trigger or foreign key).
-create schema extensions; create schema security; create schema pipeline; create schema private; create schema catalogue; create schema ref; create schema search;
+create schema extensions; create schema security; create schema pipeline; create schema private; create schema catalogue; create schema ref; create schema search; create schema scholarship; create schema api;
 create function extensions.gen_random_uuid() returns uuid language sql volatile as 'select pg_catalog.gen_random_uuid()';
 create table catalogue.campuses (
   id uuid default extensions.gen_random_uuid() not null,
@@ -760,6 +760,53 @@ create table pipeline.gap_register (
   PRIMARY KEY (id),
   CHECK ((state = ANY (ARRAY['open'::text, 'planned'::text, 'approved'::text, 'piloting'::text, 'adopted'::text, 'rejected'::text, 'closed'::text])))
 );
+create table pipeline.layer4_block_decisions (
+  id uuid default gen_random_uuid() not null,
+  entity_type text not null,
+  entity_id uuid not null,
+  block_scope text not null,
+  event_type text not null,
+  reason_code text not null,
+  comment text,
+  actor_id uuid not null,
+  actor_email text,
+  expires_at timestamp with time zone,
+  review_at timestamp with time zone,
+  supersedes_decision_id uuid,
+  approval_context jsonb default '{}'::jsonb not null,
+  change_control_ref text default 'CF-CHG-20260901-051'::text not null,
+  created_at timestamp with time zone default now() not null,
+  CHECK ((block_scope = ANY (ARRAY['operational'::text, 'publication'::text, 'search'::text, 'data_quality_quarantine'::text]))),
+  CHECK (((expires_at IS NULL) OR (expires_at > created_at))),
+  CHECK (((review_at IS NULL) OR (review_at > created_at))),
+  CHECK ((entity_type = ANY (ARRAY['provider'::text, 'course'::text, 'campus'::text, 'scholarship'::text, 'provider_contact'::text]))),
+  CHECK ((event_type = ANY (ARRAY['block'::text, 'unblock'::text]))),
+  PRIMARY KEY (id),
+  CHECK ((length(TRIM(BOTH FROM reason_code)) >= 3))
+);
+create table pipeline.layer4_review_items (
+  id uuid default gen_random_uuid() not null,
+  entity_type text not null,
+  entity_id uuid not null,
+  field_code text not null,
+  evidence_id uuid,
+  layer3_interpretation_id uuid,
+  before_value jsonb,
+  proposed_value jsonb,
+  layer2_state jsonb default '{}'::jsonb not null,
+  layer3_state jsonb default '{}'::jsonb not null,
+  status text default 'pending'::text not null,
+  assigned_to uuid,
+  escalation_reason text,
+  change_control_ref text default 'CF-CHG-20260825-038'::text not null,
+  created_at timestamp with time zone default now() not null,
+  decided_at timestamp with time zone,
+  claimed_at timestamp with time zone,
+  PRIMARY KEY (id),
+  CHECK ((status = ANY (ARRAY['pending'::text, 'approved'::text, 'edited_approved'::text, 'rejected'::text, 'more_evidence'::text, 'returned_layer2'::text, 'returned_layer3'::text, 'superseded'::text])))
+);
+CREATE UNIQUE INDEX layer4_review_items_course_entry_pending_uq ON pipeline.layer4_review_items USING btree (entity_id) WHERE ((field_code = 'course_entry_first_read'::text) AND (status = 'pending'::text));
+CREATE UNIQUE INDEX layer4_review_pending_interpretation_uq ON pipeline.layer4_review_items USING btree (layer3_interpretation_id) WHERE ((layer3_interpretation_id IS NOT NULL) AND (status = 'pending'::text));
 create table pipeline.manual_locks (
   entity text not null,
   entity_id uuid not null,

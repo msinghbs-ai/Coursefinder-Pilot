@@ -41,21 +41,15 @@ select fx.is('T06.2 the application and event dates are held as no start, also w
   (select string_agg(h->>'value' || ' ' || (h->'reasons' ? 'date_role_not_commencement'), ', ' order by h->>'value') from pipeline.typed_field_outcomes o, jsonb_array_elements(o.held) h), fx.d(1, 21) || ' true, ' || fx.d(1, 28) || ' true');
 select fx.is('T06.3 a second run changes nothing', fx.admit('j1'), '{"unchanged": 2}');
 
--- GAP on main, put to S1-Build and COORD-S1: the check is a switch for each university, and without it all four dates are written
+-- known, COORD-S1's configuration (release 184 §2): the check is a switch for each university, and without it all four dates are written
 select fx.t06('p2', 'j2', 'c2');
-select fx.is('T06.4 GAP: Admit now, check off: four dates are admitted', fx.admit('j2'), '{"admitted": 4}');
-select fx.is('T06.4 GAP: the closing date and the event date among them', fx.starts('c2'), fx.all_four());
+select fx.is('T06.4 Admit now, check off: four dates are admitted', fx.admit('j2'), '{"admitted": 4}');
+select fx.is('T06.4 the closing date and the event date among them', fx.starts('c2'), fx.all_four());
 
--- D74, with the check live
+-- D74, with the check live: it asks as Admit now does (s2180)
 select fx.t06('p3', 'j3', 'c3'), fx.typed_on('p3');
-\if :typed
-  select fx.is('T06.5 D74, check live: two dates are written', (fx.write('p3', 'j3'))->>'written', '2');
-  select fx.is('T06.5 the genuine starts, the extra term included', fx.starts('c3'), fx.genuine());
-  select fx.is('T06.5 the other two are held with their own reason', (select count(*)::text from pipeline.d74_row_dispositions where course_id = fx.id('c3') and reason = 'TYPED_RECORD_HELD'), '2');
-  select fx.t06('p4', 'j4', 'c4');
-  select fx.is('T06.6 D74, check off: as today', (fx.write('p4', 'j4'))->>'written', '4');
-\else
-  -- GAP on main, reported to S1-Build: D74 never asks the check (proposed-sql/t06-d74-honours-typed-switch.sql)
-  select fx.is('T06.5 GAP: D74, check live: four dates are written', (fx.write('p3', 'j3'))->>'written', '4');
-  select fx.is('T06.5 GAP: the closing date and the event date among them', fx.starts('c3'), fx.all_four());
-\endif
+select fx.is('T06.5 D74, check live: two dates are written', (fx.write('p3', 'j3'))->>'written', '2');
+select fx.is('T06.5 the genuine starts, the extra term included', fx.starts('c3'), fx.genuine());
+select fx.is('T06.5 the other two are held with their own reason', (select count(*)::text from pipeline.d74_row_dispositions where course_id = fx.id('c3') and reason = 'TYPED_RECORD_HELD'), '2');
+select fx.t06('p4', 'j4', 'c4');
+select fx.is('T06.6 D74, check off: as today', (fx.write('p4', 'j4'))->>'written', '4');
