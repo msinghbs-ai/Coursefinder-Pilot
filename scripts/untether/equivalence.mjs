@@ -607,6 +607,26 @@ export function report(results, pin) {
       note: complete ? 'every harness wired and every copy readable' : 'partial run: unwired harnesses or unreadable copies remain, so gate C cannot pass on this run' } }
 }
 
+/** A note with what it quotes and its numbers taken out (a heading, an amount or a date is page content; the run log is public). */
+export const noteKind = (n) => (n == null ? null : String(n).replace(/"[^"]*"|'[^']*'|“[^”]*”/g, '"…"').replace(/\b\d[\d,.]*\b/g, '#').replace(/\s+/g, ' ').trim().slice(0, 100))
+/** The differences grouped for the reviewer (phase 4 report §): per harness, class, refusal, the harness's own class and the note's kind, with the
+ *  count, the number of providers and up to three evidence ids. No page text, value or address. */
+export function differenceSummary(r) {
+  const g = new Map()
+  for (const x of r.rows) {
+    const k = [x.harness, x.class, x.refusal ?? '', x.harness_class ?? '', noteKind(x.detail) ?? ''].join('\u0001')
+    const e = g.get(k) ?? { harness: x.harness, class: x.class, refusal: x.refusal ?? null, harness_class: x.harness_class ?? null, note: noteKind(x.detail), count: 0, providers: new Set(), samples: [] }
+    e.count++; if (x.provider_id) e.providers.add(x.provider_id); if (x.evidence_id && e.samples.length < 3) e.samples.push(x.evidence_id)
+    g.set(k, e)
+  }
+  return [...g.values()].map((e) => ({ ...e, providers: e.providers.size })).sort((a, b) => a.harness.localeCompare(b.harness) || b.count - a.count)
+}
+export function differenceSummaryMarkdown(r) {
+  const L = ['## Differences grouped (no page text, values or addresses)', '', '| Harness | Class | Refusal | Harness class | Note (kind) | Rows | Providers | Sample evidence |', '|---|---|---|---|---|---:|---:|---|']
+  for (const e of differenceSummary(r)) L.push(`| ${e.harness} | ${e.class} | ${e.refusal ?? ''} | ${e.harness_class ?? ''} | ${(e.note ?? '').replace(/\|/g, '/')} | ${e.count} | ${e.providers} | ${e.samples.join(' ')} |`)
+  return L.join('\n') + '\n'
+}
+
 export function reportMarkdown(r) {
   const L = ['# Untether-Equivalence difference report (UNTETHER-01 phase 4)', '',
     `Pin \`${r.pin}\` · set ${r.set.cohort} at ${r.set.cutoff}, digest \`${r.set.digest}\` (${r.set.pins} pins, ${r.set.copies} copies; central term copies ${r.set.central_copies ?? 0} of ${r.set.central_providers ?? 0} providers; fee schedule copies ${r.set.fee_copies ?? 0} for ${r.set.fee_registrations ?? 0} registrations) · overlay drafts ${r.overlay.ids.join(', ') || 'none'}`, '',
@@ -1052,8 +1072,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const r = report(out.results, pin)
   r.elapsed_s = Math.round((Date.now() - t0) / 1000)
   fs.writeFileSync(path.join(a.out, 'DIFFERENCE-REPORT.json'), JSON.stringify(r))
-  fs.writeFileSync(path.join(a.out, 'DIFFERENCE-REPORT.md'), reportMarkdown(r))
+  fs.writeFileSync(path.join(a.out, 'DIFFERENCE-REPORT.md'), reportMarkdown(r) + '\n' + differenceSummaryMarkdown(r))
   console.log(reportMarkdown(r))
+  console.log(differenceSummaryMarkdown(r))
   // differences are the report's content, not a failure; a run fault means the run itself is wrong
   process.exit(r.total.run_fault ? 1 : 0)
 }

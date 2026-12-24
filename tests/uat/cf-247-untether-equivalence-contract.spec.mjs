@@ -630,6 +630,11 @@ test.describe('Untether-Equivalence: fee_schedule_block, the third set component
     expect(rows.filter((r) => E.classify(r) === 'run_fault').map((r) => r.answer.refusal).sort()).toEqual(['FEE_SCHEDULE_COPY_MISSING', 'FEE_SCHEDULE_FORMAT_UNREADABLE'])
     const rep = E.report(out.results, pin)
     expect(rep.gate_c).toMatchObject({ complete: false, fee_registrations_without_copy: 1, fee_copies_unreadable: 1 })
+    // the grouped differences the run prints for the reviewer: counts and kinds only, never what a note quotes or a number it carries
+    const sum = E.differenceSummary(rep)
+    expect(sum.map((x) => [x.harness, x.class, x.refusal, x.count])).toEqual([['fee_schedule_block', 'run_fault', 'FEE_SCHEDULE_COPY_MISSING', 1], ['fee_schedule_block', 'run_fault', 'FEE_SCHEDULE_FORMAT_UNREADABLE', 1]])
+    expect(E.noteKind('today\'s accordion "Entry for 2027 applicants" is not a C1 section, 3 rows')).toBe('today\'s accordion "…" is not a C1 section, # rows')
+    expect(E.differenceSummaryMarkdown(rep)).toContain('| fee_schedule_block | run_fault | FEE_SCHEDULE_COPY_MISSING |')
     expect(E.reportMarkdown(rep)).toContain('Fee schedule registrations with no copy by the cutoff: 1.')
     // another Deno, a changed key or registration, or a changed list of missing registrations is NOT_RUN before any comparison
     expect((await E.runAll(pin, manifests, read(cases), store(), { fee: harness('e'.repeat(64)) })).notRun).toMatch(/^fee_schedule_block \(/)
