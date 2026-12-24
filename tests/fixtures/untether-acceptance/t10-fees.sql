@@ -25,11 +25,5 @@ select fx.is('T10.5 499 fees are live and the malformed one is held once', fx.li
 select fx.is('T10.5 both consumers answer a sibling; the malformed one shows no fee', concat_ws(' / ', fx.website('p1-249'), fx.zoho('p1-251'), fx.website('p1-250')), '0 AUD 43210 annual / 0 AUD 43210 annual / no-fee');
 \endif
 select fx.fees_of('p2', 'j2');
-\if :isolates
-  select fx.is('T10.6 Admit now writes the 499', fx.now('j2') || ' ' || fx.live_n('p2'), '{"admitted": 499} 0');
-  select fx.is('T10.6 they are live, and the malformed page is named', fx.live_n('p2') || ' ' || (security.reader_job_admit_fees_v1(fx.id('j2'))->>'malformed_readings'), '499 ' || jsonb_build_array(fx.id('pg-p2-250'))::text);
-\else
-  -- GAP on main, reported to S1-Build (proposed-sql/t10-admit-now-malformed-fee.sql)
-  select fx.is('T10.6 GAP: one malformed amount fails the whole job', fx.now('j2'), 'the job failed: invalid input syntax for type numeric');
-  select fx.is('T10.6 GAP: none of the 499 is written', fx.live_n('p2'), '0');
-\endif
+select fx.is('T10.6 Admit now writes the 499', fx.now('j2') || ' ' || fx.live_n('p2'), '{"admitted": 499} 0');
+select fx.is('T10.6 they are live, and the malformed page is named', fx.live_n('p2') || ' ' || (security.reader_job_admit_fees_v1(fx.id('j2'))->>'malformed_readings'), '499 ' || jsonb_build_array(fx.id('pg-p2-250'))::text);

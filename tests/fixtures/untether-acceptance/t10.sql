@@ -56,12 +56,6 @@ begin
 end $$;
 select fx.plain('p2', 'j2');
 update pipeline.reader_job_results set output = jsonb_set(output, '{intakes,0,date}', '"31 of March"') where evidence_id = fx.id('pg-p2-250') and route = 'fields_v1';
-\if :isolates
-  select fx.is('T10.4 Admit now writes the 499 and holds the malformed one', fx.now('p2', 'j2'), '{"admitted": 499, "held:malformed_reading": 1}');
-  select fx.is('T10.4 the 499 are live', fx.live_n('p2') || ' ' || fx.kept('p2-250'), '499 no-start receipts 0 downstream 0');
-  select fx.is('T10.4 again: nothing is written twice', fx.now('p2', 'j2') || ' ' || fx.live_n('p2'), '{"unchanged": 499, "held:malformed_reading": 1} 499');
-\else
-  -- GAP on main, reported to S1-Build (proposed-sql/t10-admit-now-malformed-date.sql)
-  select fx.is('T10.4 GAP: one malformed date fails the whole job', fx.now('p2', 'j2'), 'the job failed: invalid input syntax for type date');
-  select fx.is('T10.4 GAP: none of the 499 is written', fx.live_n('p2'), '0');
-\endif
+select fx.is('T10.4 Admit now writes the 499 and holds the malformed one', fx.now('p2', 'j2'), '{"admitted": 499, "held:malformed_reading": 1}');
+select fx.is('T10.4 the 499 are live', fx.live_n('p2') || ' ' || fx.kept('p2-250'), '499 no-start receipts 0 downstream 0');
+select fx.is('T10.4 again: nothing is written twice', fx.now('p2', 'j2') || ' ' || fx.live_n('p2'), '{"unchanged": 499, "held:malformed_reading": 1} 499');
