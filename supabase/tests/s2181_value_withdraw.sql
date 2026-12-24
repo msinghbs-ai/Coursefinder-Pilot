@@ -28,7 +28,11 @@ begin
   r2 := security.value_withdraw_v1('catalogue.course_fees', array[adm],
                                    'own copy prints the amount as the Commonwealth supported (domestic) price, not the international fee (release 187 §3)',
                                    'S1-Build proof (rolled back)', 'admin #5141', (select evidence_id from catalogue.course_fees where id = adm));
-  if (r1->>'withdrawn')::int <> cardinality(yr_ids) or (r2->>'withdrawn')::int <> 1 then raise exception 's2181 (p): not every row withdrawn: % / %', r1, r2; end if;
+  if (r1->>'withdrawn')::int <> cardinality(yr_ids) or (r2->>'withdrawn')::int <> 1 then
+    raise exception 's2181 (p): not every row withdrawn: % of %; refusals %; admit now %', r1->>'withdrawn', cardinality(yr_ids),
+      (select jsonb_object_agg(w, n) from (select x->>'why' w, count(*) n from jsonb_array_elements(r1->'rows' || r2->'rows') x where x->>'why' is not null group by 1) z),
+      r2->'rows'->0;
+  end if;
   select count(*) into n from catalogue.course_fees where (id = any (yr_ids) or id = adm) and status = 'inactive';
   if n <> cardinality(yr_ids) + 1 then raise exception 's2181 (p): % rows inactive', n; end if;
   select count(*) into n from pipeline.admin_control_events e where e.action = 'value_withdraw' and e.detail->>'approved_ref' = 'admin #5141'
