@@ -93,7 +93,9 @@ function boardRow(T, c, a) {
       const b = a.result.boards.find((x) => x.table === `t${ti}` && x.row === ri && x.column === col)
       const c1 = b ? { board: b.board_as_printed, label: b.row_label, grade: b.minimum_as_printed, value: b.value, scale: b.scale } : null
       found.push({ table: ti, row: ri, column: col, today, c1 })
-      if (canon(today) !== canon(c1)) diffs.push({ table: ti, row: ri, column: col, note: null })
+      // the shape of a cell difference, with no value: only one reader has the cell, or which of its parts differ (release 185 §1)
+      const shape = !today ? 'only_c1' : !c1 ? 'only_today' : Object.keys(today).filter((k) => canon(today[k]) !== canon(c1[k])).join('+')
+      if (canon(today) !== canon(c1)) diffs.push({ table: ti, row: ri, column: col, note: null, shape })
     }
   })
   return { reader: 'entry-html-table.ts htmlTableGrid + entry-cells.ts entryCellMinimum', found, diffs }
@@ -105,7 +107,7 @@ export async function runLedger(cases, { O, T, pinned } = {}) {
   if (pinned && set.digest !== pinned) return { status: 2, reason: 'NOT_RUN', set: { ok: false, reason: 'not the pinned set', digest: set.digest }, rows: [] }
   const rows = []
   for (const c of cases) {
-    const a = await O.contract.sign(await O.ops.runOp(request(O, c), { build: 'compare', maxBytes: 1 << 24, maxPages: 1 }), KEY)
+    const a = await O.contract.sign(await O.ops.runOp(request(O, c), { build: 'compare', maxBytes: 1 << 26, maxPages: 1 }), KEY)  // the byte allowance of every other C1 harness (release 185 §1)
     const base = { op: 'band_ladder', evidence_id: c.evidence_id, sha256: sha(c.text) }
     if (!a.ok) { rows.push({ ...base, baseline_reader: null, baseline_output_digest: null, c1_output_digest: sha(canon(a)), equal: false, class: null, note: a.refusal, backed: false, resliced: false }); continue }
     const r = c.field === 'aer' ? boardRow(T, c, a) : englishRow(O, T, c, a)
@@ -113,7 +115,7 @@ export async function runLedger(cases, { O, T, pinned } = {}) {
     const notes = [...new Set(r.diffs.map((d) => d.note).filter(Boolean))]
     rows.push({ ...base, baseline_reader: r.reader, baseline_output_digest: sha(canon(r.found.map((x) => x.today))), c1_output_digest: sha(canon(r.found.map((x) => x.c1))),
       equal: r.diffs.length === 0, class: r.diffs.length && !unclassified.length ? 'b' : null,
-      note: unclassified.length ? `unclassified difference at ${unclassified.map((d) => `t${d.table}:${d.row}${d.column ? ':' + d.column : ''}`).join(', ')}` : notes.length ? notes.join(', ') : null,
+      note: unclassified.length ? `unclassified difference at ${unclassified.map((d) => `t${d.table}:${d.row}${d.column ? ':' + d.column : ''}${d.shape ? '[' + d.shape + ']' : ''}`).join(', ')}` : notes.length ? notes.join(', ') : null,
       backed: Array.isArray(a.unbacked_values) && a.unbacked_values.length === 0, resliced: resliced(O, c, a), rows_compared: r.found.length })
   }
   const failed = rows.some((r) => !(r.backed && r.resliced) || (!r.equal && r.class === null))
