@@ -15,14 +15,18 @@ declare c record; r jsonb; r2 jsonb; v_actor uuid; v_unit uuid; u pipeline.admit
 begin
   select a.actor_user_id into v_actor from pipeline.ondemand_api_actors a where a.enabled order by a.key_name limit 1;
   if v_actor is null then raise exception 'test setup: no enabled lane actor'; end if;
+  -- recent open HTML copies first (bounded), then the own-host and source checks on that short list only
   select e.entity_id pid, e.source_url url, e.id ev into c
-    from pipeline.evidence_artifacts e join catalogue.providers p on p.id = e.entity_id and p.lifecycle_status = 'active'
-   where e.evidence_type = 'source_snapshot' and e.storage_path is not null and e.storage_path !~* '\.pdf' and coalesce(e.mime_type, '') ~* 'html'
-     and e.content_hash ~ '^[0-9a-f]{64}$' and e.valid_to is null and e.source_url ~ '^https://[^/]+/[^?#]+$'
-     and security.provider_page_host_v1(e.entity_id, e.source_url) = 'own'
-     and not exists (select 1 from pipeline.entry_matrix_sources s where s.provider_id = e.entity_id and rtrim(s.url, '/') = rtrim(e.source_url, '/'))
+    from (select e0.* from pipeline.evidence_artifacts e0
+           where e0.evidence_type = 'source_snapshot' and e0.captured_at > now() - interval '30 days' and e0.storage_path is not null
+             and e0.storage_path !~* '\.pdf' and coalesce(e0.mime_type, '') ~* 'html' and e0.content_hash ~ '^[0-9a-f]{64}$' and e0.valid_to is null
+             and e0.source_url ~ '^https://[^/]+/[^?#]+$' and e0.source_url ~* '(entry|admission|requirement|international)'
+           order by e0.captured_at desc limit 300) e
+    join catalogue.providers p on p.id = e.entity_id and p.lifecycle_status = 'active'
+   where not exists (select 1 from pipeline.entry_matrix_sources s where s.provider_id = e.entity_id and rtrim(s.url, '/') = rtrim(e.source_url, '/'))
      and not exists (select 1 from pipeline.admit_now_units q where q.provider_id = e.entity_id and q.state in ('queued', 'running'))
      and security.reader_rule_v1(e.entity_id, 'aer', 'sources', null) is null
+     and security.provider_page_host_v1(e.entity_id, e.source_url) = 'own'
    order by e.captured_at desc limit 1;
   if c.pid is null then raise exception 'test setup: no university with an open stored own-site HTML copy outside its entry sources'; end if;
   -- the newest open copy of that address is the one the sync must choose
@@ -41,8 +45,8 @@ begin
     raise exception 's2175 (1): a text that is not an address was taken';
   exception when sqlstate '22023' then if position('is not a page address' in sqlerrm) = 0 then raise exception 's2175 (1) text: %', sqlerrm; end if;
   end;
-  select p.id into v_other from catalogue.providers p where p.lifecycle_status = 'active' and p.id <> c.pid
-     and security.provider_page_host_v1(p.id, c.url) is distinct from 'own' order by p.id limit 1;
+  select p.id into v_other from (select p0.id from catalogue.providers p0 where p0.lifecycle_status = 'active' and p0.id <> c.pid order by p0.id limit 20) p
+   where security.provider_page_host_v1(p.id, c.url) is distinct from 'own' order by p.id limit 1;
   begin
     perform security.reader_rule_set_v1('provider', v_other, 'aer', 'sources', jsonb_build_array(c.url), 's2175 test other host');
     raise exception 's2175 (1): another university''s address was taken';
