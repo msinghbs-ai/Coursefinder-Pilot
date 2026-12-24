@@ -117,7 +117,7 @@ create or replace function security.d74_binding_absent_reasons_v1()
 returns text[] language sql immutable parallel safe set search_path = '' as $function$
   select array['OFFICIAL_COURSE_BINDING_MISSING', 'COURSE_SUSPENDED', 'COURSE_INACTIVE', 'COURSE_ARCHIVED']::text[]
 $function$;
-revoke all on function security.d74_binding_absent_reasons_v1() from public;
+revoke all on function security.d74_binding_absent_reasons_v1() from public, anon, authenticated, service_role;
 comment on function security.d74_binding_absent_reasons_v1() is
   'CF-247 s2180 (GATE-03, COORD-S1 release 182 §2): the D74 reasons that mean the page could not be used for its course; every reader treats them alike (outcome no_page, link recheck enqueued).';
 
@@ -145,7 +145,7 @@ begin
   end if;
   return v;
 end $function$;
-revoke all on function security.d74_inactive_course_reason_v1(uuid, uuid, text) from public;
+revoke all on function security.d74_inactive_course_reason_v1(uuid, uuid, text) from public, anon, authenticated, service_role;
 comment on function security.d74_inactive_course_reason_v1(uuid, uuid, text) is
   'CF-247 s2180 (GATE-03, COORD-S1 releases 179 §2 and 182 §2): COURSE_SUSPENDED, COURSE_INACTIVE or COURSE_ARCHIVED when the code printed on the copy names exactly one course of the university and it is not active; else null.';
 
@@ -174,7 +174,7 @@ begin
   values (p_provider, p_module, 'rollback', v_to, v_cur, auth.uid(), p_reason);
   return jsonb_build_object('rolled_back', true, 'module', p_module, 'from_version', v_cur, 'to_version', v_to, 'mapping_version', security.mapping_module_sync_v1(p_provider));
 end $function$;
-revoke all on function security.mapping_module_rollback_v2(uuid, text, integer, text) from public;
+revoke all on function security.mapping_module_rollback_v2(uuid, text, integer, text) from public, anon, authenticated, service_role;
 comment on function security.mapping_module_rollback_v2(uuid, text, integer, text) is
   'CF-247 s2180 (GATE-05): roll back a field''s active mapping version, naming the version left; refuses MAPPING_ROLLBACK_VERSION_CHANGED or MAPPING_ROLLBACK_NO_PRIOR_VERSION and changes nothing.';
 
