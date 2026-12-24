@@ -203,6 +203,9 @@ test('pinned runner: the case set is checked whole first; dispatched answers dec
   expect(given.rows[0].note).toBe('unclassified difference at t0:1')
   const boardOff = await runLedger([cases.find((c) => c.evidence_id === 'boards-html')], { O, T: { ...T, entryCellMinimum: (x) => (T.entryCellMinimum(x) ? { ...T.entryCellMinimum(x), value: -1 } : null) } })
   expect(boardOff.status).toBe(1)
+  // a board cell difference names its shape (which parts differ, or which reader alone has the cell), never a value (release 185 §1)
+  expect(boardOff.rows[0].note).toMatch(/^unclassified difference at t\d+:\d+:\d+\[value\]/)
+  expect(boardOff.rows[0].note).not.toMatch(/-1/)
 })
 
 test('the image carries the operation and its import of entry-cells.ts beside the others; every operation file op-index reaches is on the copy list', () => {
