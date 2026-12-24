@@ -17,13 +17,11 @@ declare r jsonb; n int := 0; begin
 create function fx.now(j text) returns text language plpgsql as $$
 begin return security.reader_job_admit_fees_v1(fx.id(j))->>'counts'; exception when others then return 'the job failed: ' || split_part(sqlerrm, ':', 1); end $$;
 
-\if :d74
 select fx.fees_of('p1', 'j1');
 select fx.is('T10.5 D74 finishes the fee job in batches', (fx.drain('p1', 'j1') between 3 and 8)::text, 'true');
 select fx.is('T10.5 499 fees are live and the malformed one is held once', fx.live_n('p1') || ' ' || (select string_agg(reason || ' ' || n, ', ' order by reason) from (select reason, count(*) n from pipeline.d74_row_dispositions group by 1) x),
   '499 ADMITTED 499, AUD_VALUE_NOT_IN_QUOTE 1');
 select fx.is('T10.5 both consumers answer a sibling; the malformed one shows no fee', concat_ws(' / ', fx.website('p1-249'), fx.zoho('p1-251'), fx.website('p1-250')), '0 AUD 43210 annual / 0 AUD 43210 annual / no-fee');
-\endif
 select fx.fees_of('p2', 'j2');
 select fx.is('T10.6 Admit now writes the 499', fx.now('j2') || ' ' || fx.live_n('p2'), '{"admitted": 499} 0');
 select fx.is('T10.6 they are live, and the malformed page is named', fx.live_n('p2') || ' ' || (security.reader_job_admit_fees_v1(fx.id('j2'))->>'malformed_readings'), '499 ' || jsonb_build_array(fx.id('pg-p2-250'))::text);
