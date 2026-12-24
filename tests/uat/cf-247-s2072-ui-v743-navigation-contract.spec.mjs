@@ -6,7 +6,8 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
-import { PAGES, SECTIONS, resolveTarget, allowedTabs } from '../../src/nav-map.js'
+import { MODULES, PAGES, SECTIONS, resolveTarget, allowedTabs, moduleSteps } from '../../src/nav-map.js'
+import { needsAttention, splitStopped } from '../../src/health-exec.js'
 import { shownWords } from '../../src/lib/shown-words.js'
 
 const go = (t, q = '') => { const r = resolveTarget(t, new URLSearchParams(q)); return r.page + (r.tab ? '?tab=' + r.tab : '') }
@@ -61,8 +62,7 @@ test('every address of the retired Layer 2/3 page opens the page its tab moved t
 
 // Strings and JSX text outside comments, in every screen file that is still reachable.
 const RETIRED_WORDS = ['Layer 2/3', 'Layer 3', 'Build & enrich', 'Build &amp; enrich', 'Enrich fields', 'Enrichment plan', 'Adapter builder', 'Build adapter']
-// EnrichFields.jsx is scanned: its controls are reachable again as Data delivery folds (COORD-S1 release 53); EnrichPlan.jsx is not mounted
-const NOT_SCREENS = new Set(['src/release-manifest.js', 'src/release-history-legacy.js', 'src/release-history.js', 'src/EnrichPlan.jsx'])
+const NOT_SCREENS = new Set(['src/release-manifest.js', 'src/release-history-legacy.js', 'src/release-history.js'])
 const stripComments = (s) => s.replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1')
 // What a screen can draw: string literals (not object keys, which are data keys) and JSX text. Regex literals and comments are never drawn.
 const drawable = (src) => {
@@ -82,9 +82,10 @@ test('no retired word is drawn by a reachable screen', () => {
     for (const w of RETIRED_WORDS) if (text.includes(w)) hits.push(`${f}: ${w}`)
   }
   expect(hits).toEqual([])
-  // the retired screens are not mounted from the menu
-  const main = fs.readFileSync('src/mature-main.jsx', 'utf8')
-  expect(main).not.toMatch(/<EnrichFields\b/); expect(main).not.toMatch(/<EnrichPlan\b/)
+  // UI-Untether-Cleanup (25 Dec 2026): the retired screens are gone, not only unmounted
+  for (const f of ['EnrichFields', 'EnrichPlan', 'FeeReader', 'QueueWatch', 'GapCauses']) expect(fs.existsSync(`src/${f}.jsx`), f).toBe(false)
+  expect(fs.readFileSync('src/mature-main.jsx', 'utf8')).not.toMatch(/<(EnrichFields|EnrichPlan|FeeReader|QueueWatch|DeliveryOperatorFolds)\b/)
+  expect(fs.readFileSync('src/mature-main.jsx', 'utf8')).toContain('<Stats15m onError={onError}/>') // its snapshots still run
 })
 
 // COORD-S1 release 57 §3 (spec Amendment 2, D2): no pipeline "Enrich" is drawn on a screen or in a guide. Exactly three names stay, because
@@ -160,4 +161,45 @@ test('settings and job texts from the server are drawn in today\'s words; the ou
     'src/AutomationProgress.jsx': ['{shownWords(t.title)}', '{shownWords(a.label)}'],
   }
   for (const [f, list] of Object.entries(draws)) { const src = fs.readFileSync(f, 'utf8'); for (const d of list) expect(src, `${f} ${d}`).toContain(d) }
+})
+
+// UI-Untether-Cleanup (V743-PHASE-PLAN-PARALLEL.md §4; UNTETHER-01 §8 item 5): the Admin names the nine v7.4.3 modules and no other
+test('the menu and page titles show the nine v7.4.3 modules, each one placed, and nothing else as a module', () => {
+  const nine = ['UniScout', 'UniFinder', 'UniRead', 'UniAdmit', 'UniGovern', 'UniWrite', 'UniValidate', 'UniPublish', 'UniTrace']
+  expect(MODULES.map((m) => m.key)).toEqual(nine)
+  const placed = new Set()
+  for (const p of Object.values(PAGES)) {
+    if (p.module) expect(nine, p.key).toContain(p.module)
+    if (p.modules) { expect(p.modules, p.key).toContain(p.module); expect(p.modules.every((m) => nine.includes(m)), p.key).toBe(true) }
+    for (const m of moduleSteps(p)) placed.add(m.key)
+  }
+  expect([...placed].sort()).toEqual([...nine].sort())
+  for (const k of [...SECTIONS.find((s) => s.label === 'Sources').pages, ...SECTIONS.find((s) => s.label === 'Readers').pages, ...SECTIONS.find((s) => s.label === 'Admission').pages]) expect(PAGES[k].module, k).toBeTruthy()
+})
+
+test('no "Layer 2" is drawn by a screen: the reading layer is UniScout, UniFinder and UniRead', () => {
+  const hits = []
+  for (const f of walk('src').filter((f) => /\.(jsx?|tsx?)$/.test(f)).map((f) => f.split(path.sep).join('/'))) {
+    if (NOT_SCREENS.has(f) || f.startsWith('src/guide/') || f === 'src/lib/shown-words.js') continue
+    if (/\bLayers? 2\b/.test(drawable(fs.readFileSync(f, 'utf8')))) hits.push(f)
+  }
+  expect(hits).toEqual([])
+  expect(shownWords('Layer 2 to 4 work: stuck items and review backlog')).toBe('Reader and Layer 4 work: stuck items and review backlog')
+})
+
+// Mockup 6 ("Only live components"): the shape and times are the live read of 25 Dec 2026, 01:54 AEDT
+test('Platform health: the checks and issues of switched-off jobs leave the front; a live check that goes quiet stays', () => {
+  const now = '2026-12-24T14:54:00Z', old = '2026-12-02T23:34:00Z'
+  const h = { counts: { critical: 1, warning: 2 },
+    checks: [{ key: 'cron', status: 'warning', checked_at: now, cadence_minutes: 10 }, { key: 'edge_deployed', status: 'skipped', checked_at: '2026-12-24T02:39:00Z', cadence_minutes: 1440 },
+      { key: 'queue_watch', status: 'skipped', checked_at: old, cadence_minutes: 15 }, { key: 'budgets', status: 'warning', checked_at: old, cadence_minutes: 10 }],
+    issues: [{ check_key: 'queue_watch:fid_det', severity: 'warning', title: 'Deterministic fee, intake and deadline reader: failing', last_seen: old }, { check_key: 'budgets:floor', severity: 'warning', title: 'Low', last_seen: old },
+      { check_key: 'cron:failed:x', severity: 'critical', title: 'x', last_seen: now }] }
+  const s = splitStopped(h)
+  expect(s.checks.map((c) => c.key)).toEqual(['queue_watch'])
+  expect(s.issues.map((i) => i.check_key)).toEqual(['queue_watch:fid_det'])
+  expect(s.live.checks.map((c) => c.key)).toEqual(['cron', 'edge_deployed', 'budgets']) // budgets went quiet but was not switched off
+  expect(s.live.counts).toEqual({ critical: 1, warning: 1 })
+  expect(needsAttention(s.live).some((x) => /Deterministic/.test(x.title))).toBe(false)
+  expect(splitStopped({ checks: [], issues: h.issues }).live.issues).toHaveLength(3) // nothing to compare with: nothing is hidden
 })

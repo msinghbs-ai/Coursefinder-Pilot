@@ -4,7 +4,6 @@
 // the AI list and the course pages agree, international by the institution rule.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
-import { mockAdmin } from './support/admin-mock.mjs'
 
 const read = f => fs.readFileSync(f, 'utf8')
 const mig = read('supabase/migrations-archive/20261014013500_cf247_enrich_fields_job.sql')
@@ -45,51 +44,12 @@ test('worker v0.22.0: every AI value must quote the stored page; the scraper rea
   expect(worker).toContain('"only a site-wide line mentions international"')
 })
 
-test('screen: Layer 2 › Enrich fields', () => {
+test('the screen is retired: no menu tab, its address opens the Reader workbench, no fold on Data delivery', () => {
   // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42; UI spec §1: hide the retired screens and redirect their addresses to the Reader workbench)
   expect(read('src/nav-map.js')).not.toContain("{ key: 'enrich', label: 'Enrich fields'")
   expect(read('src/nav-map.js')).toContain("enrich: { page: 'readers', tab: 'workbench' },")
-  // COORD-S1 release 53 (decision a): the controls of the retired Enrich fields screen are lazy folds on Admission › Data delivery at the same floor: Fill course fields and Provider descriptions are their own folds
+  // UI-Untether-Cleanup (25 Dec 2026): the interim folds on Data delivery are retired too
   const main = read('src/mature-main.jsx')
-  expect(main).toContain('<TargetFold data="delivery-fill-fields" open={fold===\'fill-fields\'}')
-  expect(main).toContain('<FieldCoverage part="pdesc" rank={rank} onError={onError}/>')
+  expect(main).not.toMatch(/TargetFold|DeliveryOperatorFolds|FieldCoverage/)
   expect(main).not.toMatch(/case'layer2'/)
-})
-
-test.describe('mocked browser', () => {
-  test('preview what is missing, start a task with a reason, change a field source', async ({ page }) => {
-    await mockAdmin(page)
-    const calls = []
-    const fields = [{ field: 'campus', label: 'Campus (with the campus list)', allowed: ['adapter', 'ai_stored'] }, { field: 'duration', label: 'Duration', allowed: ['adapter', 'ai_stored'] }]
-    const meta = { fields, countries: ['AU', 'CA', 'NZ'], can_start: true, can_manage: true, rules: [{ country: 'ALL', field: 'campus', sources: ['adapter', 'ai_stored'] }, { country: 'ALL', field: 'duration', sources: ['adapter', 'ai_stored'] }] }
-    await page.route('https://example.supabase.co/rest/v1/rpc/admin_enrich_fields', async route => {
-      const b = route.request().postDataJSON() || {}
-      calls.push(b)
-      const r = b.p_action === 'fields' ? meta : b.p_action === 'jobs' ? { jobs: [] } : b.p_action === 'preview' ? { courses: 6474, universities: 287, fields: [{ field: 'duration', missing: 6474, stored_page: 5543, adapter_value: 1174 }] }
-        : b.p_action === 'start' ? { job_id: 'j1', items: 6474 } : b.p_action === 'rule_set' ? meta : {}
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(r) })
-    })
-    // COORD-S1 release 53 (decision a): the controls of the retired Enrich fields screen are lazy folds on Admission › Data delivery at the same floor: closed, nothing is drawn or read; ?fold=fill-fields opens it
-    await page.goto('/#data-delivery')
-    await expect(page.locator('[data-fold="delivery-fill-fields"]')).toBeVisible()
-    await expect(page.locator('[data-enrich-start]')).toHaveCount(0)
-    await page.goto('/#data-delivery?fold=fill-fields')
-    const start = page.locator('[data-enrich-start]')
-    await start.locator('.cf-card-toggle').click()
-    await start.getByLabel('New Zealand').check()
-    await start.locator('[data-enrich-field="duration"] input').check()
-    await start.getByRole('button', { name: 'Preview' }).click()
-    await expect(start.locator('[data-preview-field="duration"]')).toContainText('1,174')
-    await start.getByPlaceholder('Reason (kept with the task)').fill('Fill NZ durations from stored pages')
-    await start.getByRole('button', { name: 'Start task' }).click()
-    await expect.poll(() => calls.find(c => c.p_action === 'start')?.p_args).toEqual({ countries: ['NZ'], provider_ids: [], fields: ['duration'], ai: true, scraper: false, reason: 'Fill NZ durations from stored pages' })
-    await expect(start.getByRole('status')).toContainText('6,474 item(s) to settle')
-    const src = page.locator('[data-field-sources]')
-    await src.locator('.cf-card-toggle').click()
-    await src.locator('[data-source-rule="duration"]').getByRole('button', { name: 'Change' }).click()
-    await src.getByRole('button', { name: 'Move AI reads the stored page up' }).click()
-    await src.getByLabel('Reason').fill('Stored page first for duration')
-    await src.getByRole('button', { name: 'Save' }).click()
-    await expect.poll(() => calls.find(c => c.p_action === 'rule_set')?.p_args).toEqual({ country: 'ALL', field: 'duration', sources: ['ai_stored', 'adapter'], reason: 'Stored page first for duration' })
-  })
 })

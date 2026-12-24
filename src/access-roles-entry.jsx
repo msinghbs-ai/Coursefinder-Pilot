@@ -76,7 +76,7 @@ function AccessWorkspace({actorId,embedded=false}){
       <tr><th>Viewer</th><td>Sees the catalogue and dashboards. Changes nothing.</td></tr>
       <tr><th>Counsellor</th><td>Also uses course search and recommendations.</td></tr>
       <tr><th>Curator</th><td>Also decides Layer 4 review items, corrects course, provider, campus and scholarship values by hand, and edits key dates and reference site details.</td></tr>
-      <tr><th>Pipeline Operator</th><td>Also runs and pauses data jobs, sends work back to the AI and reads Layer 1–3 screens.</td></tr>
+      <tr><th>Pipeline Operator</th><td>Also runs and pauses data jobs, sends work back to the AI and reads the Sources, Readers and Admission screens.</td></tr>
       <tr><th>PIM Operator</th><td>Also adds and archives records, approves fee rules and changes how reference sites are used.</td></tr>
       <tr><th>Platform Admin</th><td>Everything, including users and roles, models and services, keys and the go-live checklist.</td></tr>
     </tbody></table><p>Passwords are never written to the access history.</p></details>

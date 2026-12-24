@@ -22,8 +22,8 @@ function Flow(){
     <defs><marker id="pg-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" className="pg-arrowhead"/></marker></defs>
     <g className="pg-edge" fill="none"><path d="M244 100H270" markerEnd="url(#pg-arrow)"/><path d="M490 100H516" markerEnd="url(#pg-arrow)"/><path d="M626 136V200" markerEnd="url(#pg-arrow)"/><path d="M560 136V168H134V200" markerEnd="url(#pg-arrow)"/><path d="M244 236H270" markerEnd="url(#pg-arrow)"/><path d="M490 236H516" markerEnd="url(#pg-arrow)"/><path d="M626 272V292"/></g>
     {box(24,64,220,'Sources','Registers, university sites,','fee documents, portals')}
-    {box(270,64,220,'Layer 1 · Register','Official provider and course','lists (CRICOS, NZQA)')}
-    {box(516,64,220,'Layer 2 · Find and read','Finds pages and fee schedules;','keeps every page as evidence')}
+    {box(270,64,220,'Registers','Official provider and course','lists (CRICOS, NZQA)')}
+    {box(516,64,220,'Find and read','Finds pages and fee schedules;','keeps every page as evidence')}
     {box(24,200,220,'Reader rules','Each university’s reader','admits intakes, English, fees')}
     {box(270,200,220,'Layer 4 · Review','A person decides what rules','and records cannot settle')}
     {box(516,200,220,'Published catalogue','Values set by hand are never','overwritten by automation',true)}
@@ -68,7 +68,7 @@ export default function PlatformGuide({rank=1,navigate}){
     </section>
 
     <section className="m-panel" id="pg-flow"><h2>How it works</h2><Flow/>
-      <p>Clear values from Layer 2 are admitted by rules; anything unclear goes to the AI step, and anything the AI cannot settle goes to a person in Layer 4.</p>
+      <p>Clear values from the readers are admitted by rules; anything unclear goes to the AI step, and anything the AI cannot settle goes to a person in Layer 4.</p>
       <ul>{RULES.map(r=><li key={r}>{r}</li>)}</ul></section>
 
     <section className="m-panel" id="pg-roles"><h2>Who does what</h2>

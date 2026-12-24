@@ -102,41 +102,4 @@ test.describe('mocked browser', () => {
     await expect(card).toContainText('(45 min ago)')
     await expect(card.locator('[data-stale-marker]')).toHaveText('Stale: older than 30 min')
   })
-
-
-  test('Data delivery › Fill the gaps (was Coverage › Attributes): the standing queue says when its spend was counted', async ({ page }) => {
-    await mockAdmin(page)
-    const calls = []
-    await page.route(`${RPC}admin_field_coverage`, (route) => {
-      const b = route.request().postDataJSON() || {}
-      calls.push(b)
-      if (b.p_action !== 'overview') return fulfil(route, { items: [], days: 7, min_points: 1, gap_points: 30 })
-      return fulfil(route, { register: [{ field: 'p_website', level: 'provider', label: 'Website', reader: 'register', target_pct: 80 }], courses_by_country: [],
-        providers_by_country: [{ country: 'NZ', field: 'p_website', total: 10, filled: 8 }], computed_at: '2026-10-30T06:47:00Z', crosscheck: [], can_decide: true, can_manage: true,
-        queue: { enabled: true, ai_spent_today_usd: 1.25, ai_guard_usd: 5, reads_per_day: 200 },
-        snapshot: snapshotMeta({ age_seconds: 300, refresh_every_minutes: 10 }) })
-    })
-    // UI-CoverageCompletenessSimplification (20 Dec 2026): the Attributes field card is retired with its tab; the standing queue keeps its stamp
-    // SS-020 step 4 (Decision 269): the standing queue (with today's AI spend) left Attributes; COORD-S1 release 53 (decision a): the controls of the retired Enrich fields screen are lazy folds on Admission › Data delivery at the same floor (Fill the gaps)
-    await page.goto('/#data-delivery?fold=fill-gaps')
-    await page.locator('[data-card="coverage.gap-queue"] .cf-card-toggle').click()
-    await expect(page.locator('[data-card="coverage.gap-queue"] [data-snapshot-stamp="field-coverage-spend"]')).toContainText('(5 min ago)')
-    expect(calls.some((c) => c.p_action === 'overview')).toBe(true)
-  })
-
-  test('Why values are missing: the time the last run finished, its age and a stale marker past 75 minutes', async ({ page }) => {
-    await mockAdmin(page)
-    await page.goto('/#platform-health?tab=queues')
-    const run = page.locator('[data-gap-causes] [data-gap-run="recorded"]')
-    await expect(run.locator('[data-snapshot-stamp="gap-causes"]')).toContainText('Last run finished')
-    await expect(run.locator('[data-snapshot-stamp="gap-causes"]')).toContainText('(12 min ago)')
-    await expect(run.locator('[data-snapshot-stamp="gap-causes"]')).toHaveAttribute('data-stale', 'no')
-    await expect(page.locator('[data-gap-causes]')).not.toContainText('Snapshot 23 Oct')
-
-    await page.route(`${RPC}admin_gap_causes`, (route) => fulfil(route, { at: '2026-10-23T00:00:00Z', previous: null, countries: ['NZ'], rows: [],
-      run: { recorded: true, started_at: '2026-10-23T00:55:00Z', finished_at: '2026-10-23T00:55:26Z', rows: 412, age_seconds: 5700, stale: true, stale_after_minutes: 75 } }))
-    await page.locator('[data-gap-causes]').getByRole('button', { name: 'Refresh' }).click()
-    await expect(run.locator('[data-snapshot-stamp="gap-causes"]')).toContainText('(1 h 35 min ago)')
-    await expect(run.locator('[data-stale-marker]')).toHaveText('Stale: older than 75 min')
-  })
 })

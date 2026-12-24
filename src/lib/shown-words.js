@@ -20,6 +20,8 @@ const SHOWN = [
   [/\bLayer 3 AI validation\b/g, 'AI validation'],
   [/\bLayer 3 AI\b/g, 'AI validation'],
   [/\bLayer 3\b/g, 'AI validation'],
+  [/\bLayer 2 (to|and) 4\b/g, 'Reader and Layer 4'],
+  [/\bLayer 2\b/g, 'Readers'], // UI-Untether-Cleanup: the reading layer is UniScout, UniFinder and UniRead
   [/Enrich fields/g, 'Field fill'],
   [/Enrichment plan/g, 'Field fill plan'],
   [/\benrichment plan/g, 'field fill plan'],

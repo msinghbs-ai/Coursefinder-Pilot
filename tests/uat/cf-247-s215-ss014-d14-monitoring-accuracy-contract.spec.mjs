@@ -5,10 +5,9 @@
 // and the watchdog count exactly what the readers take; a configured cap is "Paused: daily cap", not stuck. The behaviour is run on
 // isolated fixtures by tests/fixtures/ss014-d14-monitoring/run.sh (scratch PostgreSQL; the edited functions are rebuilt from this
 // repository's migrations and the readers from their live text, all checked against the live md5s; each defect is reproduced first on the
-// live definitions). This spec holds the contract and the Work queues screen. G2, G3 and housekeeping are guarded centrally (s32, s57, s42).
+// live definitions). This spec holds the contract (the Work queues screen retired 25 Dec 2026). G2, G3 and housekeeping are guarded centrally (s32, s57, s42).
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
-import { mockAdmin } from './support/admin-mock.mjs'
 
 const MIG = 'supabase/migrations-archive/20261102040000_cf247_ss014_d14_monitoring_accuracy.sql'
 const m = fs.readFileSync(MIG, 'utf8')
@@ -95,18 +94,4 @@ test('monitoring fixtures: the defects first, then counts equal to what the read
   expect(fixtures).toContain("'the reader took exactly the eligible pages'")
   expect(fixtures).toContain("'the picker took exactly the eligible searches'")
   expect(fixtures).toContain("'no alert for a cap pause'")
-})
-
-test('Work queues shows a cap pause as "Paused: daily cap", apart from stuck', async ({ page }) => {
-  await mockAdmin(page)
-  await page.route('**/rest/v1/rpc/admin_queue_watch', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({
-    settings: { stuck_minutes: 120 }, can_run: false,
-    queues: [{ key: 'course_page_search', label: 'Find course pages (search)', area: 'Course pages', purpose: 'Searches the web for course pages.', state: 'capped', pending: 898,
-      reason: 'Paused: daily cap. 200 of 200 courses picked today (setting search.daily_picked_cap, counted per UTC day); picking resumes at 03 Nov 11:00', tools_out: [], tools_waiting: [] },
-    { key: 'course_page_read', label: 'Read course pages', area: 'Course pages', purpose: 'Reads each matched course page.', state: 'done', pending: 0, tools_out: [], tools_waiting: [] }] }) }))
-  await page.goto('/#platform-health?tab=queues')
-  const row = page.locator('[data-queue="course_page_search"]')
-  await expect(row).toContainText('Paused: daily cap')
-  await expect(row).toContainText('picking resumes at 03 Nov 11:00')
-  await expect(row).not.toContainText('Stuck')
 })

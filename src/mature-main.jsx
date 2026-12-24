@@ -1,6 +1,4 @@
 import React,{useEffect,useMemo,useRef,useState}from'react'
-import{FillCourseFields,CourseDescriptionsCard,FillTelemetry}from'./EnrichFields' // COORD-S1 UI-5: operator controls on Data delivery
-import FeeReader from'./FeeReader'
 import{createRoot}from'react-dom/client'
 import{
   Activity,AlertTriangle,ArrowDown,ArrowUp,ArrowLeftRight,BarChart3,BookOpen,Building2,CheckCircle2,ChevronDown,
@@ -12,7 +10,6 @@ import{lazyLoader,installChunkReloadGuard}from'./lib/chunkReload.js'
 import{fmtDate,fmtDateTime,fmtMoney,fmtMonthName,fmtPercent,fmtPeriod,fmtShare}from'./lib/format.js'
 import{adminRead,api,supabase,AUTH_LINK_TYPE}from'./lib/supabase'
 import CourseDetailPolish from'./CourseDetailPolish'
-import FieldCoverage from'./ui-v1/FieldCoverageView'
 import{ProviderSummary,PillRow,FactCards,FactCard}from'./DetailSummary'
 import{CompletenessBar,MissingFieldBar,ProviderBulkBar,ProviderProvenancePanel,providerCompleteness,PROVIDER_FIELD_WORDS,PROVIDER_TRACKED_FIELDS}from'./CompletenessBar' // s807 (20 Nov 2026): UnoPim patterns
 import FieldProvenancePanel from'./FieldProvenance' // s812: Human Locked pills on the course drawer
@@ -38,12 +35,11 @@ import ApiUsagePanel from'./ApiUsagePanel'
 import RankingEditions from'./RankingEditions' // s971: ranking editions, publish and roll back
 import{useLookups,intakeYears}from'./lib/lookups'
 import{SectionTitle,fmtNumber,PanelTitle,Pulse,SummaryCard,EmptyState,EmptyInline,Pager,useRememberedState,StatusChip,FilterChip,PageHeader,PageLayout,StatusDot,Metric}from'./ui-kit'
-import{PAGES,SECTIONS,SECTION_OF,SEARCH_PAGES,resolveTarget,hrefFor,canonicalHref,canOpen,shownTabs,effectiveTab,refusedTab,roleName}from'./nav-map'
+import{PAGES,SECTIONS,SECTION_OF,SEARCH_PAGES,resolveTarget,hrefFor,canonicalHref,canOpen,shownTabs,effectiveTab,refusedTab,roleName,moduleSteps}from'./nav-map'
 import{ViewerContext}from'./lib/viewer'
 import PlatformHealth,{readPlatformHealth,healthTone,HEALTH_WORDS}from'./ui-v1/PlatformHealthView.jsx'
 import HelpButton from'./HelpDrawer' // CF-247 S1-UX s827: the ? help drawer on each main screen header
 const HELP_TOPIC={dashboard:'dashboard',health:'health',layer4:'layer4',courses:'catalogue',providers:'catalogue'}
-import QueueWatch from'./QueueWatch'
 import{JobsMonitor}from'./PimJobsMonitor' // s1283: job and lane monitoring on Scheduled jobs › Automations
 import{PimBacklink}from'./PimDelivery' // s1217: the way back to Data Delivery › Autonomous PIM
 import IntegrationQueue,{PipelineYield}from'./IntegrationQueue'
@@ -104,6 +100,7 @@ import{AdmitNowCard}from'./AdmitNow' // CF-247 Admit now, the on-demand admissio
 const ProcessResults=lazyPage(()=>import('./ProcessResults'))
 const LaneFunnels=lazyPage(()=>import('./LaneFunnels'))
 const DataDelivery=lazyPage(()=>import('./DataDelivery'))
+const Stats15m=lazyPage(()=>import('./Stats15m')) // UI-Untether-Cleanup: was drawn inside the retired Work queues list
 const BoostQueue=lazyPage(()=>import('./BoostQueue')) // v2.16.30: Platform health › Queues & yield › Boost queue (Country tier and Priority score, worked out on read)
 const CompletenessReport=lazyPage(()=>import('./CompletenessReport')) // Wave 2: Platform health › Country & category completeness
 const DestinationData=lazyPage(()=>import('./DestinationData')) // v2.16.19 RM0F: Destination data page
@@ -140,7 +137,7 @@ const ReaderGateMaintenance=lazyPage(()=>import('./ReaderGateMaintenance')) // C
 // Decision 217: the attributes view and the fee schedules below it share the Coverage country and university filter
 // v2.15.301 (Platform Admin, 20 Oct 2026, "Merge into one Sources page"): one Sources page with a layer filter. Registers (Layer 1) shows the
 // official registers with run, schedule and settings; All layers lists every source the pipeline reads (the old Sources page).
-const SOURCE_FILTERS=[['registers','Registers (Layer 1)'],['all','All layers']]
+const SOURCE_FILTERS=[['registers','Registers'],['all','All sources']]
 function SourcesPage({routeParams,navigate}){
   const layer=routeParams?.get?.('layer')==='all'?'all':'registers'
   return <div className="m-page-stack" data-sources-page={layer}>
@@ -203,30 +200,11 @@ function ServicesLimits({rank,err,routeParams}){
   </div>
 }
 // SS-020: a fold whose content is drawn (and read) only once it is opened
-// COORD-S1 UI-5 (release 53): a fold a link can open by name (?fold=), scrolled into view when it does
-// COORD-S1 UI-7 item 2: a changed fold, country or field on the same page (openKey) opens the fold again and scrolls to it, not only on first load
-function TargetFold({data,open,openKey='',summary,children}){const ref=useRef(null);useEffect(()=>{if(open)ref.current?.scrollIntoView?.({block:'start'})},[open,openKey]);return <div ref={ref}><LazyFold className="m-panel" data={data} open={open} openKey={openKey} summary={summary}>{children}</LazyFold></div>}
-// COORD-S1 UI-5 (release 53, UNTETHER-01: nothing operational is removed before its replacement is accepted): the operator controls of the
-// retired field fill screen, as lazy folds on Admission › Data delivery at the same floor (the page and the old tab are both rank 3) and with
-// the same server checks. Country and field from a stalled-field link open Fill the gaps with them chosen.
-function DeliveryOperatorFolds({rank,routeParams,onError}){
-  const fold=routeParams?.get?.('fold')||'',country=routeParams?.get?.('country')||'',field=routeParams?.get?.('field')||''
-  const gaps=fold==='fill-gaps'||Boolean(country||field)
-  const key=`${fold}|${country}|${field}`
-  return <section className="m-page-stack" data-delivery-operator-folds>
-    <SectionTitle title="Field fill controls" subtitle="Fill the gaps, Fill course fields, descriptions, telemetry and the fee reader. Each opens when you need it."/>
-    <TargetFold data="delivery-fill-gaps" open={gaps} openKey={key} summary={<strong>Fill the gaps and stalled fields</strong>}>{()=><FieldCoverage part="run" rank={rank} key={`${country}|${field}`} country={country} field={field} onError={onError}/>}</TargetFold>
-    <TargetFold data="delivery-fill-fields" open={fold==='fill-fields'} openKey={key} summary={<strong>Fill course fields</strong>}>{()=><FillCourseFields onError={onError}/>}</TargetFold>
-    <TargetFold data="delivery-course-descriptions" open={fold==='course-descriptions'} openKey={key} summary={<strong>Course descriptions</strong>}>{()=><CourseDescriptionsCard/>}</TargetFold>
-    <TargetFold data="delivery-provider-descriptions" open={fold==='provider-descriptions'} openKey={key} summary={<strong>Provider descriptions</strong>}>{()=><FieldCoverage part="pdesc" rank={rank} onError={onError}/>}</TargetFold>
-    <TargetFold data="delivery-telemetry" open={fold==='telemetry'} openKey={key} summary={<strong>Coverage and telemetry</strong>}>{()=><FillTelemetry/>}</TargetFold>
-    <TargetFold data="delivery-fee-reader" open={fold==='fee-reader'} openKey={key} summary={<strong>Fee reader (AI)</strong>}>{()=><FeeReader onError={onError}/>}</TargetFold>
-  </section>
-}
-function LazyFold({className,data,open:initial=false,openKey,summary,children}){
+// CF-247 UI-Untether-Cleanup (UNTETHER-01 §6; UI spec Amendment 1 §3): the interim field fill folds (Fill the gaps, Fill course fields, course and
+// provider descriptions, telemetry, Fee reader) are retired from Data delivery with the jobs they drove. Run now and Admit now are the operator route.
+function LazyFold({className,data,open:initial=false,summary,children}){
   const[open,setOpen]=useState(initial)
-  // COORD-S1 UI-7 item 2: when the address asks for this fold again (openKey changes while initial is true), it opens
-  useEffect(()=>{if(initial)setOpen(true)},[initial,openKey])
+  useEffect(()=>{if(initial)setOpen(true)},[initial]) // when the address asks for this fold, it opens
   return <details className={className} data-fold={data} open={open} onToggle={e=>setOpen(e.currentTarget.open)}><summary>{summary}</summary>{open&&children()}</details>
 }
 function ReferenceList({routeParams,navigate,onError}){
@@ -387,7 +365,7 @@ function App(){
     <main className="m-main" ref={mainRef}>
       <PageHeader
         breadcrumbs={<AppBreadcrumbs pageKey={pageKey} tab={tab} routeParams={route.params} navigate={go}/>}
-        title={datasetHeader?.title||page.title} subtitle={datasetHeader?.subtitle||page.subtitle}
+        title={datasetHeader?.title||page.title} subtitle={datasetHeader?.subtitle||<>{page.subtitle}<ModuleSteps page={page}/></>}
         actions={<>{HELP_TOPIC[pageKey]&&<HelpButton topic={HELP_TOPIC[pageKey]}/>}{canOpen('health',rank)&&<button type="button" className="cf-health-link" onClick={()=>go('health')} title={`Platform health: ${healthLabel}`} aria-label={`Platform health: ${healthLabel}`}><StatusDot tone={tone} label={healthLabel}/><span className="cf-health-text">Health</span></button>}<ReleasePill/><span className="m-role-pill">{roleLabel(context?.role||'Loading')}</span></>}/>
       {/* v2.15.253 (Platform Admin, 12 Oct 2026): credit and limit notices on every page (Curator and above) */}
       <CreditBanner rank={rank} canOpenServices={canOpen('services',rank)}/>
@@ -416,6 +394,9 @@ function Login({error,onError}){const[email,setEmail]=useState(''),[password,set
   // CF-247 (Platform Admin 16 Nov 2026 22:12): anyone (a Platform Admin included) can ask for their own reset link; it returns to this sign-in on this site
   async function forgot(){onError('');setSent('');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){onError('Type your email first, then choose Forgot password.');return}setBusy(true);const{error:x}=await supabase.auth.resetPasswordForEmail(email,{redirectTo:`${location.origin}/`});setBusy(false);if(x)onError(x.message);else setSent(`If ${email} has an account, a reset link is on its way. It opens this sign-in, where you choose a new password.`)}return <div className="m-login"><form className="m-login-card" onSubmit={submit}><div className="m-login-brand"><span className="m-brand-mark large">SS</span><div><strong>StudySearch Admin</strong><small>Governed operational workspace</small></div></div><div className="m-login-copy"><h1>Sign in</h1><p>Authorised staff access only. Canonical catalogue, provenance and pipeline operations.</p></div>{error&&<div className="m-alert compact"><AlertTriangle size={15}/><span>{error}</span></div>}<label>Email<input type="email" value={email} onChange={e=>setEmail(e.target.value)} required/></label><label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} required/></label><button className="m-primary" disabled={busy}>{busy?'Signing in…':'Sign in'}</button><button type="button" className="m-secondary compact" data-forgot-password disabled={busy} onClick={forgot}>Forgot password?</button>{sent&&<p className="m-login-sent" role="status">{sent}</p>}<small className="m-login-version">PIM Admin v{UI_VERSION}</small></form></div>}
 
+// CF-247 UI-Untether-Cleanup: the v7.4.3 modules a page holds, in flow order, under its title (nav-map.js MODULES); a page of one module has its menu tag
+function ModuleSteps({page}){const steps=moduleSteps(page);if(steps.length<2)return null
+  return <span data-module-steps={page.key}> Modules: {steps.map((m,i)=><React.Fragment key={m.key}>{i>0&&' → '}<strong title={`${m.key} ${m.does}`} data-module-step={m.key}>{m.key}</strong></React.Fragment>)}</span>}
 // Every page renders inside the shell through PageLayout: optional tabs, then content. No page draws its own shell.
 function Page({pageKey,tab,requestedTab='',routeParams,rank,actorId,onError,navigate}){
   const focusId=routeParams?.get?.('id')||''
@@ -484,7 +465,7 @@ function Page({pageKey,tab,requestedTab='',routeParams,rank,actorId,onError,navi
             <AdaptersWorkspace merged rank={rank} actorId={actorId} onError={err} routeParams={routeParams}/></div>}
         return <div className="m-page-stack"><AdapterBuilderTab rank={rank} onError={err} initialProvider={routeParams?.get?.('provider')||''}/></div>
       // SS-020 step 4 (Decision 269): Operations takes in Progress (where the universities are, journeys, every hour); CF-247 UI-V743-Navigation: Admission › Data delivery
-      case'delivery':return <div className="m-page-stack"><RunNowCard rank={rank} onError={err}/><AdmitNowCard rank={rank} onError={err}/><Layer23Operations rank={rank} actorId={actorId} onError={err}/><LaneFunnels rank={rank} onError={err}/><IntakeRunValidate rank={rank}/><ProcessResults rank={rank}/><section data-operations-progress><Progress routeParams={routeParams} rank={rank} onError={onError}/></section><DeliveryOperatorFolds rank={rank} routeParams={routeParams} onError={err}/></div>
+      case'delivery':return <div className="m-page-stack"><RunNowCard rank={rank} onError={err}/><AdmitNowCard rank={rank} onError={err}/><Layer23Operations rank={rank} actorId={actorId} onError={err}/><LaneFunnels rank={rank} onError={err}/><IntakeRunValidate rank={rank}/><ProcessResults rank={rank}/><section data-operations-progress><Progress routeParams={routeParams} rank={rank} onError={onError}/></section></div>
       // v2.15.252 (Platform Admin, 12 Oct 2026): Layer 3 AI validation and Layer 4 AI send-back tab retired; adapters admit the values.
       // v2.15.253 (Platform Admin, 12 Oct 2026): Flagged values, Fee rules, Attributes, Scholarship publishing and Blocks retired (old addresses redirect in nav-map.js).
       // v2.15.300 (Platform Admin, 20 Oct 2026): Review queue, AI could not decide and Websites to find retired into the Inbox kinds.
@@ -493,7 +474,7 @@ function Page({pageKey,tab,requestedTab='',routeParams,rank,actorId,onError,navi
       case'governance':return <HumanEditsAudit key={tab} tab={tab} rank={rank} onError={err}/>
       // v2.15.300: Screen use (Platform Admin) under the health checks, to decide which screens retire
       // v2.15.301: Capacity moved to the Go-live checklist; Storage & retention is a tab here
-      case'health':return tab==='completeness'?<CompletenessReport rank={rank} onError={onError}/>:tab==='storage'?<RetentionScreen onError={onError}/>:tab==='queues'?<div className="m-page-stack" data-queues-yield><PimBacklink/>{/* SS-020 step 3 (Decision 269, Final board F31: lanes first): Pipeline yield moved here from Integration queue; PIM Admin and above, as before (server checks too) */}{rank>=5&&<PipelineYield onError={onError}/>}<QueueWatch onError={onError}/><BoostQueue onError={onError}/></div>:tab==='integration'?<IntegrationQueue onError={onError}/>:<><PlatformHealth onError={onError}/>{rank>=6&&<ScreenUse onError={onError}/>}</>
+      case'health':return tab==='completeness'?<CompletenessReport rank={rank} onError={onError}/>:tab==='storage'?<RetentionScreen onError={onError}/>:tab==='queues'?<div className="m-page-stack" data-queues-yield><PimBacklink/><Stats15m onError={onError}/>{/* SS-020 step 3 (Decision 269, Final board F31: lanes first): Pipeline yield moved here from Integration queue; PIM Admin and above, as before (server checks too) */}{rank>=5&&<PipelineYield onError={onError}/>}<BoostQueue onError={onError}/></div>:tab==='integration'?<IntegrationQueue onError={onError}/>:<><PlatformHealth onError={onError}/>{rank>=6&&<ScreenUse onError={onError}/>}</>
       case'jobs':return tab==='tasks'?<AdminTasks rank={rank} onError={onError}/>:tab==='automations'?<div className="m-page-stack"><PimBacklink/><JobsMonitor/><Automations onError={err}/><ScheduledRuntimeHealth onNavigate={hash=>{location.hash=hash}}/></div>:<JobsWorkspace/>
       // CF-247 UI-V743-Navigation: Sources › University pages & captures: Saved copies (was Evidence) and Course pages (was Layer 2/3 › Course sources)
       case'evidence':return tab==='pages'?<CourseSources rank={rank} onError={err}/>:<EvidenceWorkspace onError={onError} navigate={navigate} routeParams={routeParams}/>

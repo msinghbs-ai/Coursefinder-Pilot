@@ -14,7 +14,6 @@ const fixtures = fs.readFileSync(`${FX}/fixtures.sql`, 'utf8')
 const before = fs.readFileSync(`${FX}/fixtures-before.sql`, 'utf8')
 const off = fs.readFileSync(`${FX}/fixtures-off.sql`, 'utf8')
 const seed = fs.readFileSync(`${FX}/seed-reconcile.sql`, 'utf8')
-const ui = fs.readFileSync('src/EnrichPlan.jsx', 'utf8')
 const edit = (sig) => { const a = m.indexOf(`select pg_temp.edit_once('${sig}'`); expect(a, sig).toBeGreaterThan(-1); return m.slice(a, m.indexOf('\n], array[', a)) }
 const after = (block) => block.split('$n$').filter((_, i) => i % 2 === 1).join('\n')
 
@@ -84,9 +83,6 @@ test('parent and child reconcile: a step is done only when its task scope is; th
   for (const k of ['G1 done with 2 of 4 courses unsearched is not a done step', 'F1 a step past plans.step_max_hours is not timed out', 'J1 the running step carries the hold',
     'J3 an ended step keeps its remaining items and when the governed re-plan may retry it', 'J4 a cause time does not clear']) expect(fixtures).toContain(k)
   // the Enrichment plan screen's step detail
-  expect(ui).toContain('function StepHold({s}){')
-  expect(ui).toContain('<StepHold s={s}/>')
-  expect(ui).toContain("data-step-hold={h?'held':'ended'}")
 })
 
 test('monitoring: one fingerprinted issue while a plan step or task ended done with work unfinished, cleared when none remains', () => {

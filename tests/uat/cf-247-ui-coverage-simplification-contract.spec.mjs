@@ -62,7 +62,7 @@ test('source: the fold "Field targets and checks" on Pipeline settings renders t
   const ps = read('src/PipelineSettings.jsx')
   expect(ps).toContain("const FieldCoverage=lazy(()=>import('./ui-v1/FieldCoverageView.jsx'))")
   expect(ps).toContain('<strong>Field targets and checks</strong>')
-  expect(ps).toContain('<FieldCoverage part="measures" rank={rank} onError={onError}/>')
+  expect(ps).toContain('<FieldCoverage rank={rank} onError={onError}/>')
   expect(read('src/mature-main.jsx')).toContain('<PipelineSettings rank={rank} onError={err}/>')
   const fc = read('src/ui-v1/FieldCoverageView.jsx')
   for (const kept of ['<FieldMatrix data={data} rank={rank}', '<CrossCheck data={data} scope={scope} rank={rank}', '<DeliveryWording onError={onError}/>',

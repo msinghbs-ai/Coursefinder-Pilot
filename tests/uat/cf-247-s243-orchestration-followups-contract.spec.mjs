@@ -14,7 +14,6 @@ const run = fs.readFileSync(`${FX}/run.sh`, 'utf8')
 const fixtures = fs.readFileSync(`${FX}/fixtures.sql`, 'utf8')
 const before = fs.readFileSync(`${FX}/fixtures-before.sql`, 'utf8')
 const off = fs.readFileSync(`${FX}/fixtures-off.sql`, 'utf8')
-const plan = fs.readFileSync('src/EnrichPlan.jsx', 'utf8')
 const iq = fs.readFileSync('src/IntegrationQueue.jsx', 'utf8')
 const edit = (sig) => { const a = m.indexOf(`select pg_temp.edit_once('${sig}'`); expect(a, sig).toBeGreaterThan(-1); return m.slice(a, m.indexOf('\n]::text[][], array[', a)) }
 const after = (block) => block.split('$n$').filter((_, i) => i % 2 === 1).join('\n')
@@ -89,8 +88,6 @@ test('IQ-00066: a plan of not-needed steps is reported apart from plans that mov
   for (const k of ['T2 the plan finishes with outcome not_needed', 'T4 outcomes', 'Y1 plan_outcomes_v1', 'Y2 admin_pipeline_yield returns plan_outcomes']) expect(fixtures).toContain(k)
   expect(iq).toContain('{y.plan_outcomes&&<PlanOutcomes o={y.plan_outcomes}/>}')
   expect(iq).toContain('data-plan-outcomes')
-  expect(plan).toContain("not_needed:['Not needed','neutral']")
-  expect(plan).toContain('data-plan-not-proposed')
 })
 
 test('IQ-00053 residual: the description duplicate check splits the new text once, with the same answers', () => {

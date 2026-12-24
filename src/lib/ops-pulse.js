@@ -11,11 +11,11 @@ const num=v=>v===null||v===undefined||v===''||Number.isNaN(Number(v))?null:Numbe
 
 // the four stages, in the order data moves; each opens the existing screen where its controls already live (no new control is added here)
 export const STAGES=[
-  {n:1,key:'registers',name:'Official Registers',icon:'Landmark',href:'#layer-1-register',screen:'Layer 1 Register',queuedLabel:'waiting in the register checks',meter:'Register checks passing',
-    action:'Re-check a register',actionHint:'Opens Layer 1 Register, where each register has Run now. A register whose file has not changed writes nothing.'},
+  {n:1,key:'registers',name:'Official Registers',icon:'Landmark',href:'#layer-1-register',screen:'Registers',queuedLabel:'waiting in the register checks',meter:'Register checks passing',
+    action:'Re-check a register',actionHint:'Opens Registers, where each register has Run now. A register whose file has not changed writes nothing.'},
   {n:2,key:'capture',name:'Page Capture',icon:'ScanLine',href:'#scheduled-jobs?tab=automations',screen:'Automations',queuedLabel:'pages and calls waiting',meter:'Capture checks passing',
     action:'Pause or resume capture',actionHint:'Opens Automations, where each capture job has its pause switch. Nothing is lost while capture is paused; the queue keeps its order.'},
-  {n:3,key:'extraction',name:'AI Extraction & Auto-Clean',icon:'Sparkles',href:'#layer-2-discovery?tab=operations',screen:'Admission › Data delivery',queuedLabel:'stored pages waiting to be read',meter:'Extraction checks passing',
+  {n:3,key:'extraction',name:'AI Extraction & Auto-Clean',icon:'Sparkles',href:'#data-delivery',screen:'Admission › Data delivery',queuedLabel:'stored pages waiting to be read',meter:'Extraction checks passing',
     action:'Run a small bounded batch',actionHint:'Opens Admission › Data delivery: preview, then Run now on a bounded batch inside the daily cap.'},
   {n:4,key:'catalogue',name:'Live Catalogue',icon:'LibraryBig',href:'#layer-4-review',screen:'Layer 4 Review',queuedLabel:'decisions waiting on you',meter:'Catalogue checks passing',
     action:'Open Layer 4 by rule',actionHint:'Opens Layer 4 Review, grouped by what a person must do.'}

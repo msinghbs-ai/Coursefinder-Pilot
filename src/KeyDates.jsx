@@ -124,7 +124,7 @@ function AddDate({onSave,onCancel}){
     {more&&<div className="rs-add-grid">
       <label><small>Tied to</small><select className="fv-filter" value={f.scope} onChange={e=>set('scope',e.target.value)}><option value="country_reference">Nothing (reference only)</option><option value="provider">A provider</option><option value="course">A course</option><option value="scholarship">A scholarship</option><option value="source">A source</option></select></label>
       {f.scope!=='country_reference'&&<label className="rs-wide"><small>Its ID (from the record's page)</small><input className="fv-input" value={f.entity_id} onChange={e=>{set('entity_id',e.target.value.trim());set('entity_type',f.scope)}}/></label>}
-      <label><small>Refresh when it arrives</small><select className="fv-filter" value={f.refresh_layer} onChange={e=>set('refresh_layer',e.target.value)}><option value="">No refresh</option><option value="1">Layer 1 (registers)</option><option value="2">Layer 2 (pages)</option></select></label>
+      <label><small>Refresh when it arrives</small><select className="fv-filter" value={f.refresh_layer} onChange={e=>set('refresh_layer',e.target.value)}><option value="">No refresh</option><option value="1">Registers</option><option value="2">University pages</option></select></label>
     </div>}
     <div className="l3c-actions"><Button compact onClick={onCancel}>Cancel</Button><Button compact variant="primary" disabled={!ok} onClick={()=>onSave(fields)}><Plus size={13}/>Add date</Button></div>
   </div>
