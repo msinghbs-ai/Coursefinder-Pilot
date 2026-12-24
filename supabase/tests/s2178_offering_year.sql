@@ -28,21 +28,20 @@ declare
   out text[] := '{}';
 begin
   -- pick
-  select array_agg(z.pid order by z.n desc, z.pid), array_agg(z.pfx order by z.n desc, z.pid) into pv, pfx from (
-    select q.pid, count(*) n,
-           (select y.pfx from (select substring(e2.source_url from '^(https?://[^/]+/[^/?#]+/)') pfx, count(*) c
-                                 from pipeline.evidence_artifacts e2 join pipeline.reader_job_results r2 on r2.evidence_id = e2.id and r2.route = 'page_text_v1' and r2.status = 'ok'
-                                where e2.valid_to is null and e2.created_at > now() - interval '3 days' and r2.output->>'codes_status' = 'read'
-                                  and lower(substring(e2.source_url from '^https?://(?:www[.])?([^/?#:]+)')) = any (array(select lower(regexp_replace(h, '^www[.]', '')) from unnest(security.provider_hosts_v1(q.pid)) h))
-                                group by 1 order by 2 desc, 1 limit 1) y) pfx
-      from (select distinct on (e.id) e.id, pr.id pid
-              from pipeline.evidence_artifacts e
-              join pipeline.reader_job_results rr on rr.evidence_id = e.id and rr.route = 'page_text_v1' and rr.status = 'ok' and rr.output->>'codes_status' = 'read'
-              join catalogue.providers pr on lower(substring(e.source_url from '^https?://(?:www[.])?([^/?#:]+)')) = any (array(select lower(regexp_replace(h, '^www[.]', '')) from unnest(security.provider_hosts_v1(pr.id)) h))
-             where e.valid_to is null and e.created_at > now() - interval '3 days'
-               and exists (select 1 from catalogue.courses c join catalogue.course_registrations g on g.course_id = c.id and g.status = 'active' and lower(g.scheme) = 'cricos'
-                            where c.provider_id = pr.id and c.lifecycle_status = 'active')) q
-     group by q.pid order by count(*) desc, q.pid limit 2) z;
+  with c as materialized (
+    select e.id, lower(substring(e.source_url from '^https?://(?:www[.])?([^/?#:]+)')) host, substring(e.source_url from '^(https?://[^/]+/[^/?#]+/)') pfx
+      from pipeline.evidence_artifacts e
+      join pipeline.reader_job_results rr on rr.evidence_id = e.id and rr.route = 'page_text_v1' and rr.status = 'ok' and rr.output->>'codes_status' = 'read'
+     where e.valid_to is null and e.created_at > now() - interval '3 days'),
+  h as (select c.host, count(distinct c.id) n, (select c2.pfx from c c2 where c2.host = c.host and c2.pfx is not null group by c2.pfx order by count(*) desc, c2.pfx limit 1) pfx
+          from c group by c.host),
+  z as (select pr.id pid, h.n, h.pfx from h
+          join catalogue.providers pr on lower(substring(pr.website from '^https?://(?:www[.])?([^/?#:]+)')) = h.host
+         where h.pfx is not null
+           and exists (select 1 from catalogue.courses co join catalogue.course_registrations g on g.course_id = co.id and g.status = 'active' and lower(g.scheme) = 'cricos'
+                        where co.provider_id = pr.id and co.lifecycle_status = 'active')
+         order by h.n desc, pr.id limit 2)
+  select array_agg(z.pid order by z.n desc, z.pid), array_agg(z.pfx order by z.n desc, z.pid) into pv, pfx from z;
   if coalesce(cardinality(pv), 0) < 1 then raise exception 'test setup: no university with copies read by the container in three days'; end if;
 
   -- (p) proof on live rows
