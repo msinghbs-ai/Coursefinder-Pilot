@@ -1,5 +1,5 @@
 {
- "head": "20261217218000",
+ "head": "20261217220000",
  "functions": {
   "api.website_v2_annual": "aef357b3580f56e1247399d477f60057",
   "api.website_v2_course_item": "dacaff76fb571963c00bba465c29ec89",
@@ -77,7 +77,7 @@
   "security.d74_deadline_central_proofs_v1": "1d150fce1ff8d49b95cf33bddd2f313e",
   "security.d74_domestic_course_url_v2": "59b85198746acf38aff259c69b07fe90",
   "security.d74_downstream_receipt_tg_v1": "7796b4a1cb390cd51258cb3cbd7a5801",
-  "security.d74_fee_batch_v1": "76f654e74946fee37d9d469112965512",
+  "security.d74_fee_batch_v1": "782545143d97df80378233a89036d084",
   "security.d74_fee_companion_bound_v1": "f70faf704786e00e8a00c07540477885",
   "security.d74_fee_companion_first_year_v1": "699ae975f99b88768891cb84fb002a75",
   "security.d74_fee_first_year_v1": "af6628c3a8d1a5e302fa5081fd35dd9b",
@@ -220,8 +220,8 @@
   "security.read_due_v1": "fdf8b9a5675df05c0ec26e288dea582e",
   "security.read_needed_v1": "9d3ba408b314186b0aa5102a1e332958",
   "security.reader_build_intended_v1": "a722419c963675106951f81a4b8d85f8",
-  "security.reader_job_admit_fees_v1": "aa0d81858c69b4b4112579dbb7ae1e80",
-  "security.reader_job_admit_intakes_v1": "c1fabb100d4b29ea04fc222870bd1242",
+  "security.reader_job_admit_fees_v1": "1a5d357aed9ab96ac8375842c7920e51",
+  "security.reader_job_admit_intakes_v1": "86e7ab05f8942099e81fe705ae0b18a6",
   "security.reader_layout_v1": "123f96b9a62ecf4bf2c13f91ebfdd8d0",
   "security.reader_rule_country_v1": "4f03b72e163fb8b30818bbde10ca6373",
   "security.reader_rule_regex_v1": "a91f4402b489637f088b0b0d5ff257e9",
