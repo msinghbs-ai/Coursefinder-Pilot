@@ -8,6 +8,13 @@
 // for each provider of the named maintenance cohort, each linked entity's newest stored copy with a storage path and content hash captured at or
 // before the cutoff. The cohort, the cutoff and the digest are run inputs, never code. A run whose set digest differs from the pinned one is
 // NOT_RUN before anything is compared.
+// Release 189 §3 (generic pin rule, COORD-S1 releases 187 §4 (i), (ii), §5 and §6): only copies that back an active value are pinned. A copy that
+// value rows cite, none of them active (superseded, unverified, inactive), is not an entity's pin; the entity takes its newest other copy. A value
+// row is a row of a value schema naming the copy (the naming rule of security.evidence_linked_v1, read live: no table list); it is active when its
+// table has no status or its status is active. A pinned copy that backs an active value but does not read back (security.evidence_object_readback_v1)
+// is compared on the newest own readable copy of the address it cites at or before the cutoff, in the registered form of that address (a registered
+// fee list's form: HTML when the registration says html, otherwise PDF; any other address: the cited copy's own form). None: the cited copy stays
+// and its fault is reported. The pin never fills or changes a value.
 //
 // Second component, the central term page (COORD-S1 release 151, option (a)): selected by rule, never by copy. For every cohort provider with an
 // active intakes.central_term_layout, its newest stored copy captured at or before the same cutoff whose address matches one of its configured
@@ -19,8 +26,9 @@
 //
 // Third component, the fee schedule copies (COORD-S1 release 153, option (a)): selected by rule, never by pair. For every active fee schedule
 // registration of a cohort provider (the provider whose active CRICOS registration is the registration's provider code, as brain_fee_schedule_work
-// reads it), its newest stored copy captured at or before the same cutoff, on the university's own host (GOLD2), that brain_fee_schedule_work pairs
-// with that registration. The component has its own digest (a registration whose rule yields no copy is in it with no evidence, and is a run fault
+// reads it), its newest stored copy captured at or before the same cutoff, on the university's own host (GOLD2), of the registered address in the
+// registered form (HTML when the registration says html, otherwise PDF) that reads back (release 189 §3; until then the copy brain_fee_schedule_work
+// paired, which left registrations with no work row unpinned and paired other forms). The component has its own digest (a registration whose rule yields no copy is in it with no evidence, and is a run fault
 // for fee_schedule_block: FEE_SCHEDULE_COPY_MISSING, never filled from a newer copy or the 36-pair history manifest); the set digest is the digest of
 // all three component digests. The fee harness runs under the runner's own Deno (pinned-fee-offline.ts, no network, no database) on the checked
 // bytes; the Deno version is pinned in the fee manifest (global.deno). A copy whose format the harness cannot read is a run fault with that reason.
@@ -105,12 +113,41 @@ export function checkInputs({ cohort, cutoff, setDigest }) {
 export function pinsCte({ cohort, cutoff }, provider = null) {
   if (provider !== null && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(provider)) throw Error('provider must be a uuid')
   return `au as (select provider_id from security.maintenance_cohort_resolve_v1(${lit(cohort)}) where match_state = 'matched'${provider ? ` and provider_id = ${lit(provider)}::uuid` : ''}),
-l as (select l.provider_id, l.entity_type, l.entity_id, e.id, e.content_hash,
-  row_number() over (partition by l.entity_type, l.entity_id order by e.captured_at desc nulls last, e.id) rn
+l as (select l.provider_id, l.entity_type, l.entity_id, e.id, e.content_hash, e.source_url, e.mime_type, e.captured_at
   from pipeline.evidence_entity_links l join au on au.provider_id = l.provider_id join pipeline.evidence_artifacts e on e.id = l.evidence_id
   where e.storage_path is not null and e.content_hash is not null and e.captured_at <= ${lit(cutoff)}::timestamptz),
-pins as (select provider_id, entity_type, entity_id, id evidence_id, content_hash from l where rn = 1)`
+${backsCte()},
+lr as (select l.*, coalesce(lv.active_any, false) backs_active,
+    row_number() over (partition by l.entity_type, l.entity_id order by l.captured_at desc nulls last, l.id) rn
+  from l left join lv on lv.evidence_id = l.id where lv.active_any is distinct from false),
+pins as (select p0.provider_id, p0.entity_type, p0.entity_id, coalesce(sub.id, p0.id) evidence_id, coalesce(sub.content_hash, p0.content_hash) content_hash
+  from (select * from lr where rn = 1) p0 left join lateral (select e.id, e.content_hash from pipeline.evidence_artifacts e
+   where p0.backs_active and security.evidence_object_readback_v1(p0.id) is not null
+     and e.source_url = p0.source_url and e.id <> p0.id and e.mime_type is not distinct from ${formCase('p0.source_url', 'p0.mime_type')}
+     and e.storage_path is not null and e.content_hash ~ '^[0-9a-f]{64}$' and e.captured_at <= ${lit(cutoff)}::timestamptz
+     and security.provider_page_host_v1(p0.provider_id, e.source_url) = 'own' and security.evidence_object_readback_v1(e.id) is null
+   order by e.captured_at desc nulls last, e.id limit 1) sub on true)`
 }
+/** Release 189 §3: the copies of l that value rows cite, and whether any citing row is active. The value columns are read live with the naming
+ *  rule of security.evidence_linked_v1 (value schemas; evidence_id, evidence_artifact_id, source_artifact_id, *_evidence_id, or a foreign key to
+ *  the stored copies); a row is active when its table has no status or its status is active. No table is named here. */
+export const backsCte = () => `vcol as (select n.nspname sch, c.relname tbl, a.attname col,
+    exists (select from pg_attribute s where s.attrelid = c.oid and s.attname = 'status' and s.attnum > 0 and not s.attisdropped) has_status
+  from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
+  where c.relkind in ('r', 'p') and a.attnum > 0 and not a.attisdropped and a.atttypid = 'uuid'::regtype
+    and n.nspname in ('catalogue', 'scholarship', 'ranking', 'destination')
+    and (a.attname in ('evidence_id', 'evidence_artifact_id', 'source_artifact_id') or a.attname like '%\\_evidence\\_id' escape '\\'
+         or exists (select from pg_constraint f where f.contype = 'f' and f.conrelid = c.oid and a.attnum = any (f.conkey)
+                      and f.confrelid = 'pipeline.evidence_artifacts'::regclass))),
+lids as (select array_agg(distinct id) a from l),
+lv as (select (xpath('/row/e/text()', r))[1]::text::uuid evidence_id, bool_or((xpath('/row/a/text()', r))[1]::text::boolean) active_any
+  from vcol, lids, lateral unnest(xpath('/table/row', query_to_xml(format('select %I e, %s a from %I.%I where %I = any (%L::uuid[])', vcol.col,
+       case when vcol.has_status then 'status::text = ''active''' else 'true' end, vcol.sch, vcol.tbl, vcol.col, lids.a), false, false, ''))) r
+  group by 1)`
+/** The registered form of an address (release 189 §3): a registered fee list's (HTML when its registration says html, otherwise PDF); any other
+ *  address keeps the form given. */
+export const formCase = (url, given) => `coalesce((select case when bool_or(r.format = 'html') then 'text/html' else 'application/pdf' end
+       from pipeline.fee_schedule_registrations r where r.state = 'active' and r.url = ${url} having count(*) > 0), ${given})`
 /** The central term component (release 151): one row per cohort provider with an active central_term_layout, its rule-selected copy or none. */
 export const centralCte = ({ cutoff }) => `cp as (select au.provider_id, security.reader_rule_v1(au.provider_id, 'intakes', 'central_term_pages', '[]'::jsonb) pages from au
    where security.reader_layout_v1(security.reader_rule_v1(au.provider_id, 'intakes', 'central_term_layout', '[]'::jsonb)) <> '{}'::jsonb),
@@ -135,7 +172,8 @@ fc as (select fr.provider_id, fr.schedule_key, encode(sha256(convert_to(fr.sched
   select e.id, e.content_hash, e.storage_path, e.mime_type from pipeline.evidence_artifacts e
    where e.storage_path is not null and e.content_hash ~ '^[0-9a-f]{64}$' and e.captured_at <= ${lit(cutoff)}::timestamptz
      and security.provider_page_host_v1(fr.provider_id, e.source_url) = 'own'
-     and exists (select from pipeline.brain_fee_schedule_work w where w.schedule_key = fr.schedule_key and w.evidence_id = e.id)
+     and e.source_url = fr.reg->>'url' and e.mime_type = case when fr.reg->>'format' = 'html' then 'text/html' else 'application/pdf' end
+     and security.evidence_object_readback_v1(e.id) is null
    order by e.captured_at desc nulls last, e.id limit 1) x on true)`
 export const setSql = (p) => `with ${pinsCte(p)},
 ${centralCte(p)},
