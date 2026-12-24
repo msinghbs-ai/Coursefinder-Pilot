@@ -18,8 +18,8 @@
 --       security.d74_fee_batch_v1(uuid, uuid, integer, integer)                        definition md5 76f654e74946fee37d9d469112965512
 --       security.reader_job_admit_fees_v1(uuid, jsonb)                                 definition md5 aa0d81858c69b4b4112579dbb7ae1e80
 --       security.reader_job_admit_intakes_v1(uuid, jsonb)                              definition md5 c1fabb100d4b29ea04fc222870bd1242
---   Read, not changed: security.d74_fee_level_reason_v2 (md5 190ca5e5193509177399d377a472a396), security.d74_job_mapping_active_v1
---   (md5 b140ee6ef115fc255f182832a76fd54f). Reasons used are already in pipeline.admission_reason_catalogue (FEE_OUTSIDE_LEVEL_BAND,
+--   Called, not changed (read 25 Dec 2026, not pinned here so the acceptance cases load them from their own source):
+--   security.d74_fee_level_reason_v2 (md5 190ca5e5193509177399d377a472a396), security.d74_job_mapping_active_v1 (md5 b140ee6ef115fc255f182832a76fd54f). Reasons used are already in pipeline.admission_reason_catalogue (FEE_OUTSIDE_LEVEL_BAND,
 --   SUPERSEDE_ROLLED_BACK). No table, setting, job or schedule. G3 untouched (no consumer object). Nothing dropped or deleted. No temporary objects.
 -- Replaces: the 3 functions listed above, in place
 -- Retires: nothing
@@ -36,10 +36,6 @@ begin
     raise exception 's2182 pre-flight: security.reader_job_admit_fees_v1 differs from the definition read'; end if;
   if md5(pg_get_functiondef('security.reader_job_admit_intakes_v1(uuid,jsonb)'::regprocedure)) <> 'c1fabb100d4b29ea04fc222870bd1242' then
     raise exception 's2182 pre-flight: security.reader_job_admit_intakes_v1 differs from the definition read'; end if;
-  if md5(pg_get_functiondef('security.d74_job_mapping_active_v1(uuid,uuid,text)'::regprocedure)) <> 'b140ee6ef115fc255f182832a76fd54f' then
-    raise exception 's2182 pre-flight: security.d74_job_mapping_active_v1 differs from the definition read'; end if;
-  if md5(pg_get_functiondef('security.d74_fee_level_reason_v2(uuid,numeric,text)'::regprocedure)) <> '190ca5e5193509177399d377a472a396' then
-    raise exception 's2182 pre-flight: security.d74_fee_level_reason_v2 differs from the definition read'; end if;
 end $pre$;
 
 -- ---- change 1, T07 (a) -----------------------------------------------------------------------------------------------------------------

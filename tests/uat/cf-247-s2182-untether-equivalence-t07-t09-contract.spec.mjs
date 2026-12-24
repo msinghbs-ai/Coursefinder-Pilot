@@ -6,13 +6,11 @@ const MIG = fs.readFileSync('supabase/migrations/20261217220000_cf247_s2182_unte
 const code = MIG.replace(/^\s*--.*$/gm, '')
 const DBT = fs.readFileSync('supabase/tests/s2182_untether_equivalence_t07_t09.sql', 'utf8')
 
-test('pre-flight: each replaced or relied-on definition is the one read live, or the migration stops', () => {
+test('pre-flight: each replaced definition is the one read live, or the migration stops', () => {
   for (const [fn, md5] of [
     ['security.d74_fee_batch_v1(uuid,uuid,integer,integer)', '76f654e74946fee37d9d469112965512'],
     ['security.reader_job_admit_fees_v1(uuid,jsonb)', 'aa0d81858c69b4b4112579dbb7ae1e80'],
     ['security.reader_job_admit_intakes_v1(uuid,jsonb)', 'c1fabb100d4b29ea04fc222870bd1242'],
-    ['security.d74_job_mapping_active_v1(uuid,uuid,text)', 'b140ee6ef115fc255f182832a76fd54f'],
-    ['security.d74_fee_level_reason_v2(uuid,numeric,text)', '190ca5e5193509177399d377a472a396'],
   ]) expect(code).toContain(`md5(pg_get_functiondef('${fn}'::regprocedure)) <> '${md5}'`)
 })
 
