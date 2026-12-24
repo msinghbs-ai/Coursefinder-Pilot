@@ -251,7 +251,7 @@ create or replace function security.admit_now_next_field_v1(p_unit uuid)
  SET search_path TO ''
 AS $function$
 -- CF-247 s2092: fields that run after the basic steps, in this order (deadline is the first; later Track B fields join this list)
-declare u pipeline.admit_now_units; v_steps text[] := array['deadline', 'aer'];  -- CF-247 s2174: aer after deadline v_next text;
+declare u pipeline.admit_now_units; v_steps text[] := array['deadline', 'aer']; v_next text;  -- CF-247 s2174: aer after deadline
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
   select * into u from pipeline.admit_now_units where id = p_unit;
