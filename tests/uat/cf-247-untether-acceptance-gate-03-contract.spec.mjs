@@ -9,19 +9,22 @@ const steps = (list) => [...new Set(list.map((s) => Number(/^GATE-03\.(\d+) /.ex
 const ALL = Array.from({ length: 13 }, (_, i) => i + 1)
 
 test('GATE-03: the same offering passes after approval and every control fails with its own reason', () => {
-  const passed = runCase('gate-03.sql', { vars: { suspended_start: 'OFFICIAL_COURSE_BINDING_MISSING' } })
+  const passed = runCase('gate-03.sql', { set: 'gate-03', vars: { suspended_start: 'OFFICIAL_COURSE_BINDING_MISSING' } })
   expect(steps(passed)).toEqual(ALL)
   expect(passed).toHaveLength(19)
 })
 
 test('GATE-03 suspended: the proposed reason names the suspension and changes no other step', () => {
-  const passed = runCase('gate-03.sql', { vars: { suspended_start: 'COURSE_SUSPENDED' }, before: [PROPOSED] })
+  const passed = runCase('gate-03.sql', { set: 'gate-03', vars: { suspended_start: 'COURSE_SUSPENDED' }, before: [PROPOSED] })
   expect(steps(passed)).toEqual(ALL)
   expect(passed).toHaveLength(19)
 })
 
 test('the acceptance fixtures reach no hosted database and hold no catalogue value', () => {
-  const files = ['pg.mjs', 'seed.sql', 'gate-03.sql'].map((f) => `${DIR}/${f}`).concat(PROPOSED)
+  const own = fs.readdirSync(DIR).filter((f) => /\.(sql|mjs)$/.test(f)).map((f) => `${DIR}/${f}`)
+  const proposed = fs.readdirSync('tests/fixtures/proposed-sql').map((f) => `tests/fixtures/proposed-sql/${f}`)
+  const files = own.concat(proposed)
+  expect(files).toContain(PROPOSED)
   for (const f of files) {
     const text = fs.readFileSync(f, 'utf8')
     expect(text, f).not.toMatch(/supabase\.(co|com)|SUPABASE_|fetch\(|process\.env\.PG/)
