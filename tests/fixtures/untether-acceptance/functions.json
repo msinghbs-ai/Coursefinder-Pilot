@@ -1,5 +1,5 @@
 {
- "head": "20261217220000",
+ "head": "20261217221000",
  "functions": {
   "api.website_v2_annual": "aef357b3580f56e1247399d477f60057",
   "api.website_v2_course_item": "dacaff76fb571963c00bba465c29ec89",
@@ -204,8 +204,8 @@
   "security.read_due_v1": "fdf8b9a5675df05c0ec26e288dea582e",
   "security.read_needed_v1": "9d3ba408b314186b0aa5102a1e332958",
   "security.reader_build_intended_v1": "a722419c963675106951f81a4b8d85f8",
-  "security.reader_job_admit_fees_v1": "1a5d357aed9ab96ac8375842c7920e51",
-  "security.reader_job_admit_intakes_v1": "86e7ab05f8942099e81fe705ae0b18a6",
+  "security.reader_job_admit_fees_v1": "1974d2bda2efb8c0f9a1c1591937805b",
+  "security.reader_job_admit_intakes_v1": "dc8add9ae5d8ac7baaad49bd8d4a61f4",
   "security.reader_layout_v1": "123f96b9a62ecf4bf2c13f91ebfdd8d0",
   "security.reader_rule_country_v1": "4f03b72e163fb8b30818bbde10ca6373",
   "security.reader_rule_regex_v1": "a91f4402b489637f088b0b0d5ff257e9",
