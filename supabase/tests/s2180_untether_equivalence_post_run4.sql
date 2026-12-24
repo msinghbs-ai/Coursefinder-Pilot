@@ -9,7 +9,7 @@
 --       outcome (no_page or held, as field_check_d74_tg_v1 maps it) is the same under both reasons.
 --   (b) T04 on recorded rows: start rows of the last 45 days, written or verified, grouped by batch, course, named period and campus, with more
 --       than one day from more than one address: the count the new writer would have held (release 183 says none). The courses holding two live
---       starts in one month from one batch keep both: their periods are differently named.
+--       starts in one month (any active D74 start) keep both: their periods are differently named.
 --   (c) T06: the universities whose start date switch is live (the D74 writer now asks it; the writer has not run since 20 Dec).
 --   (d) GATE-05: v2 refuses a caller who is not the Platform Admin (42501); the fields live today with no active version (release 181: listed as
 --       NEEDS-PA, not repaired).
@@ -72,7 +72,6 @@ begin
     select i.course_id, i.intake_year, date_trunc('month', i.start_date) mon, count(*) n, count(distinct lower(btrim(i.intake_label))) labels
       from catalogue.course_intakes i
      where i.status = 'active' and i.start_date is not null and i.source_intake_key like 'd74:%'
-       and i.created_at > now() - interval '45 days'  -- fixed: as (a)
      group by 1, 2, 3 having count(*) > 1)
   select jsonb_build_object('two_starts_one_month', count(*), 'all_differently_named', coalesce(bool_and(labels = n), true)) into b2 from m;
   if (b->>'disagreeing_groups')::int > 0 then raise notice 's2180 (b): % disagreeing groups found on recorded rows', b->>'disagreeing_groups'; end if;
