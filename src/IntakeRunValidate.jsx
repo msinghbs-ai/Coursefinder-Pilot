@@ -77,7 +77,7 @@ export default function IntakeRunValidate({ rank = 0, client = intakeRunApi }) {
     setCohort(c); setLookup(c.cohort_id)
     request.current = { key: c.request_key, reason: c.reason || reason.trim(), cohortId: c.cohort_id }
     const [path, search = ''] = location.hash.split('?'); const params = new URLSearchParams(search)
-    params.set('intake_cohort', c.cohort_id); history.replaceState(null, '', `${location.pathname}${location.search}${path || '#/layer-2-discovery'}?${params}`)
+    params.set('intake_cohort', c.cohort_id); history.replaceState(null, '', `${location.pathname}${location.search}${path || '#/data-delivery'}?${params}`)
   })
   const start = () => execute('Running intake job', async () => {
     const q = request.current

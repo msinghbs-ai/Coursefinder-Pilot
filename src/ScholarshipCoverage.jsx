@@ -77,7 +77,7 @@ export default function ScholarshipCoverage({rank=3,onError,navigate}){
     </section>
     {open&&<ProviderCoverage providerId={open} rank={rank} onClose={()=>setOpen(null)} onError={onError} onChanged={load}/>}
     {/* SS-020 step 4 (Decision 269, 3 Nov 2026): the "Settings and jobs" fold moved to Layer 2/3 › Scholarships (ScholarshipSettings below) */}
-    <p className="sc-note" data-scholarship-controls-moved>Scholarship settings and jobs are on <a className="cf-link" href="#layer-2-discovery?tab=scholarships">Scholarships › Finding & reading</a>.</p>
+    <p className="sc-note" data-scholarship-controls-moved>Scholarship settings and jobs are on <a className="cf-link" href="#scholarships?tab=reading">Scholarships › Finding & reading</a>.</p>
   </div>
 }
 

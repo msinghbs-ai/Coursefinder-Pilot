@@ -6,6 +6,26 @@ const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null)
 const detailOf = (c) => (c && c.detail && typeof c.detail === 'object' && !Array.isArray(c.detail) ? c.detail : {})
 export const OVERALL_WORDS = { ok: 'Healthy', warning: 'Needs attention', critical: 'Something is broken', unknown: 'Not checked yet' }
 
+// CF-247 UI-Untether-Cleanup (UNTETHER-01 §6, mockup 6 "Only live components"): a check the server marks skipped and has not run for two of the
+// longest check cadences belongs to a switched-off job, and so do the issues it raised; an issue of no listed check that has not been seen for that
+// long is frozen too. They leave the front of the page and are listed as no longer checked. A live check that goes quiet is not skipped, so it stays.
+const at = (v) => { const t = Date.parse(v || ''); return Number.isFinite(t) ? t : null }
+export function splitStopped(h) {
+  const checks = Array.isArray(h?.checks) ? h.checks : [], issues = Array.isArray(h?.issues) ? h.issues : []
+  const latest = Math.max(...checks.map((c) => at(c.checked_at)).filter((t) => t != null)), cadence = Math.max(...checks.map((c) => Number(c.cadence_minutes) || 0), 0)
+  const none = { live: h, checks: [], issues: [] }
+  if (!Number.isFinite(latest) || !cadence) return none
+  const quiet = (v) => { const t = at(v); return t != null && latest - t > 2 * cadence * 60000 }
+  const base = (k) => String(k || '').split(':')[0], byKey = new Map(checks.map((c) => [c.key, c]))
+  const stoppedCheck = (c) => c.status === 'skipped' && quiet(c.checked_at)
+  const stoppedIssue = (i) => { const c = byKey.get(base(i.check_key)); return c ? stoppedCheck(c) : quiet(i.last_seen) }
+  const gone = { checks: checks.filter(stoppedCheck), issues: issues.filter(stoppedIssue) }
+  if (!gone.checks.length && !gone.issues.length) return none
+  const counts = { ...(h.counts || {}) }
+  for (const i of gone.issues) if (Number(counts[i.severity]) > 0) counts[i.severity] = Number(counts[i.severity]) - 1
+  return { live: { ...h, counts, checks: checks.filter((c) => !stoppedCheck(c)), issues: issues.filter((i) => !stoppedIssue(i)) }, ...gone }
+}
+
 export function execSummary(h) {
   const checks = Array.isArray(h?.checks) ? h.checks : [], issues = Array.isArray(h?.issues) ? h.issues : []
   const budget = detailOf(checks.find((c) => c.area === 'budgets'))
@@ -59,6 +79,7 @@ export function needsAttention(h) {
 // ("Fields below target are moving", field_stalled), a job that failed now and then but whose last run worked, Layer 3 (retired) and notes are left out.
 const FAIL_HREF = { job: '#scheduled-jobs', stuck: '#platform-health', connection: '#platform-health', check: '#platform-health' }
 export function dashboardFailures(h) {
+  h = splitStopped(h).live
   const out = [], issues = Array.isArray(h?.issues) ? h.issues : []
   for (const i of issues) {
     const k = String(i.check_key || '')

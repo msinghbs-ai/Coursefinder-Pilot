@@ -13,7 +13,7 @@ import{plainError}from'./lib/errors'
 
 // the staging tables nightly retention settles (security.staging_retention_v1) and the ledger it writes
 export const STAGING_TABLES=[
-  ['source_record_staging','Layer 1 staging','Rows a Layer 1 source read, kept until applied and past the keep period'],
+  ['source_record_staging','Register staging','Rows a register source read, kept until applied and past the keep period'],
   ['boost_inbound_staging','Boost staging','Answers the Boost worker brought in, kept until settled and past the keep period'],
   ['staging_hash_ledger','Hash ledger','The hash of every staging row removed, kept 7 years'],
 ]
@@ -38,7 +38,7 @@ export default function StagingRetention({sizes,storage,onError}){
       <Metric label="Staging retention" icon={Trash2} value={t?(s.prune_on?'Prunes nightly':'Dry run only'):'…'} detail={t?(s.prune_on?'Rows past their keep period are removed at about 03:47; their hashes are kept 7 years.':'Nothing is removed: housekeeping-daily only counts what would go.'):''} tone={s.prune_on?'success':'warning'}/>
       <Metric label="Last retention run" value={last?fmtDateTime(last.at):t||fromAdmin?'None yet':'…'} detail={last?`${ran?'Removed':'Would remove'} ${fmtNumber(count)} rows`:'No staging row has reached its keep period yet.'}/>
     </div>
-    {last&&<p className="sl-sub" data-staging-last><StatusChip value={last.action} tone={ran?'success':'info'} label={ran?'Pruned':'Dry run'}/> {fmtDateTime(last.at)}: {d.source_record_staging?`Layer 1 staging ${fmtNumber(d.source_record_staging.due||0)} due, ${fmtNumber(d.source_record_staging.removed||0)} removed; Boost staging ${fmtNumber(d.boost_inbound_staging?.due||0)} due, ${fmtNumber(d.boost_inbound_staging?.removed||0)} removed.`:`${ran?'removed':'would remove'} ${fmtNumber(count)} rows.`} Editions and evidence are never touched.</p>}
-    <p className="sl-sub">To switch pruning on or change a keep period, use <a href="#environment?tab=settings" data-staging-settings>Settings</a> (Staging retention: prune, and the keep periods); each change asks for a reason. A source&rsquo;s own keep period is set when it is added in Layer 1. Table by table: Staging tables, below.</p>
+    {last&&<p className="sl-sub" data-staging-last><StatusChip value={last.action} tone={ran?'success':'info'} label={ran?'Pruned':'Dry run'}/> {fmtDateTime(last.at)}: {d.source_record_staging?`Register staging ${fmtNumber(d.source_record_staging.due||0)} due, ${fmtNumber(d.source_record_staging.removed||0)} removed; Boost staging ${fmtNumber(d.boost_inbound_staging?.due||0)} due, ${fmtNumber(d.boost_inbound_staging?.removed||0)} removed.`:`${ran?'removed':'would remove'} ${fmtNumber(count)} rows.`} Editions and evidence are never touched.</p>}
+    <p className="sl-sub">To switch pruning on or change a keep period, use <a href="#environment?tab=settings" data-staging-settings>Settings</a> (Staging retention: prune, and the keep periods); each change asks for a reason. A source&rsquo;s own keep period is set when it is added on Registers. Table by table: Staging tables, below.</p>
   </section>
 }

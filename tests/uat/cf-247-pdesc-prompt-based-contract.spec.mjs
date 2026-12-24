@@ -121,7 +121,7 @@ test('the screens: the prompt card on Models & services › AI, Fill description
   expect(card).toContain("reason.trim().length < 4")
   expect(card).toContain('data-pdesc-status')  // AI spend, Firecrawl use, controls and progress (Platform Admin 11 Nov 2026 06:11)
   expect(cov).not.toContain('ProviderDescriptionRunValidate')
-  expect(cov).toContain('<ProviderDescriptionStatus state={st}/>')
+  expect(cov).not.toContain('ProviderDescriptionStatus') // UI-Untether-Cleanup (25 Dec 2026): the status is on the prompt card only
   expect(panel).toContain('data-fill-now')
   expect(panel).toContain('const data = await fillClient.fill(fillable.map(c => c.p.provider_id))')
   expect(panel).not.toMatch(/supabase\.(rpc|from)\(/)  // the panel reaches the database through its service module only

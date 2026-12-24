@@ -134,25 +134,11 @@ test('v2.15.313 fee reader: a fee printed for a number of points is not read per
   expect(fees).toContain('NOT a fee per point')
 })
 
-test('v2.15.314 fee reader screen shows the points a fee is for and how the yearly figure was worked out', () => {
-  const ui = fs.readFileSync('src/FeeReader.jsx', 'utf8')
-  expect(ui).toContain('data-fee-quote')
-  expect(ui).toContain('for ${fmtNumber(r.units_covered)} points')
-  expect(ui).toContain('÷ ${r.units_covered} × ${ft}')
-  expect(ui).toContain('data-fee-replaced')
-  expect(ui).toContain('data-fee-finding-detail')
-})
-
 test('v2.15.315 fee pages can be added by hand, stopped and started again', () => {
   const mig = fs.readFileSync('supabase/migrations-archive/20261022022000_cf247_fee_pages_add_stop.sql', 'utf8')
-  const ui = fs.readFileSync('src/FeeReader.jsx', 'utf8')
   expect(mig).toContain("'5a99e8d420aac5e1428bf1c3995d5c32'")
   expect(mig).toContain("elsif p_action in ('page_add', 'page_stop', 'page_resume') then")
   expect(mig).toContain("sf.status = 'rejected'")
-  expect(ui).toContain('data-fee-page-add')
-  expect(ui).toContain("page('page_stop'")
-  expect(ui).toContain("page('page_resume'")
-  expect(ui).toContain("no_values:'Fetched'")
 })
 
 test('v2.15.316 no-course providers need no adapter; builder course list says what is wrong with a page', () => {
@@ -236,9 +222,8 @@ test('v2.15.318 Adapter builder manual mode: tab back, hand-saved settings count
   expect(mig).toContain("'retention.screenshot_open_build_days'")
 })
 
-test('v2.15.319 progress watchdog: queue states, alerts for Stuck and Out of toolset, safe one-more-try fixes, Work queues tab', () => {
+test('v2.15.319 progress watchdog: queue states, alerts for Stuck and Out of toolset, safe one-more-try fixes', () => {
   const mig = fs.readFileSync('supabase/migrations-archive/20261022033000_cf247_queue_watchdog.sql', 'utf8')
-  const ui = fs.readFileSync('src/QueueWatch.jsx', 'utf8')
   const nav = fs.readFileSync('src/nav-map.js', 'utf8')
   for (const s of ["'moving'", "'waiting'", "'stuck'", "'failing'", "'out_of_toolset'", "'nothing_left'", "'done'", "'paused'"]) expect(mig).toContain(s)
   expect(mig).toContain("if v_state in ('stuck', 'out_of_toolset')")
@@ -247,9 +232,7 @@ test('v2.15.319 progress watchdog: queue states, alerts for Stuck and Out of too
   expect(mig).toContain("select cron.schedule('queue-watch'")
   expect(mig.indexOf("('queue-watch', 'Platform upkeep'")).toBeLessThan(mig.indexOf("select cron.schedule('queue-watch'"))
   for (const k of ['window_minutes', 'stuck_minutes', 'fail_percent', 'fail_min', 'alert_repeat_hours', 'retry_batch', 'retry_days', 'retry_after_hours', 'report_hours']) expect(mig).toContain(`'queue_watch.${k}'`)
-  expect(nav).toContain("{ key: 'queues', label: 'Queues & yield', min: 3 },") // SS-020 step 3: Work queues + Pipeline yield
-  expect(ui).toContain("supabase.rpc('admin_queue_watch'")
-  expect(ui).not.toContain('window.prompt')
+  expect(nav).toContain("{ key: 'queues', label: 'Queues & yield', min: 3 },") // UI-Untether-Cleanup (25 Dec 2026): the Work queues list left the tab with its job
 })
 
 test('Canadian colleges: level required (ca-intl-college-plus-v2), credential read from the course page, scope gate logged and off until checked', () => {

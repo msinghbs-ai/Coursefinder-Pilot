@@ -103,7 +103,7 @@ export default function FirecrawlWork({onError}){
   return <>
     <Card id="services.firecrawl-credits" title="Firecrawl credits" subtitle="What Firecrawl reports as left this period, and the reserve where the platform stops Firecrawl work. Runs, targets and university readers are on Reader workbench › Universities."
       meta={d?.plan?.vendor?<span>{admin?`${fmtNumber(d.plan.vendor.remaining)} of ${fmtNumber(d.plan.vendor.plan_credits)} left`:balanceWords(d.plan.vendor.remaining,d.plan?.budget?.stop_at_remaining_units)}</span>:null} data-firecrawl-credits>
-      {d?<><Plan d={d}/><p className="sl-sub"><a className="cf-link" href="#layer-2-discovery?tab=universities">Firecrawl runs, targets and university readers: Reader workbench › Universities</a></p></>:<Waiting failed={failed} load={load} what="Firecrawl credits"/>}
+      {d?<><Plan d={d}/><p className="sl-sub"><a className="cf-link" href="#reader-workbench?tab=universities">Firecrawl runs, targets and university readers: Reader workbench › Universities</a></p></>:<Waiting failed={failed} load={load} what="Firecrawl credits"/>}
     </Card>
     <SupportReport onError={onError}/>
   </>

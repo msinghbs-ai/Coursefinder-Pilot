@@ -33,7 +33,7 @@ import{isAiHome}from'./lib/ai-overview'
 
 const errText=e=>plainError(e) // v2.15.341 (UI audit Phase 0): one plain reading, no internals
 const ask=t=>{const r=window.prompt(`${t}\n\nReason (kept in the log):`);return r&&r.trim().length>=4?r.trim():null}
-const LAYER={0:'Platform',1:'Layer 1',2:'Layer 2',3:'AI validation',4:'Layer 4'}
+const LAYER={0:'Platform',1:'Registers',2:'Readers',3:'AI validation',4:'Layer 4'}
 const SEV={high:'danger',warning:'warning',info:'neutral'}
 
 // ---- notices on each layer page -------------------------------------------------------------------------------------
@@ -177,7 +177,7 @@ function Toolset({t,moved=0,can,write}){
   const sections=SECTION_ORDER.filter(x=>(t.settings||[]).some(s=>(s.section||'Notices')===x))
   return <Card id={`services.toolset.${t.key}`} title={t.label} subtitle={`${(t.layers||[]).map(l=>LAYER[l]).join(', ')}. ${t.help}`} data-toolset={t.key}
     meta={<>{t.enforcement&&<span className={`cf-chip tone-${t.enforcement==='observe'?'warning':'success'}`}>{t.enforcement==='observe'?'Observe only':'Stops at limits'}</span>}{t.plan?.at_reserve&&<span className="cf-chip tone-danger">At its reserve</span>}</>}>
-    {t.key==='firecrawl'&&<p className="tn-jump"><a href="#layer-2-discovery?tab=universities">Firecrawl runs, targets and university readers are on Reader workbench › Universities</a></p>}
+    {t.key==='firecrawl'&&<p className="tn-jump"><a href="#reader-workbench?tab=universities">Firecrawl runs, targets and university readers are on Reader workbench › Universities</a></p>}
     {t.enforcement&&<div className="tn-mode" data-toolset-mode={t.key}>
       <span className={`cf-chip tone-${t.enforcement==='observe'?'warning':'success'}`}>{t.enforcement==='observe'?'Observe only — not stopped by the platform':'Stop at limits'}</span>
       {can&&<Button compact onClick={()=>write('enforcement',{toolset:t.key,enforcement:t.enforcement==='observe'?'stop':'observe'},t.enforcement==='observe'?`Make ${t.label} stop at its spend guards and credit floor?`:`Let ${t.label} run past its spend guards and credit floor (observe only)?`)}>{t.enforcement==='observe'?'Switch to stop at limits':'Switch to observe only'}</Button>}

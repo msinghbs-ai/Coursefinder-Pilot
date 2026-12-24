@@ -17,8 +17,8 @@ export const EVIDENCE_ORIGINS=[
   {key:'coverage',label:'Coverage lanes',by:'coverage-lane-dispatch',types:[['source_snapshot','Stored source page']]},
   {key:'boost',label:'Course page text (Boost)',by:'page-text job; read by the Boost worker',types:[['provider_course_page_text','Course page text']]},
   {key:'scholarships',label:'Scholarships',by:'scholarship reads',types:[['scholarship_candidate_page','Scholarship candidate page'],['scholarship_page','Scholarship page'],['scholarship_ai_page','Scholarship page read by AI']]},
-  {key:'registers',label:'Registers and datasets',by:'Layer 1 sources',types:[['regulatory_snapshot','Register snapshot'],['dataset_file','Dataset file'],['enrich_home_page','Provider home page']]},
-  {key:'retired',label:'Earlier Layer 2 reads',by:'before October; kept as evidence',types:[['layer2_extraction_input','Layer 2 extraction input'],['layer2_html_snapshot','Layer 2 page'],['layer2_screenshot','Layer 2 screenshot'],['layer2_raw_json','Layer 2 raw answer']]},
+  {key:'registers',label:'Registers and datasets',by:'register sources',types:[['regulatory_snapshot','Register snapshot'],['dataset_file','Dataset file'],['enrich_home_page','Provider home page']]},
+  {key:'retired',label:'Earlier reads',by:'before October; kept as evidence',types:[['layer2_extraction_input','Earlier extraction input'],['layer2_html_snapshot','Earlier page'],['layer2_screenshot','Earlier screenshot'],['layer2_raw_json','Earlier raw answer']]},
 ]
 export const EVIDENCE_TYPE_WORDS=Object.fromEntries(EVIDENCE_ORIGINS.flatMap(g=>g.types))
 const withWords=list=>(Array.isArray(list)?list:[]).map(x=>{const c=typeof x==='object'?(x.code??x.id??x.value??x.name):x;return EVIDENCE_TYPE_WORDS[c]?{code:c,name:EVIDENCE_TYPE_WORDS[c]}:x})

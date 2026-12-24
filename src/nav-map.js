@@ -6,6 +6,21 @@
 // lowest role rank that may open it (1 Viewer ... 6 Platform Admin), unchanged from the
 // screen it came from.
 
+// CF-247 UI-Untether-Cleanup (UNTETHER-01 §8 item 5): the nine v7.4.3 modules, in flow order, with what each does. These are the only module names the
+// Admin shows: a page's `module` is its menu tag and `modules` the steps it holds, drawn under its title (moduleSteps).
+export const MODULES = [
+  { key: 'UniScout', does: 'finds and captures the university\'s own pages' },
+  { key: 'UniFinder', does: 'holds the extraction and acceptance rules' },
+  { key: 'UniRead', does: 'reads the stored pages in the reader container' },
+  { key: 'UniAdmit', does: 'proves each value for its course' },
+  { key: 'UniGovern', does: 'locks, holds and Layer 4 decisions' },
+  { key: 'UniWrite', does: 'writes the admitted value once' },
+  { key: 'UniValidate', does: 'checks the write against the evidence' },
+  { key: 'UniPublish', does: 'serves it to the Website and Zoho' },
+  { key: 'UniTrace', does: 'records what happened to each field' },
+]
+export const moduleSteps = (page) => (page?.modules || (page?.module ? [page.module] : [])).map(k => MODULES.find(m => m.key === k)).filter(Boolean)
+
 export const PAGES = {
   dashboard: { label: 'Dashboard', slug: 'dashboard', icon: 'dashboard', min: 1, title: 'Dashboard', subtitle: 'What needs attention today, and recent activity.' },
   // v2.15.141 (Decision 214): what is running at each layer right now, refreshed every 20 seconds.
@@ -58,7 +73,7 @@ export const PAGES = {
 
   // UI-CoverageCompletenessSimplification (Platform Admin direction, 20 Dec 2026; COORD-S1 release 71; spec Amendment 5): one screen, Course coverage
   // by university. The Courses and Attributes tabs are retired (no tab selector); old #coverage?tab=… addresses open Course coverage.
-  coverage: { label: 'Coverage & completeness', slug: 'coverage', icon: 'check', min: 1, subtitle: 'Course coverage by university: each field filled, missing and one short, with the readers behind them.' },
+  coverage: { label: 'Coverage & completeness', slug: 'coverage', icon: 'check', min: 1, module: 'UniTrace', subtitle: 'Course coverage by university: each field filled, missing and one short, with the readers behind them.' },
   // v2.15.246 (Platform Admin bugs 11/10-3, Feature 2): Runs and Source settings are one Sources list (expandable rows, settings
   // edited in place, + Add source); Manual batch runs is retired (each source has Run now, recorded as one job).
   // v2.15.301 (Platform Admin, 20 Oct 2026, "Merge into one Sources page"): Layer 1 is the one Sources page with a layer filter. It opens on
@@ -87,13 +102,13 @@ export const PAGES = {
   // sources → Sources › University pages & captures; Flags → Admission › Layer 4 Review › Flags; Scholarships → Catalogue › Scholarships ›
   // Finding & reading. Enrich fields and Enrichment plan (the AI enrichment of the retired Layer 3) are retired; their addresses open the Reader
   // workbench. Every old address redirects (MOVED_LAYER23, resolveTarget).
-  readers: { label: 'Reader workbench', slug: 'reader-workbench', icon: 'activity', badge: 'new', subtitle: 'Build or improve one university\'s reader for one field from its own stored pages: extraction and acceptance rules, test, independent review and activation of an exact scope.', tabs: [
+  readers: { label: 'Reader workbench', slug: 'reader-workbench', icon: 'activity', module: 'UniFinder', modules: ['UniFinder', 'UniRead'], subtitle: 'Build or improve one university\'s reader for one field from its own stored pages: extraction and acceptance rules, test, independent review and activation of an exact scope.', tabs: [
     { key: 'workbench', label: 'Reader workbench', min: 5 },
     { key: 'universities', label: 'Universities', min: 3 },
     // CF-247 s2003 (v7.4.3 UI-ReaderGateMaintenance, admin PR 3498): one view across a maintenance cohort, field by field
     { key: 'maintenance', label: 'Reader & gate maintenance', min: 4 },
   ] },
-  delivery: { label: 'Data delivery', slug: 'data-delivery', icon: 'activity', min: 3, module: 'UniWrite', subtitle: 'What was written, validated and served to the Website and Zoho: each lane, what is working, waiting or stopped, and the jobs behind it.' },
+  delivery: { label: 'Data delivery', slug: 'data-delivery', icon: 'activity', min: 3, module: 'UniWrite', modules: ['UniRead', 'UniAdmit', 'UniWrite', 'UniValidate', 'UniPublish'], subtitle: 'What was written, validated and served to the Website and Zoho: each lane, what is working, waiting or stopped, and the jobs behind it.' },
   // v2.15.252 (Platform Admin, 12 Oct 2026): Layer 3 AI validation retired. University adapters (Layer 2) admit intakes,
   // English requirements and fees, so the AI check is no longer needed; its old addresses open Layer 2 › Adapters.
   layer4: { label: 'Layer 4 Review', slug: 'layer-4-review', icon: 'review', module: 'UniGovern', subtitle: 'Decisions that need a person, with an audit trail.', tabs: [
@@ -107,7 +122,7 @@ export const PAGES = {
   ] },
   // CF-247 s804/s805 (Platform Admin 20 Nov 2026 05:52): Data & Governance › Human Edits & Periodic Audit. My Human Edits for a Pipeline
   // Operator's own edits; All Human Edits (Admin Governance) for the Platform Admin. The server checks both (public.admin_layer4_inbox human_edits).
-  governance: { label: 'Human Edits & Periodic Audit', slug: 'human-edits-audit', icon: 'shield', subtitle: 'Descriptions a person edited before admitting them: locked by hand, acknowledged, re-verified against the stored page and reviewed every six months.', tabs: [
+  governance: { label: 'Human Edits & Periodic Audit', slug: 'human-edits-audit', icon: 'shield', module: 'UniGovern', subtitle: 'Descriptions a person edited before admitting them: locked by hand, acknowledged, re-verified against the stored page and reviewed every six months.', tabs: [
     { key: 'mine', label: 'My Human Edits', min: 4 },
     { key: 'all', label: 'All Human Edits (Admin Governance)', min: 6 },
   ] },

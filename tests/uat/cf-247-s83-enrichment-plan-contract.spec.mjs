@@ -6,7 +6,6 @@ import fs from 'node:fs'
 // manual Run now from its own on-demand allowance after seeing the estimate. Choices: "Own on-demand allowance", "All, most missing
 // first", "Universities row + plan tab".
 const m = fs.readFileSync('supabase/migrations-archive/20261021170000_cf247_enrichment_plan.sql', 'utf8')
-const ui = fs.readFileSync('src/EnrichPlan.jsx', 'utf8')
 const nav = fs.readFileSync('src/nav-map.js', 'utf8')
 const row = fs.readFileSync('src/AdaptersWorkspace.jsx', 'utf8')
 
@@ -31,16 +30,12 @@ test('manual runs spend from their own allowance; automation keeps its shares', 
   expect(m.indexOf("elsif v_od is not null then")).toBeGreaterThan(0)
 })
 
-test('screen: plan tab, row link, the estimate; no Run now on the screen (v7.2 PR-D D4)', () => {
+test('the plan screen is retired: no menu tab, its address opens the Reader workbench, no row link', () => {
   // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42; UI spec §1: hide the retired screens and redirect their addresses to the Reader workbench)
   expect(nav).not.toContain("{ key: 'plan', label: 'Enrichment plan'")
   expect(nav).toContain("plan: { page: 'readers', tab: 'workbench' },")
   expect(row).not.toContain("hrefFor('layer2','plan'") // UI-V743-Navigation: the Enrichment plan screen is retired, so the row no longer links to it
-  expect(ui).toContain("supabase.rpc('admin_enrich_plan'")
-  expect(ui).toContain('data-plan-panel')
-  // v7.2 PR-D D4 (9 Dec 2026): the plan no longer starts work from the screen (Run now retired; the engine's workflow runs the steps)
-  expect(ui).not.toContain("call('run',")
-  expect(ui).toContain('data-plan-no-run')
+  expect(fs.existsSync('src/EnrichPlan.jsx')).toBe(false) // UI-Untether-Cleanup (25 Dec 2026)
 })
 
 // v2.15.307 (Platform Admin 21 Oct 2026 17:30, "Pick b, and proceed with task 2 and 3"): plan tasks say they belong to a plan; plans that
@@ -56,8 +51,6 @@ test('plan tasks are labelled, plans that need a person are listed, automatic re
   expect(n).toContain("q.requested_by !~ '^(enrich fields task|enrichment plan) '")
   expect(n).toMatch(/^-- Replaces: /m)
   expect(n).toMatch(/^-- Retires: /m)
-  expect(ui).toContain('data-plan-needs-person')
-  expect(ui).toContain("ov.needs_person||[]")
   expect(tasks).toContain("'Field fill plan (automatic)'") // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): display wording only, keys unchanged
 })
 
@@ -71,5 +64,4 @@ test('two tracks per plan, priority countries, larger shares logged', () => {
   expect(k).toContain("insert into pipeline.admin_control_events(area, action, target, detail, actor)")
   expect(k).toMatch(/^-- Replaces: /m)
   expect(k).toMatch(/^-- Retires: /m)
-  expect(ui).toContain('Fill missing fields starts straight away on its own track')
 })

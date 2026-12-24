@@ -73,7 +73,7 @@ test('guides: both SOPs carry the ranking steps; the Platform guide names the Ra
   const { SOPS } = await import('../../src/guide/sops.js')
   const admin = SOPS.find((s) => s.id === 'admin-sop'), op = SOPS.find((s) => s.id === 'operator-sop')
   const steps = (s) => s.schedule.flatMap((b) => b.steps.map((x) => x.do)).join('\n')
-  expect(steps(op)).toContain('THE and ARWU: the Layer 1 readers read the publisher')
+  expect(steps(op)).toContain('THE and ARWU: the register readers read the publisher')
   expect(steps(op)).toContain('keep tied ranks (=12) and bands (501-510) exactly as printed')
   expect(steps(admin)).toContain('press Unpublish, give a reason and Unpublish edition')
   const g = read('src/guide/platformGuide.js')

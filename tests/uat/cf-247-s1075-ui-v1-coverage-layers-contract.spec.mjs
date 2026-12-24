@@ -18,7 +18,8 @@ test('source: the ten views import only the ui-v1 stylesheet and kit, carry no i
     expect(classes.filter(x => !/^(ui-|lucide)/.test(x) && !STATE_WORDS.test(x) && /-/.test(x)), f).toEqual([])
   }
   const main = fs.readFileSync('src/mature-main.jsx', 'utf8')
-  for (const v of ['FieldCoverageView', 'Layer23OperationsView']) expect(main, v).toContain(`./ui-v1/${v}`)
+  expect(main).toContain('./ui-v1/Layer23OperationsView')
+  expect(fs.readFileSync('src/PipelineSettings.jsx', 'utf8')).toContain('./ui-v1/FieldCoverageView') // UI-Untether-Cleanup (25 Dec 2026): only Settings draws it
   // UI-CoverageCompletenessSimplification: Course coverage loads none of the retired views
   const ssc = fs.readFileSync('src/ui-v1/StudySearchCoverage/index.jsx', 'utf8')
   for (const v of ['CoverageTelemetryView', 'PipelineEtaView', 'LinkRefreshView', 'CourseCoverageView', 'AdmissionDiagnosticsView']) { expect(ssc, v).not.toContain(`../${v}`); expect(fs.existsSync(`src/ui-v1/${v}.jsx`), v).toBe(false) }

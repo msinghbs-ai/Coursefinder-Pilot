@@ -122,17 +122,13 @@ test.describe('mocked browser', () => {
     await expect(page.locator('[data-services-limits]')).toHaveCount(0)
   })
 
-  test('Platform health › Work queues shows the 15-minute stats, gaps and the queues', async ({ page }) => {
+  test('Platform health › Queues & yield shows the 15-minute stats, without the retired lists', async ({ page }) => {
     await mockAdmin(page)
     await page.goto('/#platform-health?tab=queues')
     await expect(page.locator('[data-stats-15m]')).toBeVisible()
     await expect(page.locator('[data-stats-15m]')).toContainText('Worker read: 1 of 30 calls failed')
     await expect(page.locator('[data-stats-15m]')).toContainText('NZ · 6,474 courses')
-    await expect(page.locator('[data-queue="course_page_search"]')).toBeVisible()
-    // v2.15.325: why values are missing, with what the platform does and what needs a change
-    await expect(page.locator('[data-gap-causes]')).toContainText('not tried yet')
-    await expect(page.locator('[data-gap-causes]')).toContainText('1,049')
-    await expect(page.locator('[data-gap-manual]')).toContainText('Fee: page proof (title read by the reader) not admitted for this field') /* UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): server key shown in words */
+    await expect(page.locator('[data-queue], [data-gap-causes]')).toHaveCount(0) // UI-Untether-Cleanup (25 Dec 2026): the frozen Work queues and Why values are missing lists are retired
     await page.screenshot({ path: 'test-results/work-queues.png', fullPage: true })
   })
 
