@@ -25,6 +25,29 @@ export const printed = (markup: string) =>
 const sectionKey = (s: string) => s.toLowerCase().replace(/\s+/g, " ").replace(/\s*:\s*$/, "").trim();
 const PG_ONLY = /\[\[:|\\[mMyY]|^\(\?[a-z]+\)|^\*\*\*/;
 
+/** The registered grammar of aer.heading_sections (reader_rule_keys, v7.2 PR-A A1 and CF-247 s2034; security.reader_rule_check_v1): every line is
+ *  "role=phrase". Sections are selected by start, start_prefix and stop; the other roles belong to the reader that proposes rows inside the block
+ *  and to the per-course audience proof, and pass through unread (COORD-S1 release 157). */
+export const HEADING_SECTION_ROLES = ["start", "start_prefix", "stop", "or", "and", "skip", "audience", "max_lines", "international_marker", "domestic_marker", "edition", "boundaries"];
+export const HEADING_SECTION_AUDIENCES = ["international", "domestic", "all", "per_course"];
+export const HEADING_SECTION_KIND = /^kind:[a-z_]+$/;
+/** One line as the database reads it (security.aer_heading_section_mapping_v1: the role lower-cased and trimmed, the phrase trimmed). */
+export function headingLine(x: unknown): { role: string; value: string } | null {
+  const t = String(x ?? ""), i = t.indexOf("=");
+  return i > 0 ? { role: t.slice(0, i).trim().toLowerCase(), value: t.slice(i + 1).trim() } : null;
+}
+/** Why a line is outside the registered grammar, or null: an unregistered role, an empty phrase, or a role whose registered form it breaks. */
+export function headingLineProblem(x: unknown): string | null {
+  const l = headingLine(x);
+  if (!l) return "a line is role=phrase";
+  if (!HEADING_SECTION_ROLES.includes(l.role) && !HEADING_SECTION_KIND.test(l.role)) return `the role ${l.role.slice(0, 40)} is not registered`;
+  if (!l.value) return `the ${l.role} line has no phrase`;
+  if (l.role === "audience" && !HEADING_SECTION_AUDIENCES.includes(l.value)) return `audience is one of ${HEADING_SECTION_AUDIENCES.join(", ")}`;
+  if (l.role === "boundaries" && l.value !== "unique") return "boundaries is unique";
+  if (l.role === "max_lines" && !/^[0-9]+$/.test(l.value)) return "max_lines is a number of lines";
+  return null;
+}
+
 /** Comments, scripts, styles, templates and noscript blocks are blanked to spaces of the same length, so every offset is the stored page's own. */
 export function masked(html: string): string {
   return html.replace(/<!--[\s\S]*?-->|<(script|style|template|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, (m) => " ".repeat(m.length));
@@ -102,7 +125,7 @@ export function readSections(raw: string): { sections: Section[]; unclosed: numb
 export function matchSections(sections: Section[], keys: Record<string, unknown>): string[] {
   const pats = ((keys["all.section_heading_patterns"] as string[]) ?? []).map((p) => new RegExp(p, "i"));
   const lines = ((keys["aer.heading_sections"] as string[]) ?? []).map(String);
-  const role = (r: string) => lines.filter((x) => x.startsWith(r + "=")).map((x) => sectionKey(x.slice(r.length + 1)));
+  const role = (r: string) => lines.map(headingLine).filter((l) => l?.role === r).map((l) => sectionKey(l!.value));
   const starts = new Set(role("start")), prefixes = role("start_prefix"), stops = role("stop");
   return sections.filter((s) => {
     const k = sectionKey(s.heading);
@@ -118,7 +141,8 @@ export function answer(req: OpRequest, bytes: Uint8Array): Record<string, unknow
   const keys = req.rules.keys || {};
   for (const p of ((keys["all.section_heading_patterns"] as string[]) ?? [])) if (PG_ONLY.test(String(p))) return { ok: false, refusal: "RULE_VALUE_INVALID", key: "all.section_heading_patterns", detail: "a PostgreSQL-only pattern" };
   const lines = (keys["aer.heading_sections"] as string[]) ?? [];
-  if (lines.some((x) => !/^(start|start_prefix|stop)=\S/.test(String(x)))) return { ok: false, refusal: "RULE_VALUE_INVALID", key: "aer.heading_sections", detail: "each line is start=, start_prefix= or stop=" };
+  const bad = lines.map(headingLineProblem).find((x) => x !== null);
+  if (bad) return { ok: false, refusal: "RULE_VALUE_INVALID", key: "aer.heading_sections", detail: bad };
   const raw = new TextDecoder().decode(bytes);
   const { sections, unclosed, duplicate_targets } = readSections(raw);
   const matched = matchSections(sections, keys);
