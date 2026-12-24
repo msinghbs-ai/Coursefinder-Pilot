@@ -56,3 +56,17 @@ export function pageActions(x: unknown, maxSteps = 20, maxWaitMs = 60000): Recor
   }
   return out;
 }
+// CF-247 s2170 (COORD-S1 release 160 P0): a read that ends on another host is checked against that host's robots.txt for the final address before
+// anything is stored. A path it disallows, or a challenge in its place, refuses the capture (ROBOTS_DISALLOWED or ROBOTS_CHALLENGE); one the platform
+// cannot read stops nothing (as the requested host's check, s1819). A redirect on the same host is not read again. readRobots answers the text of
+// <origin>/robots.txt ("" when unreadable); allows is robotsAllows (coverage-sweep/extract.ts), passed in so this file keeps no imports.
+export async function landingHostRefusal(requested: string, final: string, readRobots: (origin: string) => Promise<string>,
+  allows: (robots: string, path: string) => boolean): Promise<"" | "ROBOTS_DISALLOWED" | "ROBOTS_CHALLENGE"> {
+  let a: URL, b: URL;
+  try { a = new URL(requested); b = new URL(final) } catch { return "" }
+  if (a.hostname.toLowerCase() === b.hostname.toLowerCase()) return "";
+  const robots = await readRobots(b.origin).catch(() => "");
+  if (robots && challengeMarker(robots)) return "ROBOTS_CHALLENGE";
+  if (!allows(robots, b.pathname + b.search)) return "ROBOTS_DISALLOWED";
+  return "";
+}
