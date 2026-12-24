@@ -25,7 +25,10 @@ export const BASELINE_SOURCES = ['supabase/functions/coverage-sweep/provider-doc
 export const SPEC = { harness: 'accordion', baselineSources: true, identityNullable: ['course_id'], pins: ['content_type', 'field', 'keys', 'rules', 'input', 'expected'] }
 const request = (c) => ({ rules: { field: c.field ?? 'aer', keys: c.keys }, input: {} })
 const baselineOf = (T, c) => T.providerDocumentStructure(c.text, 1 << 26)
-const printed = (m) => m.replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/gi, ' ').replace(/&amp;/gi, '&').replace(/\s+/g, ' ').trim()
+// COORD-S1 release 163 §3 (s2172): a span is re-sliced with the operation's own registered printing (op-accordion printed(): op-html's quote-aware tag
+// boundary, S3-Build QA 21 Dec 07:31 LI1), loaded from the same build (O.accordion.printed). The regex copy below is the printing the harness used
+// before; it is kept only to count the rows it alone refused (reslice_regex_only), never to decide a row.
+const regexPrinted = (m) => m.replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/gi, ' ').replace(/&amp;/gi, '&').replace(/\s+/g, ' ').trim()
 const masked = (h) => h.replace(/<!--[\s\S]*?-->|<(script|style|template|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, (m) => ' '.repeat(m.length))
 
 export function caseSet(cases) {
@@ -83,17 +86,18 @@ export async function runLedger(cases, { O, T, pinned = null, root } = {}) {
       evidence: { evidence_id: c.evidence_id, sha256: sha(c.text), content_type: c.content_type, text: c.text }, rules, rule_digest: sha(O.contract.canonicalJson(rules)), input },
       { build, maxBytes: 1 << 26, maxPages: 1 })
     const today = baselineOf(T, c)
-    let r = { equal: false, cls: null, note: a.refusal ?? 'not dispatched' }, backed = false, resliced = false
+    let r = { equal: false, cls: null, note: a.refusal ?? 'not dispatched' }, backed = false, resliced = false, regexOnly = false
     if (a.ok === true) {
       backed = Array.isArray(a.unbacked_values) && a.unbacked_values.length === 0
       const src = masked(c.text)
-      resliced = (a.spans ?? []).every((s) => printed(src.slice(s.start, s.end)) === s.text)
+      resliced = (a.spans ?? []).every((s) => O.accordion.printed(src.slice(s.start, s.end)) === s.text)
+      regexOnly = resliced && !(a.spans ?? []).every((s) => regexPrinted(src.slice(s.start, s.end)) === s.text)
       r = compare(today, a.result.sections)
     }
     if (!(r.equal || r.cls) || !backed || !resliced) failures++
     rows.push({ op: 'accordion', evidence_id: c.evidence_id, evidence_sha256: c.evidence_sha256, sha256: sha(c.text), manifest: pinned.digest, baseline_reader: 'provider-document-structure.ts providerDocumentStructure',
       baseline_output_digest: sha(canon(today.accordions)), c1_output_digest: a.ok === true ? sha(canon(a.result.sections.map((s) => [s.heading, s.body_text, s.level]))) : null,
-      equal: r.equal, class: r.cls, note: r.note, backed, resliced, case_set: set.digest, today_complete: today.complete, c1_complete: a.result?.complete ?? null,
+      equal: r.equal, class: r.cls, note: r.note, backed, resliced, reslice_regex_only: regexOnly, case_set: set.digest, today_complete: today.complete, c1_complete: a.result?.complete ?? null,
       answer: { ok: a.ok === true, refusal: a.refusal ?? null, key: a.key ?? null, matched: a.result?.matched ?? null, sections: a.result?.sections?.length ?? null, unbacked_values: a.unbacked_values ?? null } })
   }
   return { ok: failures === 0, status: failures ? 1 : 0, rows, set, manifest: pinned.digest }
