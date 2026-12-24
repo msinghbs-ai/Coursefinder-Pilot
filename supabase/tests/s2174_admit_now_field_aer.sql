@@ -13,7 +13,7 @@
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
-declare s record; r jsonb; u pipeline.admit_now_units; v_unit uuid; v_job uuid; v_old record; v_slot text; v_none uuid; v_actor uuid; c jsonb;
+declare s record; r jsonb; u pipeline.admit_now_units; v_seen jsonb; v_unit uuid; v_job uuid; v_old record; v_slot text; v_none uuid; v_actor uuid; c jsonb;
 begin
   select a.actor_user_id into v_actor from pipeline.ondemand_api_actors a where a.enabled order by a.key_name limit 1;
   if v_actor is null then raise exception 'test setup: no enabled lane actor'; end if;
@@ -70,7 +70,7 @@ begin
     if (c->>'filled')::int = 0 and not exists (select 1 from jsonb_object_keys(c->'held') k where k like 'LAYER4_%') then
       raise exception 's2174 (5): the Layer 4 item was neither decided nor held: %', c; end if;
     if u.state not in ('done', 'failed') or u.field_step is not null then raise exception 's2174 (5): the unit did not end: % %', u.state, u.field_step; end if;
-    raise notice 's2174 (5) counts %', c;
+    v_seen := jsonb_build_object('provider', s.pid, 'source', s.sid, 'counts', c, 'layer4_items', u.detail->'aer_layer4_items');
   end loop;
   if v_unit is null then raise exception 'test setup: no university with a mapped own-site stored entry source and a proven reading'; end if;
   -- (6)
@@ -90,5 +90,5 @@ begin
     raise exception 's2174 (7): a run is still queued for the model-as-value reader'; end if;
   if not exists (select 1 from pipeline.component_register where kind = 'function' and name = 'public.svc_entry_matrix_next' and status = 'retiring') then
     raise exception 's2174 (7): public.svc_entry_matrix_next is not retiring'; end if;
-  raise exception 'CF-DBTEST-PASSED s2174_admit_now_field_aer';
+  raise exception 'CF-DBTEST-PASSED s2174_admit_now_field_aer (5) %', v_seen;
 end $t$;
