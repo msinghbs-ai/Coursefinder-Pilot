@@ -1,5 +1,5 @@
 {
- "head": "20261217220000",
+ "head": "20261217221000",
  "functions": {
   "pipeline.evidence_provider_v1": "28f401aaedf972710445350b1a206f10",
   "security.admit_intake_calendar_row_v1": "a6aa7a219b75489b0d3a1d066414e52a",
@@ -122,7 +122,7 @@
   "security.read_due_v1": "fdf8b9a5675df05c0ec26e288dea582e",
   "security.read_needed_v1": "9d3ba408b314186b0aa5102a1e332958",
   "security.reader_build_intended_v1": "a722419c963675106951f81a4b8d85f8",
-  "security.reader_job_admit_intakes_v1": "86e7ab05f8942099e81fe705ae0b18a6",
+  "security.reader_job_admit_intakes_v1": "dc8add9ae5d8ac7baaad49bd8d4a61f4",
   "security.reader_layout_v1": "123f96b9a62ecf4bf2c13f91ebfdd8d0",
   "security.reader_rule_country_v1": "4f03b72e163fb8b30818bbde10ca6373",
   "security.reader_rule_regex_v1": "a91f4402b489637f088b0b0d5ff257e9",
