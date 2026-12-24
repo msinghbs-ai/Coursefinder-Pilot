@@ -30,7 +30,7 @@ begin
                                    'S1-Build proof (rolled back)', 'admin #5141', (select evidence_id from catalogue.course_fees where id = adm));
   if (r1->>'withdrawn')::int <> cardinality(yr_ids) or (r2->>'withdrawn')::int <> 1 then
     raise exception 's2181 (p): not every row withdrawn: % of %; refusals %; admit now %', r1->>'withdrawn', cardinality(yr_ids),
-      (select jsonb_object_agg(w, n) from (select x->>'why' w, count(*) n from jsonb_array_elements(r1->'rows' || r2->'rows') x where x->>'why' is not null group by 1) z),
+      (select jsonb_object_agg(z.why, z.cnt) from (select x->>'why' why, count(*) cnt from jsonb_array_elements(r1->'rows' || r2->'rows') x where x->>'why' is not null group by 1) z),
       r2->'rows'->0;
   end if;
   select count(*) into n from catalogue.course_fees where (id = any (yr_ids) or id = adm) and status = 'inactive';
