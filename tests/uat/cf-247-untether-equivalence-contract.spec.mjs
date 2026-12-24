@@ -1,4 +1,4 @@
-// Guards: UNTETHER-01 phase 4 (COORD-S1 release 148 item 4; programme §5 phase 4, gate C): the rolled-back comparison run reads only the pinned stored evidence set (cohort, cutoff and digest are run inputs, never code), reads the database only in read-only transactions, applies the drafted configuration by scope (provider over country over global, never a rejected, withdrawn or superseded draft), refuses to compare without a sealed pin that equals the set, overlay and month keys read now, decides each case by the C1 harness's own runLedger, pre-classes every row (match, config_gap, review, run_fault) and never lets a partial run pass gate C; the central term page is the set's second, separately digested component, selected by rule (release 151); the table harness has cases only where all.table_column_roles is configured, compares the chosen table with today's grid cell by cell, and reports 0 cases as 0 cases, never as proved (release 152); official_link_identity takes its cases by rule from the sealed set, pins their facts, keys and today's answer beside the manifests, runs on the pinned inputs and makes any case whose inputs changed a run fault, and lists the copies it cannot read as not compared (release 152); the band ladder is wired as one byte harness per field it serves (english ladders, aer board columns) over the stored HTML and Markdown copies, behind its whole semantic manifest, with the operation's own rule keys (release 148 item 4); pdf_cell_grid reads every pinned stored PDF into positioned pages with the container's own extraction (unpdf at the version the image imports, pdf.ts pdfPages, within entry.pdf_max_pages), pins the extractor in its manifest, and makes a PDF it cannot read a run fault (release 148 item 4); official_link_identity reads a stored PDF copy on the same positioned pages (the operation's answerPdf), with the allowance and extractor pinned, instead of listing it as not compared (release 148 item 4)
+// Guards: UNTETHER-01 phase 4 (COORD-S1 release 148 item 4; programme §5 phase 4, gate C): the rolled-back comparison run reads only the pinned stored evidence set (cohort, cutoff and digest are run inputs, never code), reads the database only in read-only transactions, applies the drafted configuration by scope (provider over country over global, never a rejected, withdrawn or superseded draft), refuses to compare without a sealed pin that equals the set, overlay and month keys read now, decides each case by the C1 harness's own runLedger, pre-classes every row (match, config_gap, review, run_fault) and never lets a partial run pass gate C; the central term page is the set's second, separately digested component, selected by rule (release 151); the table harness has cases only where all.table_column_roles is configured, compares the chosen table with today's grid cell by cell, and reports 0 cases as 0 cases, never as proved (release 152); official_link_identity takes its cases by rule from the sealed set, pins their facts, keys and today's answer beside the manifests, runs on the pinned inputs and makes any case whose inputs changed a run fault, and lists the copies it cannot read as not compared (release 152); the band ladder is wired as one byte harness per field it serves (english ladders, aer board columns) over the stored HTML and Markdown copies, behind its whole semantic manifest, with the operation's own rule keys (release 148 item 4); pdf_cell_grid reads every pinned stored PDF into positioned pages with the container's own extraction (unpdf at the version the image imports, pdf.ts pdfPages, within entry.pdf_max_pages), pins the extractor in its manifest, and makes a PDF it cannot read a run fault (release 148 item 4); official_link_identity reads a stored PDF copy on the same positioned pages (the operation's answerPdf), with the allowance and extractor pinned, instead of listing it as not compared (release 148 item 4); fee_schedule_block is the set's third, separately digested component, selected by rule (each cohort registration's newest own-host stored copy at the cutoff that brain_fee_schedule_work pairs with it), run under the runner's own Deno with its digest pinned in an R133 manifest, a registration with no copy and a copy the harness cannot read each a run fault, never filled (release 153)
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import * as E from '../../scripts/untether/equivalence.mjs'
@@ -123,9 +123,12 @@ test.describe('Untether-Equivalence: pin, gate, run and report', () => {
     const { pin } = await E.buildPin(read())
     const rep = E.report({ term_date_join: { rows: [{ equal: true, backed: true, dispatched: true, evidence_id: 'ev-1' }] }, term_row_deadline: { rows: [] } }, pin)
     expect(rep.total).toEqual({ match: 1, config_gap: 0, review: 0, run_fault: 0 })
-    expect(rep.gate_c.complete).toBe(false)
-    expect(rep.gate_c.unwired.length).toBeGreaterThan(0)
-    expect(E.reportMarkdown(rep)).toContain('gate C cannot pass on this run')
+    // release 153: every harness is wired, so this pin (nothing faulted) is complete; copies without a reading still make a run partial
+    expect(rep.gate_c.unwired).toEqual([])
+    expect(rep.gate_c.complete).toBe(true)
+    const part = E.report({ term_date_join: { rows: [{ equal: true, backed: true, dispatched: true, evidence_id: 'ev-1' }] } }, { ...pin, unreadable: 3 })
+    expect(part.gate_c.complete).toBe(false)
+    expect(E.reportMarkdown(part)).toContain('gate C cannot pass on this run')
     expect(JSON.stringify(rep)).not.toContain(read().harness.term_date_join.cases[0].text)
   })
 })
@@ -213,7 +216,8 @@ test.describe('Untether-Equivalence: the central term page, second set component
     const sql = E.setSql(P)
     // the first component is unchanged byte for byte, so its digest is the one pinned before
     expect(sql).toContain("string_agg(entity_type||'|'||entity_id||'|'||evidence_id||'|'||content_hash, E'\\n' order by entity_type, entity_id)")
-    expect(sql).toContain("convert_to('linked:'||d1.digest||E'\\ncentral_term:'||d2.digest, 'UTF8')")
+    // release 153 added the third component: the set digest is now the digest of all three component digests
+    expect(sql).toContain("convert_to('linked:'||d1.digest||E'\\ncentral_term:'||d2.digest||E'\\nfee_schedule:'||d3.digest, 'UTF8')")
     expect(sql).toContain('d1.digest linked_digest, d2.digest central_digest')
     // the rule: configured layout and page addresses, own host, the same cutoff, a signed page text reading; a provider with no copy stays in the digest
     const c = E.centralCte(P)
@@ -491,7 +495,7 @@ test.describe('Untether-Equivalence: pdf_cell_grid and the PDF page reader step 
     pdf: { [PROV]: { copies: cs, keys, max_pages: 40 } } })
 
   test('wired: every pinned PDF, the page allowance from its setting, the container\'s extractor at the version the image imports', () => {
-    expect(E.UNWIRED).toEqual(['fee_schedule_block'])
+    expect(E.UNWIRED).toEqual([])  // release 153 wired the last one, fee_schedule_block
     expect(E.UNWIRED_REASONS.pdf_cell_grid).toBeUndefined()
     expect(E.PDF_HARNESS.keys).toEqual(['all.pdf_page_scope_patterns', 'all.table_column_roles'])
     const sql = E.pdfSql(P, PROV)
@@ -536,5 +540,107 @@ test.describe('Untether-Equivalence: pdf_cell_grid and the PDF page reader step 
     const c = (await E.buildPin(read(), store(), { pdf: R })).manifests[`pdf_cell_grid@${PROV}`]
     expect((await PDFC.loadToday()) && (await import('../../cloudflare/reader-burst/test/c1/pinned-pdf-cell-grid-compare.mjs')).runPinned([], { pinned: null })).resolves.toMatchObject({ status: 2 })
     expect(c.digest).toMatch(/^[0-9a-f]{64}$/)
+  })
+})
+
+test.describe('Untether-Equivalence: fee_schedule_block, the third set component (release 153)', () => {
+  const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex')
+  const REG = (n) => sha256('invented-registration-' + n)
+  const bytesOf = (id) => Buffer.from(`invented fee schedule ${id}`)
+  const keys = { 'all.cricos_code_patterns': ['^[0-9]{6}[0-9A-Z]$'], 'fees.schedule_amount_range': [12000, 150000] }
+  const fcase = (id, n, over = {}) => ({ provider_id: PROV, registration: REG(n), reg: { fee_year: 2027, format: 'html' }, evidence_id: id, evidence_sha256: sha256(bytesOf(id)),
+    storage_path: `x/${id}.html.gz`, content_type: 'text/html', keys, unregistered: [], max_pages: 40, ...over })
+  const store = () => async (cs, _env, opts) => new Map(cs.map((c) => [c.evidence_id, E.checkBytes(zlib.gzipSync(bytesOf(c.evidence_id)), c.evidence_sha256, opts)]))
+  // the stand-in for the runner's Deno: it answers each case as pinned-fee-offline.ts does (a read row, or a fault row for a format it cannot read)
+  const harness = (digest = 'd'.repeat(64), seen = []) => ({ digest, run: (input) => { seen.push(input); return input.cases.map((c) => {
+    expect(Buffer.from(c.bytes_b64, 'base64').toString()).toBe(`invented fee schedule ${c.evidence_id}`)  // the checked bytes themselves
+    if (c.evidence_id === 'ev-json') return { key: c.key, evidence_id: c.evidence_id, registration: c.registration, fault: 'FEE_SCHEDULE_FORMAT_UNREADABLE', detail: 'stored as application/json' }
+    const read = c.evidence_id !== 'ev-held'
+    return { key: c.key, evidence_id: c.evidence_id, registration: c.registration, content_type: 'text/html', source_sha256: sha256(bytesOf(c.evidence_id)),
+      schedule: { fee_year: 2027 }, input: { identity: c.registration, schedule: { fee_year: 2027 } }, today: read ? { ok: true, rows: [{ code: '990001A', amount: 31000 }] } : { ok: false, reason: 'NO_TABLE_ROWS' },
+      outcome_today: read ? 'read' : 'NO_TABLE_ROWS', outcome_c1: read ? 'read' : 'NO_MATCH', answer: { ok: read, refusal: read ? null : 'NO_MATCH', rows: [] },
+      qualifying: true, class: read ? 'EQUAL' : 'BOTH_HELD', deltas: [], blocks: [], legacy_equal: true } }) } })
+  const read = (cases = [fcase('ev-a', 1), fcase('ev-held', 2)], missing = [{ provider_id: PROV, registration: REG(9) }]) => ({ set: { ...P, digest: DIGEST, pins: 1, copies: 1 },
+    unreadable: 0, overlay: { ids: [], digest: 'b'.repeat(64) }, month: { keys: ENGLISH, used: [], missing: [] },
+    harness: { term_date_join: { cases: [], used: [] }, term_row_deadline: { cases: [], used: [] } }, fee: { cases, missing } })
+
+  test('selected by rule: active registrations of cohort providers, the newest own-host copy at the cutoff that brain_fee_schedule_work pairs; three component digests', () => {
+    expect(E.UNWIRED).toEqual([])
+    const sql = E.feeCte(P)
+    expect(sql).toContain("where r.state = 'active'")
+    expect(sql).toContain("upper(btrim(pr.registration_code)) = upper(btrim(r.provider_cricos))")
+    expect(sql).toContain("security.provider_page_host_v1(fr.provider_id, e.source_url) = 'own'")
+    expect(sql).toContain('exists (select from pipeline.brain_fee_schedule_work w where w.schedule_key = fr.schedule_key and w.evidence_id = e.id)')
+    expect(sql).toContain("e.captured_at <= '2026-01-01T00:00:00Z'::timestamptz")
+    expect(sql).toContain('order by e.captured_at desc nulls last, e.id limit 1) x on true')
+    // the registration is named in the pin only by the SHA-256 of its key; the set digest is the digest of all three components
+    expect(sql).toContain("encode(sha256(convert_to(fr.schedule_key, 'UTF8')), 'hex') registration")
+    const set = E.setSql(P)
+    expect(set).toContain("'linked:'||d1.digest||E'\\ncentral_term:'||d2.digest||E'\\nfee_schedule:'||d3.digest")
+    expect(set).toContain("provider_id||'|'||registration||'|'||coalesce(evidence_id::text, '')||'|'||coalesce(content_hash, '')")
+    expect(set).not.toMatch(/schedule_key\|\|'\|'/)
+    // the operation's own keys, read for each registration's provider
+    const opKeys = [...fs.readFileSync('cloudflare/reader-burst/container/ops/op-fee-schedule-block.ts', 'utf8').matchAll(/\{ key: "([a-z_.]+)", kind:/g)].map((m) => m[1])
+    expect(E.FEE_KEYS).toEqual(opKeys)
+    expect(E.feeSql(P)).toContain("security.reader_rule_v1(provider_id, 'fees', 'schedule_amount_range', null)")
+    expect(E.feeSql(P)).toContain("security.pipeline_num_v1('cloudflare_reader.max_pages', 400)")
+    // drafts over live values; a NEW key neither carries is today's literal and the case never qualifies (unregistered)
+    const d = [{ id: 7, scope: 'global', field: 'fees', rule_key: 'schedule_range_patterns', value: ['x'] }]
+    const k = E.feeKeys({ 'fees.schedule_amount_range': [1, 2] }, d, { provider_id: PROV })
+    expect(k.keys['fees.schedule_range_patterns']).toEqual(['x'])
+    expect(k.keys['fees.schedule_amount_range']).toEqual([1, 2])
+    expect(k.used).toEqual([7])
+    expect(k.unregistered).toContain('fees.schedule_amount_marker_patterns')
+    expect(k.unregistered).not.toContain('fees.schedule_range_patterns')
+  })
+
+  test('the Deno harness: no network, no database, writes only its temporary folder; the workflow pins the runner\'s Deno', () => {
+    const h = fs.readFileSync(E.FEE_HARNESS_FILE, 'utf8'), runner = fs.readFileSync(RUNNER, 'utf8')
+    expect(h).not.toMatch(/supabase-js|createClient|Deno\.env|fetch\(|\.storage\.|\.rpc\(/)
+    expect(h).toContain('qualifyAnswer({ today: a, answer: ans, legacyDiff: d, unregistered, schedule, source })')
+    expect(h).toContain('"FEE_SCHEDULE_FORMAT_UNREADABLE"')
+    expect(h).toContain('"PDF_ROWS_DIFFER"')
+    expect(runner).toContain("'--allow-read', `--allow-write=${tmp}`")
+    expect(runner).not.toContain('--allow-net')
+    expect(runner).not.toContain('--allow-env')
+    const wf = fs.readFileSync(WORKFLOW, 'utf8')
+    expect(wf).toContain('denoland/setup-deno@v2')
+    expect(wf).toMatch(/deno-version: v\d+\.\d+\.\d+/)
+    // the 36-pair history manifest is not a case source of the phase 4 run
+    expect(runner).not.toContain('fee_schedule_block/manifest.json')
+  })
+
+  test('pin and run per provider behind an R133 manifest with the Deno digest; a missing registration and an unreadable format are run faults, never filled', async () => {
+    const H = harness(), cases = [fcase('ev-a', 1), fcase('ev-held', 2), fcase('ev-json', 3, { content_type: 'application/json', storage_path: 'x/ev-json.json.gz' })]
+    const { pin, manifests } = await E.buildPin(read(cases), store(), { fee: H })
+    expect(pin.unwired).toEqual([])
+    expect(pin.harnesses.fee_schedule_block.count).toBe(2)
+    expect(manifests[`fee_schedule_block@${PROV}`]).toMatchObject({ harness: 'fee_schedule_block', count: 2, global: { deno: H.digest } })
+    expect(manifests[`fee_schedule_block@${PROV}`].cases.every((c) => c.identity.registration.length === 64)).toBe(true)
+    expect(pin.fee_schedule).toMatchObject({ registrations: 4, copies: 3, missing: [{ provider_id: PROV, registration: REG(9) }],
+      faults: [{ evidence_id: 'ev-json', refusal: 'FEE_SCHEDULE_FORMAT_UNREADABLE' }] })
+    const out = await E.runAll(pin, manifests, read(cases), store(), { fee: H })
+    expect(out.notRun).toBeUndefined()
+    const rows = out.results.fee_schedule_block.rows
+    expect(rows.filter((r) => E.classify(r) === 'match').map((r) => r.evidence_id).sort()).toEqual(['ev-a', 'ev-held'])
+    expect(rows.filter((r) => E.classify(r) === 'run_fault').map((r) => r.answer.refusal).sort()).toEqual(['FEE_SCHEDULE_COPY_MISSING', 'FEE_SCHEDULE_FORMAT_UNREADABLE'])
+    const rep = E.report(out.results, pin)
+    expect(rep.gate_c).toMatchObject({ complete: false, fee_registrations_without_copy: 1, fee_copies_unreadable: 1 })
+    expect(E.reportMarkdown(rep)).toContain('Fee schedule registrations with no copy by the cutoff: 1.')
+    // another Deno, a changed key or registration, or a changed list of missing registrations is NOT_RUN before any comparison
+    expect((await E.runAll(pin, manifests, read(cases), store(), { fee: harness('e'.repeat(64)) })).notRun).toMatch(/^fee_schedule_block \(/)
+    const changed = [fcase('ev-a', 1, { keys: { ...keys, 'fees.schedule_amount_range': [1, 2] } }), cases[1], cases[2]]
+    expect((await E.runAll(pin, manifests, read(changed), store(), { fee: H })).notRun).toMatch(/^fee_schedule_block \(/)
+    const reg2 = [fcase('ev-a', 1, { reg: { fee_year: 2028, format: 'html' } }), cases[1], cases[2]]
+    expect((await E.runAll(pin, manifests, read(reg2), store(), { fee: H })).notRun).toMatch(/^fee_schedule_block \(/)
+    expect((await E.runAll(pin, manifests, read(cases, []), store(), { fee: H })).notRun).toMatch(/no fee schedule copy differ from the pin/)
+    // no pin: the fee manifest gate refuses
+    const noPin = { ...manifests }; delete noPin[`fee_schedule_block@${PROV}`]
+    expect((await E.runAll(pin, noPin, read(cases), store(), { fee: H })).notRun).toMatch(/unpinned run/)
+    // a copy whose stored bytes are not the signed ones has no case and is a byte fault
+    const bad = [...cases, fcase('ev-bad', 4, { evidence_sha256: 'f'.repeat(64) })]
+    const p2 = await E.buildPin(read(bad), store(), { fee: H })
+    expect(p2.pin.byte_faults).toEqual([{ evidence_id: 'ev-bad', refusal: 'EVIDENCE_HASH_MISMATCH' }])
+    expect(p2.pin.harnesses.fee_schedule_block.count).toBe(2)
   })
 })

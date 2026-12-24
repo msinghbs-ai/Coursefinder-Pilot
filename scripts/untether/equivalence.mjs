@@ -17,6 +17,14 @@
 // fault for central_deadline_join (CENTRAL_TERM_COPY_MISSING), never filled from an older page; its copy's stored bytes are checked as every other
 // pinned copy's are. Nothing is captured, written or linked.
 //
+// Third component, the fee schedule copies (COORD-S1 release 153, option (a)): selected by rule, never by pair. For every active fee schedule
+// registration of a cohort provider (the provider whose active CRICOS registration is the registration's provider code, as brain_fee_schedule_work
+// reads it), its newest stored copy captured at or before the same cutoff, on the university's own host (GOLD2), that brain_fee_schedule_work pairs
+// with that registration. The component has its own digest (a registration whose rule yields no copy is in it with no evidence, and is a run fault
+// for fee_schedule_block: FEE_SCHEDULE_COPY_MISSING, never filled from a newer copy or the 36-pair history manifest); the set digest is the digest of
+// all three component digests. The fee harness runs under the runner's own Deno (pinned-fee-offline.ts, no network, no database) on the checked
+// bytes; the Deno version is pinned in the fee manifest (global.deno). A copy whose format the harness cannot read is a run fault with that reason.
+//
 // Drafted configuration (programme phase 2): the newest draft per scope, field and key in pipeline.reader_rule_drafts whose state is one of
 // OVERLAY_STATES (a rejected, withdrawn or superseded draft is never used). A draft overrides the live value for its scope; a provider draft wins
 // over a country draft, and a country draft over a global one. The draft ids used are pinned (overlay digest).
@@ -64,7 +72,11 @@ import { pdfReader } from './pdf-pages.mjs'
 import { loadToday as accordionToday } from '../../cloudflare/reader-burst/test/c1/accordion-corpus.mjs'
 import { loadToday as labelledToday } from '../../cloudflare/reader-burst/test/c1/labelled-corpus.mjs'
 import { loadToday as listToday } from '../../cloudflare/reader-burst/test/c1/list-corpus.mjs'
-import { loadOps } from '../../cloudflare/reader-burst/test/c1/fee-compare.mjs'
+import { loadOps, NEW_KEYS_FROM_TODAYS_LITERALS } from '../../cloudflare/reader-burst/test/c1/fee-compare.mjs'
+import { buildManifest, opsBuild, sourcesBuild, gate } from '../../cloudflare/reader-burst/test/c1/pinned-manifest.mjs'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { gunzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
 
@@ -72,12 +84,11 @@ export const PIN_FORMAT = 'untether-equivalence-pin/1'
 export const OVERLAY_STATES = ['draft', 'qualified', 'active', 'rolled_back']
 export const MONTH_KEYS = [['all', 'month_names'], ['all', 'month_abbreviations'], ['all', 'day_ordinal_suffixes']]
 /** C1 harnesses not wired into this run yet: listed in every pin and report, so a partial run can never pass gate C. Each has its reason. */
-export const UNWIRED = ['fee_schedule_block']
-export const UNWIRED_REASONS = {
-  fee_schedule_block: 'its harness runs under Deno with the schedule registrations: not wired into this node runner',
-}
+export const UNWIRED = []
+export const UNWIRED_REASONS = {}
 export const CONFIG_REFUSALS = ['RULE_KEY_MISSING', 'RULE_KEY_UNKNOWN', 'RULE_VALUE_INVALID', 'RULE_FIELD_MISMATCH']
-export const FAULT_REFUSALS = ['EVIDENCE_HASH_MISMATCH', 'STORED_COPY_UNREADABLE', 'PDF_PAGES_UNREADABLE', 'CENTRAL_TERM_COPY_MISSING', 'PINNED_FACT_CHANGED', 'LINK_CASE_NOT_IN_PIN', 'LINK_CASE_GONE', 'RULE_DIGEST_MISMATCH', 'BUILD_MISMATCH', 'BINDING_MISMATCH', 'ITEM_MISMATCH', 'REQUEST_MISMATCH',
+export const FAULT_REFUSALS = ['EVIDENCE_HASH_MISMATCH', 'STORED_COPY_UNREADABLE', 'PDF_PAGES_UNREADABLE', 'CENTRAL_TERM_COPY_MISSING', 'FEE_SCHEDULE_COPY_MISSING', 'FEE_SCHEDULE_FORMAT_UNREADABLE',
+  'FEE_SCHEDULE_HARNESS_ERROR', 'PDF_ROWS_DIFFER', 'PINNED_FACT_CHANGED', 'LINK_CASE_NOT_IN_PIN', 'LINK_CASE_GONE', 'RULE_DIGEST_MISMATCH', 'BUILD_MISMATCH', 'BINDING_MISMATCH', 'ITEM_MISMATCH', 'REQUEST_MISMATCH',
   'REQUEST_IDENTITY_MISSING', 'SIGNATURE', 'SIGNING_KEY_MISSING', 'TOO_LARGE', 'TRUNCATED', 'CONTENT_TYPE_UNSUPPORTED']
 
 const lit = (s) => "'" + String(s).replace(/'/g, "''") + "'"
@@ -110,18 +121,38 @@ cc as (select cp.provider_id, x.id evidence_id, x.content_hash, x.storage_path f
      and exists (select from jsonb_array_elements_text(case when jsonb_typeof(cp.pages) = 'array' then cp.pages else '[]'::jsonb end) pg where e.source_url ~ pg)
      and security.provider_page_host_v1(cp.provider_id, e.source_url) = 'own' and nullif(t.output->>'text', '') is not null
    order by e.captured_at desc nulls last, t.recorded_at desc, e.id limit 1) x on true)`
+/** The fee schedule component (release 153): one row per active registration of a cohort provider, its rule-selected copy or none. The registration
+ *  is read as svc_fee_schedule_registrations_v1 hands it over; its key is never named here (the pin carries its SHA-256). */
+export const feeCte = ({ cutoff }) => `fr as (select distinct au.provider_id, r.schedule_key, jsonb_strip_nulls(jsonb_build_object('provider_cricos', r.provider_cricos, 'url', r.url,
+     'fee_year', r.fee_year, 'basis', r.basis, 'label', r.label, 'format', r.format, 'header', r.header_regex, 'bareAmounts', case when r.bare_amounts then true end,
+     'codes', to_jsonb(r.codes), 'captureOnly', case when r.capture_only then true end, 'fee_period', r.fee_period, 'periods_per_year', r.periods_per_year)) reg
+   from pipeline.fee_schedule_registrations r
+   join catalogue.provider_registrations pr on pr.status = 'active' and lower(pr.registration_scheme) = 'cricos' and upper(btrim(pr.registration_code)) = upper(btrim(r.provider_cricos))
+   join au on au.provider_id = pr.provider_id
+  where r.state = 'active'),
+fc as (select fr.provider_id, fr.schedule_key, encode(sha256(convert_to(fr.schedule_key, 'UTF8')), 'hex') registration, fr.reg,
+    x.id evidence_id, x.content_hash, x.storage_path, x.mime_type from fr left join lateral (
+  select e.id, e.content_hash, e.storage_path, e.mime_type from pipeline.evidence_artifacts e
+   where e.storage_path is not null and e.content_hash ~ '^[0-9a-f]{64}$' and e.captured_at <= ${lit(cutoff)}::timestamptz
+     and security.provider_page_host_v1(fr.provider_id, e.source_url) = 'own'
+     and exists (select from pipeline.brain_fee_schedule_work w where w.schedule_key = fr.schedule_key and w.evidence_id = e.id)
+   order by e.captured_at desc nulls last, e.id limit 1) x on true)`
 export const setSql = (p) => `with ${pinsCte(p)},
 ${centralCte(p)},
+${feeCte(p)},
 d1 as (select encode(sha256(convert_to(string_agg(entity_type||'|'||entity_id||'|'||evidence_id||'|'||content_hash, E'\\n' order by entity_type, entity_id), 'UTF8')), 'hex') digest,
   count(*) pins, count(distinct evidence_id) copies,
   count(distinct evidence_id) filter (where not exists (select from pipeline.reader_job_results t where t.evidence_id = pins.evidence_id
     and t.evidence_sha256 = pins.content_hash and t.route = 'page_text_v1' and t.status = 'ok' and nullif(t.output->>'text', '') is not null)) without_text
   from pins),
 d2 as (select encode(sha256(convert_to(coalesce(string_agg(provider_id||'|'||coalesce(evidence_id::text, '')||'|'||coalesce(content_hash, ''), E'\\n' order by provider_id), ''), 'UTF8')), 'hex') digest,
-  count(*) providers, count(evidence_id) copies from cc)
-select encode(sha256(convert_to('linked:'||d1.digest||E'\\ncentral_term:'||d2.digest, 'UTF8')), 'hex') digest, d1.digest linked_digest, d2.digest central_digest,
-  d1.pins, d1.copies, d1.without_text, d2.providers central_providers, d2.copies central_copies
-from d1, d2`
+  count(*) providers, count(evidence_id) copies from cc),
+d3 as (select encode(sha256(convert_to(coalesce(string_agg(provider_id||'|'||registration||'|'||coalesce(evidence_id::text, '')||'|'||coalesce(content_hash, ''), E'\\n'
+    order by provider_id, registration), ''), 'UTF8')), 'hex') digest, count(*) registrations, count(evidence_id) with_copy, count(distinct evidence_id) copies from fc)
+select encode(sha256(convert_to('linked:'||d1.digest||E'\\ncentral_term:'||d2.digest||E'\\nfee_schedule:'||d3.digest, 'UTF8')), 'hex') digest,
+  d1.digest linked_digest, d2.digest central_digest, d3.digest fee_digest, d1.pins, d1.copies, d1.without_text, d2.providers central_providers, d2.copies central_copies,
+  d3.registrations fee_registrations, d3.with_copy fee_with_copy, d3.copies fee_copies
+from d1, d2, d3`
 /** The central component's rows (whole cohort): each provider's selected copy, or none (a run fault for central_deadline_join). */
 export const centralSql = (p) => `with ${pinsCte(p)},
 ${centralCte(p)}
@@ -273,6 +304,69 @@ export function pdfKeys(live, overlay, prov) {
     if (v !== null && v !== undefined) keys[k] = v
   }
   return { keys, used }
+}
+
+/** fee_schedule_block (release 153): the operation's rule keys (op-fee-schedule-block.ts KEYS, register key names only), read for each registration's
+ *  provider live or drafted, and the page allowance: the burst reader's own setting cloudflare_reader.max_pages (G2; the deployed allowance the history
+ *  harness reads by default, and the allowance today's fee reader reads a schedule PDF with), so a longer document is TRUNCATED, never read in part. */
+export const FEE_KEYS = ['all.cricos_code_patterns', 'fees.schedule_amount_cell_patterns', 'fees.schedule_amount_range', 'fees.schedule_range_patterns',
+  'fees.schedule_amount_marker_patterns', 'fees.schedule_heading_fee_patterns', 'fees.schedule_heading_audience_patterns', 'fees.schedule_period_heading_patterns',
+  'fees.schedule_table_end_patterns', 'fees.schedule_exclude_title_patterns', 'fees.schedule_document_audience_patterns', 'fees.schedule_other_audience_patterns',
+  'fees.period_patterns', 'fees.schedule_block_year_patterns', 'fees.schedule_block_fee_patterns', 'fees.schedule_block_heading_patterns', 'fees.schedule_block_end_patterns',
+  'fees.schedule_inline_amount_patterns', 'fees.schedule_amount_footnote_patterns', 'fees.schedule_bare_amount_patterns', 'fees.schedule_bare_amount_prefix',
+  'fees.schedule_amount_unit_patterns']
+export const FEE_HARNESS_FILE = 'cloudflare/reader-burst/test/c1/pinned-fee-offline.ts'
+export const feeSql = (p) => `with ${pinsCte(p)},
+${feeCte(p)}
+select coalesce(json_agg(json_build_object('provider_id', provider_id, 'registration', registration, 'reg', reg, 'evidence_id', evidence_id, 'evidence_sha256', content_hash,
+  'storage_path', storage_path, 'content_type', mime_type,
+  'keys', json_build_object(${FEE_KEYS.map((k) => { const [f, ...r] = k.split('.'); return `${lit(k)}, security.reader_rule_v1(provider_id, ${lit(f)}, ${lit(r.join('.'))}, null)` }).join(', ')}))
+  order by provider_id, registration), '[]'::json) rows, security.pipeline_num_v1('cloudflare_reader.max_pages', 400)::int max_pages from fc`
+/** One registration's fee keys: each live value, or the provider's (country's, global) draft over it; a NEW key neither carries is read with the value
+ *  today's code holds and the case is marked unregistered (it never qualifies), as the history harness reads it. */
+export function feeKeys(live, overlay, prov) {
+  const keys = {}, used = [], unregistered = []
+  for (const k of FEE_KEYS) {
+    const [f, ...r] = k.split('.'), d = draftFor(overlay, prov, f, r.join('.'))
+    if (d) used.push(d.id)
+    const v = d ? d.value : live?.[k]
+    if (v !== null && v !== undefined) keys[k] = v
+    else if (k in NEW_KEYS_FROM_TODAYS_LITERALS) { keys[k] = NEW_KEYS_FROM_TODAYS_LITERALS[k]; unregistered.push(k) }
+  }
+  return { keys, used, unregistered }
+}
+/** The fee manifest (R133): per case the signed copy hash, the SHA-256 of the source the operation reads (PDF rows or the text), the registration,
+ *  schedule, keys, rules, input and page allowance, and today's reading (the baseline); globally the C1 build, today's reader sources and the Deno digest. */
+export const FEE_SPEC = { harness: 'fee_schedule_block', baselineSources: true, global: ['deno'], identity: ['registration'],
+  pins: ['content_type', 'registration', 'schedule', 'keys', 'rules', 'input', 'max_pages', 'expected'] }
+export const feeSources = (root = process.cwd()) => [...fs.readdirSync(path.resolve(root, 'supabase/functions/fee-schedule-etl')).filter((f) => f.endsWith('.ts'))
+  .map((f) => `supabase/functions/fee-schedule-etl/${f}`), FEE_HARNESS_FILE, 'cloudflare/reader-burst/test/c1/fee-compare.mjs'].sort()
+const feeKey = (c) => `${c.registration}|${c.evidence_id}`
+/** The manifest of one provider's fee cases from the harness rows (a fault row has no case). */
+export function feeManifest(rows, cases, { deno, root } = {}) {
+  if (!isHex64(deno)) throw Error('the Deno digest is required')
+  const by = new Map(cases.map((c) => [feeKey(c), c]))
+  return buildManifest(FEE_SPEC, { build: { ops: opsBuild(root) }, baseline: { reader: 'fee-schedule-etl (cut before Deno.serve)', sources: sourcesBuild(feeSources(root), root) },
+    global: { deno }, entries: rows.map((r) => { const c = by.get(r.key)
+      return { key: r.key, evidence_id: c.evidence_id, evidence_sha256: c.evidence_sha256, text_sha256: r.source_sha256, identity: { registration: c.registration },
+        pins: Object.fromEntries(Object.entries({ content_type: r.content_type, registration: c.reg, schedule: r.schedule, keys: c.keys, rules: { field: 'fees', keys: c.keys },
+          input: r.input, max_pages: c.max_pages, expected: r.today }).map(([k, v]) => [k, pinOf(v)])) } }) })
+}
+/** The runner's Deno: { run(input) → ledger rows, digest }. The digest pins the Deno version, the harness source and the PDF row extractor it imports. */
+export function denoHarness({ root = process.cwd(), bin = process.env.DENO_BIN || 'deno' } = {}) {
+  const version = execFileSync(bin, ['--version'], { encoding: 'utf8' }).split('\n')[0].trim()
+  const file = path.resolve(root, FEE_HARNESS_FILE), src = fs.readFileSync(file)
+  const unpdf = (String(src).match(/from "npm:unpdf@([0-9.]+)"/) ?? [])[1] ?? null
+  const digest = createHash('sha256').update(`${version}\nharness@${createHash('sha256').update(src).digest('hex')}\nunpdf@${unpdf}`).digest('hex')
+  const run = (input) => {
+    const tmp = mkdtempSync(path.join(tmpdir(), 'fee-harness-'))
+    try {
+      const out = execFileSync(bin, ['run', '--quiet', '--no-prompt', '--no-lock', '--node-modules-dir=none', '--allow-read', `--allow-write=${tmp}`, file, tmp],
+        { input: JSON.stringify(input), encoding: 'utf8', maxBuffer: 1 << 30 })  // fixed: output buffer of a hand-started run (a technical value)
+      return out.trim().split('\n').filter(Boolean).map((l) => JSON.parse(l))
+    } finally { rmSync(tmp, { recursive: true, force: true }) }
+  }
+  return { run, digest, version }
 }
 
 /** official_link_identity (COORD-S1 release 152 item 1, option (a)). Cases by rule from the sealed set: each pinned copy of an active course with a page
@@ -500,20 +594,22 @@ export function report(results, pin) {
   const total = Object.fromEntries(classes.map((k) => [k, Object.values(per).reduce((s, x) => s + x[k], 0)]))
   const zero = Object.entries(pin.harnesses ?? {}).filter(([, x]) => !x.count).map(([h]) => h)
   const complete = pin.unwired.length === 0 && pin.unreadable === 0 && !(pin.byte_faults ?? []).length && !(pin.central?.missing ?? []).length && !(pin.link_not_compared ?? []).length
+    && !(pin.fee_schedule?.missing ?? []).length && !(pin.fee_schedule?.faults ?? []).length
   return { format: 'untether-equivalence-report/1', pin: pin.digest, set: pin.set, overlay: pin.overlay, per, total, rows,
     gate_c: { ready_for_review: total.run_fault === 0, complete, unwired: pin.unwired, unwired_reasons: pin.unwired_reasons ?? {}, unreadable_copies: pin.unreadable,
       zero_case_harnesses: zero, unreadable_stored_copies: (pin.byte_faults ?? []).length, central_term_copies_missing: (pin.central?.missing ?? []).length,
-      link_copies_not_compared: (pin.link_not_compared ?? []).length,
+      link_copies_not_compared: (pin.link_not_compared ?? []).length, fee_registrations_without_copy: (pin.fee_schedule?.missing ?? []).length,
+      fee_copies_unreadable: (pin.fee_schedule?.faults ?? []).length,
       note: complete ? 'every harness wired and every copy readable' : 'partial run: unwired harnesses or unreadable copies remain, so gate C cannot pass on this run' } }
 }
 
 export function reportMarkdown(r) {
   const L = ['# Untether-Equivalence difference report (UNTETHER-01 phase 4)', '',
-    `Pin \`${r.pin}\` · set ${r.set.cohort} at ${r.set.cutoff}, digest \`${r.set.digest}\` (${r.set.pins} pins, ${r.set.copies} copies; central term copies ${r.set.central_copies ?? 0} of ${r.set.central_providers ?? 0} providers) · overlay drafts ${r.overlay.ids.join(', ') || 'none'}`, '',
+    `Pin \`${r.pin}\` · set ${r.set.cohort} at ${r.set.cutoff}, digest \`${r.set.digest}\` (${r.set.pins} pins, ${r.set.copies} copies; central term copies ${r.set.central_copies ?? 0} of ${r.set.central_providers ?? 0} providers; fee schedule copies ${r.set.fee_copies ?? 0} for ${r.set.fee_registrations ?? 0} registrations) · overlay drafts ${r.overlay.ids.join(', ') || 'none'}`, '',
     '| Harness | Match | Config gap (a?) | Review (a or b) | Run fault |', '|---|---:|---:|---:|---:|']
   for (const [h, x] of Object.entries(r.per)) L.push(`| ${h} | ${x.match} | ${x.config_gap} | ${x.review} | ${x.run_fault} |`)
   L.push(`| **Total** | ${r.total.match} | ${r.total.config_gap} | ${r.total.review} | ${r.total.run_fault} |`, '',
-    `Gate C: ${r.gate_c.note}. Unwired: ${r.gate_c.unwired.join(', ') || 'none'}. Copies without a page text reading: ${r.gate_c.unreadable_copies}. Stored copies unreadable or not the signed bytes: ${r.gate_c.unreadable_stored_copies ?? 0}. Providers with no central term copy: ${r.gate_c.central_term_copies_missing ?? 0}. Link cases not compared (content type the operation cannot read): ${r.gate_c.link_copies_not_compared ?? 0}.`, '',
+    `Gate C: ${r.gate_c.note}. Unwired: ${r.gate_c.unwired.join(', ') || 'none'}. Copies without a page text reading: ${r.gate_c.unreadable_copies}. Stored copies unreadable or not the signed bytes: ${r.gate_c.unreadable_stored_copies ?? 0}. Providers with no central term copy: ${r.gate_c.central_term_copies_missing ?? 0}. Link cases not compared (content type the operation cannot read): ${r.gate_c.link_copies_not_compared ?? 0}. Fee schedule registrations with no copy by the cutoff: ${r.gate_c.fee_registrations_without_copy ?? 0}. Fee schedule copies the harness cannot read: ${r.gate_c.fee_copies_unreadable ?? 0}.`, '',
     ...r.gate_c.unwired.map((h) => `- ${h}: ${r.gate_c.unwired_reasons?.[h] ?? 'not wired'}`),
     // release 152: zero cases is reported as zero cases, never as proved
     ...(r.gate_c.zero_case_harnesses ?? []).map((h) => `- ${h}: 0 configured cases (wired; nothing compared, so nothing proved)`), '',
@@ -580,10 +676,21 @@ export async function readAll(p, q = query) {
   const cen = await q(centralSql(p))
   const central = { copies: cen.filter((r) => r.evidence_id).map(({ evidence_id, evidence_sha256, storage_path }) => ({ evidence_id, evidence_sha256, storage_path })),
     missing: cen.filter((r) => !r.evidence_id).map((r) => r.provider_id).sort() }
-  for (const id of [...linkUsed, ...pdfUsed]) if (!ids.includes(id)) ids.push(id)
+  // fee_schedule_block (release 153): the third component's rows, each with its registration's keys (drafts applied) and the page allowance
+  const [{ rows: feeRows, max_pages: feeMax }] = await q(feeSql(p)), feeUsed = new Set()
+  const fee = { cases: [], missing: [] }
+  for (const r of feeRows ?? []) {
+    if (!r.evidence_id) { fee.missing.push({ provider_id: r.provider_id, registration: r.registration }); continue }
+    const k = feeKeys(r.keys, overlay, { provider_id: r.provider_id })
+    for (const id of k.used) feeUsed.add(id)
+    fee.cases.push({ provider_id: r.provider_id, registration: r.registration, reg: r.reg, evidence_id: r.evidence_id, evidence_sha256: r.evidence_sha256,
+      storage_path: r.storage_path, content_type: r.content_type, keys: k.keys, unregistered: k.unregistered, max_pages: Number(feeMax) })
+  }
+  for (const id of [...linkUsed, ...pdfUsed, ...feeUsed]) if (!ids.includes(id)) ids.push(id)
   ids.sort((a, b) => a - b)
-  return { bytes, central, link, pdf, set: { cohort: p.cohort, cutoff: p.cutoff, digest: set.digest, pins: Number(set.pins), copies: Number(set.copies),
-      components: { linked: set.linked_digest, central_term: set.central_digest }, central_providers: Number(set.central_providers), central_copies: Number(set.central_copies) },
+  return { bytes, central, link, pdf, fee, set: { cohort: p.cohort, cutoff: p.cutoff, digest: set.digest, pins: Number(set.pins), copies: Number(set.copies),
+      components: { linked: set.linked_digest, central_term: set.central_digest, fee_schedule: set.fee_digest }, central_providers: Number(set.central_providers),
+      central_copies: Number(set.central_copies), fee_registrations: Number(set.fee_registrations ?? 0), fee_copies: Number(set.fee_copies ?? 0) },
     unreadable: Number(set.without_text),
     overlay: { ids, digest: pinOf(overlay.filter((d) => ids.includes(d.id)).map((d) => [d.id, d.scope, d.provider_id, d.country_code, d.field, d.rule_key, d.value])) },
     month: mk, harness }
@@ -669,8 +776,41 @@ async function pdfCases(x, fetchText, reader) {
 let pdfTool = null
 const pdfToolOf = async (given) => given ?? (pdfTool ??= await pdfReader())
 
+/** fee_schedule_block, one provider at a time: each case's checked stored bytes handed to the Deno harness; a copy whose bytes fault has no case (its
+ *  fault is with the other byte faults); a harness fault (format, truncation, differing PDF rows, an error) is a fee fault for that case. */
+async function* feeLedger(read, fetchText, harness) {
+  const byProv = new Map()
+  for (const c of read.fee?.cases ?? []) byProv.set(c.provider_id, [...(byProv.get(c.provider_id) ?? []), c])
+  for (const pr of [...byProv.keys()].sort()) {
+    const cases = byProv.get(pr).sort((a, b) => (feeKey(a) < feeKey(b) ? -1 : 1))
+    const copies = [...new Map(cases.map((c) => [c.evidence_id, { evidence_id: c.evidence_id, evidence_sha256: c.evidence_sha256, storage_path: c.storage_path }])).values()]
+    const got = await fetchText(copies, undefined, { keep: true }), faults = [], feeFaults = [], input = []
+    for (const c of copies) { const b = got.get(c.evidence_id); if (!b || b.fault || !b.bytes) faults.push({ evidence_id: c.evidence_id, refusal: b?.fault ?? 'STORED_COPY_UNREADABLE' }) }
+    const bad = new Set(faults.map((f) => f.evidence_id))
+    for (const c of cases) if (!bad.has(c.evidence_id)) input.push({ key: feeKey(c), evidence_id: c.evidence_id, evidence_sha256: c.evidence_sha256, registration: c.registration,
+      reg: c.reg, keys: c.keys, unregistered: c.unregistered, storage_path: c.storage_path, content_type: c.content_type, bytes_b64: Buffer.from(got.get(c.evidence_id).bytes).toString('base64') })
+    const rows = input.length ? harness.run({ max_pages: cases[0].max_pages, cases: input }) : []
+    const asked = new Set(input.map((x) => x.key)), told = new Set(rows.map((r) => r.key))
+    for (const k of asked) if (!told.has(k)) feeFaults.push({ key: k, evidence_id: k.split('|')[1], registration: k.split('|')[0], refusal: 'FEE_SCHEDULE_HARNESS_ERROR', detail: 'no ledger row' })
+    for (const r of rows.filter((x) => x.fault)) feeFaults.push({ key: r.key, evidence_id: r.evidence_id, registration: r.registration, refusal: r.fault, detail: r.detail ?? null })
+    yield { provider: pr, cases, rows: rows.filter((x) => !x.fault && asked.has(x.key)), faults, feeFaults }
+  }
+}
+const sortedFeeFaults = (f) => [...f].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+const sortedMissing = (m) => [...(m ?? [])].sort((a, b) => (a.provider_id + a.registration < b.provider_id + b.registration ? -1 : 1))
+let feeTool = null
+const feeToolOf = (given) => given ?? (feeTool ??= denoHarness())
+/** One fee ledger row in the report's shape: equal when both reads agree (or both hold), backed when nothing blocks qualification. */
+export function feeRow(pr, r, c) {
+  const refusal = r.answer?.refusal ?? null
+  const dispatched = !(CONFIG_REFUSALS.includes(refusal) || FAULT_REFUSALS.includes(refusal))
+  return { provider_id: pr, evidence_id: r.evidence_id, registration: r.registration, equal: r.qualifying === true && ['EQUAL', 'BOTH_HELD'].includes(r.class),
+    backed: Array.isArray(r.blocks) && r.blocks.length === 0, dispatched, class: r.class, note: (r.blocks ?? []).join(', ') || null,
+    answer: { refusal, detail: r.answer?.detail ?? null }, today: r.outcome_today, c1: r.outcome_c1, deltas: r.deltas, unregistered: c?.unregistered ?? [] }
+}
+
 /** Seal the phase 4 pin from a read (each harness's own manifest inside; a byte harness's manifest per provider). */
-export async function buildPin(read, fetchText = fetchCopies, { pdf: pdfGiven } = {}) {
+export async function buildPin(read, fetchText = fetchCopies, { pdf: pdfGiven, fee: feeGiven } = {}) {
   if (read.month.missing.length) throw Error(`month keys missing: ${read.month.missing.join(', ')}`)
   const manifests = {}, harnesses = {}
   for (const [h, x] of Object.entries(read.harness)) {
@@ -722,10 +862,25 @@ export async function buildPin(read, fetchText = fetchCopies, { pdf: pdfGiven } 
   }
   const pc = Object.values(pdfParts).reduce((s, x) => s + x.count, 0)
   harnesses.pdf_cell_grid = { count: pc, manifest: pc ? pinOf(pdfParts) : null, providers: pdfParts }
+  // fee_schedule_block (release 153): per provider, the Deno harness on the checked bytes, sealed in its R133 manifest with the Deno digest
+  const feeParts = {}, feeFaults = []
+  if ((read.fee?.cases ?? []).length) {
+    const harness = feeToolOf(feeGiven)
+    for await (const b of feeLedger(read, fetchText, harness)) {
+      faults.push(...b.faults); feeFaults.push(...b.feeFaults)
+      if (!b.rows.length) continue
+      manifests[`fee_schedule_block@${b.provider}`] = feeManifest(b.rows, b.cases, { deno: harness.digest })
+      feeParts[b.provider] = { count: b.rows.length, manifest: manifests[`fee_schedule_block@${b.provider}`].digest }
+    }
+  }
+  const fcn = Object.values(feeParts).reduce((s, x) => s + x.count, 0)
+  harnesses.fee_schedule_block = { count: fcn, manifest: fcn ? pinOf(feeParts) : null, providers: feeParts }
   faults.push(...await centralFaults(read, fetchText))
   const pin = seal({ format: PIN_FORMAT, set: read.set, overlay: read.overlay, month_keys: pinOf(read.month.keys), harnesses, unwired: UNWIRED,
     unwired_reasons: UNWIRED_REASONS, unreadable: read.unreadable, byte_faults: sortedFaults(faults),
-    central: { copies: (read.central?.copies ?? []).map((c) => c.evidence_id).sort(), missing: read.central?.missing ?? [] }, link_not_compared: notComparedOf(read) })
+    central: { copies: (read.central?.copies ?? []).map((c) => c.evidence_id).sort(), missing: read.central?.missing ?? [] }, link_not_compared: notComparedOf(read),
+    fee_schedule: { registrations: (read.fee?.cases ?? []).length + (read.fee?.missing ?? []).length, copies: new Set((read.fee?.cases ?? []).map((c) => c.evidence_id)).size,
+      missing: sortedMissing(read.fee?.missing), faults: sortedFeeFaults(feeFaults) } })
   return { pin, manifests }
 }
 
@@ -740,7 +895,7 @@ export function checkPin(pin, read, setDigest) {
   return why
 }
 
-export async function runAll(pin, manifests, read, fetchText = fetchCopies, { pdf: pdfGiven } = {}) {
+export async function runAll(pin, manifests, read, fetchText = fetchCopies, { pdf: pdfGiven, fee: feeGiven } = {}) {
   const results = {}
   for (const [h, x] of Object.entries(read.harness)) {
     if (!x.cases.length) { results[h] = { rows: [] }; continue }
@@ -812,6 +967,30 @@ export async function runAll(pin, manifests, read, fetchText = fetchCopies, { pd
     }
   }
   if (pdfHeld.some((pr) => !pdfNow.includes(pr))) return { notRun: 'pdf_cell_grid: the pin holds providers this read has no cases for' }
+  // fee_schedule_block on the same bytes, each provider behind its own manifest (Deno digest included); the missing registrations and the harness
+  // faults must be the pinned ones, and each is a run fault row (never filled from a newer copy or from the history manifest)
+  results.fee_schedule_block = { rows: [] }
+  const feeHeld = Object.keys(pin.harnesses.fee_schedule_block?.providers ?? {}), feeNow = [], feeFaults = []
+  if ((read.fee?.cases ?? []).length) {
+    const harness = feeToolOf(feeGiven)
+    for await (const b of feeLedger(read, fetchText, harness)) {
+      faults.push(...b.faults); feeFaults.push(...b.feeFaults)
+      if (!b.rows.length) continue
+      feeNow.push(b.provider)
+      if (!feeHeld.includes(b.provider)) return { notRun: `fee_schedule_block: provider ${b.provider} has cases the pin does not hold` }
+      const g = gate(FEE_SPEC, manifests[`fee_schedule_block@${b.provider}`] ?? null, feeManifest(b.rows, b.cases, { deno: harness.digest }))
+      if (!g.ok) return { notRun: `fee_schedule_block (${b.provider}): ${g.reason}`, detail: { missing: g.missing, differs: g.differs } }
+      const by = new Map(b.cases.map((c) => [feeKey(c), c]))
+      results.fee_schedule_block.rows.push(...b.rows.map((r) => feeRow(b.provider, r, by.get(r.key))))
+    }
+  }
+  if (feeHeld.some((pr) => !feeNow.includes(pr))) return { notRun: 'fee_schedule_block: the pin holds providers this read has no cases for' }
+  if (canon(sortedMissing(read.fee?.missing)) !== canon(pin.fee_schedule?.missing ?? [])) return { notRun: 'the registrations with no fee schedule copy differ from the pin' }
+  if (canon(sortedFeeFaults(feeFaults)) !== canon(pin.fee_schedule?.faults ?? [])) return { notRun: 'the fee schedule copies the harness cannot read differ from the pin' }
+  results.fee_schedule_block.rows.push(...sortedMissing(read.fee?.missing).map((m) => ({ provider_id: m.provider_id, registration: m.registration, evidence_id: null, equal: false,
+    backed: false, dispatched: false, answer: { refusal: 'FEE_SCHEDULE_COPY_MISSING' } })),
+    ...sortedFeeFaults(feeFaults).map((f) => ({ evidence_id: f.evidence_id, registration: f.registration, equal: false, backed: false, dispatched: false,
+      answer: { refusal: f.refusal, detail: f.detail } })))
   faults.push(...await centralFaults(read, fetchText))
   if (canon(sortedFaults(faults)) !== canon(pin.byte_faults ?? [])) return { notRun: 'the unreadable stored copies differ from the pin' }
   // a cohort provider whose rule yields no central copy is a run fault for the central join (never filled from an older page)
@@ -845,7 +1024,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const { pin, manifests } = await buildPin(read)
     for (const [h, m] of Object.entries(manifests)) fs.writeFileSync(path.join(a.out, `manifest-${h}.json`), JSON.stringify(m))
     fs.writeFileSync(path.join(a.out, 'PIN.json'), JSON.stringify(pin, null, 1))
-    console.log(JSON.stringify({ pin: pin.digest, set: pin.set, overlay: pin.overlay.ids, harnesses: pin.harnesses, unwired: pin.unwired, unreadable: pin.unreadable }, null, 1))
+    console.log(JSON.stringify({ pin: pin.digest, set: pin.set, overlay: pin.overlay.ids, harnesses: pin.harnesses, unwired: pin.unwired, unreadable: pin.unreadable,
+      byte_faults: Object.fromEntries([...new Set(pin.byte_faults.map((f) => f.refusal))].map((k) => [k, pin.byte_faults.filter((f) => f.refusal === k).length])),
+      byte_fault_copies: pin.byte_faults.map((f) => `${f.evidence_id} ${f.refusal}`), fee_schedule: { registrations: pin.fee_schedule.registrations, copies: pin.fee_schedule.copies,
+        missing: pin.fee_schedule.missing.length, faults: pin.fee_schedule.faults.map((f) => ({ evidence_id: f.evidence_id, refusal: f.refusal })) } }, null, 1))
     process.exit(0)
   }
   if (!a.pin) notRun('run needs --pin <PIN.json>')
