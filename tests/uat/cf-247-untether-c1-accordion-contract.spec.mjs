@@ -2,7 +2,8 @@
 // the accordion operation: every collapsible section of one stored page (<details> panels open or collapsed, ARIA panels hidden or shown, nested ones
 // with their level and parent), with spans that re-slice from the stored page; a section is matched only by its heading, read with the rule keys
 // (all.section_heading_patterns, aer.heading_sections); and today's accordion reader (provider-document-structure.ts) gives the same sections or a
-// classified difference on the same bytes. No heading, word or pattern of a university is in the operation.
+// classified difference on the same bytes. No heading, word or pattern of a university is in the operation. The operation accepts the registered grammar of
+// aer.heading_sections (every registered role in its registered form, sections selected by start, start_prefix and stop only; COORD-S1 release 157).
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import crypto from 'node:crypto'
@@ -92,6 +93,38 @@ test('refusals: a PDF or Markdown copy, a PostgreSQL-only pattern, a heading lin
   for (const type of ['application/pdf', 'text/markdown']) expect((await answer(req(html('collapsed'), HEADING_RULES, { type }))).refusal).toBe('CONTENT_TYPE_UNSUPPORTED')
   expect(await answer(req(html('collapsed'), { 'all.section_heading_patterns': ['[[:space:]]entry'] }))).toMatchObject({ ok: false, refusal: 'RULE_VALUE_INVALID', key: 'all.section_heading_patterns' })
   expect(await answer(req(html('collapsed'), { 'aer.heading_sections': ['Entry requirements'] }))).toMatchObject({ ok: false, refusal: 'RULE_VALUE_INVALID', key: 'aer.heading_sections' })
+})
+// Guards: COORD-S1 release 157 (phase 4 accordion refusal, option (a)): the registered grammar of aer.heading_sections, read from the migrations that register it
+test('release 157: the operation accepts exactly the roles the registered grammar names, in their registered form; selection is unchanged', async () => {
+  const src = fs.readFileSync(`${OPS}/op-accordion.ts`, 'utf8')
+  // the registered roles: the last role check the migrations write into security.reader_rule_check_v1 (v7.2 PR-A A1, then CF-247 s2034)
+  const checks = fs.readdirSync('supabase/migrations').sort().flatMap((f) => [...fs.readFileSync(`supabase/migrations/${f}`, 'utf8')
+    .matchAll(/!~ '\^\((start\|start_prefix\|stop\|[a-z_|:\[\]+-]+)\)\$'/g)].map((m) => m[1]))
+  const last = checks[checks.length - 1].split('|')
+  expect(last).toContain('kind:[a-z_]+')
+  const named = last.filter((r) => r !== 'kind:[a-z_]+')
+  const mod = O.accordion
+  expect([...mod.HEADING_SECTION_ROLES].sort()).toEqual([...named].sort())
+  expect(String(mod.HEADING_SECTION_KIND)).toBe('/^kind:[a-z_]+$/')
+  // the audience values: the registered form the last migration writes into security.aer_heading_section_problem_v1
+  const aud = fs.readdirSync('supabase/migrations').sort().flatMap((f) => [...fs.readFileSync(`supabase/migrations/${f}`, 'utf8')
+    .matchAll(/coalesce\(p->>'audience', ''\) not in \(([^)]*)\)/g)].map((m) => m[1]))
+  expect(mod.HEADING_SECTION_AUDIENCES).toEqual(aud[aud.length - 1].split(',').map((x) => x.trim().replace(/'/g, '')))
+  // every registered role, in its registered form, is accepted; the row roles never change which sections are selected
+  const rows = ['kind:prior_qualification=completion of', 'or=or', 'and=and', 'skip=IELTS', 'audience=per_course', 'max_lines=12', 'international_marker=international students',
+    'domestic_marker=domestic students', 'edition=2027', 'boundaries=unique']
+  for (const r of rows) expect(mod.headingLineProblem(r)).toBeNull()
+  const plain = await answer(req(html('collapsed'), { 'aer.heading_sections': ['start=Entry requirements'] }))
+  const withRows = await answer(req(html('collapsed'), { 'aer.heading_sections': ['start=Entry requirements', ...rows] }))
+  expect(plain.ok).toBe(true)
+  expect(withRows.ok).toBe(true)
+  expect(withRows.result).toEqual(plain.result)
+  // a role the grammar does not name, an empty phrase, or a role outside its registered form is refused for the key
+  for (const bad of ['colour=blue', 'start=', 'audience=everyone', 'boundaries=twice', 'max_lines=many', 'no role here'])
+    expect(await answer(req(html('collapsed'), { 'aer.heading_sections': ['start=Entry requirements', bad] }))).toMatchObject({ ok: false, refusal: 'RULE_VALUE_INVALID', key: 'aer.heading_sections' })
+  // a role is read as the database reads it (lower-cased and trimmed): a start line written with spaces selects the same section
+  expect((await answer(req(html('collapsed'), { 'aer.heading_sections': ['Start = Entry requirements'] }))).result).toEqual(plain.result)
+  expect(src).not.toMatch(/start\|start_prefix\|stop\)=/)
   expect((await answer(req(html('collapsed'), { 'aer.made_up': ['x'] }))).refusal).toBe('RULE_KEY_UNKNOWN')
   expect((await answer(req(html('collapsed'), HEADING_RULES, { field: 'all' }))).refusal).toBe('RULE_FIELD_MISMATCH')
   // another field that reads sections is accepted
@@ -155,8 +188,9 @@ test('the image carries the operation beside the others; the specs build the sam
 })
 
 test('C0: no heading, word or pattern of a university in the operation; the rule keys carry every heading', () => {
-  // the field names (FIELDS) and key names are structural; every other line holds no heading or word a page prints
-  const src = fs.readFileSync(`${OPS}/op-accordion.ts`, 'utf8').split('\n').filter((l) => !/^\s*\/\//.test(l) && !/^export const FIELDS =/.test(l))
+  // the field names (FIELDS), key names and the registered grammar of aer.heading_sections (its role names and audience values, release 157) are
+  // structural; every other line holds no heading or word a page prints
+  const src = fs.readFileSync(`${OPS}/op-accordion.ts`, 'utf8').split('\n').filter((l) => !/^\s*\/\//.test(l) && !/^export const (FIELDS|HEADING_SECTION_ROLES|HEADING_SECTION_AUDIENCES) =/.test(l))
     .join('\n').replace(/"(all|aer)\.[a-z_]+"/g, '"KEY"').replace(/\/\/[^\n]*/g, '')
   for (const w of ['entry requirements', 'english', 'admission', 'how to apply', 'international', 'cricos', 'fees and']) expect(src.toLowerCase(), w).not.toContain(w)
   expect(src).not.toMatch(/https?:\/\//)
