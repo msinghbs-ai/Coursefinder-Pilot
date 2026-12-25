@@ -323,6 +323,20 @@ export function laterBandHolds(after: string, endRx: string | null, self: string
 // "10–90", "58 is not", "58 per cent", "58 and 59", "58 in 2027", "58/90", "58 (applicants", "58, not") is no score: no inference
 export const SCORE_AFTER_NAME = /^(?:\s+(?:[A-Z][A-Za-z]*|i[A-Z]+))*(?:\s+overall(?:\s+band)?(?:\s+(?:minimum|min[.]?))?(?:\s+(?:band\s+)?score)?(?:\s+(?:of|is))?)?\s*:?\s*(?:[0-9]{2,3}|[0-9][.][05])(?![0-9.])(?=\s*(?:$|[.;]|(?:[,(]\s*)?(?:with|overall|minimum|min|[Ll]istening|[Rr]eading|[Ww]riting|[Ss]peaking)(?![A-Za-z])))/
 
+// s2192 (COORD-S1 release 227 §2, Untether-Core; S1-UniAdmit 06:01 P0): one statement that prints two or more different overall scores for its test (a
+// table row with one column per audience or level, "Overall minimum: 6.0 ... Overall minimum: 6.5") says nothing about which one is the course's. The
+// statement is held (AMBIGUOUS_OVERALL) and no proof is recorded: a gap, never the first column. The scores are counted in the forms the reader takes an
+// overall from: a score after "overall" first; only when there is none, a score before it. The same score printed twice ("7.0" and "7") is one score.
+// Structure only: no word list, page, test score or university.
+const OVERALL_AFTER = "overall(?:\\s+band)?(?:\\s+(?:minimum|min[.]?))?(?:\\s+(?:band\\s+)?score)?(?:\\s+(?:of|is))?\\s*:?\\s*" + B
+export function overallScores(statement: string | null | undefined): number[] {
+  const q = String(statement ?? "")
+  let hits = matchAll(q, OVERALL_AFTER, true)
+  if (!hits.length) hits = matchAll(q, B + "\\s*(?:[(]\\s*)?overall", true)
+  return [...new Set(hits.map((x) => num(x[1])))]
+}
+export const ambiguousOverall = (statement: string | null | undefined) => overallScores(statement).length > 1
+
 export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapshot): Record<string, unknown> | null {
   const g = s.ielts_block || {}, groups = g.groups || [], conn = g.conn ?? null, skip = g.skip_rx ?? null, endRx = g.end_rx ?? null
   const lead = g.lead ?? null, owner = g.owner_rx ?? null  // universal English reader: english.score_lead_patterns, english.score_lead_owner_patterns
@@ -383,6 +397,8 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     }
     if (!m) continue
     const overall = num(m[1])
+    // s2192: two different overall scores in the block's own statement hold the page's English read (fail closed): no later statement is taken instead
+    if (ambiguousOverall(win)) return { complete: false, reason: "AMBIGUOUS_OVERALL", overall: null, quote: (leadTxt ?? "") + win, scores: overallScores(win) }
     m = match(win, "(?:no\\s+(?:individual\\s+)?(?:band|sub-?score|component|section|skill|sub-?test)(?:\\s+score)?s?\\s+(?:less|lower|below)(?:\\s+than)?|with\\s+no\\s+band(?:\\s+score)?\\s+below|\\m(?:each|all)\\s+(?:bands?|components?|sub-?tests?|sections?|skills?)(?:\\s+(?:score|at|of|minimum|at\\s+least))*\\s*:?)\\s*" + B + NOT_SUBSET, true)
     if (!m) m = match(win, B + "\\s+in\\s+(?:each|all|every)(?:\\s+(?:four|4))?\\s+(?:bands?|components?|sub-?tests?|sections?|skills?)(?!\\s+of)", true)
     // the forms named by the reader rule english.every_band_patterns ({n} is the score); no row: the forms above only
@@ -429,7 +445,8 @@ const numberRx = (n: number) => { const t = String(n); return t.replace(".", "[.
 export type EnglishChecks = { field: "english"; portable: boolean; why?: string; source: string | null; quote: string | null; overall: number | null; minimum_band: number | null
   components: Record<string, number> | null; year_source: string | null
   checks: { domestic_view: boolean; international_view: boolean; year_not_required: boolean; reporting_year: boolean; source_allowed: boolean; block_incomplete: boolean
-            quote_len: boolean; quote_on_page: boolean; excluded: boolean; band_range: boolean; overall_proved: boolean; minimum_proved: boolean; bands_differ: boolean }; quote_start: number | null }
+            quote_len: boolean; quote_on_page: boolean; excluded: boolean; band_range: boolean; overall_proved: boolean; minimum_proved: boolean; bands_differ: boolean
+            ambiguous_overall?: boolean }; quote_start: number | null }
 export function englishChecks(fields: any, printed: string | null, url: string | null, year: number, s: ProofSnapshot): EnglishChecks | null {
   const e = s.english || {}
   const empty = { domestic_view: false, international_view: false, year_not_required: false, reporting_year: false, source_allowed: false, block_incomplete: false,
@@ -439,9 +456,12 @@ export function englishChecks(fields: any, printed: string | null, url: string |
     const ie = fields?.ielts
     const readerOk = ie && typeof ie === "object" && !Array.isArray(ie) && /^[0-9]([.][05])?$/.test(String(ie.overall ?? "")) && /^[0-9]([.][05])?$/.test(String(ie.lowest_band ?? ""))
       && !Object.values(ie.bands || {}).some((x) => Number(x) !== Number(ie.lowest_band))  // mixed bands are never written as the lowest one
-    const source = block?.complete === true ? "block" : readerOk ? "reader" : (block != null || (ie && typeof ie === "object" && !Array.isArray(ie))) ? "incomplete" : null
+    // s2192: a block held AMBIGUOUS_OVERALL, or a reader quote with two different overall scores, is never proved from the reader's single value
+    const ambiguous = block?.reason === "AMBIGUOUS_OVERALL" || (!!readerOk && ambiguousOverall(ie.quote == null ? null : String(ie.quote)))
+    const source = ambiguous ? "incomplete" : block?.complete === true ? "block" : readerOk ? "reader" : (block != null || (ie && typeof ie === "object" && !Array.isArray(ie))) ? "incomplete" : null
     if (source === null) return null
-    const quote: string | null = source === "block" ? String(block.quote) : source === "reader" ? (ie.quote == null ? null : String(ie.quote)) : (block?.quote ?? ie?.quote ?? null)
+    const quote: string | null = source === "block" ? String(block.quote) : source === "reader" ? (ie.quote == null ? null : String(ie.quote))
+      : ambiguous && block?.reason !== "AMBIGUOUS_OVERALL" ? (ie?.quote ?? null) : (block?.quote ?? ie?.quote ?? null)
     const overall = source === "block" ? Number(block.overall) : source === "reader" ? Number(ie.overall) : null
     const minimum = source === "block" ? Number(block.lowest) : source === "reader" ? Number(ie.lowest_band) : null
     const components = source === "block" ? { listening: block.listening, reading: block.reading, writing: block.writing, speaking: block.speaking }
@@ -462,7 +482,8 @@ export function englishChecks(fields: any, printed: string | null, url: string |
                 block_incomplete: source === "incomplete", quote_len: !!ql && q.length >= Number(ql[0]) && q.length <= Number(ql[1]),
                 quote_on_page: printed != null && printedOn(printed, quote), excluded: quote != null && e.exclude_rx != null && !!test(e.exclude_rx, quote, true),
                 band_range: inRange, overall_proved: overallOk, minimum_proved: minimumOk,
-                bands_differ: e.band_detail === "lowest_only" && components != null && new Set(Object.values(components).map(Number)).size > 1 } }
+                bands_differ: e.band_detail === "lowest_only" && components != null && new Set(Object.values(components).map(Number)).size > 1,
+                ambiguous_overall: ambiguous } }
   } catch (err) {
     return { field: "english", portable: false, why: String((err as Error).message).slice(0, 200), source: null, quote: null, overall: null, minimum_band: null,
       components: null, year_source: null, quote_start: null, checks: empty }
