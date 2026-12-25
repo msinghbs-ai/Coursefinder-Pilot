@@ -10,17 +10,17 @@ const rbi = fs.readFileSync('cloudflare/reader-burst/src/index.ts', 'utf8')
 
 test('gateway lane: pinned model only, prompt by SHA-256, no fallback, deny and zdr, fenced page text, reservation and settle', () => {
   expect(gwi).toContain('if (req.method === "POST" && u.pathname === "/v1/unifinder-author") return authorUnifinder(')
-  expect(gw).toContain('if (input.model !== env.MODEL) return { refused: "MODEL_NOT_ALLOWED" }')
+  expect(gw).toContain('if (input.model !== laneModels(env)[0]) return { refused: "MODEL_NOT_ALLOWED" }')  // release 229 §2: the route's first model (s2195)
   expect(gw).toContain('if ((await sha256Hex(input.prompt)) !== input.prompt_sha256) return { refused: "PROMPT_NOT_ALLOWED" }')
   expect(gw).toContain('if ("models" in input) return { refused: "FALLBACK_NOT_ALLOWED" }')
   expect(gw).toContain('provider: { data_collection: "deny", zdr: true, require_parameters: true, allow_fallbacks: false }')
   expect(gw).toContain('fenceSourceText(stripHiddenContent(p.text))')
   expect(gw).toContain('send("pilot-reserve", { usd: quote.max_cost_usd, daily: Number(env.DAILY_CAP_USD) })')
-  expect(gw).toContain('send("pilot-settle", { usd: cost })')
+  expect(gw).toContain('if (hasBill) await send("pilot-settle", { usd: cost })')
   expect(gw).not.toMatch(/qwen|claude|gpt-|openai\//i)  // no model in code
   // release 215 §6 (fix inside PR I): each refusal names its own check; the upstream status as a number, never the provider's message text
-  expect(gw).toContain('if (!upstream.ok) return json({ error: "UNIFINDER_UPSTREAM_HTTP_" + upstream.status, upstream_status: upstream.status,')
-  expect(gw).toContain('if (data?.model !== env.MODEL) return json({ error: "UNIFINDER_MODEL_UNVERIFIED", ...billed }, 502)')
+  expect(gw).toContain('if (!refusals.length) return json({ error: "UNIFINDER_UPSTREAM_HTTP_" + upstream.status, upstream_status: upstream.status,')
+  expect(gw).toContain('if (data?.model !== model) return json({ error: "UNIFINDER_MODEL_UNVERIFIED", ...billed }, 502)')
   expect(gw).toContain('return json({ error: "UNIFINDER_BILL_MISSING" }, 502)')
   expect(gw).toContain('if (cost > quote.max_cost_usd) return json({ error: "UNIFINDER_BILL_ABOVE_QUOTE", cost }, 502)')
   expect(gw).not.toContain('UNIFINDER_MODEL_OR_BILL_UNVERIFIED')

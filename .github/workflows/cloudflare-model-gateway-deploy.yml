@@ -39,15 +39,37 @@ jobs:
           echo "- Accounts the token reaches: $n (first: $name)" | tee -a "$GITHUB_STEP_SUMMARY"
           if [ "$n" != 1 ] || [ "$name" != "Techm" ]; then echo "::error::HELD:TOKEN_SCOPE: the token must reach the Techm account only"; exit 1; fi
           echo "::add-mask::$id"; echo "id=$id" >> "$GITHUB_OUTPUT"; rm -f /tmp/a.json
+      # release 229 §2 (fix inside PR I): the UniFinder lane's ordered models are the governed route's, read now from security.unifinder_lane_v1()
+      # (read-only); no model is written in the repository for it. A refused lane or an unreadable route deploys with none: the lane then uses the
+      # pinned MODEL alone, as before, and the summary says so.
+      - name: Read the governed UniFinder route (read-only)
+        id: route
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          REF: ${{ vars.SUPABASE_PROJECT_REF }}
+        run: |
+          set -eu
+          models=""
+          if [ -n "${SUPABASE_ACCESS_TOKEN:-}" ] && [ -n "${REF:-}" ]; then
+            jq -n '{query: "select coalesce(string_agg(m.value->>'"'"'model_identifier'"'"', '"'"','"'"' order by m.ord), '"'"''"'"') models from jsonb_array_elements(coalesce(security.unifinder_lane_v1()->'"'"'models'"'"', '"'"'[]'"'"'::jsonb)) with ordinality m(value, ord)", read_only: true}' > "$RUNNER_TEMP/q.json"
+            code=$(curl -sS -o "$RUNNER_TEMP/r.json" -w '%{http_code}' -X POST "https://api.supabase.com/v1/projects/$REF/database/query" \
+              -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data @"$RUNNER_TEMP/q.json") || code=000
+            if [ "$code" -ge 200 ] && [ "$code" -lt 300 ]; then models=$(jq -r '.[0].models // ""' "$RUNNER_TEMP/r.json"); fi
+          fi
+          case "$models" in *[!A-Za-z0-9._/,:-]*) echo "::error::the route's model list holds an unexpected character"; exit 1 ;; esac
+          if [ -n "$models" ]; then echo "- UniFinder route models (in order): $models" | tee -a "$GITHUB_STEP_SUMMARY"
+          else echo "- UniFinder route not readable or refused: the lane uses the pinned MODEL alone" | tee -a "$GITHUB_STEP_SUMMARY"; fi
+          echo "models=$models" >> "$GITHUB_OUTPUT"
       - name: Deploy studysearch-model-gateway
         working-directory: cloudflare/model-gateway
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READER_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ steps.acct.outputs.id }}
           WRANGLER_SEND_METRICS: "false"
+          UNIFINDER_MODELS: ${{ steps.route.outputs.models }}
         run: |
           set -eu
-          npx --yes wrangler@4.161.0 deploy --config wrangler.jsonc 2>&1 | grep -v -i "token" | tail -20
+          npx --yes wrangler@4.161.0 deploy --config wrangler.jsonc ${UNIFINDER_MODELS:+--var "UNIFINDER_MODELS:$UNIFINDER_MODELS"} 2>&1 | grep -v -i "token" | tail -20
       - name: Model key to the Worker (only when the repository secret is present; never printed)
         working-directory: cloudflare/model-gateway
         env:
