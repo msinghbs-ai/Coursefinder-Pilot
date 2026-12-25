@@ -659,7 +659,8 @@ export const harnessField = (h) => HARNESSES[h]?.field ?? BYTE_HARNESSES[h]?.fie
 const PROPOSED = { config_gap: 'a' }
 /** Release 162 item 1: one row per case, matches included, for the run-case table (pipeline.untether_phase4_run_cases): provider, field, harness,
  *  evidence, today's answer (old value) and the operation's (new value), the run's class, the proposed class and the fault reason. The values are page
- *  content, so these rows go to the database only, never into the artifact or the run log. */
+ *  content, so these rows go to the database only, never into the artifact or the run log. Release 206 §2: every row that is not a match carries the
+ *  harness's `proof` (counts, notes and one quoted span; fee rows the course code, both amounts and the typed reason), stored in `detail`. */
 export function caseRows(results) {
   const out = []
   for (const [h, r] of Object.entries(results)) r.rows.forEach((row, i) => {
@@ -667,7 +668,7 @@ export function caseRows(results) {
     out.push({ harness: h, case_no: i, field: harnessField(h), provider_id: row.provider_id ?? null, evidence_id: row.evidence_id ?? null,
       case_key: row.answer?.key ?? row.key ?? row.registration ?? row.intake_id ?? null, old_value: row.today ?? null, new_value: row.c1 ?? null,
       class: k, proposed_class: PROPOSED[k] ?? null, fault_reason: k === 'run_fault' ? refusal : null, refusal, harness_class: row.class ?? null,
-      equal: !!row.equal, backed: row.backed ?? null, resliced: row.resliced ?? null, ...positionShapes(row) })
+      equal: !!row.equal, backed: row.backed ?? null, resliced: row.resliced ?? null, ...positionShapes(row), proof: k === 'match' ? null : (row.proof ?? null) })
   })
   return out
 }
@@ -920,7 +921,19 @@ export function feeRow(pr, r, c) {
   const dispatched = !(CONFIG_REFUSALS.includes(refusal) || FAULT_REFUSALS.includes(refusal))
   return { provider_id: pr, evidence_id: r.evidence_id, registration: r.registration, equal: r.qualifying === true && ['EQUAL', 'BOTH_HELD'].includes(r.class),
     backed: Array.isArray(r.blocks) && r.blocks.length === 0, dispatched, class: r.class, note: (r.blocks ?? []).join(', ') || null,
-    answer: { refusal, detail: r.answer?.detail ?? null }, today: r.outcome_today, c1: r.outcome_c1, deltas: r.deltas, unregistered: c?.unregistered ?? [] }
+    answer: { refusal, detail: r.answer?.detail ?? null }, today: r.outcome_today, c1: r.outcome_c1, deltas: r.deltas, unregistered: c?.unregistered ?? [],
+    ...(r.qualifying === true && r.class === 'EQUAL' ? {} : { proof: feeProof(r) }) }
+}
+/** Release 206 §2 and §5: the proof of a fee row that is not a match: per differing course its code, today's amount, the operation's amount and the typed
+ *  reason (UNCLASSIFIED when none); the blocks that stop qualification; each unbacked value by kind (a row's code and amount, or the year proof); and the
+ *  paths where today's helper port differs (LEGACY_HELPER_DIFFERS, paths only). Database only (the case row's detail). */
+export function feeProof(r) {
+  const unbacked = (Array.isArray(r.answer?.unbacked_values) ? r.answer.unbacked_values : []).map((u) => (u && typeof u === 'object' && 'year_context' in u
+    ? { kind: 'year_proof', lines: String(u.year_context ?? '').split('\n').length } : { kind: 'row', course_code: u?.code ?? null, amount: u?.amount ?? null }))
+  return { harness: FEE_SPEC.harness, class: r.class ?? null, blocks: Array.isArray(r.blocks) ? r.blocks : [],
+    rows_read: { today: Array.isArray(r.today?.rows) ? r.today.rows.length : null, c1: Array.isArray(r.answer?.rows) ? r.answer.rows.length : null },
+    courses: (Array.isArray(r.deltas) ? r.deltas : []).slice(0, 50).map((d) => ({ course_code: d.code ?? null, old_amount: d.today ?? null, new_amount: d.c1 ?? null, reason: d.class ?? 'UNCLASSIFIED' })),
+    unbacked, helper_paths: (Array.isArray(r.diff) ? r.diff : []).map((d) => d.path).slice(0, 20) }
 }
 
 /** Seal the phase 4 pin from a read (each harness's own manifest inside; a byte harness's manifest per provider). */

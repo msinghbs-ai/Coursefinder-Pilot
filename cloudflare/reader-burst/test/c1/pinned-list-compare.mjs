@@ -24,7 +24,7 @@ import fs from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { loadOps } from './fee-compare.mjs'
 import { loadToday } from './list-corpus.mjs'
-import { sha, canon, evidenceHashProblems, fixtureDigest, caseEntry, buildManifest, opsBuild, sourcesBuild, gate, notRun, cliPin } from './pinned-manifest.mjs'
+import { sha, canon, evidenceHashProblems, fixtureDigest, caseEntry, buildManifest, opsBuild, sourcesBuild, gate, notRun, cliPin, quoteOf } from './pinned-manifest.mjs'
 
 const NEED = ['evidence_id', 'evidence_sha256', 'text', 'content_type', 'keys']
 export const BASELINE = 'catalogue.ts awardSections; band-list wording of security.ielts_named_block_v1 and security.english_test_named_block_v1'
@@ -81,22 +81,43 @@ export async function pinManifest(cases, { T, root } = {}) {
           rules, input, expected: baselineOf(T, c) } }) }) })
 }
 
-/** catalogue.ts's coded list awards against the C1 items. */
+/** Release 206 §3 (S1-Acceptance finding B): the block catalogue.ts took each coded award from, by its key, as awardSections keeps it (its own block
+ *  rule: a table row or list item whose words print a code, the name before the first code at least 6 characters, the first block per code kept).
+ *  A tag map of fewer than two awards means today read the page by headings, so no award of it is a list read. */
+export function todayAwardBlocks(T, html) {
+  const m = html.match(/<main[\s\S]*?<\/main>/i), main = m && m[0].length > 400 ? m[0] : html
+  const tags = new Map()
+  for (const b of main.matchAll(/<(tr|li)\b[\s\S]*?<\/\1>/gi)) {
+    const text = fold(T.htmlToText(b[0])), codes = [...new Set([...text.matchAll(new RegExp(CODE.source, 'g'))].map((x) => x[1]))]
+    if (!codes.length) continue
+    const name = text.slice(0, text.indexOf(codes[0])).replace(/[\s(\[–—:-]+$/, '').trim().split(/\s{2,}|\|/).pop().trim()
+    if (name.length < 6) continue
+    if (!tags.has(codes[0])) tags.set(codes[0], b[1].toLowerCase())
+  }
+  return tags.size < 2 ? new Map() : tags
+}
+
+/** catalogue.ts's coded list awards against the C1 items. Only an award today took from a list item is a list read (release 206 §3: an award today
+ *  took from a table row is not compared with a list item that prints the same code); it is equal when any C1 item printing its code carries its
+ *  name before the code and its value words after it. */
 export function compareAwards(T, c, lists) {
   if (c.content_type !== 'text/html') return { checked: 0, diffs: [] }
   const items = lists.filter((l) => l.kind === 'markup').flatMap((l) => l.items.map((it) => ({ ...it, words: fold(T.htmlToText(it.text + (it.tail_text ? ' ' + it.tail_text : ''))) })))
-  const liTexts = [...masked(c.text).matchAll(/<li\b[\s\S]*?<\/li>/gi)].map((m) => fold(T.htmlToText(m[0])))
+  const from = todayAwardBlocks(T, c.text)
   let checked = 0
   const diffs = []
   for (const a of T.awardSections(c.text, c.base_url ?? 'https://example.invalid/')) {
     const code = a.codes?.[0]
-    if (!code || !CODE.test(code) || !liTexts.some((t) => t.includes(code))) continue  // a table row, a heading or a label: not a list read
+    if (!code || !CODE.test(code) || from.get(a.key) !== 'li') continue  // a table row, a heading or a label: not a list read
     checked++
-    const it = items.find((x) => x.words.includes(code))
-    if (!it) { diffs.push({ code, cls: null, why: 'no C1 item prints the code' }); continue }
-    const before = it.words.slice(0, it.words.indexOf(code)), after = it.words.slice(it.words.indexOf(a.codes[a.codes.length - 1]) + a.codes[a.codes.length - 1].length)
-    if (before.includes(a.name) && fold(after.replace(/^[\s)\]:,–—-]+/, '')).startsWith(fold(a.value_text))) continue
-    diffs.push({ code, cls: it.level > 1 ? 'a' : null, why: it.level > 1 ? 'nested_item_today_merged' : `award "${a.name.slice(0, 60)}" is not this item's words` })
+    const last = a.codes[a.codes.length - 1]
+    const fits = (it) => it.words.slice(0, it.words.indexOf(code)).includes(a.name)
+      && fold(it.words.slice(it.words.indexOf(last) + last.length).replace(/^[\s)\]:,–—-]+/, '')).startsWith(fold(a.value_text))
+    const printing = items.filter((x) => x.words.includes(code))
+    if (!printing.length) { diffs.push({ code, cls: null, why: 'no C1 item prints the code' }); continue }
+    if (printing.some(fits)) continue
+    const it = printing[0]
+    diffs.push({ code, cls: it.level > 1 ? 'a' : null, why: it.level > 1 ? 'nested_item_today_merged' : `award "${a.name.slice(0, 60)}" is not this item's words`, span: it.span ?? null })
   }
   return { checked, diffs }
 }
@@ -119,6 +140,16 @@ export function compareBands(T, c, lists) {
   return { checked, diffs }
 }
 
+/** Release 206 §2: the proof of a list row that is not a match: how many awards or band runs differ, each kind of note (award words, nested item,
+ *  band run) with its count, and one quoted item of the new reading (the first differing award's C1 item, else the first item it read). */
+export function listProof(diffs, a) {
+  const notes = {}
+  for (const d of diffs) { const k = d.cls === 'a' ? 'nested' : /^award /.test(d.why) ? 'award_words' : /no C1 item/.test(d.why) ? 'no_item' : 'band_run'; notes[k] = (notes[k] ?? 0) + 1 }
+  const spans = new Map((a.spans ?? []).map((s) => [s.id, s]))
+  const first = diffs.find((d) => d.span && spans.has(d.span))?.span ?? (a.result?.lists ?? []).flatMap((l) => l.items.map((x) => x.span)).find((id) => spans.has(id))
+  return { harness: 'list', differing_items: diffs.length, notes, unbacked: Array.isArray(a.unbacked_values) ? a.unbacked_values.length : null, quote: quoteOf(spans.get(first)) }
+}
+
 /** `pinned` is the whole manifest (pinManifest); a null pin, an incomplete manifest or a fixture that differs from it is NOT_RUN (status 2). */
 export async function runLedger(cases, { O, T, pinned = null, root } = {}) {
   if (pinned === null || pinned === undefined) return notRun('unpinned run: a complete pinned manifest is required (the pin is null)')
@@ -136,7 +167,7 @@ export async function runLedger(cases, { O, T, pinned = null, root } = {}) {
     const a = await O.ops.runOp({ op: 'list', op_version: 1, job_id: 'pinned-comparison', item_id: c.evidence_id,
       evidence: { evidence_id: c.evidence_id, sha256: sha(c.text), content_type: c.content_type, text: c.text }, rules, rule_digest: sha(O.contract.canonicalJson(rules)), input },
       { build, maxBytes: 1 << 26, maxPages: 1 })
-    let equal = false, cls = null, note = a.refusal ?? 'not dispatched', backed = false, resliced = false, regexOnly = false, awards = null, bands = null, central = null
+    let equal = false, cls = null, note = a.refusal ?? 'not dispatched', backed = false, resliced = false, regexOnly = false, awards = null, bands = null, central = null, proof = null
     if (a.ok === true) {
       backed = Array.isArray(a.unbacked_values) && a.unbacked_values.length === 0
       const src = c.content_type === 'text/html' ? masked(c.text) : c.text
@@ -149,6 +180,7 @@ export async function runLedger(cases, { O, T, pinned = null, root } = {}) {
       equal = diffs.length === 0
       cls = !equal && diffs.every((d) => d.cls === 'a') ? 'a' : null
       note = equal ? null : [...new Set(diffs.map((d) => d.why))].join(',')
+      if (!equal || !backed || !resliced) proof = listProof(diffs, a)
       if (c.site_host) {
         const links = a.result.lists.flatMap((l) => l.items.flatMap((it) => (it.links ?? []).map((k) => { try { return { url: new URL(k.href, c.base_url ?? `https://${c.site_host}/`).href, title: k.text } } catch { return null } }))).filter(Boolean)
         central = T.centralCandidates(links, c.site_host).map((x) => [x.kind, x.url, x.score])
@@ -157,7 +189,7 @@ export async function runLedger(cases, { O, T, pinned = null, root } = {}) {
     if (!(equal || cls) || !backed || !resliced) failures++
     rows.push({ op: 'list', evidence_id: c.evidence_id, evidence_sha256: c.evidence_sha256, sha256: sha(c.text), manifest: pinned.digest, baseline_reader: BASELINE,
       baseline_output_digest: sha(canon([awards, bands])), c1_output_digest: a.ok === true ? sha(canon(a.result.lists.map((l) => [l.kind, l.heading, l.items.map((x) => [x.text, x.level, x.parent, (x.parts ?? []).map((p) => p.text)])]))) : null,
-      equal, class: cls, note, backed, resliced, reslice_regex_only: regexOnly, case_set: set.digest, awards_checked: awards?.checked ?? null, band_runs_checked: bands?.checked ?? null, central_candidates: central,
+      equal, class: cls, note, proof, backed, resliced, reslice_regex_only: regexOnly, case_set: set.digest, awards_checked: awards?.checked ?? null, band_runs_checked: bands?.checked ?? null, central_candidates: central,
       answer: { ok: a.ok === true, refusal: a.refusal ?? null, key: a.key ?? null, lists: a.result?.lists?.length ?? null, matched: a.result?.matched ?? null, complete: a.result?.complete ?? null, unbacked_values: a.unbacked_values ?? null } })
   }
   return { ok: failures === 0, status: failures ? 1 : 0, rows, set, manifest: pinned.digest }

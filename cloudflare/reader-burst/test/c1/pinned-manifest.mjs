@@ -21,6 +21,11 @@ export const sha = (b) => crypto.createHash('sha256').update(b).digest('hex')
 export const canon = (v) => Array.isArray(v) ? '[' + v.map(canon).join(',') + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}' : JSON.stringify(v ?? null)
 /** The digest of one pinned value (null, a string, a list or an object; canonical, so key order never matters). */
 export const pinOf = (v) => sha(canon(v ?? null))
+/** COORD-S1 release 206 §2 (gate C proof): one quoted span of the new reading, at most PROOF_QUOTE_MAX characters, with its offset in the stored copy
+ *  and its span id. It goes into the case row's `detail` (database only), never into the public report or the run log. */
+export const PROOF_QUOTE_MAX = 200  // fixed: the quote length release 206 §2 sets for the gate C proof
+export const quoteOf = (span) => (span && typeof span.text === 'string' ? { text: span.text.slice(0, PROOF_QUOTE_MAX), truncated: span.text.length > PROOF_QUOTE_MAX,
+  offset: Number.isInteger(span.start) ? span.start : null, row: Number.isInteger(span.row) ? span.row : null, span: span.id ?? null } : null)
 export const isHex64 = (v) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v)
 const present = (v) => v !== undefined && v !== null && String(v).trim() !== ''
 

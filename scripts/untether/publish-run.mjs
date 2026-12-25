@@ -30,7 +30,20 @@ export function storeRow(x) {
     class: x.class, proposed_class: x.proposed_class ?? null, fault_reason: x.fault_reason ?? null,
     detail: { refusal: x.refusal ?? null, harness_class: x.harness_class ?? null, equal: !!x.equal, backed: x.backed ?? null, resliced: x.resliced ?? null,
       shapes: x.shapes && typeof x.shapes === 'object' ? Object.fromEntries(Object.entries(x.shapes).filter(([k, n]) => /^[a-z_+]{1,40}$/.test(k) && Number.isInteger(n))) : null,
-      rows_compared: Number.isInteger(x.rows_compared) ? x.rows_compared : null } }  // release 202 §2: shape names and counts only
+      rows_compared: Number.isInteger(x.rows_compared) ? x.rows_compared : null,  // release 202 §2: shape names and counts only
+      proof: proofOf(x.proof) } }  // release 206 §2: the gate C proof (database only: never in the report, the summary or the run log)
+}
+const PROOF_TEXT = 200, PROOF_LIST = 50, PROOF_DEPTH = 4  // fixed: bounds of the stored proof (release 206 §2 quote length; a row stays small)
+/** The proof as stored: plain JSON only, each string at most PROOF_TEXT characters, each list at most PROOF_LIST entries, PROOF_DEPTH levels deep. */
+export function proofOf(v, depth = 0) {
+  if (v === null || v === undefined) return null
+  if (typeof v === 'string') return v.slice(0, PROOF_TEXT)
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null
+  if (typeof v === 'boolean') return v
+  if (depth >= PROOF_DEPTH) return null
+  if (Array.isArray(v)) return v.slice(0, PROOF_LIST).map((x) => proofOf(x, depth + 1))
+  if (typeof v === 'object') return Object.fromEntries(Object.entries(v).filter(([k]) => /^[a-z_0-9]{1,40}$/.test(k)).map(([k, x]) => [k, proofOf(x, depth + 1)]))
+  return null
 }
 export function chunks(rows, n = CHUNK) { const out = []; for (let i = 0; i < rows.length; i += n) out.push(rows.slice(i, i + n)); return out }
 /** The store call for one chunk: the rows travel as one dollar-quoted JSON literal under a tag the JSON cannot contain. */
