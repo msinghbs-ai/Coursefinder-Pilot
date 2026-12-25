@@ -5,7 +5,7 @@
 --       are meant to show for the revision's course: the course's two payloads (security.c23_course_payloads_v1, read once by course code) both
 --       serve that course (condition 1: a code held by more than one course, or a payload carrying another code, holds it as ambiguous_code), every
 --       active intake row starting on or after today (the platform time zone, setting portal.default_timezone) reads `showing` through
---       security.c23_row_readback_v1 and no intake a consumer lists lacks an active row, and the course's headline fee (its newest active fee row,
+--       security.c23_row_readback_v1 and no intake a consumer lists lacks an active row (a month-only intake: an active row with no date and its label), and the course's headline fee (its newest active fee row,
 --       checked as security.fee_readback_v2 checks it under the T18 headline rule) reads `showing`. A course with no future intake, or no active
 --       fee, passes that part only when neither payload shows one. Older fee rows and past intakes are not required (release 210 §1).
 --       Otherwise the revision stays pending and is listed in pipeline.refresh_revision_holds with the class and reason that held it.
@@ -86,7 +86,10 @@ begin
   select count(*) into v_unbacked
     from jsonb_array_elements(case when jsonb_typeof(w #> '{item,intakes}') = 'array' then w #> '{item,intakes}' else '[]'::jsonb end
                               || case when jsonb_typeof(z #> '{item,intakes}') = 'array' then z #> '{item,intakes}' else '[]'::jsonb end) t
-   where not exists (select 1 from catalogue.course_intakes i where i.course_id = p_course and i.status = 'active' and i.start_date::text = t ->> 'start_date');
+   where not exists (select 1 from catalogue.course_intakes i where i.course_id = p_course and i.status = 'active'
+                       and ((t ->> 'start_date') is not null and i.start_date::text = t ->> 'start_date'
+                            -- a month-only intake (no day is inferred, Rule B) is shown by its label and backed by an active row with no date and that label
+                            or (t ->> 'start_date') is null and i.start_date is null and lower(btrim(i.intake_label)) = lower(btrim(coalesce(t ->> 'label', '')))));
   -- (ii) the headline fee: the newest active fee row, checked on the same two payloads as fee_readback_v2 checks it (T18 headline rule)
   select * into v_fee from catalogue.course_fees f where f.course_id = p_course and f.status = 'active' order by f.fee_year desc nulls last, f.updated_at desc nulls last, f.id limit 1;
   if v_fee.id is null then
