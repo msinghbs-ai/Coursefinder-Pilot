@@ -637,14 +637,19 @@ export function report(results, pin) {
   }
   const total = Object.fromEntries(classes.map((k) => [k, Object.values(per).reduce((s, x) => s + x[k], 0)]))
   const zero = Object.entries(pin.harnesses ?? {}).filter(([, x]) => !x.count).map(([h]) => h)
-  const complete = pin.unwired.length === 0 && pin.unreadable === 0 && !(pin.byte_faults ?? []).length && !(pin.central?.missing ?? []).length && !(pin.link_not_compared ?? []).length
+  // release 202 §3: copies without a page text reading are outside gate C (release 187 §8); gate C is stated on the in-scope copies, and the
+  // out-of-scope count is listed beside it. `complete` still says whether the whole pinned set was compared.
+  const inScope = pin.unwired.length === 0 && !(pin.byte_faults ?? []).length && !(pin.central?.missing ?? []).length && !(pin.link_not_compared ?? []).length
     && !(pin.fee_schedule?.missing ?? []).length && !(pin.fee_schedule?.faults ?? []).length
+  const complete = inScope && pin.unreadable === 0
   return { format: 'untether-equivalence-report/1', pin: pin.digest, set: pin.set, overlay: pin.overlay, per, total, rows, reslice_regex_only: regexOnly,
-    gate_c: { ready_for_review: total.run_fault === 0, complete, unwired: pin.unwired, unwired_reasons: pin.unwired_reasons ?? {}, unreadable_copies: pin.unreadable,
+    gate_c: { ready_for_review: total.run_fault === 0, complete, in_scope_complete: inScope, out_of_scope_copies: pin.unreadable, unwired: pin.unwired, unwired_reasons: pin.unwired_reasons ?? {}, unreadable_copies: pin.unreadable,
       zero_case_harnesses: zero, unreadable_stored_copies: (pin.byte_faults ?? []).length, central_term_copies_missing: (pin.central?.missing ?? []).length,
       link_copies_not_compared: (pin.link_not_compared ?? []).length, fee_registrations_without_copy: (pin.fee_schedule?.missing ?? []).length,
       fee_copies_unreadable: (pin.fee_schedule?.faults ?? []).length,
-      note: complete ? 'every harness wired and every copy readable' : 'partial run: unwired harnesses or unreadable copies remain, so gate C cannot pass on this run' } }
+      note: complete ? 'every harness wired and every copy readable'
+        : inScope ? `complete on the in-scope copies: every harness wired and every in-scope copy readable; ${pin.unreadable} copies without a page text reading are outside gate C (release 187 §8)`
+        : 'partial run: unwired harnesses or unreadable in-scope copies remain, so gate C cannot pass on this run' } }
 }
 
 /** COORD-S1 release 162 item 1: the field each harness is dispatched for (the link operation is dispatched for 'all'). */
@@ -662,9 +667,18 @@ export function caseRows(results) {
     out.push({ harness: h, case_no: i, field: harnessField(h), provider_id: row.provider_id ?? null, evidence_id: row.evidence_id ?? null,
       case_key: row.answer?.key ?? row.key ?? row.registration ?? row.intake_id ?? null, old_value: row.today ?? null, new_value: row.c1 ?? null,
       class: k, proposed_class: PROPOSED[k] ?? null, fault_reason: k === 'run_fault' ? refusal : null, refusal, harness_class: row.class ?? null,
-      equal: !!row.equal, backed: row.backed ?? null, resliced: row.resliced ?? null })
+      equal: !!row.equal, backed: row.backed ?? null, resliced: row.resliced ?? null, ...positionShapes(row) })
   })
   return out
+}
+
+/** Release 202 §2: the shape of a row's difference, stored with its case row so a reviewer can class it without the artifact: how many compared
+ *  positions differ in each part (`label`, `board`, `board+label`, `grade`, `only_today`, `only_c1`, ...) and how many were compared. Shape names and
+ *  counts only: no page text, value or address. */
+export function positionShapes(row) {
+  const shapes = {}
+  for (const m of String(row.note ?? '').matchAll(/\[([a-z_+]+)\]/g)) shapes[m[1]] = (shapes[m[1]] ?? 0) + 1
+  return { shapes: Object.keys(shapes).length ? shapes : null, rows_compared: Number.isInteger(row.rows_compared) ? row.rows_compared : null }
 }
 
 /** A note with what it quotes and its numbers taken out (a heading, an amount or a date is page content; the run log is public). */
@@ -707,7 +721,7 @@ export function reportMarkdown(r) {
     '| Harness | Match | Config gap (a?) | Review (a or b) | Run fault |', '|---|---:|---:|---:|---:|']
   for (const [h, x] of Object.entries(r.per)) L.push(`| ${h} | ${x.match} | ${x.config_gap} | ${x.review} | ${x.run_fault} |`)
   L.push(`| **Total** | ${r.total.match} | ${r.total.config_gap} | ${r.total.review} | ${r.total.run_fault} |`, '',
-    `Gate C: ${r.gate_c.note}. Unwired: ${r.gate_c.unwired.join(', ') || 'none'}. Copies without a page text reading: ${r.gate_c.unreadable_copies}. Stored copies unreadable or not the signed bytes: ${r.gate_c.unreadable_stored_copies ?? 0}. Providers with no central term copy: ${r.gate_c.central_term_copies_missing ?? 0}. Link cases not compared (content type the operation cannot read): ${r.gate_c.link_copies_not_compared ?? 0}. Fee schedule registrations with no copy by the cutoff: ${r.gate_c.fee_registrations_without_copy ?? 0}. Fee schedule copies the harness cannot read: ${r.gate_c.fee_copies_unreadable ?? 0}.`, '',
+    `Gate C: ${r.gate_c.note}. Unwired: ${r.gate_c.unwired.join(', ') || 'none'}. Copies without a page text reading (outside gate C, release 187 §8): ${r.gate_c.unreadable_copies}. Stored copies unreadable or not the signed bytes: ${r.gate_c.unreadable_stored_copies ?? 0}. Providers with no central term copy: ${r.gate_c.central_term_copies_missing ?? 0}. Link cases not compared (content type the operation cannot read): ${r.gate_c.link_copies_not_compared ?? 0}. Fee schedule registrations with no copy by the cutoff: ${r.gate_c.fee_registrations_without_copy ?? 0}. Fee schedule copies the harness cannot read: ${r.gate_c.fee_copies_unreadable ?? 0}.`, '',
     ...r.gate_c.unwired.map((h) => `- ${h}: ${r.gate_c.unwired_reasons?.[h] ?? 'not wired'}`),
     // release 152: zero cases is reported as zero cases, never as proved
     ...(r.gate_c.zero_case_harnesses ?? []).map((h) => `- ${h}: 0 configured cases (wired; nothing compared, so nothing proved)`), '',
