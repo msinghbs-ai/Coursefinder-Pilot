@@ -18,6 +18,13 @@ test('gateway lane: pinned model only, prompt by SHA-256, no fallback, deny and 
   expect(gw).toContain('send("pilot-reserve", { usd: quote.max_cost_usd, daily: Number(env.DAILY_CAP_USD) })')
   expect(gw).toContain('send("pilot-settle", { usd: cost })')
   expect(gw).not.toMatch(/qwen|claude|gpt-|openai\//i)  // no model in code
+  // release 215 §6 (fix inside PR I): each refusal names its own check; the upstream status as a number, never the provider's message text
+  expect(gw).toContain('if (!upstream.ok) return json({ error: "UNIFINDER_UPSTREAM_HTTP_" + upstream.status, upstream_status: upstream.status,')
+  expect(gw).toContain('if (data?.model !== env.MODEL) return json({ error: "UNIFINDER_MODEL_UNVERIFIED", ...billed }, 502)')
+  expect(gw).toContain('return json({ error: "UNIFINDER_BILL_MISSING" }, 502)')
+  expect(gw).toContain('if (cost > quote.max_cost_usd) return json({ error: "UNIFINDER_BILL_ABOVE_QUOTE", cost }, 502)')
+  expect(gw).not.toContain('UNIFINDER_MODEL_OR_BILL_UNVERIFIED')
+  expect(gw).not.toMatch(/error\?\.message|data\.error\.message/)
 })
 
 test('reader route: stored texts and lane from the signed settings, over the service binding only', () => {
