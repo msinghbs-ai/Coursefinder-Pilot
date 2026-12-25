@@ -42,28 +42,14 @@ select fx.is('T14.1 it is withdrawn', fx.withdraw('c1', fx.d(8, 30)), 'withdrawn
 select fx.is('T14.1 the two sessions stay', fx.starts('c1'), '03-01, 07-12');
 select fx.d74('p1', 'j1');
 select fx.is('T14.2 D74 reads the same copy again: it does not come back', fx.starts('c1'), '03-01, 07-12');
-\if :scoped
-  select fx.is('T14.3 Admit now reads it again: it does not come back either', fx.now('j1'), '{"unchanged": 2, "held:withdrawn_from_this_copy": 1}');
-\else
-  -- GAP on main, reported to S1-Build (proposed-sql/t14-admit-now-campus-and-withdrawn-dates.sql)
-  select fx.is('T14.3 GAP: Admit now writes it again from the copy it was withdrawn from', fx.now('j1'), '{"admitted": 1, "unchanged": 2}');
-  select fx.is('T14.3 GAP: for the whole course', fx.starts('c1'), '03-01, 07-12, 08-30');
-  select fx.withdraw('c1', fx.d(8, 30));
-\endif
+select fx.is('T14.3 Admit now reads it again: it does not come back either', fx.now('j1'), '{"unchanged": 2, "held:withdrawn_from_this_copy": 1}');
 select fx.is('T14.3 the two sessions stay', fx.starts('c1'), '03-01, 07-12');
 
 -- a newer copy, read well: the third start names a partner campus the university's list does not have
 select fx.reads('p1', 'j2', 'c1', 'c1-b', jsonb_build_array(fx.start('August', fx.d(8, 30), 'Partner Abroad')));
 select fx.is('T14.4 D74 cannot place the campus: nothing new', fx.d74('p1', 'j2'), '0');
 select fx.is('T14.4 with its own reason', (select string_agg(distinct d.reason, ', ') from pipeline.d74_row_dispositions d where d.evidence_id = fx.id('c1-b') and d.proposed_value->>'start_date' = fx.d(8, 30)::text), 'CAMPUS_UNPROVED');
-\if :scoped
-  select fx.is('T14.5 nor can Admit now', fx.now('j2'), '{"unchanged": 2, "held:campus_unproved": 1}');
-\else
-  -- GAP on main: a campus it cannot place is dropped, and the date is offered for the whole course; only the withdrawn row with the same key stops it here
-  select fx.fee_course('p1', 'c2'), fx.reads('p1', 'j3', 'c2', 'c2-a', jsonb_build_array(fx.start('August', fx.d(8, 30), 'Partner Abroad')));
-  select fx.is('T14.5 GAP: on a course with no such history Admit now writes the partner''s date', fx.now('j3'), '{"admitted": 3}');
-  select fx.is('T14.5 GAP: for the whole course', fx.starts('c2'), '03-01, 07-12, 08-30');
-\endif
+select fx.is('T14.5 nor can Admit now', fx.now('j2'), '{"unchanged": 2, "held:campus_unproved": 1}');
 select fx.is('T14.5 the two sessions stay', fx.starts('c1'), '03-01, 07-12');
 
 -- a campus the list does have, printed by its short name
@@ -73,23 +59,11 @@ select fx.d74('p1', 'j4');
 select fx.is('T14.6 D74 keeps the date with its campus', fx.starts('c3'), '03-01, 07-12, 09-20 Fixture University - North Campus');
 select fx.fee_course('p1', 'c4'), fx.reads('p1', 'j5', 'c4', 'c4-a', jsonb_build_array(fx.start('September', fx.d(9, 20), 'North Campus')));
 select fx.now('j5');
-\if :scoped
-  select fx.is('T14.6 so does Admit now', fx.starts('c4'), '03-01, 07-12, 09-20 Fixture University - North Campus');
-\else
-  select fx.is('T14.6 GAP: Admit now loses the campus', fx.starts('c4'), '03-01, 07-12, 09-20');
-\endif
-
+select fx.is('T14.6 so does Admit now', fx.starts('c4'), '03-01, 07-12, 09-20 Fixture University - North Campus');
 -- a later page prints the withdrawn date as a session for everyone: a new copy may prove it
 select fx.reads('p1', 'j6', 'c1', 'c1-c', jsonb_build_array(fx.start('Session 3', fx.d(8, 30))));
-\if :scoped
-  select fx.is('T14.7 a new copy that prints it for everyone brings it back', fx.now('j6'), '{"admitted": 1, "unchanged": 2}');
-  select fx.is('T14.7 beside the two sessions', fx.starts('c1'), '03-01, 07-12, 08-30');
-\else
-  -- GAP on main, follows from T14.3: the wrong row Admit now wrote and lost holds the key, so its own later, proper reading is refused, with no specific reason
-  select fx.is('T14.7 GAP: a new copy cannot bring it back once Admit now''s own row was withdrawn', fx.now('j6'), '{"unchanged": 2, "held:refused_by_lock_fence_or_existing": 1}');
-  select fx.is('T14.7 the two sessions stay', fx.starts('c1'), '03-01, 07-12');
-\endif
-
+select fx.is('T14.7 a new copy that prints it for everyone brings it back', fx.now('j6'), '{"admitted": 1, "unchanged": 2}');
+select fx.is('T14.7 beside the two sessions', fx.starts('c1'), '03-01, 07-12, 08-30');
 -- the same for a fee: withdrawn because the page's amount was misread, then the very same copy is read again
 create function fx.fee_out(k text) returns text language sql as $$
   select coalesce(security.value_withdraw_v1('catalogue.course_fees', array[(select id from catalogue.course_fees where course_id = fx.id(k) and status = 'active')], 'the page was misread', 'fixture')#>>'{rows,0,why}', 'withdrawn') $$;
@@ -103,12 +77,7 @@ select fx.fee_course('p1', 'f1'), fx.fee_course('p1', 'f2'), fx.fee_reads('n1', 
 select security.reader_job_admit_fees_v1(fx.id('n1')), fx.fee_write('p1', 'n2');
 select fx.is('T14.8 a fee is withdrawn, after Admit now and after D74', fx.fee_out('f1') || ' ' || fx.fee_out('f2'), 'withdrawn withdrawn');
 select security.reader_job_admit_fees_v1(fx.id('n1')), fx.fee_write('p1', 'n2');
-\if :scoped
-  select fx.is('T14.8 the same copy read again does not bring it back, by either writer', fx.fee_kept('f1') || ' ' || fx.fee_kept('f2'), 'no-fee no-fee');
-\else
-  -- GAP on main
-  select fx.is('T14.8 GAP: Admit now brings it back from the same copy; D74, asked again, does not', fx.fee_kept('f1') || ' ' || fx.fee_kept('f2'), '0 AUD 41000 annual international no-fee');
-\endif
+select fx.is('T14.8 the same copy read again does not bring it back, by either writer', fx.fee_kept('f1') || ' ' || fx.fee_kept('f2'), 'no-fee no-fee');
 select fx.fee_reads('n3', 'f1', 'f1-b');
 select security.reader_job_admit_fees_v1(fx.id('n3'));
 select fx.is('T14.8 a new copy that prints it does', fx.fee_kept('f1'), '0 AUD 41000 annual international');
