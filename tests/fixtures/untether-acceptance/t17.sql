@@ -52,12 +52,7 @@ select fx.other_do('commit');
 select fx.is('T17.5 the queue run catches up', fx.queue()::jsonb ? 'processed' || '', 'true');
 select fx.is('T17.5 both consumers answer the values', fx.both('c1') || ' ; ' || fx.both('c2'), '0 AUD 42000 annual / 0 AUD 42000 annual ; 0 AUD 41000 annual / 0 AUD 41000 annual');
 select fx.is('T17.5 with the one record each', fx.record('c1', 42000) || ' ; ' || fx.record('c2', 41000), '41000 superseded, 42000 active | receipts 1 ; 41000 active | receipts 0');
-\if :closes
-  select fx.is('T17.6 the waiting revisions are closed and their heads moved', fx.revisions('c1') || ' ; ' || fx.revisions('c2'), 'acknowledged,acknowledged head 2 ; acknowledged head 1');
-\else
-  -- GAP on main, reported to S1-Build (proposed-sql/t17-queue-closes-waiting-revisions.sql)
-  select fx.is('T17.6 GAP: shown, but the waiting revisions stay open', fx.revisions('c1') || ' ; ' || fx.revisions('c2'), 'acknowledged,pending head 1 ; pending head 0');
-\endif
+select fx.is('T17.6 the waiting revisions are closed and their heads moved', fx.revisions('c1') || ' ; ' || fx.revisions('c2'), 'acknowledged,acknowledged head 2 ; acknowledged head 1');
 select fx.is('T17.6 a second queue run has nothing to do', fx.queue(), '{"pending": 0}');
 
 -- the build fails outright: no writer keeps a value it could not publish
