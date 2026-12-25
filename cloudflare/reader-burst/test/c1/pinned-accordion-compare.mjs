@@ -16,7 +16,7 @@ import fs from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { loadOps } from './fee-compare.mjs'
 import { loadToday } from './accordion-corpus.mjs'
-import { sha, canon, evidenceHashProblems, fixtureDigest, caseEntry, buildManifest, opsBuild, sourcesBuild, gate, notRun, cliPin } from './pinned-manifest.mjs'
+import { sha, canon, evidenceHashProblems, fixtureDigest, caseEntry, buildManifest, opsBuild, sourcesBuild, gate, notRun, cliPin, quoteOf } from './pinned-manifest.mjs'
 
 const NEED = ['evidence_id', 'evidence_sha256', 'text', 'content_type', 'keys']
 export const BASELINE = 'provider-document-structure.ts providerDocumentStructure'
@@ -64,8 +64,19 @@ export function compare(today, sections) {
   }
   const extra = sections.filter((s) => !today.accordions.some((t) => t.heading === s.heading && t.quote === s.body_text))
   if (!extra.length) return { equal: true, cls: null, note: null }
-  const why = [...new Set(extra.map((s) => (s.kind === 'aria' ? 'aria_panel_today_unread' : s.level > 1 || s.children.length ? 'nested_panel_today_skipped' : 'other')))]
-  return why.includes('other') ? { equal: false, cls: null, note: 'a C1 section today does not read, unexplained' } : { equal: false, cls: 'a', note: why.join(',') }
+  const kindOf = (s) => (s.kind === 'aria' ? 'aria_panel_today_unread' : s.level > 1 || s.children.length ? 'nested_panel_today_skipped' : 'other')
+  const why = [...new Set(extra.map(kindOf))]
+  return why.includes('other') ? { equal: false, cls: null, note: 'a C1 section today does not read, unexplained', extra, kindOf } : { equal: false, cls: 'a', note: why.join(','), extra, kindOf }
+}
+
+/** Release 206 §2: the proof of an accordion row that is not a match: how many C1 sections differ from today's reading (by kind), and one quoted span
+ *  of the new reading from the stored bytes (the first differing section's heading, else today's accordion C1 does not hold, else the first heading). */
+export function accordionProof(r, a) {
+  const spans = new Map((a.spans ?? []).map((s) => [s.id, s])), extra = r.extra ?? [], kinds = {}
+  for (const s of extra) { const k = r.kindOf(s); kinds[k] = (kinds[k] ?? 0) + 1 }
+  const first = extra[0] ?? (a.result?.sections ?? [])[0] ?? null
+  return { harness: 'accordion', differing_sections: extra.length, kinds, note: r.note ?? null, headings: extra.slice(0, 20).map((s) => String(s.heading ?? '').slice(0, 120)),
+    unbacked: Array.isArray(a.unbacked_values) ? a.unbacked_values.length : null, quote: quoteOf(first ? spans.get(first.heading_span) : null) }
 }
 
 /** `pinned` is the whole manifest (pinManifest); a null pin, an incomplete manifest or a fixture that differs from it is NOT_RUN (status 2). */
@@ -86,18 +97,19 @@ export async function runLedger(cases, { O, T, pinned = null, root } = {}) {
       evidence: { evidence_id: c.evidence_id, sha256: sha(c.text), content_type: c.content_type, text: c.text }, rules, rule_digest: sha(O.contract.canonicalJson(rules)), input },
       { build, maxBytes: 1 << 26, maxPages: 1 })
     const today = baselineOf(T, c)
-    let r = { equal: false, cls: null, note: a.refusal ?? 'not dispatched' }, backed = false, resliced = false, regexOnly = false
+    let r = { equal: false, cls: null, note: a.refusal ?? 'not dispatched' }, backed = false, resliced = false, regexOnly = false, proof = null
     if (a.ok === true) {
       backed = Array.isArray(a.unbacked_values) && a.unbacked_values.length === 0
       const src = masked(c.text)
       resliced = (a.spans ?? []).every((s) => O.accordion.printed(src.slice(s.start, s.end)) === s.text)
       regexOnly = resliced && !(a.spans ?? []).every((s) => regexPrinted(src.slice(s.start, s.end)) === s.text)
       r = compare(today, a.result.sections)
+      if (!r.equal || !backed || !resliced) proof = accordionProof(r, a)
     }
     if (!(r.equal || r.cls) || !backed || !resliced) failures++
     rows.push({ op: 'accordion', evidence_id: c.evidence_id, evidence_sha256: c.evidence_sha256, sha256: sha(c.text), manifest: pinned.digest, baseline_reader: 'provider-document-structure.ts providerDocumentStructure',
       baseline_output_digest: sha(canon(today.accordions)), c1_output_digest: a.ok === true ? sha(canon(a.result.sections.map((s) => [s.heading, s.body_text, s.level]))) : null,
-      equal: r.equal, class: r.cls, note: r.note, backed, resliced, reslice_regex_only: regexOnly, case_set: set.digest, today_complete: today.complete, c1_complete: a.result?.complete ?? null,
+      equal: r.equal, class: r.cls, note: r.note, proof, backed, resliced, reslice_regex_only: regexOnly, case_set: set.digest, today_complete: today.complete, c1_complete: a.result?.complete ?? null,
       answer: { ok: a.ok === true, refusal: a.refusal ?? null, key: a.key ?? null, matched: a.result?.matched ?? null, sections: a.result?.sections?.length ?? null, unbacked_values: a.unbacked_values ?? null } })
   }
   return { ok: failures === 0, status: failures ? 1 : 0, rows, set, manifest: pinned.digest }

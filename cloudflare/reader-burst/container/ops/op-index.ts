@@ -151,12 +151,16 @@ async function feeScheduleBlock(req: OpRequest, bytes: Uint8Array, ctx: OpContex
   // the year proof: the heading lines it was read from, re-sliced from the heading stream (an audience line printed apart is its own span)
   if (read.year_context) {
     const at = (want: string[]) => { for (let i = 0; i + want.length <= headings.length; i++) if (headings.slice(i, i + want.length).join("\n").trim() === want.join("\n").trim()) return i; return -1 };
+    // release 206 §5: a split-block document's year and audience lines are read with their cells joined (split-block.ts normalises " | " and white
+    // space); such a line is found on the same normalised form, and its span holds the line as stored, so it re-slices from the heading stream
+    const flat = (t: string) => String(t ?? "").replace(/\s*\|\s*/g, " ").replace(/\s+/g, " ").trim();
+    const atLine = (want: string) => { const k = at([want]); if (k >= 0) return k; for (let i = 0; i < headings.length; i++) if (flat(headings[i]) === flat(want)) return i; return -1 };
     const lines = read.year_context.split("\n"), whole = at(lines);
     if (whole >= 0) spans.push({ id: "year", kind: "line", stream: "headings", row: whole, text: headings.slice(whole, whole + lines.length).join("\n").trim() });
     else {
-      const aud = at([lines[0]]), head = at(lines.slice(1));
-      spans.push({ id: "audience", kind: "line", stream: "headings", row: aud, text: lines[0] });
-      spans.push({ id: "year", kind: "line", stream: "headings", row: head, text: lines.slice(1).join("\n") });
+      const aud = atLine(lines[0]), head = lines.length === 2 ? atLine(lines[1]) : at(lines.slice(1));
+      spans.push({ id: "audience", kind: "line", stream: "headings", row: aud, text: aud >= 0 ? headings[aud].trim() : lines[0] });
+      spans.push({ id: "year", kind: "line", stream: "headings", row: head, text: head >= 0 && lines.length === 2 ? headings[head].trim() : lines.slice(1).join("\n") });
       if (aud < 0 || head < 0) unbacked.push({ year_context: read.year_context });
     }
   }

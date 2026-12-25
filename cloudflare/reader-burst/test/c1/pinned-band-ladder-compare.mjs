@@ -16,7 +16,7 @@ import crypto from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { loadOps } from './fee-compare.mjs'
 import { loadToday, observationRow } from './band-ladder-corpus.mjs'
-import { evidenceHashProblems, caseEntry, buildManifest, opsBuild, sourcesBuild, gate, notRun } from './pinned-manifest.mjs'
+import { evidenceHashProblems, caseEntry, buildManifest, opsBuild, sourcesBuild, gate, notRun, quoteOf } from './pinned-manifest.mjs'
 
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex')
 const canon = (v) => Array.isArray(v) ? '[' + v.map(canon).join(',') + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}' : JSON.stringify(v ?? null)
@@ -101,6 +101,16 @@ function boardRow(T, c, a) {
   return { reader: 'entry-html-table.ts htmlTableGrid + entry-cells.ts entryCellMinimum', found, diffs }
 }
 
+/** Release 206 §2: the proof of a band ladder row that is not a match: how many rows (English) or cells (boards) differ, each with its place and its
+ *  note or difference shape, and one quoted cell of the new reading from the stored page (the first differing row's first cell span). */
+export function ladderProof(field, diffs, a) {
+  const spans = a.spans ?? [], first = diffs[0]
+  const hit = first ? spans.find((s) => String(s.id ?? '').startsWith(`t${first.table}.r${first.row}.`)) : null
+  return { harness: `band_ladder.${field}`, [field === 'aer' ? 'differing_cells' : 'differing_rows']: diffs.length,
+    places: diffs.slice(0, 20).map((d) => ({ table: d.table, row: d.row, ...(d.column ? { column: d.column } : {}), note: d.note ?? null, ...(d.shape ? { shape: d.shape } : {}) })),
+    unbacked: Array.isArray(a.unbacked_values) ? a.unbacked_values.length : null, quote: quoteOf(hit ?? null) }
+}
+
 export async function runLedger(cases, { O, T, pinned } = {}) {
   const set = caseSet(cases)
   if (!set.ok) return { status: 2, reason: 'NOT_RUN', set, rows: [] }
@@ -117,6 +127,8 @@ export async function runLedger(cases, { O, T, pinned } = {}) {
       equal: r.diffs.length === 0, class: r.diffs.length && !unclassified.length ? 'b' : null,
       note: unclassified.length ? `unclassified difference at ${unclassified.map((d) => `t${d.table}:${d.row}${d.column ? ':' + d.column : ''}${d.shape ? '[' + d.shape + ']' : ''}`).join(', ')}` : notes.length ? notes.join(', ') : null,
       backed: Array.isArray(a.unbacked_values) && a.unbacked_values.length === 0, resliced: resliced(O, c, a), rows_compared: r.found.length })
+    const last = rows[rows.length - 1]
+    if (!last.equal || !last.backed || !last.resliced) last.proof = ladderProof(c.field, r.diffs, a)
   }
   const failed = rows.some((r) => !(r.backed && r.resliced) || (!r.equal && r.class === null))
   return { status: failed ? 1 : 0, set, rows }
