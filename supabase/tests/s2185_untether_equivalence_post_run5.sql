@@ -2,7 +2,8 @@
 -- T20): the post-run-5 change set measured on live rows, rolled back. No university, address, course code, amount, currency or year is written here:
 -- rows are chosen by their shape, and every comparison is against another live row.
 --   (a) definitions: each replaced function carries its change, the setting entry.scale_max is registered empty, COUNTRY_NOT_CONFIGURED is registered.
---   (b) T20: a reading for a course whose university's country has no active admission row is held COUNTRY_NOT_CONFIGURED by the one fee writer;
+--   (b) T20: a reading for a course whose university's country has no active admission row (one country outside d74.countries has its row switched
+--       off inside this transaction, then on again) is held COUNTRY_NOT_CONFIGURED by the one fee writer;
 --       nothing is written.
 --   (c) T20: every university of a country D74 reads (setting d74.countries) gets its country's currency and at least one register, and no active
 --       tuition fee of those universities has another currency (so D74 and the fee writer write what they wrote before).
@@ -41,13 +42,19 @@ begin
    where g.projection_code = 'courses' and g.domain_code = 'provider_current_tuition' and g.gate_status = 'approved' order by g.source_id limit 1;
 
   -- (b)
-  select c.id course_id into b from catalogue.courses c join catalogue.providers p on p.id = c.provider_id
-   where c.lifecycle_status = 'active' and not exists (select from pipeline.coverage_admission_countries a where a.country_id = p.country_id and a.active)
+  -- every live course's country has an active row today, so one country D74 does not read (setting d74.countries) has its row switched off inside
+  -- this rolled-back transaction, and switched back before (c)
+  select c.id course_id, p.country_id into b from catalogue.courses c join catalogue.providers p on p.id = c.provider_id join ref.countries co on co.id = p.country_id
+   where c.lifecycle_status = 'active'
+     and exists (select from pipeline.coverage_admission_countries a where a.country_id = p.country_id and a.active)
+     and co.iso_alpha2 not in (select jsonb_array_elements_text(security.toolset_setting('pipeline', 'd74.countries')))
    order by c.id limit 1;
-  if b.course_id is null then raise exception 's2185 (b): no course of a country without an active admission row to measure'; end if;
+  if b.course_id is null then raise exception 's2185 (b): no course of a country outside d74.countries to measure'; end if;
+  update pipeline.coverage_admission_countries set active = false where country_id = b.country_id;
   rb := security.native_fee_admit_v1(jsonb_build_array(jsonb_build_object('course_id', b.course_id, 'fee_year', extract(year from now())::int + 1,
           'audience', 'international', 'fee_type', 'provider_current_tuition', 'amount', 1000, 'period', 'year', 'source_id', src, 'source_fee_key', 's2185-db-test-b')),
           null, 's2185 db test (b), rolled back');
+  update pipeline.coverage_admission_countries set active = true where country_id = b.country_id;
   if rb->'counts' <> '{"held:COUNTRY_NOT_CONFIGURED": 1}'::jsonb then raise exception 's2185 (b): not held COUNTRY_NOT_CONFIGURED: %', rb->'counts'; end if;
   m := m || jsonb_build_object('b', rb->'counts');
 
