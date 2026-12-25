@@ -80,7 +80,7 @@ type FeeOut = Omit<OpAnswer, "op" | "op_version" | "evidence_sha256" | "rule_dig
 /** What feeScheduleBlock reads before binding (release 212 §3: exported so the equivalence proof walks the same rows, headings and header rows): the
  *  compiled rules, the schedule, the verified period proof and the row streams of the stored copy; or the refusal the operation answers with. */
 export type FeeReadContext = { R: ReturnType<typeof fee.compileRules>; sc: fee.Schedule; proof: fee.PeriodProof; rows: string[]; headings: string[];
-  place: (l: number) => number; header: (l: number) => string | null; page: (l: number) => number | undefined; tableHeads: { start: number; end: number; head?: number }[] };
+  place: (l: number) => number; header: (l: number) => string | null; page: (l: number) => number | undefined; tableHeads: { start: number; end: number; head?: number; skipped?: true }[] };
 export async function feeReadContext(req: OpRequest, bytes: Uint8Array, ctx: OpContext): Promise<{ ok: true; c: FeeReadContext } | { ok: false; out: FeeOut }> {
   const keys = req.rules.keys || {};
   const R = fee.compileRules(keys);
@@ -94,7 +94,7 @@ export async function feeReadContext(req: OpRequest, bytes: Uint8Array, ctx: OpC
   const proof = await fee.verifiedPeriodProof(input.period_proof, String(input.identity), sc);
   const type = String(req.evidence.content_type || "").toLowerCase().split(";")[0].trim();
   let rows: string[], headings: string[], place: (l: number) => number, header: (l: number) => string | null, page: (l: number) => number | undefined = () => undefined;
-  let tableHeads: { start: number; end: number; head?: number }[] = [];  // release 226 §3: a web table's own header blocks (htmlRows); none for PDF or Markdown
+  let tableHeads: { start: number; end: number; head?: number; skipped?: true }[] = [];  // release 226 §3: a web table's own header blocks (htmlRows), and a skipped table's header cells (release 230 §2); none for PDF or Markdown
   if (type === "text/markdown") {
     const text = new TextDecoder().decode(bytes);
     const m = markdownRowsAt(text);
@@ -109,7 +109,7 @@ export async function feeReadContext(req: OpRequest, bytes: Uint8Array, ctx: OpC
       barePrefix: String((keys["fees.schedule_bare_amount_prefix"] as string[] | undefined)?.[0] ?? "") });
     if (!h.tablesRead) return { ok: false, out: { ok: false, refusal: "NO_MATCH", detail: "no table with the registration header" } };
     if (reg.bare_amounts && !(keys["fees.schedule_bare_amount_patterns"] as unknown[] | undefined)?.length) return { ok: false, out: { ok: false, refusal: "RULE_KEY_MISSING", key: "fees.schedule_bare_amount_patterns" } };
-    rows = h.rows; headings = htmlTextLines(text); place = (l) => h.at[l]; header = (l) => h.header[l] ?? null; tableHeads = h.blocks;
+    rows = h.rows; headings = htmlTextLines(text); place = (l) => h.at[l]; header = (l) => h.header[l] ?? null; tableHeads = [...h.blocks, ...h.others];
   } else if (type === "application/pdf") {
     if (!ctx.pdf) return { ok: false, out: { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED" } };
     if (!(ctx.maxPages >= 1)) return { ok: false, out: { ok: false, refusal: "TRUNCATED", detail: "no page allowance" } };

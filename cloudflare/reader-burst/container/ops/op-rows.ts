@@ -40,17 +40,24 @@ export function htmlRows(html: string, header: RegExp, bareAmounts: boolean, for
   // header cells), which prove the year, fee word and period as a PDF header block does (provenWindows). Before, a row was placed at its table's start, so the walk never
   // read its own header and could bind it to the header of the table before it.
   const rows: string[] = [], at: number[] = [], table: number[] = [], heads: string[] = [], blocks: { start: number; end: number; head: number }[] = []; let tablesRead = 0;
+  // Untether-Core s2193 (COORD-S1 release 230 §2, S1-Acceptance 07:48): a table that is not read still prints its own header cells; `others` names them
+  // (the table's first line down to its header row) for the heading walk only, so they are another table's and never prove a read row. Nothing else reads them.
+  const others: { start: number; end: number; head: number; skipped: true }[] = [];
   for (const [t, tb] of tables.entries()) {
     const from = found[t].index ?? 0;
     const trm = [...tb.matchAll(/<tr\b[\s\S]*?<\/tr>/gi)];
     const trs = trm.map((m) => m[0]);
     if (!trs.length) continue;
     const headCells = [...trs[0].matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((m) => cellText(m[1]));
-    if (!header.test(headCells.join(" | "))) continue;
-    tablesRead++;
     // the header ends after the <thead> that holds the first row, else after the first row itself
     const firstEnd = (trm[0].index ?? 0) + trs[0].length, thead = /<\/thead\s*>/i.exec(tb.slice(firstEnd)), openHead = tb.slice(0, trm[0].index ?? 0).search(/<thead\b/i);
     const headEnd = openHead >= 0 && thead ? firstEnd + thead.index + thead[0].length : firstEnd;
+    if (!header.test(headCells.join(" | "))) {
+      const head = htmlTextLines(html.slice(0, from)).length, end = htmlTextLines(html.slice(0, from + headEnd)).length;
+      if (end > head) others.push({ start: head, end, head, skipped: true });
+      continue;
+    }
+    tablesRead++;
     // the table's title: a heading element (h1 to h6) printed directly above the <table>, with only markup between them and never across an earlier
     // table, joins the block as a PDF table title does (S1-Acceptance 05:35 (4): the title prints the year, the header row the period)
     const after = t > 0 ? (found[t - 1].index ?? 0) + found[t - 1][0].length : 0, before = html.slice(after, from);
@@ -67,7 +74,7 @@ export function htmlRows(html: string, header: RegExp, bareAmounts: boolean, for
       if (cells.length) { rows.push(cells.join(" | ")); at.push(place); table.push(t); heads.push(headCells.join(" | ")); }
     }
   }
-  return { tables: tables.length, tablesRead, rows, at, table, header: heads, blocks };
+  return { tables: tables.length, tablesRead, rows, at, table, header: heads, blocks, others };
 }
 /** An HTML capture's text lines (block ends become line breaks), for the heading proofs. */
 export function htmlTextLines(html: string): string[] {

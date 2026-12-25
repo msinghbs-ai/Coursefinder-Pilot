@@ -418,7 +418,7 @@ export function headerBlockEnd(R: FeeRules, headings: string[], start: number): 
 }
 const HEADER_BLOCK_MAX = 1200;  // fixed: a header block is at most a table title and its column header, never a page of text
 /** Every heading window that proves the registration's year, fee word and period, and its audience (its own, or the document's opening). */
-export function provenWindows(R: FeeRules, headings: string[], sc: { fee_year: number; fee_period?: string }, tableHeads: { start: number; end: number }[] = []): Window[] {
+export function provenWindows(R: FeeRules, headings: string[], sc: { fee_year: number; fee_period?: string }, tableHeads: { start: number; end: number; skipped?: true }[] = []): Window[] {
   const year = String(sc.fee_year), period = periodRx(R, sc.fee_period || "year");
   if (!/^\d{4}$/.test(year) || !period) return [];
   const docLine = documentAudienceLine(R, headings);
@@ -447,8 +447,9 @@ export function provenWindows(R: FeeRules, headings: string[], sc: { fee_year: n
   }
   // Untether-Core s2191 (release 226 §3): a web table's own lines down to its header row (htmlRows' blocks: its caption and header cells, one per
   // line) prove the table as a PDF header block does, and only where no heading already proven inside them does; a block that prints a data line is none
+  // a skipped table's header cells (release 230 §2) prove nothing: they are read by nearestHeading only, as another table's
   for (const b of tableHeads) {
-    if (!(b.end > b.start) || out.some((w) => w.start >= b.start && w.end <= b.end)) continue;
+    if (b.skipped || !(b.end > b.start) || out.some((w) => w.start >= b.start && w.end <= b.end)) continue;
     const lines = headings.slice(b.start, b.end), text = lines.join("\n").trim();
     if (text.length <= HEADER_BLOCK_MAX && !lines.some((l) => isRow(R, l)) && proves(text)) out.push({ start: b.start, end: b.end, text });
   }
@@ -465,7 +466,7 @@ function boundary(R: FeeRules, line: string, sc: { fee_year: number; fee_period?
 }
 // tableHeads: a web capture's table header blocks (htmlRows' blocks, release 226 §3); a PDF or Markdown capture has none
 export type Placement = { rows: string[]; headings: string[]; place: (rowLine: number) => number; header?: (rowLine: number) => string | null;
-  tableHeads?: { start: number; end: number; head?: number }[] };
+  tableHeads?: { start: number; end: number; head?: number; skipped?: true }[] };
 /**
  * The nearest proven heading above a row (release 212 §3: shared by bindRows and the equivalence proof, so both walk the same lines): passing only data
  * lines and neutral lines, the first heading window met; otherwise the reason of the first boundary line met and its place in the heading stream
@@ -475,7 +476,8 @@ export function nearestHeading(R: FeeRules, P: Placement, windows: Window[], sc:
   { heading: Window | null; reason: string; at: number | null } {
   // Untether-Core s2191, release 228 §2 (S1-Acceptance 06:45 (2), (3)): another web table's header cells are that table's, never this row's. The walk
   // passes them as neither a heading nor a boundary, and accepts no window that takes in any of them; a title printed above several tables (lines above
-  // a table, outside its header cells) still counts. The row's own table is the one whose header block ends where the row is placed.
+  // a table, outside its header cells) still counts. The row's own table is the one whose header block ends where the row is placed. s2193 (release 230
+  // §2): a table that is not read is another table too; its header cells come in as skipped blocks and are passed the same way.
   const at0 = P.place(rowLine), heads = P.tableHeads || [];
   const foreign = heads.filter((b) => b.end !== at0 && b.head !== undefined && b.end > b.head) as { start: number; end: number; head: number }[];
   const inForeign = (i: number) => foreign.some((b) => i >= b.head && i < b.end);
