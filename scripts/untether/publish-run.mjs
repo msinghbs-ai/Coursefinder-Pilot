@@ -5,8 +5,9 @@
 //     phase 4 run makes: its own report rows; no catalogue, evidence or rule row). A second store of the same run adds nothing (one row per run,
 //     harness and case number). COORD-S1 reads them with security.untether_phase4_run_cases_v1(run_id).
 //   publish-run.mjs markdown --run-id <id> --report <DIFFERENCE-REPORT.json> --md <DIFFERENCE-REPORT.md> --out <file> [--stored <n>] [--run-url <url>]
-//     writes PHASE4-RUN-<id>.md for coursefinder-admin: the difference report and the fault list (no page text, value or address: the same report
-//     the artifact holds), with where the case rows are.
+//     writes PHASE4-RUN-<id>.md: the difference report and the fault list (no page text, value or address: the same report the artifact holds),
+//     with where the case rows are. The workflow puts it in the run summary and the job log; COORD-S1 copies it to coursefinder-admin (release 186
+//     item 1: no cross-repository token).
 // Reads REF and SUPABASE_ACCESS_TOKEN for store. No university, address, code or value in this file.
 import fs from 'node:fs'
 import { pathToFileURL } from 'node:url'

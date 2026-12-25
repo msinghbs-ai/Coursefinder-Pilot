@@ -1,4 +1,4 @@
-// Guards: CF-247 s2171 (COORD-S1 release 162 item 1, Untether-Equivalence): a phase 4 run publishes its own report readable without the artifact host: one row per case (provider, field, harness, evidence, old and new value, class proposed, fault reason) in pipeline.untether_phase4_run_cases with a read function, and PHASE4-RUN-<run id>.md in coursefinder-admin through a records PR with automerge; the artifact upload stays and case values never enter the artifact or the log
+// Guards: CF-247 s2171 (COORD-S1 release 162 item 1, Untether-Equivalence): a phase 4 run publishes its own report readable without the artifact host: one row per case (provider, field, harness, evidence, old and new value, class proposed, fault reason) in pipeline.untether_phase4_run_cases with a read function, and PHASE4-RUN-<run id>.md in the run summary and the job log, with no cross-repository token and no pull request from the run (release 186 item 1); the artifact upload stays and case values never enter the artifact or the log
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 import * as E from '../../scripts/untether/equivalence.mjs'
@@ -87,12 +87,14 @@ test('the table, the store and the read function: service role only, one row per
   expect(MIG).toMatch(/^-- Retires: nothing$/m)
 })
 
-test('the workflow stores the cases and opens the admin records PR with automerge after a run; the artifact stays; values stay out of it', () => {
+test('the workflow stores the cases and writes the report to the run summary and the log, with no cross-repository token; the artifact stays; values stay out of it', () => {
   expect(WF).toContain('--cases "$RUNNER_TEMP/cases.jsonl"')  // outside out/, so never uploaded
   expect(WF).toContain('node scripts/untether/publish-run.mjs store --run-id "${{ github.run_id }}"')
-  expect(WF).toContain('docs/platform/globaled-pim/v7.4/coord-s1/2026-12-24/PHASE4-RUN-$id.md')
-  expect(WF).toContain(`api "issues/$n/labels" '{"labels":["automerge"]}'`)
-  expect(WF).toContain('ADMIN_REPO_TOKEN: ${{ secrets.ADMIN_REPO_TOKEN }}')
+  expect(WF).toContain('node scripts/untether/publish-run.mjs markdown --run-id "$id"')
+  expect(WF).toContain('cat "$RUNNER_TEMP/run.md" >> "$GITHUB_STEP_SUMMARY"')
+  expect(WF).toContain('echo "----- begin PHASE4-RUN-$id.md')
+  // release 186 item 1: no token for another repository, no clone, push or pull request from the run
+  expect(WF).not.toMatch(/ADMIN_REPO_TOKEN|x-access-token|git push|api\.github\.com\/repos\/msinghbs-ai\/coursefinder-admin/)
   expect(WF).toContain('name: untether-equivalence-report')
   expect(WF.match(/if: \$\{\{ always\(\) && inputs\.mode == 'run' && hashFiles\('out\/DIFFERENCE-REPORT\.json'\) != '' \}\}/g)).toHaveLength(2)
   // the comparison stays read-only; the only write is the run's own report rows
