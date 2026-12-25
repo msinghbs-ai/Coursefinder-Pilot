@@ -70,3 +70,55 @@ select fx.is('T17.8 once the build works the change is written', (fx.fee_write('
 select fx.is('T17.8 once', fx.now('k2') || ' ' || fx.record('c3', 43000), '{"unchanged": 1} 41000 superseded, 43000 active | receipts 1');
 select fx.is('T17.8 and both consumers answer it', fx.both('c3'), '0 AUD 43000 annual / 0 AUD 43000 annual');
 select fx.is('T17.8 with every revision closed', fx.revisions('c3'), 'acknowledged,acknowledged head 2');
+
+-- T17 (a) and (b) (s2187; COORD-S1 releases 209 §1 and 210 §1): a waiting revision is closed only when both consumers read back what they are meant
+-- to show for its course (future intakes and the headline fee); the rest stay waiting and are listed; the backlog closes in batches of a setting
+create function fx.rq(k text) returns bigint language plpgsql as $$
+declare v bigint; s text;
+begin
+  select scope_key into s from pipeline.refresh_revisions where projection_contract = 'courses' and course_id = fx.id('c1') limit 1;
+  select coalesce(max(input_revision), 0) + 1 into v from pipeline.refresh_revisions where course_id = fx.id(k) and projection_contract = 'courses' and scope_key = s;
+  perform security.refresh_revision_request_v1(fx.id(k), 'courses', s, v);
+  return v;
+end $$;
+create function fx.run() returns jsonb language sql as $$ select security.search_refresh_requested_v1() $$;
+create function fx.held(k text) returns text language sql stable as $$
+  select coalesce(string_agg(class || ':' || coalesce(reason, '') || case when parked then ' parked' else '' end, ',' order by input_revision), 'none')
+    from pipeline.refresh_revision_holds where course_id = fx.id(k) $$;
+create function fx.last_receipt(k text) returns jsonb language sql stable as $$
+  select m.body from pipeline.refresh_revisions v join pipeline.refresh_manifests m on m.manifest_sha256 = v.manifest_sha256
+   where v.course_id = fx.id(k) and v.projection_contract = 'courses' order by v.input_revision desc limit 1 $$;
+insert into pipeline.platform_toolset_settings (toolset_key, key, label, kind, value) values ('pipeline', 'publish.revision_close_batch', 'fixture', 'number', '1');
+
+select fx.rq('c1'), fx.rq('c2');
+select fx.is('T17.9 with no refresh request one batch is read back without a rebuild, oldest first', (select (r ? 'processed')::text || ' ' || (r->'revisions'->>'read_back') || ' ' ||
+  (r->'revisions'->>'acknowledged') || ' ' || (r->'revisions'->>'still_pending') from (select fx.run() r) x), 'false 1 1 1');
+select fx.is('T17.9 the next run takes the next one', (select (r->'revisions'->>'acknowledged') || ' ' || (r->'revisions'->>'still_pending') from (select fx.run() r) x), '1 0');
+select fx.is('T17.10 the receipt names the headline fee it read back and both payloads served',
+  (select (b#>>'{readback,class}') || ' ' || ((b#>>'{readback,fee,id}') = (select id::text from catalogue.course_fees where course_id = fx.id('c2') and status = 'active' order by fee_year desc limit 1))::text
+     || ' ' || length(b#>>'{readback,payload_sha256,website_v3}')::text || ' ' || length(b#>>'{readback,payload_sha256,zoho_v3}')::text from (select fx.last_receipt('c2') b) x), 'showing true 64 64');
+insert into catalogue.course_intakes (course_id, intake_label, status, start_date) values (fx.id('c1'), 'Past', 'active', make_date(fx.yr() - 20, 2, 1));
+select fx.rq('c1');
+select fx.is('T17.11 a past intake is not required: closed', (fx.run()->'revisions'->>'acknowledged') || ' ' || fx.held('c1'), '1 none');
+-- a future intake neither consumer shows (this case's document build carries no intakes): the revision waits and is listed, also after a rebuild;
+-- once the intake is no longer active nothing is left that the consumers should show, and the revision is closed
+insert into catalogue.course_intakes (course_id, intake_label, status, start_date) values (fx.id('c2'), 'Semester 1', 'active', make_date(fx.yr() + 1, 2, 20));
+select fx.rq('c2');
+select fx.is('T17.12 a future intake the consumers do not show holds the revision', fx.run()->'revisions'->>'acknowledged', '0');
+select fx.is('T17.12 listed with its class and reason, not parked', fx.held('c2'), 'not_showing:future_intake_not_showing');
+insert into search.refresh_requests (requested_by) values ('fixture request');
+select fx.is('T17.12 a rebuild that still does not show it keeps the revision waiting', (select (r->>'processed') || ' ' || (r->'revisions'->>'acknowledged') from (select fx.run() r) x), '1 0');
+update catalogue.course_intakes set status = 'withdrawn' where course_id = fx.id('c2') and intake_label = 'Semester 1';
+select fx.is('T17.12 with no future intake and none shown, the revision is closed', fx.run()->'revisions'->>'acknowledged', '1');
+select fx.is('T17.12 its hold is removed and the receipt lists no intake row', fx.held('c2') || ' ' || (fx.last_receipt('c2')#>>'{readback,intakes}'), 'none []');
+-- condition 1 and 3: a code another course also holds is never closed by code; it is parked until the course or its provider changes
+select fx.fee_provider('p4'), fx.fee_course('p4', 'c6');
+update catalogue.courses set course_code = (select course_code from catalogue.courses where id = fx.id('c1')) where id = fx.id('c6');
+select fx.rq('c1');
+select fx.is('T17.13 a code on two courses holds the revision', fx.run()->'revisions'->>'acknowledged', '0');
+select fx.is('T17.13 as ambiguous_code, parked', fx.held('c1'), 'ambiguous_code:code_on_more_than_one_course parked');
+select fx.is('T17.13 a parked hold is not read again while nothing changed', (select (r->'revisions'->>'read_back') || ' ' || (r->'revisions'->>'parked') from (select fx.run() r) x), '0 1');
+update catalogue.courses set course_code = fx.reg('c6') where id = fx.id('c6');
+update catalogue.courses set updated_at = clock_timestamp() where id = fx.id('c1');
+select fx.is('T17.14 once its course changed it is read again and closed', (select (r->'revisions'->>'acknowledged') || ' ' || (r->'revisions'->>'still_pending') from (select fx.run() r) x), '1 0');
+select fx.is('T17.14 with no hold left', fx.held('c1'), 'none');

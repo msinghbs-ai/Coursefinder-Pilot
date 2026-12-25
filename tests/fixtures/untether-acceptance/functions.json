@@ -268,7 +268,11 @@
   "security.write_receipt_reverse_readback_v1": "a5811a8d883549d4fd5e43c98d75eaf0",
   "security.write_receipt_reverse_v1": "be377cbc1b762b8e16374de162b8bb7f",
   "security.zoho_v2_course_extra_v1": "95d188d374b3edbf0b5cdcdc910c2e1a",
-  "security.zoho_v2_provider_cricos_v1": "1f778e86c1cacdb24c6c713a098d848a"
+  "security.zoho_v2_provider_cricos_v1": "1f778e86c1cacdb24c6c713a098d848a",
+  "security.c23_course_payloads_v1": "1cfba4a64a612eb26925c0920baf035d",
+  "security.c23_row_readback_v1": "899e19d1fc4c036cb4a0689d70def6bb",
+  "security.refresh_revision_readback_v1": "new in 20261217224000 (s2187)",
+  "security.refresh_revision_hold_stale_v1": "new in 20261217224000 (s2187)"
  },
  "cases": {
   "gate-03": [
@@ -410,7 +414,12 @@
    "security.typed_job_outcomes_v1",
    "security.typed_job_record_v1",
    "security.typed_live_v1",
-   "security.workflow_requalify_block_v1"
+   "security.workflow_requalify_block_v1",
+   "security.c23_course_payloads_v1",
+   "security.c23_row_readback_v1",
+   "security.refresh_revision_readback_v1",
+   "security.refresh_revision_hold_stale_v1",
+   "security.fee_headline_current_v1"
   ],
   "pointer": [
    "pipeline.evidence_provider_v1",
@@ -517,7 +526,12 @@
    "security.typed_job_outcomes_v1",
    "security.typed_job_record_v1",
    "security.typed_live_v1",
-   "security.workflow_requalify_block_v1"
+   "security.workflow_requalify_block_v1",
+   "security.c23_course_payloads_v1",
+   "security.c23_row_readback_v1",
+   "security.refresh_revision_readback_v1",
+   "security.refresh_revision_hold_stale_v1",
+   "security.fee_headline_current_v1"
   ],
   "gap": [
    "security.calendar_approved_proposal_starts_v1",
@@ -666,7 +680,12 @@
    "security.typed_job_outcomes_v1",
    "security.typed_job_record_v1",
    "security.typed_live_v1",
-   "security.workflow_requalify_block_v1"
+   "security.workflow_requalify_block_v1",
+   "security.c23_course_payloads_v1",
+   "security.c23_row_readback_v1",
+   "security.refresh_revision_readback_v1",
+   "security.refresh_revision_hold_stale_v1",
+   "security.fee_headline_current_v1"
   ],
   "fee": [
    "api.website_v2_annual",
@@ -1984,7 +2003,11 @@
    "security.website_terms_status_v1",
    "security.workflow_requalify_block_v1",
    "security.zoho_v2_course_extra_v1",
-   "security.zoho_v2_provider_cricos_v1"
+   "security.zoho_v2_provider_cricos_v1",
+   "security.c23_course_payloads_v1",
+   "security.c23_row_readback_v1",
+   "security.refresh_revision_readback_v1",
+   "security.refresh_revision_hold_stale_v1"
   ],
   "card": [
    "api.website_text_array",
