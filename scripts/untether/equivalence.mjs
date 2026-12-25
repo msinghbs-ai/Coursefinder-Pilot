@@ -60,6 +60,10 @@
 //
 //   node scripts/untether/equivalence.mjs pin --cohort <name> --cutoff <ISO time> --set-digest <hex> --out <dir>
 //   node scripts/untether/equivalence.mjs run --cohort <name> --cutoff <ISO time> --set-digest <hex> --pin <dir>/PIN.json --out <dir>
+//   node scripts/untether/equivalence.mjs fee --cohort <name> --cutoff <ISO time> --set-digest <hex> --out <dir> [--without-drafts <id,id>] [--cases <file>]
+//     release 212 §4: the fee schedule component alone, no pin and not a gate C run (a diagnostic for configuration): every cohort registration's copy
+//     read by both readers with the drafts the overlay holds now, and, when draft ids are named, again with those drafts left out (stored under harness
+//     fee_schedule_block.without_drafts), so each schedule's rows are reported before and after.
 // Environment: SUPABASE_ACCESS_TOKEN and REF (management API, read-only queries). Exit 0 done (differences are reported, not failed), 1 a run
 // fault (an integrity refusal), 2 NOT_RUN.
 import fs from 'node:fs'
@@ -159,10 +163,12 @@ cc as (select cp.provider_id, x.id evidence_id, x.content_hash, x.storage_path f
      and security.provider_page_host_v1(cp.provider_id, e.source_url) = 'own' and nullif(t.output->>'text', '') is not null
    order by e.captured_at desc nulls last, t.recorded_at desc, e.id limit 1) x on true)`
 /** The fee schedule component (release 153): one row per active registration of a cohort provider, its rule-selected copy or none. The registration
- *  is read as svc_fee_schedule_registrations_v1 hands it over; its key is never named here (the pin carries its SHA-256). */
+ *  is read as svc_fee_schedule_registrations_v1 hands it over, its amount header (amount_header_quote) included (release 212 §4 (a): before, the
+ *  harness never carried it, so neither reader saw the column the registration names); its key is never named here (the pin carries its SHA-256). */
 export const feeCte = ({ cutoff }) => `fr as (select distinct au.provider_id, r.schedule_key, jsonb_strip_nulls(jsonb_build_object('provider_cricos', r.provider_cricos, 'url', r.url,
      'fee_year', r.fee_year, 'basis', r.basis, 'label', r.label, 'format', r.format, 'header', r.header_regex, 'bareAmounts', case when r.bare_amounts then true end,
-     'codes', to_jsonb(r.codes), 'captureOnly', case when r.capture_only then true end, 'fee_period', r.fee_period, 'periods_per_year', r.periods_per_year)) reg
+     'codes', to_jsonb(r.codes), 'captureOnly', case when r.capture_only then true end, 'fee_period', r.fee_period, 'periods_per_year', r.periods_per_year,
+     'amountHeader', r.amount_header_quote)) reg
    from pipeline.fee_schedule_registrations r
    join catalogue.provider_registrations pr on pr.status = 'active' and lower(pr.registration_scheme) = 'cricos' and upper(btrim(pr.registration_code)) = upper(btrim(r.provider_cricos))
    join au on au.provider_id = pr.provider_id
@@ -654,7 +660,7 @@ export function report(results, pin) {
 
 /** COORD-S1 release 162 item 1: the field each harness is dispatched for (the link operation is dispatched for 'all'). */
 export const harnessField = (h) => HARNESSES[h]?.field ?? BYTE_HARNESSES[h]?.field
-  ?? (h === 'pdf_cell_grid' ? PDF_HARNESS.field : h === FEE_SPEC.harness ? 'fees' : h === 'official_link_identity' ? 'all' : null)
+  ?? (h === 'pdf_cell_grid' ? PDF_HARNESS.field : h === FEE_SPEC.harness || h === FEE_BEFORE ? 'fees' : h === 'official_link_identity' ? 'all' : null)
 /** The class the run proposes: (a) for a configuration refusal only; (b) old code wrong and (c) design cannot express are the reviewer's. */
 const PROPOSED = { config_gap: 'a' }
 /** Release 162 item 1: one row per case, matches included, for the run-case table (pipeline.untether_phase4_run_cases): provider, field, harness,
@@ -792,15 +798,8 @@ export async function readAll(p, q = query) {
   const central = { copies: cen.filter((r) => r.evidence_id).map(({ evidence_id, evidence_sha256, storage_path }) => ({ evidence_id, evidence_sha256, storage_path })),
     missing: cen.filter((r) => !r.evidence_id).map((r) => r.provider_id).sort() }
   // fee_schedule_block (release 153): the third component's rows, each with its registration's keys (drafts applied) and the page allowance
-  const [{ rows: feeRows, max_pages: feeMax }] = await q(feeSql(p)), feeUsed = new Set()
-  const fee = { cases: [], missing: [] }
-  for (const r of feeRows ?? []) {
-    if (!r.evidence_id) { fee.missing.push({ provider_id: r.provider_id, registration: r.registration }); continue }
-    const k = feeKeys(r.keys, overlay, { provider_id: r.provider_id })
-    for (const id of k.used) feeUsed.add(id)
-    fee.cases.push({ provider_id: r.provider_id, registration: r.registration, reg: r.reg, evidence_id: r.evidence_id, evidence_sha256: r.evidence_sha256,
-      storage_path: r.storage_path, content_type: r.content_type, keys: k.keys, unregistered: k.unregistered, max_pages: Number(feeMax) })
-  }
+  const [{ rows: feeRows, max_pages: feeMax }] = await q(feeSql(p))
+  const { fee, used: feeUsed } = feeRead(feeRows, feeMax, overlay)
   for (const id of [...linkUsed, ...pdfUsed, ...feeUsed]) if (!ids.includes(id)) ids.push(id)
   ids.sort((a, b) => a - b)
   return { bytes, central, link, pdf, fee, set: { cohort: p.cohort, cutoff: p.cutoff, digest: set.digest, pins: Number(set.pins), copies: Number(set.copies),
@@ -809,6 +808,73 @@ export async function readAll(p, q = query) {
     unreadable: Number(set.without_text),
     overlay: { ids, digest: pinOf(overlay.filter((d) => ids.includes(d.id)).map((d) => [d.id, d.scope, d.provider_id, d.country_code, d.field, d.rule_key, d.value])) },
     month: mk, harness }
+}
+
+/** The fee schedule component's cases from its rows (release 153): each registration's copy with its keys (drafts applied), or a missing copy. */
+export function feeRead(feeRows, feeMax, overlay) {
+  const used = new Set(), fee = { cases: [], missing: [] }
+  for (const r of feeRows ?? []) {
+    if (!r.evidence_id) { fee.missing.push({ provider_id: r.provider_id, registration: r.registration }); continue }
+    const k = feeKeys(r.keys, overlay, { provider_id: r.provider_id })
+    for (const id of k.used) used.add(id)
+    fee.cases.push({ provider_id: r.provider_id, registration: r.registration, reg: r.reg, evidence_id: r.evidence_id, evidence_sha256: r.evidence_sha256,
+      storage_path: r.storage_path, content_type: r.content_type, keys: k.keys, unregistered: k.unregistered, max_pages: Number(feeMax) })
+  }
+  return { fee, used }
+}
+
+// ---- Release 212 §4: the fee schedule component alone (mode fee) ---------------------------------------------------------------------------------
+/** The harness name the rows read with the named drafts left out are stored under (the rows read with every draft are fee_schedule_block). */
+export const FEE_BEFORE = 'fee_schedule_block.without_drafts'
+/** The draft ids named to leave out: positive whole numbers, none twice; anything else is NOT_RUN. */
+export function draftIds(given) {
+  const ids = String(given ?? '').split(',').map((x) => x.trim()).filter(Boolean)
+  if (ids.some((x) => !/^[1-9][0-9]{0,9}$/.test(x))) return null
+  return [...new Set(ids.map(Number))].sort((a, b) => a - b)
+}
+/** The fee component's live read: the set (the run is NOT_RUN unless it is the named set), the overlay and the fee rows. */
+export async function readFee(p, q = query) {
+  const [set] = await q(setSql(p))
+  const overlay = await q(overlaySql())
+  const [{ rows, max_pages }] = await q(feeSql(p))
+  return { set: { cohort: p.cohort, cutoff: p.cutoff, digest: set.digest, pins: Number(set.pins), copies: Number(set.copies), fee_registrations: Number(set.fee_registrations ?? 0),
+    fee_copies: Number(set.fee_copies ?? 0) }, overlay, rows: rows ?? [], max_pages }
+}
+/** One variant of the fee component: its cases run through the harness, as runAll runs them, with no pin to gate on (a diagnostic, never gate C).
+ *  Missing copies, unreadable bytes and harness faults are rows of their own, so every registration is accounted for. */
+export async function runFeeOnly(fee, fetchText = fetchCopies, harness = feeToolOf()) {
+  const rows = [], faults = []
+  for await (const b of feeLedger({ fee }, fetchText, harness)) {
+    const by = new Map(b.cases.map((c) => [feeKey(c), c]))
+    rows.push(...b.rows.map((r) => feeRow(b.provider, r, by.get(r.key))))
+    faults.push(...b.faults.map((f) => ({ provider_id: b.provider, evidence_id: f.evidence_id, equal: false, backed: false, dispatched: false, answer: { refusal: f.refusal } })),
+      ...b.feeFaults.map((f) => ({ provider_id: b.provider, evidence_id: f.evidence_id, registration: f.registration, equal: false, backed: false, dispatched: false,
+        answer: { refusal: f.refusal, detail: f.detail } })))
+  }
+  return [...rows, ...faults, ...sortedMissing(fee.missing).map((m) => ({ provider_id: m.provider_id, registration: m.registration, evidence_id: null, equal: false,
+    backed: false, dispatched: false, answer: { refusal: 'FEE_SCHEDULE_COPY_MISSING' } }))]
+}
+/** The digest a fee-only run stores in place of a pin: the read it ran on (set, overlay drafts used, every case's copy, registration and keys). */
+export function feeReadDigest(set, variants) {
+  return pinOf({ set: set.digest, variants: Object.fromEntries(Object.entries(variants).map(([h, v]) => [h, { drafts: v.ids,
+    cases: v.fee.cases.map((c) => [c.registration, c.evidence_id, c.evidence_sha256, pinOf(c.reg), pinOf(c.keys)]), missing: v.fee.missing }])) })
+}
+/** The fee-only report (counts and fault reasons only, no page text, value or address): per variant and case its registration, class, rows read by
+ *  each reader, proven heading windows and differing courses by reason. */
+export function feeOnlyMarkdown(r, results) {
+  const L = [`Fee schedule component alone (release 212 §4): no pin, not a gate C run. Set ${r.set.cohort} at ${r.set.cutoff}, digest \`${r.set.digest}\` · read digest \`${r.pin}\` · overlay drafts ${r.overlay.ids.join(', ') || 'none'}` +
+    (r.without_drafts.length ? ` · ${FEE_BEFORE} leaves out drafts ${r.without_drafts.join(', ')}` : ''), '']
+  for (const [h, x] of Object.entries(results)) {
+    // the registration is carried as the SHA-256 of its key (the pin never names a key); case numbers are the stored rows' case_no
+    L.push(`## ${h}`, '', '| Case | Registration (SHA-256 of the key) | Class | Today rows | C1 rows | Proven windows | Differing courses by reason |', '|---:|---|---|---:|---:|---:|---|')
+    x.rows.forEach((row, i) => {
+      const p = row.proof ?? {}, by = new Map()
+      for (const c of p.courses ?? []) by.set(c.reason, (by.get(c.reason) ?? 0) + 1)
+      L.push(`| ${i} | ${row.registration ?? ''} | ${classify(row)}${row.answer?.refusal ? ' (' + row.answer.refusal + ')' : ''} | ${p.rows_read?.today ?? ''} | ${p.rows_read?.c1 ?? ''} | ${p.proven_windows ?? ''} | ${[...by].map(([k, n]) => `${k} ${n}`).join(', ')} |`)
+    })
+    L.push('')
+  }
+  return L.join('\n')
 }
 
 const strip = (cases) => cases.map(({ provider_id, ...c }) => c)  // the harness case shape (provider kept only for the report)
@@ -932,8 +998,19 @@ export function feeProof(r) {
     ? { kind: 'year_proof', lines: String(u.year_context ?? '').split('\n').length } : { kind: 'row', course_code: u?.code ?? null, amount: u?.amount ?? null }))
   return { harness: FEE_SPEC.harness, class: r.class ?? null, blocks: Array.isArray(r.blocks) ? r.blocks : [],
     rows_read: { today: Array.isArray(r.today?.rows) ? r.today.rows.length : null, c1: Array.isArray(r.answer?.rows) ? r.answer.rows.length : null },
-    courses: (Array.isArray(r.deltas) ? r.deltas : []).slice(0, 50).map((d) => ({ course_code: d.code ?? null, old_amount: d.today ?? null, new_amount: d.c1 ?? null, reason: d.class ?? 'UNCLASSIFIED' })),
-    unbacked, helper_paths: (Array.isArray(r.diff) ? r.diff : []).map((d) => d.path).slice(0, 20) }
+    courses: (Array.isArray(r.deltas) ? r.deltas : []).map((d) => ({ course_code: d.code ?? null, old_amount: d.today ?? null, new_amount: d.c1 ?? null, reason: d.class ?? 'UNCLASSIFIED',
+      ...explainOf(r, d.code) })),
+    unbacked, helper_paths: (Array.isArray(r.diff) ? r.diff : []).map((d) => d.path).slice(0, 20),
+    ...(Number.isInteger(r.proven_windows) ? { proven_windows: r.proven_windows } : {}) }
+}
+/** Release 212 §3 and §4: the harness's diagnostic for one differing course (its first explain entry): the boundary line that stopped an OTHER_YEAR,
+ *  TABLE_END, OTHER_AUDIENCE or OTHER_PERIOD drop (line counted from 1 in the heading stream, and its text), the row and the header row above it with
+ *  the row's cell count, amount cells and amount column, and for a course today kept with no exclusion the stage that dropped it. Nothing when the
+ *  harness gave none. */
+export const EXPLAIN_FIELDS = ['stage', 'row_line', 'row_text', 'boundary_line', 'boundary_text', 'header_row', 'cell_count', 'amount_cells', 'fee_at', 'today_line', 'today_text']
+export function explainOf(r, code) {
+  const x = (Array.isArray(r.explain) ? r.explain : []).find((e) => e && e.code === code)
+  return x ? Object.fromEntries(EXPLAIN_FIELDS.filter((k) => x[k] !== undefined && x[k] !== null).map((k) => [k, x[k]])) : {}
 }
 
 /** Seal the phase 4 pin from a read (each harness's own manifest inside; a byte harness's manifest per provider). */
@@ -1140,11 +1217,33 @@ const notRun = (reason, extra = {}) => { console.error(`NOT_RUN: ${reason}` + (O
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const a = args(process.argv.slice(2))
-  if (!['pin', 'run'].includes(a.mode)) notRun('mode must be pin or run')
+  if (!['pin', 'run', 'fee'].includes(a.mode)) notRun('mode must be pin, run or fee')
   const bad = checkInputs(a)
   if (bad.length || !a.setDigest || !a.out) notRun(`inputs missing or invalid: ${[...bad, ...(a.setDigest ? [] : ['set-digest']), ...(a.out ? [] : ['out'])].join(', ')}`)
   if (!process.env.REF || !process.env.SUPABASE_ACCESS_TOKEN) notRun('REF and SUPABASE_ACCESS_TOKEN are required')
   fs.mkdirSync(a.out, { recursive: true })
+  if (a.mode === 'fee') {
+    const without = draftIds(a.withoutDrafts)
+    if (!without) notRun('without-drafts must list draft ids (comma separated)')
+    const t0 = Date.now(), r0 = await readFee(a)
+    if (r0.set.digest !== a.setDigest) notRun(`the evidence set read now (${r0.set.digest}) is not the named set (${a.setDigest})`, { pins: r0.set.pins })
+    const after = feeRead(r0.rows, r0.max_pages, r0.overlay), variants = { [FEE_SPEC.harness]: { fee: after.fee, ids: [...after.used].sort((x, y) => x - y) } }
+    if (without.length) {
+      const b = feeRead(r0.rows, r0.max_pages, r0.overlay.filter((d) => !without.includes(Number(d.id))))
+      variants[FEE_BEFORE] = { fee: b.fee, ids: [...b.used].sort((x, y) => x - y) }
+    }
+    const results = {}
+    for (const [h, v] of Object.entries(variants)) results[h] = { rows: await runFeeOnly(v.fee) }
+    const digest = feeReadDigest(r0.set, variants)
+    const r = report(results, { digest, set: r0.set, overlay: { ids: variants[FEE_SPEC.harness].ids }, harnesses: {}, unwired: [], unreadable: 0 })
+    Object.assign(r, { mode: 'fee', without_drafts: without, elapsed_s: Math.round((Date.now() - t0) / 1000) })
+    const md = feeOnlyMarkdown(r, results)
+    fs.writeFileSync(path.join(a.out, 'DIFFERENCE-REPORT.json'), JSON.stringify(r))
+    fs.writeFileSync(path.join(a.out, 'DIFFERENCE-REPORT.md'), md + '\n')
+    if (a.cases) fs.writeFileSync(a.cases, caseRows(results).map((x) => JSON.stringify(x)).join('\n') + '\n')
+    console.log(md)
+    process.exit(0)
+  }
   const read = await readAll(a)
   if (read.set.digest !== a.setDigest) notRun(`the evidence set read now (${read.set.digest}) is not the pinned set (${a.setDigest})`, { pins: read.set.pins })
   if (a.mode === 'pin') {

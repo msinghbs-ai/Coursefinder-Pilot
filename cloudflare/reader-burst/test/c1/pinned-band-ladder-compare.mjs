@@ -102,10 +102,12 @@ function boardRow(T, c, a) {
 }
 
 /** Release 206 §2: the proof of a band ladder row that is not a match: how many rows (English) or cells (boards) differ, each with its place and its
- *  note or difference shape, and one quoted cell of the new reading from the stored page (the first differing row's first cell span). */
+ *  note or difference shape, and one quoted cell of the new reading from the stored page. Release 212 §3: the quoted cell is the first cell of the
+ *  first differing row that prints a number (the cell holding the differing value), else that row's first cell. */
 export function ladderProof(field, diffs, a) {
   const spans = a.spans ?? [], first = diffs[0]
-  const hit = first ? spans.find((s) => String(s.id ?? '').startsWith(`t${first.table}.r${first.row}.`)) : null
+  const inRow = first ? spans.filter((s) => String(s.id ?? '').startsWith(`t${first.table}.r${first.row}.`)) : []
+  const hit = inRow.find((s) => /[0-9]/.test(String(s.text ?? ''))) ?? inRow[0] ?? null
   return { harness: `band_ladder.${field}`, [field === 'aer' ? 'differing_cells' : 'differing_rows']: diffs.length,
     places: diffs.slice(0, 20).map((d) => ({ table: d.table, row: d.row, ...(d.column ? { column: d.column } : {}), note: d.note ?? null, ...(d.shape ? { shape: d.shape } : {}) })),
     unbacked: Array.isArray(a.unbacked_values) ? a.unbacked_values.length : null, quote: quoteOf(hit ?? null) }

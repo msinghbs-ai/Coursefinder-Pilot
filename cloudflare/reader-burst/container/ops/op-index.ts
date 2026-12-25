@@ -77,15 +77,19 @@ export async function runOp(req: OpRequest, ctx: OpContext): Promise<OpAnswer> {
 
 type Reg = { fee_year: number; fee_period?: string; codes?: string[]; amount_header?: string; header?: string; bare_amounts?: boolean };
 type FeeOut = Omit<OpAnswer, "op" | "op_version" | "evidence_sha256" | "rule_digest" | "build" | "request">;
-async function feeScheduleBlock(req: OpRequest, bytes: Uint8Array, ctx: OpContext): Promise<FeeOut> {
+/** What feeScheduleBlock reads before binding (release 212 §3: exported so the equivalence proof walks the same rows, headings and header rows): the
+ *  compiled rules, the schedule, the verified period proof and the row streams of the stored copy; or the refusal the operation answers with. */
+export type FeeReadContext = { R: ReturnType<typeof fee.compileRules>; sc: fee.Schedule; proof: fee.PeriodProof; rows: string[]; headings: string[];
+  place: (l: number) => number; header: (l: number) => string | null; page: (l: number) => number | undefined };
+export async function feeReadContext(req: OpRequest, bytes: Uint8Array, ctx: OpContext): Promise<{ ok: true; c: FeeReadContext } | { ok: false; out: FeeOut }> {
   const keys = req.rules.keys || {};
   const R = fee.compileRules(keys);
   const input = (req.input ?? {}) as { identity?: string; schedule?: Reg; period_proof?: { source?: string; digest?: string; period?: string } };
-  if (!nonEmpty(input.identity)) return { ok: false, refusal: "REQUEST_IDENTITY_MISSING", detail: "registration identity" };
+  if (!nonEmpty(input.identity)) return { ok: false, out: { ok: false, refusal: "REQUEST_IDENTITY_MISSING", detail: "registration identity" } };
   const reg = (input.schedule ?? {}) as Reg;
   const sc: fee.Schedule = { fee_year: Number(reg.fee_year), ...(reg.fee_period ? { fee_period: String(reg.fee_period) } : {}),
     ...(Array.isArray(reg.codes) ? { codes: reg.codes.map(String) } : {}), ...(reg.amount_header ? { amount_header: String(reg.amount_header) } : {}) };
-  if (!Number.isInteger(sc.fee_year) || sc.fee_year < 1000 || sc.fee_year > 9999) return { ok: false, refusal: "RULE_VALUE_INVALID", detail: "registration year" };  // fixed: a calendar year
+  if (!Number.isInteger(sc.fee_year) || sc.fee_year < 1000 || sc.fee_year > 9999) return { ok: false, out: { ok: false, refusal: "RULE_VALUE_INVALID", detail: "registration year" } };  // fixed: a calendar year
   // QA-1 11:14: a pinned period proof counts only with a defined source and the digest recomputed for this registration, year and period
   const proof = await fee.verifiedPeriodProof(input.period_proof, String(input.identity), sc);
   const type = String(req.evidence.content_type || "").toLowerCase().split(";")[0].trim();
@@ -94,26 +98,32 @@ async function feeScheduleBlock(req: OpRequest, bytes: Uint8Array, ctx: OpContex
     const text = new TextDecoder().decode(bytes);
     const m = markdownRowsAt(text);
     rows = m.rows; headings = text.split(/\r?\n/); place = (l) => m.at[l]; header = (l) => fee.headerAbove(R, rows, l);
-    if (!rows.length) return { ok: false, refusal: "NO_MATCH", detail: "no table rows" };
+    if (!rows.length) return { ok: false, out: { ok: false, refusal: "NO_MATCH", detail: "no table rows" } };
   } else if (type === "text/html") {
-    if (!reg.header) return { ok: false, refusal: "RULE_KEY_MISSING", detail: "registration header" };
-    let hx: RegExp; try { hx = new RegExp(String(reg.header), "i") } catch { return { ok: false, refusal: "RULE_KEY_MISSING", detail: "registration header" } }
+    if (!reg.header) return { ok: false, out: { ok: false, refusal: "RULE_KEY_MISSING", detail: "registration header" } };
+    let hx: RegExp; try { hx = new RegExp(String(reg.header), "i") } catch { return { ok: false, out: { ok: false, refusal: "RULE_KEY_MISSING", detail: "registration header" } } }
     const text = new TextDecoder().decode(bytes);
     const h = htmlRows(text, hx, !!reg.bare_amounts, { footnote: (Array.isArray(keys["fees.schedule_amount_footnote_patterns"]) ? keys["fees.schedule_amount_footnote_patterns"] as string[] : []).map((x) => new RegExp(x)),
       bare: (Array.isArray(keys["fees.schedule_bare_amount_patterns"]) ? keys["fees.schedule_bare_amount_patterns"] as string[] : []).map((x) => new RegExp(x)),
       barePrefix: String((keys["fees.schedule_bare_amount_prefix"] as string[] | undefined)?.[0] ?? "") });
-    if (!h.tablesRead) return { ok: false, refusal: "NO_MATCH", detail: "no table with the registration header" };
-    if (reg.bare_amounts && !(keys["fees.schedule_bare_amount_patterns"] as unknown[] | undefined)?.length) return { ok: false, refusal: "RULE_KEY_MISSING", key: "fees.schedule_bare_amount_patterns" };
+    if (!h.tablesRead) return { ok: false, out: { ok: false, refusal: "NO_MATCH", detail: "no table with the registration header" } };
+    if (reg.bare_amounts && !(keys["fees.schedule_bare_amount_patterns"] as unknown[] | undefined)?.length) return { ok: false, out: { ok: false, refusal: "RULE_KEY_MISSING", key: "fees.schedule_bare_amount_patterns" } };
     rows = h.rows; headings = htmlTextLines(text); place = (l) => h.at[l]; header = (l) => h.header[l] ?? null;
   } else if (type === "application/pdf") {
-    if (!ctx.pdf) return { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED" };
-    if (!(ctx.maxPages >= 1)) return { ok: false, refusal: "TRUNCATED", detail: "no page allowance" };
+    if (!ctx.pdf) return { ok: false, out: { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED" } };
+    if (!(ctx.maxPages >= 1)) return { ok: false, out: { ok: false, refusal: "TRUNCATED", detail: "no page allowance" } };
     const d = await pdfRows(await ctx.pdf(bytes), ctx.maxPages);
     // no silent page cap (PC 06:16): a document longer than the allowance is a typed hold, never a signed partial read
-    if (d.numPages > ctx.maxPages) return { ok: false, refusal: "TRUNCATED", detail: `pages ${d.numPages}, allowance ${ctx.maxPages}` };
+    if (d.numPages > ctx.maxPages) return { ok: false, out: { ok: false, refusal: "TRUNCATED", detail: `pages ${d.numPages}, allowance ${ctx.maxPages}` } };
     rows = d.pages.flatMap((p) => p.rows); headings = rows; place = (l) => l; header = (l) => fee.headerAbove(R, rows, l);
     const pageOf = d.pages.flatMap((p) => p.rows.map(() => p.page)); page = (l) => pageOf[l];
-  } else return { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED" };
+  } else return { ok: false, out: { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED" } };
+  return { ok: true, c: { R, sc, proof, rows, headings, place, header, page } };
+}
+async function feeScheduleBlock(req: OpRequest, bytes: Uint8Array, ctx: OpContext): Promise<FeeOut> {
+  const got = await feeReadContext(req, bytes, ctx);
+  if (!got.ok) return got.out;
+  const { R, sc, proof, rows, headings, place, header, page } = got.c;
   // QA-1 11:14 scope before conflicts: every candidate row is bound to its own proven heading first; conflicts are decided among the bound rows only
   const read = fee.readSchedule(R, rows, headings, sc, true, false);
   const rowsDigest = await sha256(rows.join("\n"));

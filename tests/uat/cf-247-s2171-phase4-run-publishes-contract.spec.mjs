@@ -96,7 +96,8 @@ test('the workflow stores the cases and writes the report to the run summary and
   // release 186 item 1: no token for another repository, no clone, push or pull request from the run
   expect(WF).not.toMatch(/ADMIN_REPO_TOKEN|x-access-token|git push|api\.github\.com\/repos\/msinghbs-ai\/coursefinder-admin/)
   expect(WF).toContain('name: untether-equivalence-report')
-  expect(WF.match(/if: \$\{\{ always\(\) && inputs\.mode == 'run' && hashFiles\('out\/DIFFERENCE-REPORT\.json'\) != '' \}\}/g)).toHaveLength(2)
+  // release 212 §4 (s2188): a fee-only run (mode fee) stores and publishes its rows the same way; a pin run stores nothing
+  expect(WF.match(/if: \$\{\{ always\(\) && inputs\.mode != 'pin' && hashFiles\('out\/DIFFERENCE-REPORT\.json'\) != '' \}\}/g)).toHaveLength(2)
   // the comparison stays read-only; the only write is the run's own report rows
   expect(fs.readFileSync('scripts/untether/equivalence.mjs', 'utf8')).toContain("body: JSON.stringify({ query: 'set transaction read only; ' + sql })")
   expect(PUB.match(/svc_untether_phase4_cases_store_v1/g).length).toBeGreaterThan(0)

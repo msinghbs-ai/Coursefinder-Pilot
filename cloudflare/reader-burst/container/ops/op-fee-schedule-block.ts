@@ -412,10 +412,26 @@ function boundary(R: FeeRules, line: string, sc: { fee_year: number; fee_period?
   return null;
 }
 export type Placement = { rows: string[]; headings: string[]; place: (rowLine: number) => number; header?: (rowLine: number) => string | null };
+/**
+ * The nearest proven heading above a row (release 212 §3: shared by bindRows and the equivalence proof, so both walk the same lines): passing only data
+ * lines and neutral lines, the first heading window met; otherwise the reason of the first boundary line met and its place in the heading stream
+ * (`at`, counted from 0), or NO_PROVEN_HEADING with no place when the walk reaches the top.
+ */
+export function nearestHeading(R: FeeRules, P: Placement, windows: Window[], sc: { fee_year: number; fee_period?: string }, rowLine: number):
+  { heading: Window | null; reason: string; at: number | null } {
+  for (let i = P.place(rowLine) - 1; i >= 0; i--) {
+    const w = windows.find((x) => i >= x.start && i < x.end);
+    if (w) return { heading: w, reason: "", at: null };
+    const line = P.headings[i];
+    if (dataLine(R, line)) continue;
+    const b = boundary(R, line, sc);
+    if (b) return { heading: null, reason: b, at: i };
+  }
+  return { heading: null, reason: "NO_PROVEN_HEADING", at: null };
+}
 export function bindRows(R: FeeRules, kept: Row[], P: Placement, sc: Schedule, periodProof: PeriodProof): { rows: Bound[]; excluded: Excluded[] } {
   const want = sc.fee_period || "year", year = String(sc.fee_year);
   const windows = provenWindows(R, P.headings, sc);
-  const inWindow = (i: number) => windows.find((w) => i >= w.start && i < w.end) ?? null;
   const flat = (x: string) => String(x || "").replace(/\s+/g, " ").trim();
   const rows: Bound[] = [], excluded: Excluded[] = [];
   const drop = (r: Row, reason: string) => excluded.push({ code: r.code, line: r.line, reason });
@@ -436,16 +452,8 @@ export function bindRows(R: FeeRules, kept: Row[], P: Placement, sc: Schedule, p
     const raw = P.rows[r.line] ?? "";
     if (R.otherAudience.some((p) => p.test(raw)) || yearsIn(raw).some((y) => y !== year)) { drop(r, "ROW_CONTRADICTS_HEADING"); continue; }
     // the nearest heading above the row, passing only data lines and neutral lines
-    let heading: Window | null = null, reason = "NO_PROVEN_HEADING";
-    for (let i = P.place(r.line) - 1; i >= 0; i--) {
-      const w = inWindow(i);
-      if (w) { heading = w; break; }
-      const line = P.headings[i];
-      if (dataLine(R, line)) continue;
-      const b = boundary(R, line, sc);
-      if (b) { reason = b; break; }
-    }
-    if (!heading) { drop(r, reason); continue; }
+    const near = nearestHeading(R, P, windows, sc, r.line), heading = near.heading;
+    if (!heading) { drop(r, near.reason); continue; }
     // the amount as printed: a unit of another period contradicts the heading
     if (Object.entries(R.amountUnit).some(([u, ps]) => u !== want && ps.some((p) => p.test(r.cell ?? "")))) { drop(r, "PERIOD_CONTRADICTION"); continue; }
     // several amounts in the segment: only the registration's amount header may say which column was read

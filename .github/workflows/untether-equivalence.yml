@@ -10,12 +10,14 @@
 # rows), and PHASE4-RUN-<run id>.md into the run summary and the job log. Release 186 item 1 (Platform Admin 25 Dec 2026 05:29, admin #5141): no
 # cross-repository token; the run opens no pull request in coursefinder-admin, COORD-S1's hourly run copies the report there through its own records
 # PR. The case values never go into the artifact, the summary or the run log (the report holds counts and fault reasons only).
+# Release 212 §4 (s2188): mode=fee reads the fee schedule component alone with the drafts the overlay holds now (and, with without_drafts, again
+# with those drafts left out), no pin and not a gate C run; its case rows are stored the same way under its own run id, the read digest in the pin column.
 name: Untether equivalence
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "pin (seal the phase 4 pin) or run (compare under a sealed pin)"
+        description: "pin (seal the phase 4 pin), run (compare under a sealed pin) or fee (the fee schedule component alone, no pin, not gate C; release 212 §4)"
         required: true
         default: "pin"
       cohort:
@@ -29,6 +31,10 @@ on:
         required: true
       pin_run_id:
         description: "mode=run: the run id of the pin run whose artifact is the pin"
+        required: false
+        default: ""
+      without_drafts:
+        description: "mode=fee: draft ids (comma separated) to leave out for the before rows (stored as fee_schedule_block.without_drafts); empty for none"
         required: false
         default: ""
 jobs:
@@ -46,6 +52,7 @@ jobs:
       CUTOFF: ${{ inputs.cutoff }}
       SET_DIGEST: ${{ inputs.set_digest }}
       PIN_RUN_ID: ${{ inputs.pin_run_id }}
+      WITHOUT_DRAFTS: ${{ inputs.without_drafts }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -67,7 +74,7 @@ jobs:
         run: |
           if [ -z "$REF" ]; then echo "Repository variable SUPABASE_PROJECT_REF is not set"; exit 1; fi
           if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then echo "Secret SUPABASE_ACCESS_TOKEN is not set"; exit 1; fi
-          case "$MODE" in pin) ;; run) if [ -z "$PIN_RUN_ID" ]; then echo "::error::mode=run needs pin_run_id"; exit 1; fi ;; *) echo "::error::mode must be pin or run"; exit 1 ;; esac
+          case "$MODE" in pin|fee) ;; run) if [ -z "$PIN_RUN_ID" ]; then echo "::error::mode=run needs pin_run_id"; exit 1; fi ;; *) echo "::error::mode must be pin, run or fee"; exit 1 ;; esac
       - name: Database load gate
         run: |
           if ! scripts/ci/load-gate.sh job; then echo "::error::Equivalence run not started: the database load gate is red"; exit 1; fi
@@ -84,17 +91,19 @@ jobs:
           set -o pipefail
           if [ "$MODE" = pin ]; then
             node scripts/untether/equivalence.mjs pin --cohort "$COHORT" --cutoff "$CUTOFF" --set-digest "$SET_DIGEST" --out out | tee -a "$GITHUB_STEP_SUMMARY"
+          elif [ "$MODE" = fee ]; then
+            node scripts/untether/equivalence.mjs fee --cohort "$COHORT" --cutoff "$CUTOFF" --set-digest "$SET_DIGEST" --without-drafts "$WITHOUT_DRAFTS" --out out --cases "$RUNNER_TEMP/cases.jsonl" | tee -a "$GITHUB_STEP_SUMMARY"
           else
             node scripts/untether/equivalence.mjs run --cohort "$COHORT" --cutoff "$CUTOFF" --set-digest "$SET_DIGEST" --pin pin/PIN.json --out out --cases "$RUNNER_TEMP/cases.jsonl" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
       # release 162 item 1: a run that produced its report (differences and run faults included) publishes it
       - name: Store one row per case (release 162 item 1)
         id: store
-        if: ${{ always() && inputs.mode == 'run' && hashFiles('out/DIFFERENCE-REPORT.json') != '' }}
+        if: ${{ always() && inputs.mode != 'pin' && hashFiles('out/DIFFERENCE-REPORT.json') != '' }}
         run: |
           node scripts/untether/publish-run.mjs store --run-id "${{ github.run_id }}" --report out/DIFFERENCE-REPORT.json --cases "$RUNNER_TEMP/cases.jsonl" --stored-out "$RUNNER_TEMP/stored.txt" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Write PHASE4-RUN-<run id>.md to the run summary and the job log (release 162 item 1; release 186 item 1, no cross-repository token)
-        if: ${{ always() && inputs.mode == 'run' && hashFiles('out/DIFFERENCE-REPORT.json') != '' }}
+        if: ${{ always() && inputs.mode != 'pin' && hashFiles('out/DIFFERENCE-REPORT.json') != '' }}
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
@@ -112,7 +121,7 @@ jobs:
           path: out/
           retention-days: 14
       - uses: actions/upload-artifact@v4
-        if: ${{ always() && inputs.mode == 'run' }}
+        if: ${{ always() && inputs.mode != 'pin' }}
         with:
           name: untether-equivalence-report
           path: out/

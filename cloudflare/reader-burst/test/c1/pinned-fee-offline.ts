@@ -32,7 +32,7 @@ await Deno.mkdir(reader, { recursive: true });
 const opsDir = new URL("../../container/ops/", import.meta.url).pathname, sweep = new URL("../../../../supabase/functions/coverage-sweep/", import.meta.url).pathname;
 for await (const f of Deno.readDir(opsDir)) if (f.isFile && f.name.endsWith(".ts")) await Deno.copyFile(opsDir + f.name, reader + f.name);
 for (const f of SHARED_READERS as string[]) await Deno.copyFile(sweep + f, reader + f);
-const { runOp } = await import("file://" + reader + "op-index.ts");
+const { runOp, feeReadContext } = await import("file://" + reader + "op-index.ts");
 const { feeScheduleInput } = await import("file://" + reader + "op-request.ts");
 const { canonicalJson, sha256Hex } = await import("file://" + reader + "op-contract.ts");
 const fee = await import("file://" + reader + "op-fee-schedule-block.ts");
@@ -55,6 +55,53 @@ const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const b64 = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
 const fault = (c: Record<string, unknown>, refusal: string, detail: string | null = null) =>
   row({ key: c.key, evidence_id: c.evidence_id, registration: c.registration, fault: refusal, detail });
+
+// Release 212 §3 and §4: why each row today kept is not in the operation's answer, walked on the same rows, headings and header rows the operation reads
+// (feeReadContext, nearestHeading: the operation's own code, so the walk cannot drift from bindRows). Per excluded row: its typed reason, its row (line
+// counted from 1 in the row stream), the boundary line that stopped the walk (OTHER_YEAR, TABLE_END, OTHER_AUDIENCE, OTHER_PERIOD: its line counted
+// from 1 in the heading stream and its text), the header row above it and the row's cell count, amount cells and amount column. Per code today kept with
+// no exclusion: the stage that dropped it. Strings at most 200 characters (release 206 §2). Diagnostics only: nothing here decides a class.
+const BOUNDARY_REASONS = ["OTHER_YEAR", "TABLE_END", "OTHER_AUDIENCE", "OTHER_PERIOD"];  // fixed: the boundary kinds bindRows can return
+const cut = (x: unknown) => (x == null ? null : String(x).replace(/\s+/g, " ").trim().slice(0, 200));  // fixed: release 206 §2 quote length
+// deno-lint-ignore no-explicit-any
+async function explainRows(req: any, ctx: any, ans: any, today: any) {
+  const got = await feeReadContext(req, fromB64(req.evidence.bytes_b64), ctx);
+  if (!got.ok) return { proven_windows: null, explain: [] };
+  const { R, sc, proof, rows: rs, headings, place, header } = got.c;
+  const P = { rows: rs, headings, place, header };
+  const windows = fee.provenWindows(R, headings, sc);
+  const read = fee.readSchedule(R, rs, headings, sc, true, false);
+  if (!read.ok) return { proven_windows: windows.length, explain: [] };
+  // deno-lint-ignore no-explicit-any
+  const cand = (code: string, line: number) => read.rows.find((r: any) => r.code === code && r.line === line);
+  // deno-lint-ignore no-explicit-any
+  const explain: Record<string, unknown>[] = ((ans?.result?.excluded ?? []) as any[]).filter((x) => Number.isInteger(x.row)).map((x) => {
+    // the answer names an excluded row by `row` (its line in the row stream, bindRows' `line`)
+    const at = Number(x.row), near = BOUNDARY_REASONS.includes(x.reason) ? fee.nearestHeading(R, P, windows, sc, at) : null, c = cand(x.code, at);
+    return { code: x.code, reason: x.reason, row_line: at + 1, row_text: cut(rs[at]),
+      ...(near && near.at !== null ? { boundary_line: near.at + 1, boundary_text: cut(headings[near.at]) } : {}),
+      header_row: cut(header(at)), cell_count: c?.cellCount ?? null, amount_cells: c?.amountCells ?? null, fee_at: c?.feeAt ?? null };
+  });
+  // deno-lint-ignore no-explicit-any
+  const kept = new Set(((ans?.result?.rows ?? []) as any[]).map((r) => r.code)), told = new Set(explain.map((x) => x.code));
+  // deno-lint-ignore no-explicit-any
+  const lost = ((today?.ok && Array.isArray(today.rows) ? today.rows : []) as any[]).filter((r) => !kept.has(r.code) && !told.has(r.code));
+  if (lost.length) {
+    const differing = new Set(fee.resolveBound(fee.bindRows(R, read.rows, P, sc, proof).rows).differing);
+    // deno-lint-ignore no-explicit-any
+    const held = (code: string) => ((read.skipped?.held_identity ?? []) as any[]).find((h) => Array.isArray(h.codes) && h.codes.includes(code))?.reason ?? null;
+    for (const r of lost) {
+      // deno-lint-ignore no-explicit-any
+      const c = read.rows.find((x: any) => x.code === r.code);
+      const stage = differing.has(r.code) ? "BOUND_AMOUNTS_DIFFER" : c ? "CANDIDATE_NOT_KEPT" : (read.parked ?? []).includes(r.code) ? "PARKED_NOT_LISTED"
+        : (read.skipped?.ranges ?? []).includes(r.code) ? "RANGE" : held(r.code) ? `HELD:${held(r.code)}` : "NOT_A_CANDIDATE";
+      const line = Number.isInteger(r.line) ? r.line : null;
+      explain.push({ code: r.code, reason: null, stage, ...(line !== null ? { today_line: line + 1, today_text: cut(rs[line]) } : {}),
+        ...(c ? { row_line: c.line + 1, header_row: cut(header(c.line)), cell_count: c.cellCount ?? null, amount_cells: c.amountCells ?? null, fee_at: c.feeAt ?? null } : {}) });
+    }
+  }
+  return { proven_windows: windows.length, explain };
+}
 
 for (const c of input.cases) {
   try {
@@ -85,13 +132,15 @@ for (const c of input.cases) {
     const req = { op: "fee_schedule_block", op_version: 1, job_id: "untether-equivalence", item_id: `${c.evidence_id}:${c.registration}`,
       evidence: { evidence_id: c.evidence_id, sha256: c.evidence_sha256, content_type: type, bytes_b64: b64(b) }, rules, rule_digest: await sha256Hex(canonicalJson(rules)), input: inp };
     // deno-lint-ignore no-explicit-any
-    const ans: any = await runOp(req as any, { build: "untether-equivalence", maxBytes: 200 * 1024 * 1024, maxPages: MAX_PAGES, pdf: (x: Uint8Array) => getDocumentProxy(x) });
+    const octx = { build: "untether-equivalence", maxBytes: 200 * 1024 * 1024, maxPages: MAX_PAGES, pdf: (x: Uint8Array) => getDocumentProxy(x) };
+    const ans: any = await runOp(req as any, octx);
+    const ex = await explainRows(req, octx, ans, a);
     const q = qualifyAnswer({ today: a, answer: ans, legacyDiff: d, unregistered, schedule, source });
     row({ key: c.key, evidence_id: c.evidence_id, registration: c.registration, content_type: type, source_sha256: await sha256Hex(sourceText),
       schedule, input: inp, today: a, outcome_today: a.ok ? "read" : a.reason, outcome_c1: ans.ok ? "read" : `${ans.refusal}${ans.detail ? ":" + ans.detail : ""}`,
       answer: { ok: ans.ok, refusal: ans.refusal ?? null, detail: ans.detail ?? null, rows: ans.result?.rows ?? [], excluded: ans.result?.excluded ?? [], unbacked_values: ans.unbacked_values ?? null },
       c1_output_digest: await sha256Hex(canonicalJson(ans.result ?? null)), qualifying: q.qualifying, class: q.class, deltas: q.deltas, blocks: q.blocks, legacy_equal: q.legacy_equal,
-      ...(d.length ? { diff: d.slice(0, 20) } : {}) });
+      proven_windows: ex.proven_windows, explain: ex.explain, ...(d.length ? { diff: d.slice(0, 20) } : {}) });
   } catch (e) {
     fault(c, "FEE_SCHEDULE_HARNESS_ERROR", String((e as Error).message).slice(0, 200));
   }
