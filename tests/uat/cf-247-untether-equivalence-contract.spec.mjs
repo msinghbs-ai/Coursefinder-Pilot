@@ -133,12 +133,24 @@ test.describe('Untether-Equivalence: pin, gate, run and report', () => {
     const { pin } = await E.buildPin(read())
     const rep = E.report({ term_date_join: { rows: [{ equal: true, backed: true, dispatched: true, evidence_id: 'ev-1' }] }, term_row_deadline: { rows: [] } }, pin)
     expect(rep.total).toEqual({ match: 1, config_gap: 0, review: 0, run_fault: 0 })
-    // release 153: every harness is wired, so this pin (nothing faulted) is complete; copies without a reading still make a run partial
+    // release 153: every harness is wired, so this pin (nothing faulted) is complete
     expect(rep.gate_c.unwired).toEqual([])
     expect(rep.gate_c.complete).toBe(true)
+    expect(rep.gate_c.in_scope_complete).toBe(true)
+    // release 202 §3: copies without a page text reading are outside gate C (release 187 §8): the run is complete on its in-scope copies and lists them
     const part = E.report({ term_date_join: { rows: [{ equal: true, backed: true, dispatched: true, evidence_id: 'ev-1' }] } }, { ...pin, unreadable: 3 })
     expect(part.gate_c.complete).toBe(false)
-    expect(E.reportMarkdown(part)).toContain('gate C cannot pass on this run')
+    expect(part.gate_c).toMatchObject({ in_scope_complete: true, out_of_scope_copies: 3 })
+    expect(E.reportMarkdown(part)).toContain('complete on the in-scope copies')
+    expect(E.reportMarkdown(part)).toContain('Copies without a page text reading (outside gate C, release 187 §8): 3')
+    // an unreadable in-scope copy (a byte fault) still means gate C cannot pass
+    const faulted = E.report({ term_date_join: { rows: [] } }, { ...pin, unreadable: 3, byte_faults: [{ evidence_id: 'ev-x', refusal: 'STORED_COPY_UNREADABLE' }] })
+    expect(faulted.gate_c).toMatchObject({ complete: false, in_scope_complete: false })
+    expect(E.reportMarkdown(faulted)).toContain('gate C cannot pass on this run')
+    // release 202 §2: each case row carries the shape of its difference (shape names and counts only) for the reviewer
+    expect(E.positionShapes({ note: 'unclassified difference at t0:1:2[label], t0:2:2[label], t1:1:1[board+label]', rows_compared: 9 }))
+      .toEqual({ shapes: { label: 2, 'board+label': 1 }, rows_compared: 9 })
+    expect(E.positionShapes({ note: null })).toEqual({ shapes: null, rows_compared: null })
     expect(JSON.stringify(rep)).not.toContain(read().harness.term_date_join.cases[0].text)
   })
 })
