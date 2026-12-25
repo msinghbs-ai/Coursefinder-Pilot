@@ -98,6 +98,7 @@ test('§4: mode fee runs the fee component alone with drafts left out for the be
   r.without_drafts = [36]
   const md = E.feeOnlyMarkdown(r, results)
   expect(md).toContain('no pin, not a gate C run')
+  expect(md).toContain('| Case | Registration (SHA-256 of the key) |')
   expect(md).toContain('| 0 | reg_a | review | 4 | 1 | 3 | EXCLUDED:OTHER_YEAR 1 |')
   expect(md).toContain(`## ${E.FEE_BEFORE}`)
   for (const t of ['page words', 'printed heading', '000001A']) { expect(md).not.toContain(t); expect(JSON.stringify(r)).not.toContain(t) }

@@ -865,7 +865,8 @@ export function feeOnlyMarkdown(r, results) {
   const L = [`Fee schedule component alone (release 212 §4): no pin, not a gate C run. Set ${r.set.cohort} at ${r.set.cutoff}, digest \`${r.set.digest}\` · read digest \`${r.pin}\` · overlay drafts ${r.overlay.ids.join(', ') || 'none'}` +
     (r.without_drafts.length ? ` · ${FEE_BEFORE} leaves out drafts ${r.without_drafts.join(', ')}` : ''), '']
   for (const [h, x] of Object.entries(results)) {
-    L.push(`## ${h}`, '', '| Case | Registration | Class | Today rows | C1 rows | Proven windows | Differing courses by reason |', '|---:|---|---|---:|---:|---:|---|')
+    // the registration is carried as the SHA-256 of its key (the pin never names a key); case numbers are the stored rows' case_no
+    L.push(`## ${h}`, '', '| Case | Registration (SHA-256 of the key) | Class | Today rows | C1 rows | Proven windows | Differing courses by reason |', '|---:|---|---|---:|---:|---:|---|')
     x.rows.forEach((row, i) => {
       const p = row.proof ?? {}, by = new Map()
       for (const c of p.courses ?? []) by.set(c.reason, (by.get(c.reason) ?? 0) + 1)
