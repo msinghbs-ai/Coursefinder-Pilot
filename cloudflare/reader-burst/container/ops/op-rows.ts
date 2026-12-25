@@ -39,7 +39,7 @@ export function htmlRows(html: string, header: RegExp, bareAmounts: boolean, for
   // first and then the lines above the table; `blocks` names each read table's own lines down to that header (its title heading, caption and
   // header cells), which prove the year, fee word and period as a PDF header block does (provenWindows). Before, a row was placed at its table's start, so the walk never
   // read its own header and could bind it to the header of the table before it.
-  const rows: string[] = [], at: number[] = [], table: number[] = [], heads: string[] = [], blocks: { start: number; end: number }[] = []; let tablesRead = 0;
+  const rows: string[] = [], at: number[] = [], table: number[] = [], heads: string[] = [], blocks: { start: number; end: number; head: number }[] = []; let tablesRead = 0;
   for (const [t, tb] of tables.entries()) {
     const from = found[t].index ?? 0;
     const trm = [...tb.matchAll(/<tr\b[\s\S]*?<\/tr>/gi)];
@@ -57,7 +57,8 @@ export function htmlRows(html: string, header: RegExp, bareAmounts: boolean, for
     const hs = [...before.matchAll(/<h([1-6])\b[^>]*>[\s\S]*?<\/h\1\s*>/gi)], last = hs[hs.length - 1];
     const titled = last && cellText(last[0]) && !cellText(before.slice((last.index ?? 0) + last[0].length).replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, " "));
     const start = htmlTextLines(html.slice(0, titled ? after + (last.index ?? 0) : from)).length, place = htmlTextLines(html.slice(0, from + headEnd)).length;
-    blocks.push({ start, end: place });
+    // head: the first line of the table itself, so a row of another table can tell this table's header cells from the title above it (release 228 §2)
+    blocks.push({ start, end: place, head: htmlTextLines(html.slice(0, from)).length });
     for (const tr of trs.slice(1)) {
       const cells = [...tr.matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((m) => cellText(m[1]))
         .map((c, i) => (headCells[i] && c.length > headCells[i].length && c.startsWith(headCells[i] + " ") ? c.slice(headCells[i].length + 1).trim() : c))

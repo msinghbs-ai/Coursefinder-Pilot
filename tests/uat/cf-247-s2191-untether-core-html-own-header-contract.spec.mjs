@@ -90,6 +90,40 @@ test('(4): a title heading directly above the table prints the year, the header 
   expect(await run(across)).toEqual({ rows: [], excluded: [['000004D', 'NO_PROVEN_HEADING']] })
 })
 
+// release 228 §2 (S1-Acceptance 06:45 (2), (3)): a second table whose own header proves nothing never takes the first table's header cells
+const FIRST = table(['Course', 'CRICOS code', '2027 Indicative Annual Tuition Fee'], [['Bachelor of Alpha', '000001A', '$41,000']])
+for (const own of ['Semester Tuition Fee', '2027 Semester Tuition Fee', 'Domestic Tuition Fee', 'Study Abroad Tuition Fee', 'Total Course Tuition Fee', 'Tuition Fee']) {
+  test(`release 228 §2: a second table headed "${own}" reads nothing from the first table's header ("2027 Indicative Annual Tuition Fee")`, async () => {
+    const html = '<html><body><h1>Example Institute international course fees</h1>' + FIRST + '<p>Other students</p>'
+      + table(['Course', 'CRICOS code', own], [['Master of Beta', '000002B', '$15,750']])
+      + '<p>All 2027 international tuition fees are annual fees.</p></body></html>'  // the document's year and audience gate, below the tables (as in (4))
+    const r = await run(html)
+    expect(r.rows).toEqual([['000001A', 41000]])
+    expect(r.rows.some(([c]) => c === '000002B')).toBe(false)
+    expect(r.excluded.map(([c]) => c)).toEqual(['000002B'])
+  })
+}
+
+test('release 228 §2: a title printed above several tables still counts for each of them; another table\'s header cells never do', async () => {
+  const title = '<html><body><h2>International tuition fees for 2027 (annual)</h2>'
+  const two = title + table(['Course', 'CRICOS code', 'Fee'], [['Bachelor of Alpha', '000001A', '$41,000']]) + '<p>Postgraduate</p>'
+    + table(['Course', 'CRICOS code', 'Fee'], [['Master of Beta', '000002B', '$43,000']]) + '<p>All 2027 international tuition fees are annual fees.</p></body></html>'
+  expect((await run(two)).rows).toEqual([['000001A', 41000], ['000002B', 43000]])
+  // the walk passes the first table's header cells (neither heading nor boundary) and accepts no window that takes them in
+  const R = O.fee.compileRules(KEYS)
+  const html = '<body><h1>Example Institute international course fees</h1>' + FIRST + table(['Course', 'CRICOS code', 'Semester Tuition Fee'], [['Master of Beta', '000002B', '$15,750']]) + '</body>'
+  const h = O.rows.htmlRows(html, /CRICOS/i, false, { footnote: [], bare: [], barePrefix: '' })
+  const headings = O.rows.htmlTextLines(html)
+  expect(h.blocks.map((b) => headings.slice(b.head, b.end))).toEqual([['Course', 'CRICOS code', '2027 Indicative Annual Tuition Fee'], ['Course', 'CRICOS code', 'Semester Tuition Fee']])
+  const P = { rows: h.rows, headings, place: (l) => h.at[l], header: (l) => h.header[l], tableHeads: h.blocks }
+  const sc = { fee_year: 2027, fee_period: 'year' }
+  const windows = O.fee.provenWindows(R, headings, sc, h.blocks)
+  expect(O.fee.nearestHeading(R, P, windows, sc, 1).heading).toBe(null)
+  expect(O.fee.nearestHeading(R, P, windows, sc, 0).heading).not.toBe(null)
+  expect(FEE_SRC).toContain('if (inForeign(i)) continue;')
+  expect(ROWS_SRC).toContain('head: htmlTextLines(html.slice(0, from)).length')
+})
+
 test('placement: a row sits after its own <thead>, or after its first row when there is none; a table whose header does not match is no block', () => {
   const html = '<p>Intro line</p>' + table(['Course', 'CRICOS', 'Fee'], [['Alpha', '000001A', '$41,000'], ['Beta', '000002B', '$42,000']])
     + table(['Name', 'Value'], [['x', 'y']]) + table(['Course', 'CRICOS', 'Fee'], [['Gamma', '000003C', '$43,000']], false)
