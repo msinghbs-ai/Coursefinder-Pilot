@@ -6,8 +6,8 @@
 -- copy (withdrawn_from_this_copy). Another copy can still prove a withdrawn date again, as it should.
 -- The same for a fee: a fee withdrawn with security.value_withdraw_v1 is written again by the next reading of the very copy it was withdrawn from. The one fee
 -- writer, security.native_fee_admit_v1, holds it (withdrawn_from_this_copy). Another amount, another basis or another copy is judged as today.
--- For S1-Build to settle: the fee rule knows a governed withdrawal by the note that route leaves on the row; a column or the receipt would be firmer.
--- security.intake_named_campus_v1 repeats the match inside security.d74_intake_proofs_v1; one shared function would serve both, at
+-- The withdrawal is recognised by the receipt that route writes (area fees, action value_withdraw, the row and the copy it had; COORD-S1 release 201 §2).
+-- For S1-Build to settle: that lookup has no index of its own beyond the area. security.intake_named_campus_v1 repeats the match inside security.d74_intake_proofs_v1; one shared function would serve both, at
 -- the cost of moving the D74 build key. Rows already stored with no campus are not changed.
 create function security.intake_named_campus_v1(p_provider uuid, p_name text) returns uuid language sql stable security definer set search_path to '' as $$
   select (array_agg(c.id))[1] from catalogue.campuses c
@@ -41,6 +41,7 @@ begin
   execute replace(v_def, v_at, E'        elsif exists (select 1 from catalogue.course_fees w where w.course_id = (r->>''course_id'')::uuid and w.status = ''inactive'' and w.fee_year = (r->>''fee_year'')::int\n'
     || E'                         and w.audience = coalesce(r->>''audience'', ''international'') and w.fee_type = coalesce(r->>''fee_type'', ''provider_current_tuition'')\n'
     || E'                         and w.amount = (a->>''amount'')::numeric and w.basis is not distinct from a->>''basis'' and w.evidence_id = (r->>''evidence_id'')::uuid\n'
-    || E'                         and w.notes like ''%withdrawn by value_withdraw_v1%'') then\n'
+    || E'                         and exists (select 1 from pipeline.admin_control_events v where v.area = ''fees'' and v.action = ''value_withdraw'' and v.target = w.id::text\n'
+    || E'                                       and v.detail #>> ''{before,evidence_id}'' = r->>''evidence_id'')) then\n'
     || E'          v_res := jsonb_build_object(''outcome'', ''held'', ''reason'', ''withdrawn_from_this_copy'');\n' || v_at);
 end $fee$;
