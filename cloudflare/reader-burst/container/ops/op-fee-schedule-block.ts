@@ -107,6 +107,15 @@ const dataLine = (R: FeeRules, line: string) => codesIn(R, line).length > 0 || R
 const amountLine = (R: FeeRules, line: string) => line.split(" | ").some((c) => { const v = c.trim(); return !!v && R.cells.some((r) => r.test(v)); });
 const isRow = (R: FeeRules, line: string) => dataLine(R, line) || amountLine(R, line);
 const titleLine = (R: FeeRules, line: string) => !isRow(R, line) && R.tableEnd.some((p) => p.test(line));
+// An HTML capture's heading lines print each table cell on its own line, so a data row's title cell can stand alone there: a heading line that is
+// exactly a cell of one of the document's data rows is that row's text, and its year bounds only that row (release 215 §4 (v), case 9's 38).
+const flatCell = (x: string) => x.replace(/\s+/g, " ").trim();
+const rowCellCache = new WeakMap<object, Set<string>>();
+function rowCells(R: FeeRules, P: { rows: string[] }): Set<string> {
+  let s = rowCellCache.get(P);
+  if (!s) { s = new Set(P.rows.filter((r) => isRow(R, r)).flatMap((r) => r.split(" | ").map(flatCell)).filter(Boolean)); rowCellCache.set(P, s); }
+  return s;
+}
 
 // codeAt and feeAt are the cells of the code and the amount; amountCells counts the amount cells the code's segment prints; blockLine is a split block's opener
 export type Row = { code: string; title: string; amount: number; raw: string; line: number; multi?: boolean; block?: string; blockLine?: number;
@@ -459,7 +468,7 @@ export function nearestHeading(R: FeeRules, P: Placement, windows: Window[], sc:
     const w = windows.find((x) => i >= x.start && i < x.end);
     if (w) return { heading: w, reason: "", at: null };
     const line = P.headings[i];
-    if (isRow(R, line)) continue;  // release 215 §4 (v): a data row's own year never bounds another row
+    if (isRow(R, line) || rowCells(R, P).has(flatCell(line))) continue;  // release 215 §4 (v): a data row's own year never bounds another row
     const b = boundary(R, line, sc);
     // release 215 §4 (ii): the row's own table title, directly above its header block, is no end of that table; with no proven block the walk
     // still stops there (it never reaches the heading of an earlier table), under NO_PROVEN_HEADING. A later table's title still ends the table.

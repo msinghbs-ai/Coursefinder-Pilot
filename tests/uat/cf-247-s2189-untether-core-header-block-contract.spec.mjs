@@ -63,6 +63,20 @@ test('(v): a year inside a data row bounds only that row, never the rows below i
   expect(r.excluded).toEqual([['000004D', 'ROW_CONTRADICTS_HEADING']])
 })
 
+test('(v): in an HTML capture a data row\'s title cell, alone on its heading line, bounds only its own row', () => {
+  const R = rules()
+  // the heading lines print each cell on its own line; every row of a table is placed at its table's start (htmlRows)
+  const headings = ['2027 International tuition fees per year', 'Course', 'Code', 'Fee', 'Bachelor of Alpha (commencing prior 2026)', '000001A', '$41,000',
+    'Course', 'Code', 'Fee', 'Master of Beta', '000002B', '$43,000', 'Strategic plan 2025-2028', 'Course', 'Code', 'Fee', 'Master of Gamma', '000003C', '$45,000']
+  const rows = ['Bachelor of Alpha (commencing prior 2026) | 000001A | $41,000', 'Master of Beta | 000002B | $43,000', 'Master of Gamma | 000003C | $45,000']
+  const at = [1, 7, 14]
+  const P = { rows, headings, place: (l) => at[l], header: () => null }
+  const out = O.fee.bindRows(R, O.fee.parseRows(R, rows).rows, P, { fee_year: 2027, fee_period: 'year' }, null)
+  // the second table is no longer stopped by the first table's title cell; a line that is no row's cell still bounds (third table)
+  expect(out.rows.map((r) => [r.code, r.heading?.start])).toEqual([['000002B', 0]])
+  expect(out.excluded.map((x) => [x.code, x.reason])).toEqual([['000001A', 'ROW_CONTRADICTS_HEADING'], ['000003C', 'OTHER_YEAR']])
+})
+
 test('source: generic only, read where release 215 §4 names it; today\'s reading is unchanged', () => {
   expect(SRC).toContain('const isRow = (R: FeeRules, line: string) => dataLine(R, line) || amountLine(R, line);')
   expect(SRC).toContain('const titleLine = (R: FeeRules, line: string) => !isRow(R, line) && R.tableEnd.some((p) => p.test(line));')
