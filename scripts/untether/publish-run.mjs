@@ -34,15 +34,19 @@ export function storeRow(x) {
       proof: proofOf(x.proof) } }  // release 206 §2: the gate C proof (database only: never in the report, the summary or the run log)
 }
 const PROOF_TEXT = 200, PROOF_LIST = 50, PROOF_DEPTH = 4  // fixed: bounds of the stored proof (release 206 §2 quote length; a row stays small)
-/** The proof as stored: plain JSON only, each string at most PROOF_TEXT characters, each list at most PROOF_LIST entries, PROOF_DEPTH levels deep. */
-export function proofOf(v, depth = 0) {
+// fixed: release 212 §3, the fee proof lists every differing course of a schedule (S1-Acceptance counted 411 or more beyond the first 50); a bound
+// above any schedule's course count so the row stays finite, never a cut of a real schedule
+const PROOF_COURSES = 5000
+/** The proof as stored: plain JSON only, each string at most PROOF_TEXT characters, each list at most PROOF_LIST entries (a fee proof's `courses`
+ *  list at most PROOF_COURSES), PROOF_DEPTH levels deep. */
+export function proofOf(v, depth = 0, key = null) {
   if (v === null || v === undefined) return null
   if (typeof v === 'string') return v.slice(0, PROOF_TEXT)
   if (typeof v === 'number') return Number.isFinite(v) ? v : null
   if (typeof v === 'boolean') return v
   if (depth >= PROOF_DEPTH) return null
-  if (Array.isArray(v)) return v.slice(0, PROOF_LIST).map((x) => proofOf(x, depth + 1))
-  if (typeof v === 'object') return Object.fromEntries(Object.entries(v).filter(([k]) => /^[a-z_0-9]{1,40}$/.test(k)).map(([k, x]) => [k, proofOf(x, depth + 1)]))
+  if (Array.isArray(v)) return v.slice(0, key === 'courses' && depth === 1 ? PROOF_COURSES : PROOF_LIST).map((x) => proofOf(x, depth + 1))
+  if (typeof v === 'object') return Object.fromEntries(Object.entries(v).filter(([k]) => /^[a-z_0-9]{1,40}$/.test(k)).map(([k, x]) => [k, proofOf(x, depth + 1, k)]))
   return null
 }
 export function chunks(rows, n = CHUNK) { const out = []; for (let i = 0; i < rows.length; i += n) out.push(rows.slice(i, i + n)); return out }
