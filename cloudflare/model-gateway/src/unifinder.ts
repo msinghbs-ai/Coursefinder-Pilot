@@ -72,8 +72,14 @@ export async function authorUnifinder(input: any, env: GatewayEnv, ledger: Ledge
   const data: any = await upstream.json().catch(() => null)
   const cost = data?.usage?.cost
   if (typeof cost === "number" && Number.isFinite(cost) && cost >= 0) await send("pilot-settle", { usd: cost })
-  if (!upstream.ok || data?.model !== env.MODEL || typeof cost !== "number" || !Number.isFinite(cost) || cost < 0 || cost > quote.max_cost_usd)
-    return json({ error: "UNIFINDER_MODEL_OR_BILL_UNVERIFIED", ...(Number.isFinite(cost) && cost >= 0 ? { cost } : {}) }, 502)
+  // release 215 §6 (fix inside PR I): each refusal names its own check, so a failed run shows which one refused. The upstream status and the
+  // provider's numeric error code are passed on as numbers only, never the provider's message text.
+  const billed = typeof cost === "number" && Number.isFinite(cost) && cost >= 0 ? { cost } : {}
+  if (!upstream.ok) return json({ error: "UNIFINDER_UPSTREAM_HTTP_" + upstream.status, upstream_status: upstream.status,
+    ...(Number.isInteger(data?.error?.code) ? { upstream_code: data.error.code } : {}), ...billed }, 502)
+  if (data?.model !== env.MODEL) return json({ error: "UNIFINDER_MODEL_UNVERIFIED", ...billed }, 502)
+  if (typeof cost !== "number" || !Number.isFinite(cost) || cost < 0) return json({ error: "UNIFINDER_BILL_MISSING" }, 502)
+  if (cost > quote.max_cost_usd) return json({ error: "UNIFINDER_BILL_ABOVE_QUOTE", cost }, 502)
   let answer: any
   try { answer = JSON.parse(data.choices[0].message.content) } catch { return json({ error: "INVALID_UNIFINDER_ANSWER", cost }, 422) }
   if (!answer || typeof answer !== "object" || Array.isArray(answer)) return json({ error: "INVALID_UNIFINDER_ANSWER", cost }, 422)
