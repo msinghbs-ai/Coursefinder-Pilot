@@ -5,16 +5,16 @@ import { runCase } from '../fixtures/untether-acceptance/pg.mjs'
 const FEE = 'tests/fixtures/untether-acceptance/fee.sql'
 const PROPOSED = 'tests/fixtures/proposed-sql/t18-fee-mismatch-is-seen.sql'
 const steps = (list) => [...new Set(list.map((s) => Number(/^T18\.(\d+) /.exec(s)[1])))]
-const ALL = Array.from({ length: 5 }, (_, i) => i + 1)
+const ALL = Array.from({ length: 6 }, (_, i) => i + 1)
 
 test('T18: card, course page and Zoho answer the annual fee the page prints; what main does not see today is stated', () => {
   const passed = runCase('t18.sql', { set: 'card', vars: { seen: 'false' }, before: [FEE] })
   expect(steps(passed)).toEqual(ALL)
-  expect(passed).toHaveLength(17)
+  expect(passed).toHaveLength(19)
 })
 
 test('T18 mismatch: with the proposed change a wrong published answer and a wrong basis are both seen', () => {
   const passed = runCase('t18.sql', { set: 'card', vars: { seen: 'true' }, before: [FEE, PROPOSED] })
   expect(steps(passed)).toEqual(ALL)
-  expect(passed).toHaveLength(17)
+  expect(passed).toHaveLength(19)
 })

@@ -4,7 +4,10 @@
 -- campus: for the whole course. It also writes again, under its own key, a date that was withdrawn from the very copy it reads.
 -- What: Admit now finds the campus as D74 does and holds a named campus it cannot place (campus_unproved); and it holds a date withdrawn from the same stored
 -- copy (withdrawn_from_this_copy). Another copy can still prove a withdrawn date again, as it should.
--- For S1-Build to settle: security.intake_named_campus_v1 repeats the match inside security.d74_intake_proofs_v1; one shared function would serve both, at
+-- The same for a fee: a fee withdrawn with security.value_withdraw_v1 is written again by the next reading of the very copy it was withdrawn from. The one fee
+-- writer, security.native_fee_admit_v1, holds it (withdrawn_from_this_copy). Another amount, another basis or another copy is judged as today.
+-- For S1-Build to settle: the fee rule knows a governed withdrawal by the note that route leaves on the row; a column or the receipt would be firmer.
+-- security.intake_named_campus_v1 repeats the match inside security.d74_intake_proofs_v1; one shared function would serve both, at
 -- the cost of moving the D74 build key. Rows already stored with no campus are not changed.
 create function security.intake_named_campus_v1(p_provider uuid, p_name text) returns uuid language sql stable security definer set search_path to '' as $$
   select (array_agg(c.id))[1] from catalogue.campuses c
@@ -29,3 +32,15 @@ begin
     || E'    elsif r.d is not null and exists (select 1 from catalogue.course_intakes w where w.course_id = r.course_id and w.status = ''withdrawn'' and w.start_date = r.d and w.evidence_id = r.evidence_id) then\n'
     || E'      v_res := jsonb_build_object(''outcome'', ''held'', ''reason'', ''withdrawn_from_this_copy'');');
 end $patch$;
+do $fee$
+declare
+  v_def text := pg_get_functiondef('security.native_fee_admit_v1(jsonb, jsonb, text)'::regprocedure);
+  v_at text := E'        elsif v_same is not null then\n';
+begin
+  if (length(v_def) - length(replace(v_def, v_at, ''))) / length(v_at) <> 1 then raise exception 'native_fee_admit_v1 is not the expected text'; end if;
+  execute replace(v_def, v_at, E'        elsif exists (select 1 from catalogue.course_fees w where w.course_id = (r->>''course_id'')::uuid and w.status = ''inactive'' and w.fee_year = (r->>''fee_year'')::int\n'
+    || E'                         and w.audience = coalesce(r->>''audience'', ''international'') and w.fee_type = coalesce(r->>''fee_type'', ''provider_current_tuition'')\n'
+    || E'                         and w.amount = (a->>''amount'')::numeric and w.basis is not distinct from a->>''basis'' and w.evidence_id = (r->>''evidence_id'')::uuid\n'
+    || E'                         and w.notes like ''%withdrawn by value_withdraw_v1%'') then\n'
+    || E'          v_res := jsonb_build_object(''outcome'', ''held'', ''reason'', ''withdrawn_from_this_copy'');\n' || v_at);
+end $fee$;

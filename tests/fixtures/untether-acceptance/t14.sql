@@ -89,3 +89,26 @@ select fx.reads('p1', 'j6', 'c1', 'c1-c', jsonb_build_array(fx.start('Session 3'
   select fx.is('T14.7 GAP: a new copy cannot bring it back once Admit now''s own row was withdrawn', fx.now('j6'), '{"unchanged": 2, "held:refused_by_lock_fence_or_existing": 1}');
   select fx.is('T14.7 the two sessions stay', fx.starts('c1'), '03-01, 07-12');
 \endif
+
+-- the same for a fee: withdrawn because the page's amount was misread, then the very same copy is read again
+create function fx.fee_out(k text) returns text language sql as $$
+  select coalesce(security.value_withdraw_v1('catalogue.course_fees', array[(select id from catalogue.course_fees where course_id = fx.id(k) and status = 'active')], 'the page was misread', 'fixture')#>>'{rows,0,why}', 'withdrawn') $$;
+create function fx.fee_reads(j text, k text, c text) returns void language plpgsql as $$
+begin
+  perform fx.job('p1', j), fx.fee_page('p1', j, k, c, 'International tuition ' || fx.yr() || ': A$41,000 per year', '41000');
+  update pipeline.reader_job_results set output = jsonb_set(output, '{fee}', output->'fee' || jsonb_build_object('amount', 41000, 'year', fx.yr())) || '{"fee_status": "read"}'
+   where evidence_id = fx.id(c) and route = 'fields_v1';
+end $$;
+select fx.fee_course('p1', 'f1'), fx.fee_course('p1', 'f2'), fx.fee_reads('n1', 'f1', 'f1-a'), fx.fee_reads('n2', 'f2', 'f2-a');
+select security.reader_job_admit_fees_v1(fx.id('n1')), fx.fee_write('p1', 'n2');
+select fx.is('T14.8 a fee is withdrawn, after Admit now and after D74', fx.fee_out('f1') || ' ' || fx.fee_out('f2'), 'withdrawn withdrawn');
+select security.reader_job_admit_fees_v1(fx.id('n1')), fx.fee_write('p1', 'n2');
+\if :scoped
+  select fx.is('T14.8 the same copy read again does not bring it back, by either writer', fx.fee_kept('f1') || ' ' || fx.fee_kept('f2'), 'no-fee no-fee');
+\else
+  -- GAP on main
+  select fx.is('T14.8 GAP: Admit now brings it back from the same copy; D74, asked again, does not', fx.fee_kept('f1') || ' ' || fx.fee_kept('f2'), '0 AUD 41000 annual international no-fee');
+\endif
+select fx.fee_reads('n3', 'f1', 'f1-b');
+select security.reader_job_admit_fees_v1(fx.id('n3'));
+select fx.is('T14.8 a new copy that prints it does', fx.fee_kept('f1'), '0 AUD 41000 annual international');

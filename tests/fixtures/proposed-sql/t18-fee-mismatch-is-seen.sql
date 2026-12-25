@@ -6,12 +6,16 @@
 --      page prints per year is never questioned, and both consumers answer a divided annual amount.
 -- What: 1. the headline of each consumer must also be a live fee of the course, in amount, year, currency and basis, and not older than the fee checked.
 --       2. the same amount is already filled only with the same basis and currency; otherwise the existing reason FEE_BASIS_CONFLICT holds the reading.
--- For S1-Build to settle: 2 moves the D74 build key. Fees stored for the whole course on purpose (courses shorter than a year, C44) would also be held as a
--- conflict, with nothing changed. A fee whose rebuild is still waiting reads back as not showing, which is true.
+--       A course shorter than a year keeps its whole-course fee (C44): the page's annual amount is then the same fee, not a conflict (COORD-S1 release 200 §4).
+-- For S1-Build to settle: 2 moves the D74 build key. A fee whose rebuild is still waiting reads back as not showing, which is true.
 create function security.fee_headline_current_v1(p_course uuid, p_year integer, p_headline jsonb) returns boolean language sql stable security definer set search_path to '' as $$
   select coalesce(jsonb_typeof(p_headline) = 'object' and (p_headline->>'year')::int >= p_year and exists (
     select from catalogue.course_fees r where r.course_id = p_course and r.status = 'active' and r.fee_type = 'provider_current_tuition' and r.fee_year = (p_headline->>'year')::int
        and r.amount = (p_headline->>'amount')::numeric and trim(r.currency_code) = p_headline->>'currency' and api.website_v2_fee_basis(r.basis) = p_headline->>'basis'), false)
+$$;
+create function security.course_under_a_year_v1(p_course uuid) returns boolean language sql stable security definer set search_path to '' as $$
+  select coalesce((select case lower(c.duration_unit) when 'years' then c.duration_value when 'semesters' then c.duration_value / 2 when 'months' then c.duration_value / 12
+    when 'weeks' then c.duration_value / 52 end < 1 from catalogue.courses c where c.id = p_course), false)
 $$;
 do $patch$
 declare
@@ -27,6 +31,7 @@ begin
   execute replace(v_def, v_at, E'  v_web := v_web and security.fee_headline_current_v1(f.course_id, f.fee_year, w #> ''{item,tuition}'');\n'
     || E'  v_zoho := v_zoho and security.fee_headline_current_v1(f.course_id, f.fee_year, z #> ''{item,tuition}'');\n' || v_at);
   execute replace(replace(v_proofs, v_same, '(row.fee_type<>''provider_current_tuition'' or row.amount=f.amount and trim(row.currency_code) = ''AUD'''
-      || ' and security.fee_basis_family_v1(row.basis) is not distinct from security.fee_basis_family_v1(f.fee_period_read))) then ''FIELD_ALREADY_FILLED'''),
+      || ' and (security.fee_basis_family_v1(row.basis) is not distinct from security.fee_basis_family_v1(f.fee_period_read)'
+      || ' or security.fee_basis_family_v1(row.basis) = ''total'' and security.fee_basis_family_v1(f.fee_period_read) = ''annual'' and security.course_under_a_year_v1(f.course_id)))) then ''FIELD_ALREADY_FILLED'''),
     v_conflict, 'and (security.fee_basis_family_v1(row.basis) is distinct from security.fee_basis_family_v1(f.fee_period_read) or trim(row.currency_code) <> ''AUD'')) then ''FEE_BASIS_CONFLICT''');
 end $patch$;

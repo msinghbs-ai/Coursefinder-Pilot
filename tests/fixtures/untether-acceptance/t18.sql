@@ -75,3 +75,9 @@ select fx.is('T18.5 D74 writes nothing', (fx.fee_write('p1', 'd5k'))->>'written'
   -- GAP on main, reported to S1-Build (proposed-sql/t18-fee-mismatch-is-seen.sql)
   select fx.is('T18.5 GAP: and calls it already filled', fx.fee_last('d5'), 'FIELD_ALREADY_FILLED');
 \endif
+-- a course shorter than a year keeps its fee for the whole course on purpose; the page's annual amount is the same fee, not a mismatch
+select fx.fee_course('p1', 's1'), fx.prints('p1', 's1j', 's1', 's1-a', 41000);
+update catalogue.courses set duration_value = 26, duration_unit = 'weeks' where id = fx.id('s1');
+select fx.fee_write('p1', 's1j'), fx.store_as('s1', 'basis', '''total'''), fx.prints('p1', 's1k', 's1', 's1-b', 41000);
+select fx.is('T18.6 D74 writes nothing on a course under a year', (fx.fee_write('p1', 's1k'))->>'written', '0');
+select fx.is('T18.6 and calls its whole-course fee already filled', fx.fee_last('s1'), 'FIELD_ALREADY_FILLED');
