@@ -42,6 +42,9 @@ select fx.fee_provider('p5'), fx.entry_course('p5', 'rank', 'bachelor'), fx.entr
 select fx.entry_row('k', 'np-rank', 'NP', 'bachelor', 'Board certificate B', '65', 65, 'gpa', 'Board certificate B with an average as indicated | 65 | 3.1'),
   fx.entry_row('k', 'in-fine', 'IN', 'bachelor', 'Board certificate A', '65%', 65, 'percentage', 'Board certificate A | 65%');
 \if :possible
+  select fx.is('T08.9 the highest values are registered empty', (select value::text from pipeline.platform_toolset_settings where key = 'entry.scale_max'), '[]');
+  select fx.is('T08.9 while they are empty nothing is left out', (security.aer_matrix_machine_exclusions_v1(fx.id('r-k'))->'by_rule')::text, '{}');
+  update pipeline.platform_toolset_settings set value = '["gpa=20", "percentage=100"]' where key = 'entry.scale_max';
   select fx.is('T08.9 the impossible average is left out, its sibling is admitted', fx.entry_admit('k'), 'admitted 1');
   select fx.is('T08.9 with its reason', (select (checks->'held_back_by_rule')::text from pipeline.aer_matrix_machine_admissions where provider_id = fx.id('p5')), '{"scale_out_of_range": 1}');
   select fx.is('T08.9 nothing is made up in its place', fx.web('rank', 'NP') || ' / ' || fx.web('rank', 'IN'), 'contact_provider / minimum_published: Board certificate A 65% percentage');

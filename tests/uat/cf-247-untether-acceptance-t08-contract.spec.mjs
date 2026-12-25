@@ -13,8 +13,8 @@ test('T08: each home country is told its own minimum on its own scale, and nothi
   expect(passed).toHaveLength(17)
 })
 
-test('T08 possible minimum: with the proposed change a number its scale cannot hold is left to a person', () => {
+test('T08 possible minimum: with the proposed change, once the highest values are set, a number its scale cannot hold is left to a person', () => {
   const passed = runCase('t08.sql', { set: 'entry', vars: { possible: 'true' }, before: [FEE, ENTRY, PROPOSED] })
   expect(steps(passed)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
-  expect(passed).toHaveLength(18)
+  expect(passed).toHaveLength(20)
 })

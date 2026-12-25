@@ -2,10 +2,11 @@
 -- Why: the machine check proves that a minimum is printed in its quote, not that it can be a value of its scale. Where a table prints a rank beside a grade
 -- point average, the rank can be admitted as the average. Three such rows are live today; no active course uses their level, so no student is told them.
 -- What: security.aer_matrix_machine_exclusions_v1 leaves out a row whose number is above the highest value its scale can have (scale_out_of_range), so a
--- person decides it. The highest values are a setting, entry.scale_max; with no setting nothing changes.
--- For S1-Build to settle: the setting's label, range and used_by; whether a person's own Approve should be warned as well.
+-- person decides it. The highest values are a setting, entry.scale_max, a list of <grade_scale>=<number>. It is registered empty (COORD-S1 release 200 §3), so
+-- nothing changes until COORD-S1 sets the values on Settings with a reason.
+-- For S1-Build to settle: the setting's range, unit and used_by; whether a person's own Approve should be warned as well.
 insert into pipeline.platform_toolset_settings (toolset_key, key, label, kind, value)
-values ('pipeline', 'entry.scale_max', 'Highest possible value of each grade scale', 'list', '["gpa=20", "percentage=100"]') on conflict do nothing;
+values ('pipeline', 'entry.scale_max', 'Highest possible value of each grade scale', 'list', '[]') on conflict do nothing;
 do $patch$
 declare
   v_def text := pg_get_functiondef('security.aer_matrix_machine_exclusions_v1(uuid)'::regprocedure);
