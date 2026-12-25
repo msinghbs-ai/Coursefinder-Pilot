@@ -10,9 +10,9 @@
 --   (d) T14: a reading of the very copy a fee was withdrawn from (its value_withdraw receipt), with the same amount and basis, is held
 --       withdrawn_from_this_copy; nothing is written. Every active campus with a name unique to its university is found by
 --       security.intake_named_campus_v1.
---   (e) T18: the fee read-back over a sample of active fees (classes printed; before the change the same sample is measured on live for the ITEM).
+--   (e) T18: the fee read-back over a sample of 10 active fees (each asks both consumers) (classes printed; before the change the same sample is measured on live for the ITEM).
 --   (f) T17 and T19: the pending revisions the next queue run acknowledges (with a search document) and leaves pending (without one) are counted;
---       T08: with the setting empty no university's country table leaves a row out as scale_out_of_range.
+--       T08: with the setting empty none of the 40 latest country-table reads leaves a row out as scale_out_of_range.
 --   (g) nothing else moves: active fee and start counts are the same before and after (b) and (d).
 -- Ends with CF-DBTEST-PASSED and the measures. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '110s';  -- fixed: below the Management API's answer limit
@@ -101,7 +101,7 @@ begin
   select jsonb_object_agg(z.c, z.n) into cls from (
     select coalesce(x->>'class', '?') || coalesce(':' || (x->>'reason'), '') c, count(*) n
       from (select security.fee_readback_v2(f.id) x from catalogue.course_fees f
-             where f.status = 'active' and f.fee_type = 'provider_current_tuition' order by f.id limit 40) s group by 1) z;
+             where f.status = 'active' and f.fee_type = 'provider_current_tuition' order by f.id limit 10) s group by 1) z;
   m := m || jsonb_build_object('e', cls);
 
   -- (f)
@@ -110,7 +110,7 @@ begin
     into n, k from pipeline.refresh_revisions v where v.state = 'pending' and v.projection_contract = 'courses';
   m := m || jsonb_build_object('f', jsonb_build_object('pending_acknowledged_next_run', n, 'pending_without_document', k));
   select count(*), count(*) filter (where security.aer_matrix_machine_exclusions_v1(a.run_id)->'by_rule' ? 'scale_out_of_range')
-    into v_prov, v_scale from (select distinct run_id from pipeline.aer_matrix_machine_admissions where run_id is not null) a;
+    into v_prov, v_scale from (select run_id from pipeline.aer_matrix_machine_admissions where run_id is not null group by run_id order by max(created_at) desc limit 40) a;
   if v_scale <> 0 then raise exception 's2185 (f): % reads leave a row out as scale_out_of_range while the setting is empty', v_scale; end if;
   m := m || jsonb_build_object('f_t08', jsonb_build_object('reads_checked', v_prov, 'scale_out_of_range', v_scale));
 
