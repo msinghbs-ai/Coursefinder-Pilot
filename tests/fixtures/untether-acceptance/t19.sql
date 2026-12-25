@@ -63,12 +63,7 @@ select fx.is('T19.5 the settings cannot find the field', fx.why('pattern', 'prov
   || ' / rule_needed | evidence_pending | The university''s settings have no working pattern for the field (no_intake_pattern)');
 select fx.is('T19.6 the page does not state it', fx.why('silent', a), 'closed | not_on_this_page | Read on the intended build: the page does not state it') from unnest(array['provider_tuition', 'intakes']) a;
 select fx.is('T19.7 only an older year''s fee is printed', fx.why('older', 'provider_tuition'), 'closed | not_published_for_year | D74: FEE_YEAR_NOT_PUBLISHED');
-\if :classed
-  select fx.is('T19.7 a value with no year closes with a class too', fx.why('noyear', a), 'closed | not_published_for_year | D74: TARGET_YEAR_UNPROVED') from unnest(array['provider_tuition', 'intakes']) a;
-\else
-  -- GAP on main, reported to S1-Build (proposed-sql/t19-unproved-year-keeps-a-class.sql)
-  select fx.is('T19.7 GAP: a value with no year closes with no class, so no absence is recorded', fx.why('noyear', a), 'closed | D74: TARGET_YEAR_UNPROVED') from unnest(array['provider_tuition', 'intakes']) a;
-\endif
+select fx.is('T19.7 a value with no year closes with a class too', fx.why('noyear', a), 'closed | not_published_for_year | D74: TARGET_YEAR_UNPROVED') from unnest(array['provider_tuition', 'intakes']) a;
 select fx.is('T19.7 the reasons are all different', (select count(distinct fx.why(k, 'provider_tuition'))::text from unnest(array['nolink', 'nopage', 'unread', 'pattern', 'noyear', 'older', 'silent']) k), '7');
 
 -- entry: a qualification with no printed minimum, and a country the page does not name

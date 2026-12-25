@@ -44,14 +44,8 @@ begin
   perform fx.publish_as('c2', w.f, w.back);
   return r;
 end $$;
-\if :seen
-  select fx.is('T18.3 a wrong published amount, currency, basis or year is seen', (select string_agg(fx.seen(w), ', ' order by n) from fx.wrong w),
-    'amount not_showing, currency not_showing, basis not_showing, fee_year not_showing');
-\else
-  -- GAP on main, reported to S1-Build (proposed-sql/t18-fee-mismatch-is-seen.sql)
-  select fx.is('T18.3 GAP: a wrong published amount, currency, basis or year reads back as showing', (select string_agg(fx.seen(w), ', ' order by n) from fx.wrong w),
-    'amount showing, currency showing, basis showing, fee_year showing');
-\endif
+select fx.is('T18.3 a wrong published amount, currency, basis or year is seen', (select string_agg(fx.seen(w), ', ' order by n) from fx.wrong w),
+  'amount not_showing, currency not_showing, basis not_showing, fee_year not_showing');
 select fx.is('T18.3 put right, it reads back as showing', fx.readback('c2'), 'showing');
 
 -- a stored fee that no longer agrees with the page: the next reading of the page
@@ -69,12 +63,7 @@ select fx.is('T18.5 stored for the whole course, a yearly fee is answered as a t
 select fx.is('T18.5 Admit now puts the basis right', fx.now('d6k') || ' ', '{"admitted": 1} ');
 select fx.is('T18.5 everywhere', fx.four('d6'), '0 AUD 41000 annual');
 select fx.is('T18.5 D74 writes nothing', (fx.fee_write('p1', 'd5k'))->>'written', '0');
-\if :seen
-  select fx.is('T18.5 but holds it with its reason', fx.fee_last('d5'), 'FEE_BASIS_CONFLICT');
-\else
-  -- GAP on main, reported to S1-Build (proposed-sql/t18-fee-mismatch-is-seen.sql)
-  select fx.is('T18.5 GAP: and calls it already filled', fx.fee_last('d5'), 'FIELD_ALREADY_FILLED');
-\endif
+select fx.is('T18.5 but holds it with its reason', fx.fee_last('d5'), 'FEE_BASIS_CONFLICT');
 -- a course shorter than a year keeps its fee for the whole course on purpose; the page's annual amount is the same fee, not a mismatch
 select fx.fee_course('p1', 's1'), fx.prints('p1', 's1j', 's1', 's1-a', 41000);
 update catalogue.courses set duration_value = 26, duration_unit = 'weeks' where id = fx.id('s1');

@@ -44,36 +44,20 @@ select fx.is('T20.1 at home D74 writes the fee and the start', fx.d74('p1', 'j1'
 select fx.is('T20.1 as printed', fx.live('h1'), '0 AUD 41000 annual international + 03-01');
 select fx.abroad('a1', '104040'), fx.prints('p2', 'j2', 'a1', 'a1-a', 'NZ$'), fx.abroad('a3', '104043'), fx.prints('p2', 'j5', 'a3', 'a3-a', 'NZ$');
 create function fx.reasons(c text) returns text language sql stable as $$ select coalesce(string_agg(distinct d.reason, ', '), 'none') from pipeline.d74_row_dispositions d where d.evidence_id = fx.id(c) $$;
-\if :own
-  select fx.is('T20.2 D74 writes the second country''s fee and start through the same path', fx.d74('p2', 'j2'), '1 1');
-  select fx.is('T20.2 in its own currency', fx.live('a1'), '0 NZD 41000 annual international + 03-01');
-  select fx.is('T20.3 so does Admit now', fx.now('j5'), '{"admitted": 1} {"admitted": 1}');
-  select fx.is('T20.3 the same', fx.live('a3'), fx.live('a1'));
-  select fx.is('T20.3 both consumers tell both', fx.website('a1') || ' / ' || fx.zoho('a1') || ' / ' || fx.website('a3') || ' / ' || fx.zoho('a3'), '0 NZD 41000 annual / 0 NZD 41000 annual / 0 NZD 41000 annual / 0 NZD 41000 annual');
-\else
-  -- GAP on main, reported to S1-Build (proposed-sql/t20-country-from-its-configuration.sql)
-  select fx.is('T20.2 GAP: D74 does not read the second country at all', fx.d74('p2', 'j2'), '0 0');
-  select fx.is('T20.2 GAP: and leaves no reason for its pages', fx.reasons('a1-a'), 'none');
-  select fx.is('T20.3 Admit now goes through the same path as at home', fx.now('j5'), '{"admitted": 1} {"admitted": 1}');
-  select fx.is('T20.3 GAP: but keeps the fee as Australian dollars, with the start', fx.live('a3'), '0 AUD 41000 annual international + 03-01');
-  select fx.is('T20.3 GAP: and both consumers tell it so', fx.website('a3') || ' / ' || fx.zoho('a3'), '0 AUD 41000 annual / 0 AUD 41000 annual');
-\endif
+select fx.is('T20.2 D74 writes the second country''s fee and start through the same path', fx.d74('p2', 'j2'), '1 1');
+select fx.is('T20.2 in its own currency', fx.live('a1'), '0 NZD 41000 annual international + 03-01');
+select fx.is('T20.3 so does Admit now', fx.now('j5'), '{"admitted": 1} {"admitted": 1}');
+select fx.is('T20.3 the same', fx.live('a3'), fx.live('a1'));
+select fx.is('T20.3 both consumers tell both', fx.website('a1') || ' / ' || fx.zoho('a1') || ' / ' || fx.website('a3') || ' / ' || fx.zoho('a3'), '0 NZD 41000 annual / 0 NZD 41000 annual / 0 NZD 41000 annual / 0 NZD 41000 annual');
 select fx.prints('p1', 'j3', 'h1', 'h1-b', 'A$');
 select fx.is('T20.3 at home Admit now changes nothing', fx.now('j3'), '{"unchanged": 1} {"unchanged": 1}');
 
 -- a third country has no active configuration row
 select fx.fee_course('p3', 'u1'), fx.prints('p3', 'j6', 'u1', 'u1-a', 'C$');
-\if :own
-  select fx.is('T20.4 with no configuration D74 writes nothing', fx.d74('p3', 'j6'), '0 0');
-  select fx.is('T20.4 and says why', fx.reasons('u1-a'), 'COUNTRY_NOT_CONFIGURED');
-  select fx.is('T20.4 Admit now holds the fee with the same reason', security.reader_job_admit_fees_v1(fx.id('j6'))->>'counts', '{"held:COUNTRY_NOT_CONFIGURED": 1}');
-  select fx.is('T20.4 no fee is kept', fx.fee_kept('u1'), 'no-fee');
-\else
-  -- GAP on main
-  select fx.is('T20.4 GAP: with no configuration Admit now keeps the fee as Australian dollars', security.reader_job_admit_fees_v1(fx.id('j6'))->>'counts', '{"admitted": 1}');
-  select fx.is('T20.4 GAP: a currency nobody printed', fx.fee_kept('u1'), '0 AUD 41000 annual international');
-\endif
-
+select fx.is('T20.4 with no configuration D74 writes nothing', fx.d74('p3', 'j6'), '0 0');
+select fx.is('T20.4 and says why', fx.reasons('u1-a'), 'COUNTRY_NOT_CONFIGURED');
+select fx.is('T20.4 Admit now holds the fee with the same reason', security.reader_job_admit_fees_v1(fx.id('j6'))->>'counts', '{"held:COUNTRY_NOT_CONFIGURED": 1}');
+select fx.is('T20.4 no fee is kept', fx.fee_kept('u1'), 'no-fee');
 -- a new settings version for the second country's start dates is switched on, used, and rolled back
 create or replace function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('fx.user', true), '')::uuid $$;
 insert into security.roles (code, name, rank, status) values ('fixture_admin', 'Fixture admin', 6, 'active');
