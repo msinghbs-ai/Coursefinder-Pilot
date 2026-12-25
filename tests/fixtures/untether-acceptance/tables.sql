@@ -1805,6 +1805,18 @@ create table pipeline.refresh_manifests (
   created_at timestamp with time zone default now() not null,
   PRIMARY KEY (manifest_sha256)
 );
+create table pipeline.refresh_revision_holds (
+  course_id uuid not null,
+  projection_contract text not null,
+  scope_key text not null,
+  input_revision bigint not null,
+  class text not null,
+  reason text,
+  detail jsonb default '{}'::jsonb not null,
+  parked boolean default false not null,
+  held_at timestamp with time zone default now() not null,
+  PRIMARY KEY (course_id, projection_contract, scope_key, input_revision)
+);
 create table pipeline.refresh_revisions (
   course_id uuid not null,
   projection_contract text not null,
