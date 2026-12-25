@@ -358,7 +358,7 @@ export const FEE_KEYS = ['all.cricos_code_patterns', 'fees.schedule_amount_cell_
   'fees.schedule_table_end_patterns', 'fees.schedule_exclude_title_patterns', 'fees.schedule_document_audience_patterns', 'fees.schedule_other_audience_patterns',
   'fees.period_patterns', 'fees.schedule_block_year_patterns', 'fees.schedule_block_fee_patterns', 'fees.schedule_block_heading_patterns', 'fees.schedule_block_end_patterns',
   'fees.schedule_inline_amount_patterns', 'fees.schedule_amount_footnote_patterns', 'fees.schedule_bare_amount_patterns', 'fees.schedule_bare_amount_prefix',
-  'fees.schedule_amount_unit_patterns']
+  'fees.schedule_amount_unit_patterns', 'fees.schedule_not_fee_year_patterns']
 export const FEE_HARNESS_FILE = 'cloudflare/reader-burst/test/c1/pinned-fee-offline.ts'
 export const feeSql = (p) => `with ${pinsCte(p)},
 ${feeCte(p)}

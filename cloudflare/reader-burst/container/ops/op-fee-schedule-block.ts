@@ -43,15 +43,20 @@ export const KEYS: KeySpec[] = [
   { key: "fees.schedule_bare_amount_patterns", kind: "regex_list", required: false },     // NEW: a cell that is wholly a bare amount
   { key: "fees.schedule_bare_amount_prefix", kind: "text_list", required: false },        // NEW: the sign a bare-amount registration adds to such a cell
   { key: "fees.schedule_amount_unit_patterns", kind: "text_list", required: true },       // NEW (QA-1 07:06): "period=pattern", the unit an amount cell prints
+  { key: "fees.schedule_not_fee_year_patterns", kind: "regex_list", required: false },   // registered by s2189 (release 212 §2 case 4): a printed phrase whose year is not a fee year (an issue date)
 ];
 
 const YEAR = /\b20[0-9]{2}\b/g;  // fixed: a four-digit calendar year token
 const yearsIn = (t: string) => t.match(YEAR) ?? [];
+// s2189 (Untether-Core, release 212 §2 case 4): the years a line states as a fee year: each phrase the university's own
+// fees.schedule_not_fee_year_patterns matches (for example a printed issue date) is taken out first. With no value set, every year counts, as before.
+// Read by provenWindows, boundary and the row check only; a year after a month name is never skipped in general (no pattern is held in code).
+const feeYearsIn = (R: FeeRules, t: string) => yearsIn(R.notYear.reduce((x, p) => x.replace(p, " "), t));
 
 /** The compiled rules (from rule key values only). */
 export type FeeRules = {
   codeCell: RegExp[]; codeText: RegExp; cells: RegExp[]; range: [number, number]; rangeText: RegExp[]; marker: RegExp[]; headFee: RegExp[]; headAudience: RegExp[];
-  periodHeading: Record<string, RegExp[]>; amountUnit: Record<string, RegExp[]>; tableEnd: RegExp[]; exclude: RegExp[]; docAudience: RegExp[]; otherAudience: RegExp[]; periodPatterns: Record<string, RegExp[]>;
+  periodHeading: Record<string, RegExp[]>; amountUnit: Record<string, RegExp[]>; tableEnd: RegExp[]; exclude: RegExp[]; docAudience: RegExp[]; otherAudience: RegExp[]; periodPatterns: Record<string, RegExp[]>; notYear: RegExp[];
   split: { yearPatterns: string[]; feePatterns: string[]; headingPatterns: RegExp[]; endPatterns: RegExp[]; amount: RegExp[] } | null;
 };
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String).filter((x) => x.trim()) : []);
@@ -79,6 +84,7 @@ export function compileRules(keys: Record<string, unknown>): FeeRules {
     periodHeading: periodMap(keys["fees.schedule_period_heading_patterns"]), amountUnit: periodMap(keys["fees.schedule_amount_unit_patterns"]), tableEnd: rxs(keys["fees.schedule_table_end_patterns"]),
     exclude: rxs(keys["fees.schedule_exclude_title_patterns"]), docAudience: rxs(keys["fees.schedule_document_audience_patterns"]),
     otherAudience: rxs(keys["fees.schedule_other_audience_patterns"]), periodPatterns: periodMap(keys["fees.period_patterns"]),
+    notYear: rxs(keys["fees.schedule_not_fee_year_patterns"], "gi"),
     split: feeP.length ? { yearPatterns: list(keys["fees.schedule_block_year_patterns"]), feePatterns: feeP, headingPatterns: rxs(keys["fees.schedule_block_heading_patterns"]),
       endPatterns: rxs(keys["fees.schedule_block_end_patterns"]), amount: rxs(keys["fees.schedule_inline_amount_patterns"]) } : null,
   };
@@ -388,14 +394,14 @@ export function provenWindows(R: FeeRules, headings: string[], sc: { fee_year: n
   const year = String(sc.fee_year), period = periodRx(R, sc.fee_period || "year");
   if (!/^\d{4}$/.test(year) || !period) return [];
   const docLine = documentAudienceLine(R, headings);
-  const docOk = !!docLine && !yearsIn(docLine).some((y) => y !== year);
+  const docOk = !!docLine && !feeYearsIn(R, docLine).some((y) => y !== year);
   const out: Window[] = [];
   for (let start = 0; start < headings.length; start++) {
     for (let width = 1; width <= 3 && start + width <= headings.length; width++) {
       const lines = headings.slice(start, start + width), text = lines.join("\n").trim();
       if (text.length > 400 || lines.some((l) => dataLine(R, l))) break;  // fixed: a heading is short
       if (R.otherAudience.some((p) => p.test(text))) continue;
-      const shown = yearsIn(text);
+      const shown = feeYearsIn(R, text);
       if (shown.includes(year) && shown.every((y) => y === year) && R.headFee.some((p) => p.test(text)) && period.test(text)
         && (R.headAudience.some((p) => p.test(text)) || docOk)) { out.push({ start, end: start + width, text }); break; }
     }
@@ -406,7 +412,7 @@ export function provenWindows(R: FeeRules, headings: string[], sc: { fee_year: n
 function boundary(R: FeeRules, line: string, sc: { fee_year: number; fee_period?: string }): string | null {
   const want = sc.fee_period || "year";
   if (R.otherAudience.some((p) => p.test(line))) return "OTHER_AUDIENCE";
-  if (yearsIn(line).some((y) => y !== String(sc.fee_year))) return "OTHER_YEAR";
+  if (feeYearsIn(R, line).some((y) => y !== String(sc.fee_year))) return "OTHER_YEAR";
   if (Object.entries(R.periodHeading).some(([u, ps]) => u !== want && ps.some((p) => p.test(line)))) return "OTHER_PERIOD";
   if (R.tableEnd.some((p) => p.test(line))) return "TABLE_END";
   return null;
@@ -450,7 +456,7 @@ export function bindRows(R: FeeRules, kept: Row[], P: Placement, sc: Schedule, p
       continue;
     }
     const raw = P.rows[r.line] ?? "";
-    if (R.otherAudience.some((p) => p.test(raw)) || yearsIn(raw).some((y) => y !== year)) { drop(r, "ROW_CONTRADICTS_HEADING"); continue; }
+    if (R.otherAudience.some((p) => p.test(raw)) || feeYearsIn(R, raw).some((y) => y !== year)) { drop(r, "ROW_CONTRADICTS_HEADING"); continue; }
     // the nearest heading above the row, passing only data lines and neutral lines
     const near = nearestHeading(R, P, windows, sc, r.line), heading = near.heading;
     if (!heading) { drop(r, near.reason); continue; }
