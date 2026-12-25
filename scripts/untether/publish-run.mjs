@@ -28,7 +28,9 @@ export function storeRow(x) {
     provider_id: UUID.test(String(x.provider_id ?? '')) ? x.provider_id : null, evidence_id: UUID.test(String(x.evidence_id ?? '')) ? x.evidence_id : null,
     case_key: x.case_key == null ? null : String(x.case_key).slice(0, 300), old_value: x.old_value ?? null, new_value: x.new_value ?? null,
     class: x.class, proposed_class: x.proposed_class ?? null, fault_reason: x.fault_reason ?? null,
-    detail: { refusal: x.refusal ?? null, harness_class: x.harness_class ?? null, equal: !!x.equal, backed: x.backed ?? null, resliced: x.resliced ?? null } }
+    detail: { refusal: x.refusal ?? null, harness_class: x.harness_class ?? null, equal: !!x.equal, backed: x.backed ?? null, resliced: x.resliced ?? null,
+      shapes: x.shapes && typeof x.shapes === 'object' ? Object.fromEntries(Object.entries(x.shapes).filter(([k, n]) => /^[a-z_+]{1,40}$/.test(k) && Number.isInteger(n))) : null,
+      rows_compared: Number.isInteger(x.rows_compared) ? x.rows_compared : null } }  // release 202 §2: shape names and counts only
 }
 export function chunks(rows, n = CHUNK) { const out = []; for (let i = 0; i < rows.length; i += n) out.push(rows.slice(i, i + n)); return out }
 /** The store call for one chunk: the rows travel as one dollar-quoted JSON literal under a tag the JSON cannot contain. */
