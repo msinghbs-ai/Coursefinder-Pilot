@@ -43,15 +43,20 @@ export const KEYS: KeySpec[] = [
   { key: "fees.schedule_bare_amount_patterns", kind: "regex_list", required: false },     // NEW: a cell that is wholly a bare amount
   { key: "fees.schedule_bare_amount_prefix", kind: "text_list", required: false },        // NEW: the sign a bare-amount registration adds to such a cell
   { key: "fees.schedule_amount_unit_patterns", kind: "text_list", required: true },       // NEW (QA-1 07:06): "period=pattern", the unit an amount cell prints
+  { key: "fees.schedule_not_fee_year_patterns", kind: "regex_list", required: false },   // registered by s2189 (release 212 §2 case 4): a printed phrase whose year is not a fee year (an issue date)
 ];
 
 const YEAR = /\b20[0-9]{2}\b/g;  // fixed: a four-digit calendar year token
 const yearsIn = (t: string) => t.match(YEAR) ?? [];
+// s2189 (Untether-Core, release 212 §2 case 4): the years a line states as a fee year: each phrase the university's own
+// fees.schedule_not_fee_year_patterns matches (for example a printed issue date) is taken out first. With no value set, every year counts, as before.
+// Read by provenWindows, boundary and the row check only; a year after a month name is never skipped in general (no pattern is held in code).
+const feeYearsIn = (R: FeeRules, t: string) => yearsIn(R.notYear.reduce((x, p) => x.replace(p, " "), t));
 
 /** The compiled rules (from rule key values only). */
 export type FeeRules = {
   codeCell: RegExp[]; codeText: RegExp; cells: RegExp[]; range: [number, number]; rangeText: RegExp[]; marker: RegExp[]; headFee: RegExp[]; headAudience: RegExp[];
-  periodHeading: Record<string, RegExp[]>; amountUnit: Record<string, RegExp[]>; tableEnd: RegExp[]; exclude: RegExp[]; docAudience: RegExp[]; otherAudience: RegExp[]; periodPatterns: Record<string, RegExp[]>;
+  periodHeading: Record<string, RegExp[]>; amountUnit: Record<string, RegExp[]>; tableEnd: RegExp[]; exclude: RegExp[]; docAudience: RegExp[]; otherAudience: RegExp[]; periodPatterns: Record<string, RegExp[]>; notYear: RegExp[];
   split: { yearPatterns: string[]; feePatterns: string[]; headingPatterns: RegExp[]; endPatterns: RegExp[]; amount: RegExp[] } | null;
 };
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String).filter((x) => x.trim()) : []);
@@ -79,6 +84,7 @@ export function compileRules(keys: Record<string, unknown>): FeeRules {
     periodHeading: periodMap(keys["fees.schedule_period_heading_patterns"]), amountUnit: periodMap(keys["fees.schedule_amount_unit_patterns"]), tableEnd: rxs(keys["fees.schedule_table_end_patterns"]),
     exclude: rxs(keys["fees.schedule_exclude_title_patterns"]), docAudience: rxs(keys["fees.schedule_document_audience_patterns"]),
     otherAudience: rxs(keys["fees.schedule_other_audience_patterns"]), periodPatterns: periodMap(keys["fees.period_patterns"]),
+    notYear: rxs(keys["fees.schedule_not_fee_year_patterns"], "gi"),
     split: feeP.length ? { yearPatterns: list(keys["fees.schedule_block_year_patterns"]), feePatterns: feeP, headingPatterns: rxs(keys["fees.schedule_block_heading_patterns"]),
       endPatterns: rxs(keys["fees.schedule_block_end_patterns"]), amount: rxs(keys["fees.schedule_inline_amount_patterns"]) } : null,
   };
@@ -95,6 +101,21 @@ export function cellCodes(R: FeeRules, c: string): { codes: string[]; multi: boo
   return { codes: [], multi: false, mixed: codesIn(R, v).length >= 2 };
 }
 const dataLine = (R: FeeRules, line: string) => codesIn(R, line).length > 0 || R.marker.some((p) => p.test(line));
+// Untether-Core (release 215 §4 (v)): a row that prints a course code, an amount marker or an amount cell (the cells parseRows reads a fee from) is a
+// data row. A year printed inside it bounds only that row (bindRows' own row check), never a heading window or the walk of other rows to their heading.
+// Read by provenWindows, headerBlocks, nearestHeading and headerAbove's stacking only; today's reading (readSchedule, tableScope) is unchanged.
+const amountLine = (R: FeeRules, line: string) => line.split(" | ").some((c) => { const v = c.trim(); return !!v && R.cells.some((r) => r.test(v)); });
+const isRow = (R: FeeRules, line: string) => dataLine(R, line) || amountLine(R, line);
+const titleLine = (R: FeeRules, line: string) => !isRow(R, line) && R.tableEnd.some((p) => p.test(line));
+// An HTML capture's heading lines print each table cell on its own line, so a data row's title cell can stand alone there: a heading line that is
+// exactly a cell of one of the document's data rows is that row's text, and its year bounds only that row (release 215 §4 (v), case 9's 38).
+const flatCell = (x: string) => x.replace(/\s+/g, " ").trim();
+const rowCellCache = new WeakMap<object, Set<string>>();
+function rowCells(R: FeeRules, P: { rows: string[] }): Set<string> {
+  let s = rowCellCache.get(P);
+  if (!s) { s = new Set(P.rows.filter((r) => isRow(R, r)).flatMap((r) => r.split(" | ").map(flatCell)).filter(Boolean)); rowCellCache.set(P, s); }
+  return s;
+}
 
 // codeAt and feeAt are the cells of the code and the amount; amountCells counts the amount cells the code's segment prints; blockLine is a split block's opener
 export type Row = { code: string; title: string; amount: number; raw: string; line: number; multi?: boolean; block?: string; blockLine?: number;
@@ -383,21 +404,45 @@ export function resolveBound(rows: Bound[]): { rows: Bound[]; differing: string[
   return { rows: rows.filter((r) => { if (differing.includes(r.code) || seen.has(r.code)) return false; seen.add(r.code); return true }), differing };
 }
 
+/**
+ * Untether-Core (release 215 §4 (iii)): the header block under a table title. A title is a non-data line the university's own
+ * fees.schedule_table_end_patterns name (a line that opens a table); its block is the title and the consecutive non-data lines below it, down to the
+ * table's first data row, so a column header printed one cell per line is read as one block. A block that meets another title, or the end of the
+ * document, before a data row is no header block.
+ */
+export function headerBlockEnd(R: FeeRules, headings: string[], start: number): number {
+  if (!titleLine(R, headings[start] ?? "")) return -1;
+  let k = start + 1;
+  while (k < headings.length && !isRow(R, headings[k]) && !titleLine(R, headings[k])) k++;
+  return k > start + 1 && k < headings.length && isRow(R, headings[k]) ? k : -1;
+}
+const HEADER_BLOCK_MAX = 1200;  // fixed: a header block is at most a table title and its column header, never a page of text
 /** Every heading window that proves the registration's year, fee word and period, and its audience (its own, or the document's opening). */
 export function provenWindows(R: FeeRules, headings: string[], sc: { fee_year: number; fee_period?: string }): Window[] {
   const year = String(sc.fee_year), period = periodRx(R, sc.fee_period || "year");
   if (!/^\d{4}$/.test(year) || !period) return [];
   const docLine = documentAudienceLine(R, headings);
-  const docOk = !!docLine && !yearsIn(docLine).some((y) => y !== year);
+  const docOk = !!docLine && !feeYearsIn(R, docLine).some((y) => y !== year);
+  const proves = (text: string) => {
+    if (R.otherAudience.some((p) => p.test(text))) return false;
+    const shown = feeYearsIn(R, text);
+    return shown.includes(year) && shown.every((y) => y === year) && R.headFee.some((p) => p.test(text)) && period.test(text)
+      && (R.headAudience.some((p) => p.test(text)) || docOk);
+  };
   const out: Window[] = [];
   for (let start = 0; start < headings.length; start++) {
     for (let width = 1; width <= 3 && start + width <= headings.length; width++) {
       const lines = headings.slice(start, start + width), text = lines.join("\n").trim();
-      if (text.length > 400 || lines.some((l) => dataLine(R, l))) break;  // fixed: a heading is short
+      if (text.length > 400 || lines.some((l) => isRow(R, l))) break;  // fixed: a heading is short
       if (R.otherAudience.some((p) => p.test(text))) continue;
-      const shown = yearsIn(text);
-      if (shown.includes(year) && shown.every((y) => y === year) && R.headFee.some((p) => p.test(text)) && period.test(text)
-        && (R.headAudience.some((p) => p.test(text)) || docOk)) { out.push({ start, end: start + width, text }); break; }
+      if (proves(text)) { out.push({ start, end: start + width, text }); break; }
+    }
+    // release 215 §4 (iii): a title and its column header, read as one block, prove the table as one heading would; only where no heading of three
+    // lines or fewer already proves the title, so every heading proven today stays the heading its rows bind to
+    const end = headerBlockEnd(R, headings, start);
+    if (end > 0 && !out.some((w) => w.start <= start && start < w.end)) {
+      const text = headings.slice(start, end).join("\n").trim();
+      if (text.length <= HEADER_BLOCK_MAX && proves(text) && !out.some((w) => w.start === start && w.end === end)) out.push({ start, end, text });
     }
   }
   return out;
@@ -406,7 +451,7 @@ export function provenWindows(R: FeeRules, headings: string[], sc: { fee_year: n
 function boundary(R: FeeRules, line: string, sc: { fee_year: number; fee_period?: string }): string | null {
   const want = sc.fee_period || "year";
   if (R.otherAudience.some((p) => p.test(line))) return "OTHER_AUDIENCE";
-  if (yearsIn(line).some((y) => y !== String(sc.fee_year))) return "OTHER_YEAR";
+  if (feeYearsIn(R, line).some((y) => y !== String(sc.fee_year))) return "OTHER_YEAR";
   if (Object.entries(R.periodHeading).some(([u, ps]) => u !== want && ps.some((p) => p.test(line)))) return "OTHER_PERIOD";
   if (R.tableEnd.some((p) => p.test(line))) return "TABLE_END";
   return null;
@@ -423,8 +468,11 @@ export function nearestHeading(R: FeeRules, P: Placement, windows: Window[], sc:
     const w = windows.find((x) => i >= x.start && i < x.end);
     if (w) return { heading: w, reason: "", at: null };
     const line = P.headings[i];
-    if (dataLine(R, line)) continue;
+    if (isRow(R, line) || rowCells(R, P).has(flatCell(line))) continue;  // release 215 §4 (v): a data row's own year never bounds another row
     const b = boundary(R, line, sc);
+    // release 215 §4 (ii): the row's own table title, directly above its header block, is no end of that table; with no proven block the walk
+    // still stops there (it never reaches the heading of an earlier table), under NO_PROVEN_HEADING. A later table's title still ends the table.
+    if (b === "TABLE_END" && headerBlockEnd(R, P.headings, i) > 0) return { heading: null, reason: "NO_PROVEN_HEADING", at: i };
     if (b) return { heading: null, reason: b, at: i };
   }
   return { heading: null, reason: "NO_PROVEN_HEADING", at: null };
@@ -450,7 +498,7 @@ export function bindRows(R: FeeRules, kept: Row[], P: Placement, sc: Schedule, p
       continue;
     }
     const raw = P.rows[r.line] ?? "";
-    if (R.otherAudience.some((p) => p.test(raw)) || yearsIn(raw).some((y) => y !== year)) { drop(r, "ROW_CONTRADICTS_HEADING"); continue; }
+    if (R.otherAudience.some((p) => p.test(raw)) || feeYearsIn(R, raw).some((y) => y !== year)) { drop(r, "ROW_CONTRADICTS_HEADING"); continue; }
     // the nearest heading above the row, passing only data lines and neutral lines
     const near = nearestHeading(R, P, windows, sc, r.line), heading = near.heading;
     if (!heading) { drop(r, near.reason); continue; }
@@ -467,8 +515,17 @@ export function bindRows(R: FeeRules, kept: Row[], P: Placement, sc: Schedule, p
   }
   return { rows, excluded };
 }
-/** The header row a PDF or Markdown data row sits under: the nearest non-data row above it in the row stream. */
+/**
+ * The header row a PDF or Markdown data row sits under: the nearest non-data row above it in the row stream. Untether-Core (release 215 §4 (iii)): a
+ * column header printed over several rows (each cell's words wrapped onto the next row) is read as one block: the consecutive non-data rows directly
+ * above it that print the same number of cells, up to a table title or a data row, are joined cell by cell, top to bottom. One header row reads as before.
+ */
 export function headerAbove(R: FeeRules, rows: string[], line: number): string | null {
-  for (let i = line - 1; i >= 0; i--) if (!dataLine(R, rows[i])) return rows[i].includes(" | ") ? rows[i] : null;
-  return null;
+  let i = line - 1;
+  while (i >= 0 && dataLine(R, rows[i])) i--;
+  if (i < 0 || !rows[i].includes(" | ")) return null;
+  const width = rows[i].split(" | ").length, stack = [rows[i].split(" | ")];
+  for (let k = i - 1; k >= 0 && !isRow(R, rows[k]) && !titleLine(R, rows[k]) && rows[k].includes(" | ") && rows[k].split(" | ").length === width; k--) stack.unshift(rows[k].split(" | "));
+  if (stack.length === 1) return rows[i];
+  return stack[0].map((_, c) => stack.map((cells) => cells[c].trim()).filter(Boolean).join(" ")).join(" | ");
 }
