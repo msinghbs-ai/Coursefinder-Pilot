@@ -65,7 +65,7 @@ test('(v): a year inside a data row bounds only that row, never the rows below i
 
 test('(v): in an HTML capture a data row\'s title cell, alone on its heading line, bounds only its own row', () => {
   const R = rules()
-  // the heading lines print each cell on its own line; every row of a table is placed at its table's start (htmlRows)
+  // the heading lines print each cell on its own line; each row is placed here at its table's start (since s2191 htmlRows places it after its own header row)
   const headings = ['2027 International tuition fees per year', 'Course', 'Code', 'Fee', 'Bachelor of Alpha (commencing prior 2026)', '000001A', '$41,000',
     'Course', 'Code', 'Fee', 'Master of Beta', '000002B', '$43,000', 'Strategic plan 2025-2028', 'Course', 'Code', 'Fee', 'Master of Gamma', '000003C', '$45,000']
   const rows = ['Bachelor of Alpha (commencing prior 2026) | 000001A | $41,000', 'Master of Beta | 000002B | $43,000', 'Master of Gamma | 000003C | $45,000']

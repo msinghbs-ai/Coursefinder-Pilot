@@ -34,15 +34,30 @@ export type AmountCellForm = { footnote: RegExp[]; bare: RegExp[]; barePrefix: s
 export function htmlRows(html: string, header: RegExp, bareAmounts: boolean, form: AmountCellForm) {
   const found = [...html.matchAll(/<table\b[\s\S]*?<\/table>/gi)];
   const tables = found.map((m) => m[0]);
-  // each row keeps its table and the place of that table in the text lines (htmlTextLines), so it can be bound to its own heading
-  const rows: string[] = [], at: number[] = [], table: number[] = [], heads: string[] = []; let tablesRead = 0;
+  // each row keeps its table and its place in the text lines (htmlTextLines), so it can be bound to its own heading. Untether-Core s2191 (COORD-S1
+  // release 226 §3): a row is placed after its own table's header row (the table's <thead>, or its first row), so the heading walk reads that header
+  // first and then the lines above the table; `blocks` names each read table's own lines down to that header (its title heading, caption and
+  // header cells), which prove the year, fee word and period as a PDF header block does (provenWindows). Before, a row was placed at its table's start, so the walk never
+  // read its own header and could bind it to the header of the table before it.
+  const rows: string[] = [], at: number[] = [], table: number[] = [], heads: string[] = [], blocks: { start: number; end: number }[] = []; let tablesRead = 0;
   for (const [t, tb] of tables.entries()) {
-    const place = htmlTextLines(html.slice(0, found[t].index ?? 0)).length;
-    const trs = [...tb.matchAll(/<tr\b[\s\S]*?<\/tr>/gi)].map((m) => m[0]);
+    const from = found[t].index ?? 0;
+    const trm = [...tb.matchAll(/<tr\b[\s\S]*?<\/tr>/gi)];
+    const trs = trm.map((m) => m[0]);
     if (!trs.length) continue;
     const headCells = [...trs[0].matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((m) => cellText(m[1]));
     if (!header.test(headCells.join(" | "))) continue;
     tablesRead++;
+    // the header ends after the <thead> that holds the first row, else after the first row itself
+    const firstEnd = (trm[0].index ?? 0) + trs[0].length, thead = /<\/thead\s*>/i.exec(tb.slice(firstEnd)), openHead = tb.slice(0, trm[0].index ?? 0).search(/<thead\b/i);
+    const headEnd = openHead >= 0 && thead ? firstEnd + thead.index + thead[0].length : firstEnd;
+    // the table's title: a heading element (h1 to h6) printed directly above the <table>, with only markup between them and never across an earlier
+    // table, joins the block as a PDF table title does (S1-Acceptance 05:35 (4): the title prints the year, the header row the period)
+    const after = t > 0 ? (found[t - 1].index ?? 0) + found[t - 1][0].length : 0, before = html.slice(after, from);
+    const hs = [...before.matchAll(/<h([1-6])\b[^>]*>[\s\S]*?<\/h\1\s*>/gi)], last = hs[hs.length - 1];
+    const titled = last && cellText(last[0]) && !cellText(before.slice((last.index ?? 0) + last[0].length).replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, " "));
+    const start = htmlTextLines(html.slice(0, titled ? after + (last.index ?? 0) : from)).length, place = htmlTextLines(html.slice(0, from + headEnd)).length;
+    blocks.push({ start, end: place });
     for (const tr of trs.slice(1)) {
       const cells = [...tr.matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((m) => cellText(m[1]))
         .map((c, i) => (headCells[i] && c.length > headCells[i].length && c.startsWith(headCells[i] + " ") ? c.slice(headCells[i].length + 1).trim() : c))
@@ -51,7 +66,7 @@ export function htmlRows(html: string, header: RegExp, bareAmounts: boolean, for
       if (cells.length) { rows.push(cells.join(" | ")); at.push(place); table.push(t); heads.push(headCells.join(" | ")); }
     }
   }
-  return { tables: tables.length, tablesRead, rows, at, table, header: heads };
+  return { tables: tables.length, tablesRead, rows, at, table, header: heads, blocks };
 }
 /** An HTML capture's text lines (block ends become line breaks), for the heading proofs. */
 export function htmlTextLines(html: string): string[] {

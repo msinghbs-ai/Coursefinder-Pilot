@@ -418,7 +418,7 @@ export function headerBlockEnd(R: FeeRules, headings: string[], start: number): 
 }
 const HEADER_BLOCK_MAX = 1200;  // fixed: a header block is at most a table title and its column header, never a page of text
 /** Every heading window that proves the registration's year, fee word and period, and its audience (its own, or the document's opening). */
-export function provenWindows(R: FeeRules, headings: string[], sc: { fee_year: number; fee_period?: string }): Window[] {
+export function provenWindows(R: FeeRules, headings: string[], sc: { fee_year: number; fee_period?: string }, tableHeads: { start: number; end: number }[] = []): Window[] {
   const year = String(sc.fee_year), period = periodRx(R, sc.fee_period || "year");
   if (!/^\d{4}$/.test(year) || !period) return [];
   const docLine = documentAudienceLine(R, headings);
@@ -445,6 +445,13 @@ export function provenWindows(R: FeeRules, headings: string[], sc: { fee_year: n
       if (text.length <= HEADER_BLOCK_MAX && proves(text) && !out.some((w) => w.start === start && w.end === end)) out.push({ start, end, text });
     }
   }
+  // Untether-Core s2191 (release 226 §3): a web table's own lines down to its header row (htmlRows' blocks: its caption and header cells, one per
+  // line) prove the table as a PDF header block does, and only where no heading already proven inside them does; a block that prints a data line is none
+  for (const b of tableHeads) {
+    if (!(b.end > b.start) || out.some((w) => w.start >= b.start && w.end <= b.end)) continue;
+    const lines = headings.slice(b.start, b.end), text = lines.join("\n").trim();
+    if (text.length <= HEADER_BLOCK_MAX && !lines.some((l) => isRow(R, l)) && proves(text)) out.push({ start: b.start, end: b.end, text });
+  }
   return out;
 }
 /** What a non-data line between a row and its heading says: nothing that matters (neutral), or a boundary of another scope. */
@@ -456,7 +463,9 @@ function boundary(R: FeeRules, line: string, sc: { fee_year: number; fee_period?
   if (R.tableEnd.some((p) => p.test(line))) return "TABLE_END";
   return null;
 }
-export type Placement = { rows: string[]; headings: string[]; place: (rowLine: number) => number; header?: (rowLine: number) => string | null };
+// tableHeads: a web capture's table header blocks (htmlRows' blocks, release 226 §3); a PDF or Markdown capture has none
+export type Placement = { rows: string[]; headings: string[]; place: (rowLine: number) => number; header?: (rowLine: number) => string | null;
+  tableHeads?: { start: number; end: number }[] };
 /**
  * The nearest proven heading above a row (release 212 §3: shared by bindRows and the equivalence proof, so both walk the same lines): passing only data
  * lines and neutral lines, the first heading window met; otherwise the reason of the first boundary line met and its place in the heading stream
@@ -479,7 +488,7 @@ export function nearestHeading(R: FeeRules, P: Placement, windows: Window[], sc:
 }
 export function bindRows(R: FeeRules, kept: Row[], P: Placement, sc: Schedule, periodProof: PeriodProof): { rows: Bound[]; excluded: Excluded[] } {
   const want = sc.fee_period || "year", year = String(sc.fee_year);
-  const windows = provenWindows(R, P.headings, sc);
+  const windows = provenWindows(R, P.headings, sc, P.tableHeads);
   const flat = (x: string) => String(x || "").replace(/\s+/g, " ").trim();
   const rows: Bound[] = [], excluded: Excluded[] = [];
   const drop = (r: Row, reason: string) => excluded.push({ code: r.code, line: r.line, reason });

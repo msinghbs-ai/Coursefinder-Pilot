@@ -67,9 +67,9 @@ const cut = (x: unknown) => (x == null ? null : String(x).replace(/\s+/g, " ").t
 async function explainRows(req: any, ctx: any, ans: any, today: any) {
   const got = await feeReadContext(req, fromB64(req.evidence.bytes_b64), ctx);
   if (!got.ok) return { proven_windows: null, explain: [] };
-  const { R, sc, proof, rows: rs, headings, place, header } = got.c;
-  const P = { rows: rs, headings, place, header };
-  const windows = fee.provenWindows(R, headings, sc);
+  const { R, sc, proof, rows: rs, headings, place, header, tableHeads } = got.c;
+  const P = { rows: rs, headings, place, header, tableHeads };
+  const windows = fee.provenWindows(R, headings, sc, tableHeads);
   const read = fee.readSchedule(R, rs, headings, sc, true, false);
   if (!read.ok) return { proven_windows: windows.length, explain: [] };
   // deno-lint-ignore no-explicit-any

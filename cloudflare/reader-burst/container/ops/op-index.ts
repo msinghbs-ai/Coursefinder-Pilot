@@ -80,7 +80,7 @@ type FeeOut = Omit<OpAnswer, "op" | "op_version" | "evidence_sha256" | "rule_dig
 /** What feeScheduleBlock reads before binding (release 212 §3: exported so the equivalence proof walks the same rows, headings and header rows): the
  *  compiled rules, the schedule, the verified period proof and the row streams of the stored copy; or the refusal the operation answers with. */
 export type FeeReadContext = { R: ReturnType<typeof fee.compileRules>; sc: fee.Schedule; proof: fee.PeriodProof; rows: string[]; headings: string[];
-  place: (l: number) => number; header: (l: number) => string | null; page: (l: number) => number | undefined };
+  place: (l: number) => number; header: (l: number) => string | null; page: (l: number) => number | undefined; tableHeads: { start: number; end: number }[] };
 export async function feeReadContext(req: OpRequest, bytes: Uint8Array, ctx: OpContext): Promise<{ ok: true; c: FeeReadContext } | { ok: false; out: FeeOut }> {
   const keys = req.rules.keys || {};
   const R = fee.compileRules(keys);
@@ -94,6 +94,7 @@ export async function feeReadContext(req: OpRequest, bytes: Uint8Array, ctx: OpC
   const proof = await fee.verifiedPeriodProof(input.period_proof, String(input.identity), sc);
   const type = String(req.evidence.content_type || "").toLowerCase().split(";")[0].trim();
   let rows: string[], headings: string[], place: (l: number) => number, header: (l: number) => string | null, page: (l: number) => number | undefined = () => undefined;
+  let tableHeads: { start: number; end: number }[] = [];  // release 226 §3: a web table's own header blocks (htmlRows); none for PDF or Markdown
   if (type === "text/markdown") {
     const text = new TextDecoder().decode(bytes);
     const m = markdownRowsAt(text);
@@ -108,7 +109,7 @@ export async function feeReadContext(req: OpRequest, bytes: Uint8Array, ctx: OpC
       barePrefix: String((keys["fees.schedule_bare_amount_prefix"] as string[] | undefined)?.[0] ?? "") });
     if (!h.tablesRead) return { ok: false, out: { ok: false, refusal: "NO_MATCH", detail: "no table with the registration header" } };
     if (reg.bare_amounts && !(keys["fees.schedule_bare_amount_patterns"] as unknown[] | undefined)?.length) return { ok: false, out: { ok: false, refusal: "RULE_KEY_MISSING", key: "fees.schedule_bare_amount_patterns" } };
-    rows = h.rows; headings = htmlTextLines(text); place = (l) => h.at[l]; header = (l) => h.header[l] ?? null;
+    rows = h.rows; headings = htmlTextLines(text); place = (l) => h.at[l]; header = (l) => h.header[l] ?? null; tableHeads = h.blocks;
   } else if (type === "application/pdf") {
     if (!ctx.pdf) return { ok: false, out: { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED" } };
     if (!(ctx.maxPages >= 1)) return { ok: false, out: { ok: false, refusal: "TRUNCATED", detail: "no page allowance" } };
@@ -118,17 +119,17 @@ export async function feeReadContext(req: OpRequest, bytes: Uint8Array, ctx: OpC
     rows = d.pages.flatMap((p) => p.rows); headings = rows; place = (l) => l; header = (l) => fee.headerAbove(R, rows, l);
     const pageOf = d.pages.flatMap((p) => p.rows.map(() => p.page)); page = (l) => pageOf[l];
   } else return { ok: false, out: { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED" } };
-  return { ok: true, c: { R, sc, proof, rows, headings, place, header, page } };
+  return { ok: true, c: { R, sc, proof, rows, headings, place, header, page, tableHeads } };
 }
 async function feeScheduleBlock(req: OpRequest, bytes: Uint8Array, ctx: OpContext): Promise<FeeOut> {
   const got = await feeReadContext(req, bytes, ctx);
   if (!got.ok) return got.out;
-  const { R, sc, proof, rows, headings, place, header, page } = got.c;
+  const { R, sc, proof, rows, headings, place, header, page, tableHeads } = got.c;
   // QA-1 11:14 scope before conflicts: every candidate row is bound to its own proven heading first; conflicts are decided among the bound rows only
   const read = fee.readSchedule(R, rows, headings, sc, true, false);
   const rowsDigest = await sha256(rows.join("\n"));
   if (!read.ok) return { ok: false, refusal: "NO_MATCH", detail: read.reason + (read.detail ? `:${read.detail}` : ""), rows_digest: rowsDigest };
-  const binding = fee.bindRows(R, read.rows, { rows, headings, place, header }, sc, proof);
+  const binding = fee.bindRows(R, read.rows, { rows, headings, place, header, tableHeads }, sc, proof);
   const resolved = fee.resolveBound(binding.rows);
   const bound = { rows: resolved.rows, excluded: binding.excluded };
   const spans: Span[] = [];
