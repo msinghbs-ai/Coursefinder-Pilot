@@ -44,6 +44,7 @@ export const KEYS: KeySpec[] = [
   { key: "fees.schedule_bare_amount_prefix", kind: "text_list", required: false },        // NEW: the sign a bare-amount registration adds to such a cell
   { key: "fees.schedule_amount_unit_patterns", kind: "text_list", required: true },       // NEW (QA-1 07:06): "period=pattern", the unit an amount cell prints
   { key: "fees.schedule_not_fee_year_patterns", kind: "regex_list", required: false },   // registered by s2189 (release 212 §2 case 4): a printed phrase whose year is not a fee year (an issue date)
+  { key: "fees.schedule_amount_cell_position", kind: "number_pair", required: false },   // registered by s2194 (FeeSchedule-AmountCellPosition): [which amount cell, of how many]
 ];
 
 const YEAR = /\b20[0-9]{2}\b/g;  // fixed: a four-digit calendar year token
@@ -57,6 +58,7 @@ const feeYearsIn = (R: FeeRules, t: string) => yearsIn(R.notYear.reduce((x, p) =
 export type FeeRules = {
   codeCell: RegExp[]; codeText: RegExp; cells: RegExp[]; range: [number, number]; rangeText: RegExp[]; marker: RegExp[]; headFee: RegExp[]; headAudience: RegExp[];
   periodHeading: Record<string, RegExp[]>; amountUnit: Record<string, RegExp[]>; tableEnd: RegExp[]; exclude: RegExp[]; docAudience: RegExp[]; otherAudience: RegExp[]; periodPatterns: Record<string, RegExp[]>; notYear: RegExp[];
+  cellPosition: [number, number] | null;  // s2194 (FeeSchedule-AmountCellPosition): the registration's amount cell by its position among a row's amount cells, of how many
   split: { yearPatterns: string[]; feePatterns: string[]; headingPatterns: RegExp[]; endPatterns: RegExp[]; amount: RegExp[] } | null;
 };
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String).filter((x) => x.trim()) : []);
@@ -70,6 +72,16 @@ export function periodMap(v: unknown): Record<string, RegExp[]> {
     try { (out[period] ||= []).push(new RegExp(body.replace(/\[\[:space:\]\]/g, "\\s").replace(/\[\[:alpha:\]\]/g, "A-Za-z").replace(/\\[mMy]/g, "\\b"), "i")); } catch { /* an invalid entry reads nothing */ }
   }
   return out;
+}
+/**
+ * s2194 (FeeSchedule-AmountCellPosition; COORD-S1 releases 223 §3, 224 §3 and 233 §1 (c); approved by name by the Platform Admin, 26 Dec): the
+ * university's own fees.schedule_amount_cell_position, [position, count]: the registration's amount is the position-th of exactly count amount cells in a
+ * proven data row's segment. Both whole numbers, 1 <= position <= count; any other value reads as no value (today's reading). No position is held in code.
+ */
+export function cellPosition(v: unknown): [number, number] | null {
+  if (!Array.isArray(v) || v.length !== 2) return null;
+  const [p, n] = v.map((x) => (typeof x === "number" ? x : NaN));
+  return Number.isInteger(p) && Number.isInteger(n) && p >= 1 && p <= n ? [p, n] : null;
 }
 export function compileRules(keys: Record<string, unknown>): FeeRules {
   const codeCell = rxs(keys["all.cricos_code_patterns"], "");
@@ -85,6 +97,7 @@ export function compileRules(keys: Record<string, unknown>): FeeRules {
     exclude: rxs(keys["fees.schedule_exclude_title_patterns"]), docAudience: rxs(keys["fees.schedule_document_audience_patterns"]),
     otherAudience: rxs(keys["fees.schedule_other_audience_patterns"]), periodPatterns: periodMap(keys["fees.period_patterns"]),
     notYear: rxs(keys["fees.schedule_not_fee_year_patterns"], "gi"),
+    cellPosition: cellPosition(keys["fees.schedule_amount_cell_position"]),
     split: feeP.length ? { yearPatterns: list(keys["fees.schedule_block_year_patterns"]), feePatterns: feeP, headingPatterns: rxs(keys["fees.schedule_block_heading_patterns"]),
       endPatterns: rxs(keys["fees.schedule_block_end_patterns"]), amount: rxs(keys["fees.schedule_inline_amount_patterns"]) } : null,
   };
@@ -122,6 +135,8 @@ export type Row = { code: string; title: string; amount: number; raw: string; li
   codeAt?: number; feeAt?: number; cell?: string; cellCount?: number; amountCells?: number };
 export type Held = { codes: string[]; reason: string };
 
+/** The amount a cell prints, as parseRows reads it: the part before a slash, digits and the decimal point only (never converted). */
+const amountOf = (cell: string) => Number(cell.replace(/\/.*$/, "").replace(/[^0-9.]/g, ""));
 /** Rows that hold course codes, each code read with the first amount cell after it (the reading of parseRows). */
 export function parseRows(R: FeeRules, rows: string[]): { rows: Row[]; rejected: { line: number; raw: string }[]; held: Held[] } {
   const isFee = (c: string) => R.cells.some((r) => r.test(c));
@@ -138,7 +153,7 @@ export function parseRows(R: FeeRules, rows: string[]): { rows: Row[]; rejected:
       const end = k + 1 < idx.length ? idx[k + 1] : cells.length;
       const feeAt = cells.findIndex((c, i) => i > idx[k] && i < end && isFee(c));
       if (feeAt < 0) { rejected.push({ line, raw }); segStart = end; continue; }
-      const amount = Number(cells[feeAt].replace(/\/.*$/, "").replace(/[^0-9.]/g, ""));
+      const amount = amountOf(cells[feeAt]);
       if (!(amount >= R.range[0] && amount <= R.range[1])) { rejected.push({ line, raw }); segStart = feeAt + 1; continue; }
       const title = cells.slice(segStart, feeAt).find(isTitle) || "";
       if (R.exclude.some((r) => r.test(cells.slice(segStart, feeAt).join(" ")))) { rejected.push({ line, raw }); segStart = feeAt + 1; continue; }
@@ -496,10 +511,16 @@ export function nearestHeading(R: FeeRules, P: Placement, windows: Window[], sc:
   }
   return { heading: null, reason: "NO_PROVEN_HEADING", at: null };
 }
+/** The column the registration's own amount header names in the row's header (-1 when it names none: no header, no amount header, or another width). */
+function headerColumn(P: Placement, r: Row, sc: Schedule): number {
+  const flat = (x: string) => String(x || "").replace(/\s+/g, " ").trim();
+  const header = P.header?.(r.line) ?? null, wanted = flat(sc.amount_header ?? "");
+  const cells = header ? header.split(" | ").map(flat) : [];
+  return wanted.length >= 4 && cells.length === r.cellCount ? cells.findIndex((c) => c.includes(wanted)) : -1;  // fixed: the registration's own lower bound on a header
+}
 export function bindRows(R: FeeRules, kept: Row[], P: Placement, sc: Schedule, periodProof: PeriodProof): { rows: Bound[]; excluded: Excluded[] } {
   const want = sc.fee_period || "year", year = String(sc.fee_year);
   const windows = provenWindows(R, P.headings, sc, P.tableHeads);
-  const flat = (x: string) => String(x || "").replace(/\s+/g, " ").trim();
   const rows: Bound[] = [], excluded: Excluded[] = [];
   const drop = (r: Row, reason: string) => excluded.push({ code: r.code, line: r.line, reason });
   for (const r of kept) {
@@ -521,13 +542,28 @@ export function bindRows(R: FeeRules, kept: Row[], P: Placement, sc: Schedule, p
     // the nearest heading above the row, passing only data lines and neutral lines
     const near = nearestHeading(R, P, windows, sc, r.line), heading = near.heading;
     if (!heading) { drop(r, near.reason); continue; }
+    // s2194 (FeeSchedule-AmountCellPosition): with the university's own [position, count], a row whose segment prints another number of amount cells
+    // is held (a one-amount row in a two-amount schedule is never read as the other amount); where the registration's amount header cannot name the
+    // column, the position-th amount cell is the amount, read and checked as parseRows reads the first. With no value, every row reads as before.
+    if (R.cellPosition) {
+      const [pos, count] = R.cellPosition;
+      if ((r.amountCells ?? 1) !== count) { drop(r, "AMOUNT_CELL_COUNT_DIFFERS"); continue; }
+      if (count > 1 && headerColumn(P, r, sc) < 0) {
+        const cells = r.raw.split(" | ").map((x) => x.trim()).filter(Boolean);
+        const end = cells.findIndex((c, i) => i > (r.codeAt ?? -1) && cellCodes(R, c).codes.length > 0);
+        const at = cells.map((c, i) => (i > (r.codeAt ?? -1) && (end < 0 || i < end) && R.cells.some((x) => x.test(c)) ? i : -1)).filter((i) => i >= 0);
+        const col = at.length === count ? at[pos - 1] : undefined, cell = col === undefined ? "" : cells[col], amount = cell ? amountOf(cell) : NaN;
+        if (col === undefined || !(amount >= R.range[0] && amount <= R.range[1])) { drop(r, "AMOUNT_CELL_UNREADABLE"); continue; }
+        if (Object.entries(R.amountUnit).some(([u, ps]) => u !== want && ps.some((p) => p.test(cell)))) { drop(r, "PERIOD_CONTRADICTION"); continue; }
+        rows.push({ ...r, amount, feeAt: col, cell, period_source: "printed", heading });
+        continue;
+      }
+    }
     // the amount as printed: a unit of another period contradicts the heading
     if (Object.entries(R.amountUnit).some(([u, ps]) => u !== want && ps.some((p) => p.test(r.cell ?? "")))) { drop(r, "PERIOD_CONTRADICTION"); continue; }
     // several amounts in the segment: only the registration's amount header may say which column was read
     if ((r.amountCells ?? 1) > 1) {
-      const header = P.header?.(r.line) ?? null, wanted = flat(sc.amount_header ?? "");
-      const cells = header ? header.split(" | ").map(flat) : [];
-      const col = wanted.length >= 4 && cells.length === r.cellCount ? cells.findIndex((c) => c.includes(wanted)) : -1;  // fixed: the registration's own lower bound on a header
+      const col = headerColumn(P, r, sc);
       if (col < 0 || col !== r.feeAt) { drop(r, "AMBIGUOUS_AMOUNT"); continue; }
     }
     rows.push({ ...r, period_source: "printed", heading });
