@@ -122,3 +122,25 @@ update catalogue.courses set course_code = fx.reg('c6') where id = fx.id('c6');
 update catalogue.courses set updated_at = clock_timestamp() where id = fx.id('c1');
 select fx.is('T17.14 once its course changed it is read again and closed', (select (r->'revisions'->>'acknowledged') || ' ' || (r->'revisions'->>'still_pending') from (select fx.run() r) x), '1 0');
 select fx.is('T17.14 with no hold left', fx.held('c1'), 'none');
+
+-- s2190 (COORD-S1 releases 215 §5 and 218 §3): the read-back checks the headline the consumers' rule picks. A course with no provider current
+-- tuition whose consumers show its registered tuition (matched on amount, currency and basis) is held as registered_fee_only, and one with active
+-- fee rows and no headline on either consumer as no_headline_served; both are parked, never headline_fee_not_showing. A registered tuition a
+-- consumer shows differently stays not_showing.
+select fx.fee_course('p4', 'c7'), fx.fee_course('p4', 'c8');
+insert into catalogue.course_fees (course_id, audience, fee_type, amount, currency_code, basis, status, source_fee_key)
+values (fx.id('c7'), 'international', 'tuition', 0, 'AUD', 'registered_total_course', 'active', 'fixture:c7:tuition'),
+       (fx.id('c8'), 'international', 'tuition', 52000, 'AUD', 'registered_total_course', 'active', 'fixture:c8:tuition');
+update search.course_documents set regulatory_tuition_amount = 0, regulatory_tuition_currency = 'AUD' where course_id = fx.id('c7');
+update search.course_documents set regulatory_tuition_amount = 52000, regulatory_tuition_currency = 'AUD' where course_id = fx.id('c8');
+insert into pipeline.platform_toolset_settings (toolset_key, key, label, kind, value) values ('pipeline', 'publish.revision_close_batch', 'fixture', 'number', '2')
+  on conflict (toolset_key, key) do update set value = excluded.value;
+select fx.rq('c7'), fx.rq('c8');
+select fx.is('T17.15 active fees that no consumer shows a headline for, and a registered tuition both consumers show, close nothing', fx.run()->'revisions'->>'acknowledged', '0');
+select fx.is('T17.15 each parked under its own class', fx.held('c7') || ' ; ' || fx.held('c8'),
+  'no_headline_served:active_fees_but_no_headline_served parked ; registered_fee_only:consumers_show_the_registered_tuition_only parked');
+select fx.is('T17.15 a parked hold is not read again while nothing changed', (select r->'revisions'->>'read_back' from (select fx.run() r) x), '0');
+update search.course_documents set regulatory_tuition_amount = 53000 where course_id = fx.id('c8');
+update catalogue.courses set updated_at = clock_timestamp() where id = fx.id('c8');
+select fx.is('T17.16 a registered tuition a consumer shows with another amount closes nothing once read again', fx.run()->'revisions'->>'acknowledged', '0');
+select fx.is('T17.16 it is not_showing, not parked', fx.held('c8'), 'not_showing:headline_fee_not_showing');
