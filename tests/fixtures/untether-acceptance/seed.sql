@@ -11,6 +11,8 @@ create function fx.say(d date) returns text language sql immutable as $$ select 
 create function fx.provider(k text) returns uuid language plpgsql as $$
 begin
   insert into ref.countries (id, iso_alpha2, iso_alpha3, name) values (fx.id('country'), 'AU', 'AUS', 'Fixture country') on conflict do nothing;
+  insert into pipeline.coverage_admission_countries (country_id, currency_code, identities, approved_ref) values (fx.id('country'), 'AUD',
+    '{"tuition": ["cricos_code", "adapter_code", "manual"], "intakes": ["adapter_code", "cricos_code", "exact_title", "manual"]}', 'fixture') on conflict do nothing;
   insert into ref.provider_types (id, code, name) values (fx.id('type'), 'university', 'University') on conflict do nothing;
   insert into catalogue.providers (id, stable_key, canonical_name, country_id, provider_type_id, website)
   values (fx.id(k), 'fx-' || k, 'Fixture provider ' || k, fx.id('country'), fx.id('type'), 'https://' || k || '.example.test');
