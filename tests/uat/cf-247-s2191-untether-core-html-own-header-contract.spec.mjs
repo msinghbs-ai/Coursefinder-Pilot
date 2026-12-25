@@ -1,4 +1,4 @@
-// Guards: CF-247 s2191 (COORD-S1 release 226 §3, Untether-Core; S1-Acceptance 05:35 (1) to (5)): a web table's rows are placed after their own table's header row (its <thead>, or its first row), so the heading walk reads that table's own header first and then the lines above it; a web table's own lines down to its header row (its title heading printed directly above it, its caption and header cells) prove the year, fee word and period as a PDF header block does; a second table whose own header names another year or period is never read under the first table's header; PDF and Markdown placement unchanged; no university value in code; Rule 0 §2, §4, §5 and §7.
+// Guards: CF-247 s2191 (COORD-S1 release 226 §3, Untether-Core; S1-Acceptance 05:35 (1) to (5)): a web table's rows are placed after their own table's header row (its <thead>, or its first row), so the heading walk reads that table's own header first and then the lines above it; a web table's own lines down to its header row (its title heading printed directly above it, its caption and header cells) prove the year, fee word and period as a PDF header block does; a second table whose own header names another year or period is never read under the first table's header; a table that is not read is another table, and its header cells never prove a read row (s2193, release 230 §2; S1-Acceptance 07:48); PDF and Markdown placement unchanged; no university value in code; Rule 0 §2, §4, §5 and §7.
 import fs from 'node:fs'
 import crypto from 'node:crypto'
 import { test, expect } from '@playwright/test'
@@ -124,6 +124,34 @@ test('release 228 §2: a title printed above several tables still counts for eac
   expect(ROWS_SRC).toContain('head: htmlTextLines(html.slice(0, from)).length')
 })
 
+// release 230 §2 (S1-Acceptance 07:48), Untether-Core s2193: a table that is not read (its header does not match the registration) is another table too;
+// its header cells are passed by the walk and prove nothing, so a skipped "2027 … Annual Tuition Fee" table above never makes a semester table's row a 2027 annual fee
+test('release 230 §2: a skipped table\'s header cells above the read table never prove its rows', async () => {
+  const skipped = table(['Course Name', '2027 International Annual Tuition Fee (online)'], [['Bachelor of Alpha (online)', '$30,000']])
+  const read = table(['CRICOS Code', 'Course', 'Semester Tuition Fee'], [['000002B', 'Master of Beta', '$15,750']])
+  const html = '<html><body><h1>Example Institute international course fees</h1>' + skipped + read
+    + '<p>All 2027 international tuition fees are annual fees.</p></body></html>'
+  const r = await run(html)
+  expect(r.rows).toEqual([])
+  expect(r.excluded.map(([c]) => c)).toEqual(['000002B'])
+  const h = O.rows.htmlRows(html, /CRICOS/i, false, { footnote: [], bare: [], barePrefix: '' })
+  const headings = O.rows.htmlTextLines(html)
+  expect(h.tablesRead).toBe(1)
+  expect(h.others.map((b) => headings.slice(b.head, b.end))).toEqual([['Course Name', '2027 International Annual Tuition Fee (online)']])
+  expect(h.others.every((b) => b.skipped === true && b.start === b.head)).toBe(true)
+  // a skipped block adds no window of its own (provenWindows reads the same windows with or without it); the walk passes its lines and any window over them
+  const R = O.fee.compileRules(KEYS), sc = { fee_year: 2027, fee_period: 'year' }
+  const P = { rows: h.rows, headings, place: (l) => h.at[l], header: (l) => h.header[l], tableHeads: [...h.blocks, ...h.others] }
+  const windows = O.fee.provenWindows(R, headings, sc, P.tableHeads)
+  expect(windows).toEqual(O.fee.provenWindows(R, headings, sc, h.blocks))
+  expect(O.fee.nearestHeading(R, P, windows, sc, 0).heading).toBe(null)
+  // the same read table under its own proving title still reads, with the skipped table above it
+  const titled = '<html><body>' + skipped + '<h2>International tuition fees for 2027 (annual)</h2>' + table(['CRICOS Code', 'Course', 'Annual Tuition Fee'], [['000002B', 'Master of Beta', '$31,500']]) + '</body></html>'
+  expect((await run(titled)).rows).toEqual([['000002B', 31500]])
+  expect(ROWS_SRC).toContain('if (end > head) others.push({ start: head, end, head, skipped: true });')
+  expect(FEE_SRC).toContain('if (b.skipped || !(b.end > b.start) ||')
+})
+
 test('placement: a row sits after its own <thead>, or after its first row when there is none; a table whose header does not match is no block', () => {
   const html = '<p>Intro line</p>' + table(['Course', 'CRICOS', 'Fee'], [['Alpha', '000001A', '$41,000'], ['Beta', '000002B', '$42,000']])
     + table(['Name', 'Value'], [['x', 'y']]) + table(['Course', 'CRICOS', 'Fee'], [['Gamma', '000003C', '$43,000']], false)
@@ -137,7 +165,7 @@ test('placement: a row sits after its own <thead>, or after its first row when t
 })
 
 test('source: generic markup only; PDF and Markdown keep their own placement and no header blocks; the harness proof walks the same blocks', () => {
-  expect(IDX_SRC).toContain('rows = h.rows; headings = htmlTextLines(text); place = (l) => h.at[l]; header = (l) => h.header[l] ?? null; tableHeads = h.blocks;')
+  expect(IDX_SRC).toContain('rows = h.rows; headings = htmlTextLines(text); place = (l) => h.at[l]; header = (l) => h.header[l] ?? null; tableHeads = [...h.blocks, ...h.others];')
   expect(IDX_SRC).toContain('const binding = fee.bindRows(R, read.rows, { rows, headings, place, header, tableHeads }, sc, proof);')
   expect(IDX_SRC).toContain('rows = d.pages.flatMap((p) => p.rows); headings = rows; place = (l) => l; header = (l) => fee.headerAbove(R, rows, l);')
   expect(FEE_SRC).toContain('const windows = provenWindows(R, P.headings, sc, P.tableHeads);')
