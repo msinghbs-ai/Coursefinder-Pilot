@@ -42,7 +42,7 @@ begin
 
   -- (b)
   select c.id course_id into b from catalogue.courses c join catalogue.providers p on p.id = c.provider_id
-   where c.status = 'active' and not exists (select from pipeline.coverage_admission_countries a where a.country_id = p.country_id and a.active)
+   where c.lifecycle_status = 'active' and not exists (select from pipeline.coverage_admission_countries a where a.country_id = p.country_id and a.active)
    order by c.id limit 1;
   if b.course_id is null then raise exception 's2185 (b): no course of a country without an active admission row to measure'; end if;
   rb := security.native_fee_admit_v1(jsonb_build_array(jsonb_build_object('course_id', b.course_id, 'fee_year', extract(year from now())::int + 1,
