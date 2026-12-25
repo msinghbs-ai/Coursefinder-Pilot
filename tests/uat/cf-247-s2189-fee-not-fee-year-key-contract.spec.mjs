@@ -5,7 +5,7 @@ import { test, expect } from '@playwright/test'
 import { loadOps, EQUIVALENCE_RULES, FEES_SCOPED_CODE_PATTERNS } from '../../cloudflare/reader-burst/test/c1/fee-compare.mjs'
 import * as E from '../../scripts/untether/equivalence.mjs'
 
-const MIG = fs.readFileSync('supabase/migrations/20261217225000_cf247_s2189_fee_not_fee_year_key.sql', 'utf8')
+const MIG = fs.readFileSync('supabase/migrations/20261217227000_cf247_s2189_fee_not_fee_year_key.sql', 'utf8')
 const DBT = fs.readFileSync('supabase/tests/s2189_fee_not_fee_year_key.sql', 'utf8')
 const SRC = fs.readFileSync('cloudflare/reader-burst/container/ops/op-fee-schedule-block.ts', 'utf8')
 const KEY = 'fees.schedule_not_fee_year_patterns'
@@ -33,9 +33,12 @@ test('the key is registered once, optional, with no value; the migration carries
   expect(MIG).toMatch(/^-- Replaces: /m)
   expect(MIG).toMatch(/^-- Retires: nothing/m)
   expect(MIG).not.toMatch(/insert into pipeline\.reader_rules\b|reader_rule_set_v1\(|drop |delete from /i)
-  expect(MIG).not.toMatch(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\b/)
-  expect(MIG).not.toMatch(/\b20[0-9]{2}\b(?!.*s2189)/)
-  expect(DBT).toContain("raise exception 'CF-DBTEST-PASSED s2189'")
+  // the key's own statement holds no month or year (the intake writer of part (iv) below keeps its existing technical constants)
+  const KEYSQL = MIG.slice(MIG.indexOf('insert into pipeline.reader_rule_keys'), MIG.indexOf('on conflict do nothing;'))
+  expect(KEYSQL.length).toBeGreaterThan(0)
+  expect(KEYSQL).not.toMatch(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\b/)
+  expect(KEYSQL).not.toMatch(/\b20[0-9]{2}\b(?!.*s2189)/)
+  expect(DBT).toContain("raise exception 'CF-DBTEST-PASSED s2189")
   // the operation declares it (optional) and the harness reads it with the operation's other keys
   expect(O.fee.KEYS).toContainEqual({ key: KEY, kind: 'regex_list', required: false })
   expect(E.FEE_KEYS).toContain(KEY)
