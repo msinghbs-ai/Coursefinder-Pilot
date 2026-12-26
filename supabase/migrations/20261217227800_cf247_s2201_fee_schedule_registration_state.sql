@@ -87,7 +87,7 @@ language plpgsql
 security definer
 set search_path to ''
 as $function$
-declare reg pipeline.fee_schedule_registrations; v_dry record; v_after text; v_file text;
+declare reg pipeline.fee_schedule_registrations; v_dry_id bigint; v_dry_sha text; v_after text; v_file text;
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' and coalesce(security.current_role_rank(), 0) < 6 then  -- fixed: role rule
     raise exception 'Platform Admin or the service required' using errcode = '42501';
@@ -107,7 +107,7 @@ begin
      order by coalesce(e.captured_at, e.created_at) desc, e.created_at desc limit 1;
     if v_file is null then raise exception 'INVALID_INPUT: no stored copy of the registered address' using errcode = '22023'; end if;
     -- a dry run on record for the present codes and that file, made at or after the registration last changed, with rows parsed
-    select e.id, e.created_at, e.detail into v_dry
+    select e.id, e.detail->>'sha256' into v_dry_id, v_dry_sha
       from pipeline.admin_control_events e
      where e.area = 'fee_schedules' and e.action = 'fee_schedule_dry_run' and e.target = p_schedule
        and e.created_at >= reg.updated_at
@@ -115,7 +115,7 @@ begin
        and e.detail->>'sha256' = v_file
        and coalesce((e.detail->>'parsed_rows')::integer, 0) > 0
      order by e.created_at desc, e.id desc limit 1;
-    if v_dry.id is null then
+    if v_dry_id is null then
       raise exception 'INVALID_INPUT: no dry run is on record for the present codes and the newest stored copy since the registration last changed; run fee-schedule-etl mode dry_run first' using errcode = '22023';
     end if;
   end if;
@@ -125,13 +125,13 @@ begin
   insert into pipeline.admin_control_events (area, action, target, detail, actor)
   values ('fee_schedules', 'fee_schedule_state', p_schedule,
           jsonb_build_object('before', jsonb_build_object('state', reg.state), 'after', jsonb_build_object('state', v_after), 'reason', btrim(p_reason),
-                             'codes', security.fee_schedule_codes_key_v1(reg.codes), 'dry_run_event', v_dry.id, 'dry_run_sha256', v_dry.detail->>'sha256',
+                             'codes', security.fee_schedule_codes_key_v1(reg.codes), 'dry_run_event', v_dry_id, 'dry_run_sha256', v_dry_sha,
                              'change_ref', 'CF-247 s2201 FeeSchedule-RegistrationState',
                              'reverse', case when p_state = 'active'
                                              then format('select security.fee_schedule_registration_state_set_v1(%L, ''retired'', <reason>); then register the list again, held', p_schedule)
                                              else 'retired is final: register the list again, held (security.fee_schedule_register_v2), and dry-run it' end),
           auth.uid());
-  return jsonb_build_object('ok', true, 'schedule', p_schedule, 'before', reg.state, 'after', v_after, 'dry_run_event', v_dry.id);
+  return jsonb_build_object('ok', true, 'schedule', p_schedule, 'before', reg.state, 'after', v_after, 'dry_run_event', v_dry_id);
 end $function$;
 comment on function security.fee_schedule_registration_state_set_v1(text, text, text) is 'CF-247 s2201 FeeSchedule-RegistrationState: held -> active (only with a dry run on record for the present codes and the newest stored copy of the address since the last change), held -> retired, active -> retired; retired is final. Platform Admin or the service, with a reason; logged with its reverse. Takes no fee off and deletes no row; activates nothing by itself.';
 revoke all on function security.fee_schedule_registration_state_set_v1(text, text, text) from public, anon, authenticated;
