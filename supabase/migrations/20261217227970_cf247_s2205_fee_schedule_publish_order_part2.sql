@@ -9,9 +9,12 @@
 --      form's written_before_receipt test, which compared the row with its FIRST receipt, is removed); a row whose latest receipt is a withdrawal
 --      or reversal (after-status not active) is named latest_receipt_withdrawal and keeps the gate shut, and such a row stays in the cohort when this
 --      list wrote it, even when its status is retired; a latest receipt from another write route is receipt_not_this_list.
--- Every other check, the gate rule (only a source with no gate row), the s2071 helper, the trigger and the validator are unchanged.
+--   3. The validation trigger (security.fee_schedule_gate_on_validation_tg_v1) records a failing gate step as one admin_control_events row (area fees,
+--      action fee_schedule_prepublication_proof, outcome error, with the error), instead of swallowing it (release 271 section 7, S1-Acceptance 01:22);
+--      it still never stops the validator's insert.
+-- Every other check, the gate rule (only a source with no gate row), the s2071 helper and the validator are unchanged.
 -- G3 untouched (no consumer object). Nothing dropped or deleted. No table, job or setting. No temporary objects. Spend: none.
--- Replaces: security.fee_schedule_prepublication_proof_v1 body (s2205 first form; same signature): basis compared by family; each row judged by its latest receipt
+-- Replaces: security.fee_schedule_prepublication_proof_v1 body (s2205 first form; same signature): basis compared by family; each row judged by its latest receipt; security.fee_schedule_gate_on_validation_tg_v1 body (s2205 first form): a failing gate step is recorded
 -- Retires: nothing
 -- Guards: tests/uat/cf-247-s2205-fee-schedule-publish-order-contract.spec.mjs; rolled-back database test supabase/tests/s2205_fee_schedule_publish_order.sql
 
@@ -164,13 +167,63 @@ comment on function security.fee_schedule_prepublication_proof_v1(uuid, uuid[], 
 revoke all on function security.fee_schedule_prepublication_proof_v1(uuid, uuid[], text, boolean) from public, anon, authenticated;
 grant execute on function security.fee_schedule_prepublication_proof_v1(uuid, uuid[], text, boolean) to service_role;
 
+create or replace function security.fee_schedule_gate_on_validation_tg_v1()
+returns trigger
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare s record; v_gate text; v_at timestamptz; v_due uuid[];
+begin
+  for s in select (e.detail->>'source_id')::uuid source_id, array_agg(distinct (e.detail->>'course_id')::uuid) courses,
+                  array_agg(distinct (e.detail->>'course_id')::uuid) filter (where o.state = 'valid') valid_courses, min(e.detail->>'schedule') schedule
+             from new_rows o join pipeline.admin_control_events e on e.id = o.receipt_event_id
+            where (o.state = 'valid' or (o.state = 'cannot_validate' and o.reason = 'consumer_not_showing' and o.missing = array['consumer_showing']::text[]))
+              and e.area = 'fees' and e.action = 'pilot_write_v1' and e.detail->>'method' = 'schedule_verified'
+              and e.detail->>'source_id' is not null and e.detail->>'course_id' is not null
+            group by 1 loop
+    begin
+      select g.gate_status, g.approved_at into v_gate, v_at from search.enrichment_source_gates g
+       where g.projection_code = 'courses' and g.domain_code = 'provider_current_tuition' and g.source_id = s.source_id;
+      if v_gate is null then
+        -- s2205 (a): no gate row: the pre-publication proof of the whole source cohort decides; it opens only when every row passes
+        perform security.fee_schedule_prepublication_proof_v1(s.source_id, s.courses, coalesce(s.schedule, 'schedule') || ' validator outcome', true);
+      elsif v_gate = 'approved' then
+        if s.valid_courses is not null then
+          perform security.fee_schedule_search_gate_open_v1(s.source_id, s.valid_courses, coalesce(s.schedule, 'schedule') || ' validated');  -- as s2071
+        end if;
+        -- s2205 (b) waits on the refresh: a course still missing only consumer_showing is queued once after the gate opened, never again
+        select array_agg(c) into v_due from unnest(s.courses) c
+         where not (c = any (coalesce(s.valid_courses, '{}'::uuid[])))
+           and not exists (select 1 from search.course_refresh_requests q where q.course_id = c and q.requested_at >= coalesce(v_at, '-infinity'::timestamptz));
+        if v_due is not null then
+          perform search.course_refresh_request_v1(v_due, 'fee schedule ' || left(coalesce(s.schedule, ''), 60) || ' final verdict');
+        end if;
+      end if;  -- a blocked or not-approved gate: nothing
+    exception when others then  -- fixed: the gate step never stops the validator's insert; the next outcome tries again
+      -- part 2 (release 271 section 7): a failing proof is recorded as one event with its error, so it is never mistaken for no proof
+      begin
+        insert into pipeline.admin_control_events (area, action, target, detail)
+        values ('fees', 'fee_schedule_prepublication_proof', s.source_id::text,
+                jsonb_build_object('verdict', 'pre_publication', 'outcome', 'error', 'source_id', s.source_id, 'error', left(sqlerrm, 300), 'sqlstate', sqlstate,
+                                   'ref', left(coalesce(s.schedule, ''), 200), 'by', 'CF-247 s2205 FeeSchedule-PublishOrder (trigger)'));
+      exception when others then null;  -- fixed: recording the error never stops the validator's insert either
+      end;
+    end;
+  end loop;
+  return null;
+end $function$;
+comment on function security.fee_schedule_gate_on_validation_tg_v1() is
+  'CF-247 s2071, s2205: after a validation outcome of a verified fee-schedule receipt that is valid or missing only consumer_showing: with no gate row, the pre-publication proof of the whole source cohort (security.fee_schedule_prepublication_proof_v1) may open the gate; under an approved gate a valid course is queued as before and a course still not showing is queued once after the gate opened; a blocked gate is never touched; a failing gate step is recorded as one event with its error (part 2).';
+
+
 -- read-back
 do $rb$
 declare d text := pg_get_functiondef('security.fee_schedule_prepublication_proof_v1(uuid,uuid[],text,boolean)'::regprocedure);
 begin
   if security.pilot_write_validator_md5_v1() <> '1c92e4add6b3bc266114261881856a20' then raise exception 's2205 part 2 read-back: the validator md5 changed'; end if;
-  if md5(pg_get_functiondef('security.fee_schedule_gate_on_validation_tg_v1()'::regprocedure)) <> '82d47c9db1db5e7940526900591a5434' then
-    raise exception 's2205 part 2 read-back: the trigger changed'; end if;
+  if position('''outcome'', ''error''' in pg_get_functiondef('security.fee_schedule_gate_on_validation_tg_v1()'::regprocedure)) = 0 then
+    raise exception 's2205 part 2 read-back: the trigger does not record a failing gate step'; end if;
   if md5(pg_get_functiondef('security.fee_schedule_search_gate_open_v1(uuid,uuid[],text)'::regprocedure)) <> 'a7cc02ffaf65781091a46f63fea45340' then
     raise exception 's2205 part 2 read-back: the gate helper changed'; end if;
   if d ~ 'written_before_receipt' or d !~ 'latest_receipt_withdrawal' or d !~ 'security\.fee_basis_family_v1\(f\.basis\)' then
