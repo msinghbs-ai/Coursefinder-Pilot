@@ -1,6 +1,6 @@
 {
  "_comment": "UNTETHER-01 phase 7 guard baseline (COORD-S1 release 243 §4). Recorded by `node scripts/untether-guards.mjs record`; it only falls (baseline-check). Object names and counts only, never a literal value.",
- "source": "Untether inventory run 51896405850 (live snapshot 2026-12-26T04:25Z, Pilot d6b2608e)",
+ "source": "Untether inventory run 51897635140 (live snapshot 2026-12-26T04:37Z, Pilot c0583721)",
  "allowlist": {
   "live": {
    "judged": 4761,
@@ -9,8 +9,8 @@
     "edge_function:CONFIG-SOURCE": 54,
     "edge_function:UNPLACED": 10,
     "edge_function:RETIRE": 2,
-    "function:RETIRE": 964,
-    "function:UNPLACED": 1648,
+    "function:RETIRE": 963,
+    "function:UNPLACED": 1649,
     "function:CONFIG-SOURCE": 148,
     "job:RETIRE": 134,
     "job:UNPLACED": 33,
