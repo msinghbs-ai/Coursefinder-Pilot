@@ -10,7 +10,9 @@
 //
 // Usage:
 //   node scripts/untether-inventory.mjs --sql                                   print the snapshot SQL
-//   node scripts/untether-inventory.mjs --snapshot s.json [--deployed d.json] [--commit sha] --out <dir>
+//   node scripts/untether-inventory.mjs --snapshot s.json [--deployed d.json] [--named list.txt] [--commit sha] --out <dir>
+//                                                                               --named: document paths (on-demand mandate, pipeline guide, lane
+//                                                                               mailboxes of the last 30 days); what they name is never RETIRE
 //                                                                               write INVENTORY.md and INVENTORY.csv
 //   node scripts/untether-inventory.mjs --snapshot s.json ... --check <INVENTORY.csv>
 //                                                                               exit 1 when any object or class differs (volatile columns ignored)
@@ -81,7 +83,13 @@ export function readRepo(opts = {}) {
   const specFiles = filesOf(['tests'], (p) => /\.spec\.(mjs|js|ts)$/.test(p))
   const edgeFiles = Object.fromEntries(edges.map((e) => [e, filesOf([`supabase/functions/${e}`], (p) => /\.(ts|js)$/.test(p))]))
   const shared = filesOf(['supabase/functions/_shared'], (p) => /\.(ts|js)$/.test(p))
-  return { edges, srcFiles: srcFiles.map((f) => ({ file: rel(f), text: read(f) })), guideFiles: guideFiles.map((f) => ({ file: rel(f), text: read(f) })),
+  // COORD-S1 release 250 §2: the code callers of the same head (Workers and workflows; the UI roots above). Fail closed on an empty read.
+  const workerFiles = filesOf(['cloudflare'], (p) => /\.(m?js|ts)$/.test(p) && !/\/node_modules\//.test(p))
+  const workflowFiles = filesOf(['.github/workflows'], (p) => /\.ya?ml$/.test(p))
+  if (opts.codeCallers !== false) for (const [what, list] of [['UI roots', srcFiles], ['Workers (cloudflare/)', workerFiles], ['workflows (.github/workflows/)', workflowFiles]])
+    if (!list.length) throw new Error(`the code-caller read of ${what} is empty (fail closed; COORD-S1 release 250 §2)`)
+  return { edges, srcFiles: srcFiles.map((f) => ({ file: rel(f), text: read(f) })),
+    workerFiles: workerFiles.map((f) => ({ file: rel(f), text: read(f) })), workflowFiles: workflowFiles.map((f) => ({ file: rel(f), text: read(f) })), guideFiles: guideFiles.map((f) => ({ file: rel(f), text: read(f) })),
     specFiles: specFiles.map((f) => ({ file: rel(f), text: read(f) })),
     edgeText: Object.fromEntries(edges.map((e) => [e, edgeFiles[e].map(read).join('\n')])), sharedText: shared.map(read).join('\n') }
 }
@@ -107,13 +115,49 @@ const LIT_RX = {
   host: /https?:\/\/[a-z0-9.-]+|[a-z0-9-]+\.(edu|ac|edu\.au|ac\.nz|ac\.uk)\b/gi,
   country_branch: /(iso_alpha2|country_code|country)\s*(===?|!==?|in)\s*\(?\s*['"][A-Z]{2}['"]/gi,
   institution_name: /['"`][^'"`\n]{0,60}(University|College|Institute|TAFE|Polytechnic|Academy)[^'"`\n]{0,60}['"`]/g,
-  course_code: /['"][0-9]{6}[A-Z]['"]/g,
+  // release 250 §1 (b): a CRICOS course code is six digits and a letter, or seven digits
+  course_code: /['"](?:[0-9]{6}[A-Z]|[0-9]{7})['"]/g,
   pattern: /\/[^/\n]{3,}\/[gimsuy]*\.(test|exec)\(|new RegExp\(/g,
   word_list: /\[\s*['"][^'"]*['"]\s*,\s*['"][^'"]*['"]\s*,\s*['"]/g,
   amount: /[^0-9a-z_][0-9]{3,}\.[0-9]{2}[^0-9]/g,
   date: /['"]20[0-9]{2}-[01][0-9]-[0-3][0-9]/g,
 }
 export const literalCounts = (text) => Object.fromEntries(Object.entries(LIT_RX).map(([k, rx]) => [k, (String(text).match(rx) || []).length]).filter(([, n]) => n > 0))
+// Each literal found, as [kind, normalised literal] (COORD-S1 release 246 §1: the guard compares findings, not counts). The literal is
+// lower-cased for the case-insensitive kinds and stripped of the quote, bracket or boundary characters the kind's pattern takes with it.
+// Callers keep only a digest of it; the value itself is never written to a record or a log.
+// COORD-S1 release 250 §1 (a): a word list's identity covers the whole list up to its closing bracket, and a `new RegExp(` finding covers its
+// whole argument up to the closing parenthesis, so changing any entry, adding one or changing the pattern is a new finding (the count is not
+// changed: a finding is still counted once, where it starts).
+const QUOTES = new Set(['"', "'", '`'])
+export function closingSpan(text, from, open, close) {
+  let depth = 0; let q = null
+  for (let i = from; i < text.length; i++) {
+    const c = text[i]
+    if (q) { if (c === '\\') i++; else if (c === q) q = null; continue }
+    if (QUOTES.has(c)) q = c
+    else if (c === open) depth++
+    else if (c === close && --depth === 0) return text.slice(from, i + 1)
+  }
+  return text.slice(from) // unclosed: the rest of the text is the finding
+}
+const findingText = (k, text, m) => {
+  if (k === 'word_list') return closingSpan(text, m.index, '[', ']')
+  if (k === 'pattern' && m[0] === 'new RegExp(') return 'new RegExp' + closingSpan(text, m.index + 'new RegExp'.length, '(', ')')
+  return m[0]
+}
+export const literalMatches = (text) => Object.entries(LIT_RX).flatMap(([k, rx]) => { const t = String(text); return [...t.matchAll(rx)].map((m) => {
+  const v = findingText(k, t, m).replace(/\s+/g, ' ').replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '')
+  return [k, rx.flags.includes('i') ? v.toLowerCase() : v]
+}) })
+
+// A list file of document paths, one per line (the inventory workflow builds it from the admin repository: the on-demand mandate, the on-demand
+// pipeline guide and the lane mailboxes changed in the last 30 days). Fail closed: an empty list or a missing document stops the run.
+export function readNamed(listFile) {
+  const files = fs.readFileSync(listFile, 'utf8').split('\n').map((x) => x.trim()).filter(Boolean)
+  if (!files.length) throw new Error('the named-document list is empty (fail closed)')
+  return files.map((f) => ({ file: path.basename(f).replace(/^named-/, ''), text: fs.readFileSync(f, 'utf8') }))
+}
 
 export function buildInventory(snap, repo, rules, opts = {}) {
   const fnNames = new Set(snap.functions.map((f) => f.n))
@@ -129,6 +173,16 @@ export function buildInventory(snap, repo, rules, opts = {}) {
   const consumer = new Set((snap.consumer || []).map((c) => normSig(c.n)))
   const dispositions = new Map((rules.dispositions || []).map((d) => [`${d.kind}|${normSig(d.object)}`, d]))
   const takenAt = snap.taken_at ? new Date(snap.taken_at) : new Date()
+  // COORD-S1 release 243 §2: an object named in the on-demand mandate, the on-demand pipeline guide or a lane mailbox of the last 30 days is
+  // never RETIRE without a named replacement (component register replaced_by). Lane sessions call these routes by hand, so "no static caller"
+  // is not evidence for them. Only identifier-shaped words count (an underscore or a hyphen), so ordinary English words name nothing.
+  const namedIn = new Map() // name -> first document naming it
+  for (const d of opts.namedDocs || []) for (const m of String(d.text).matchAll(/[a-z][a-z0-9]*(?:[_-][a-z0-9]+)+/g)) if (!namedIn.has(m[0])) namedIn.set(m[0], d.file)
+  const namedHit = (r) => r.kind === 'job' ? namedIn.get(r.name) : r.kind === 'edge_function' ? namedIn.get(r.name) : ['function', 'table', 'view'].includes(r.kind) ? namedIn.get(r.name) : undefined
+  // COORD-S1 release 250 §1 (c), QA #2580: a setting is named by its full key, dots included ("toolset.key" or "key"); a part of it names nothing
+  const namedKeys = new Map()
+  for (const d of opts.namedDocs || []) for (const m of String(d.text).matchAll(/[a-z][a-z0-9_]*(?:[.-][a-z0-9_]+)*/g)) if (!namedKeys.has(m[0])) namedKeys.set(m[0], d.file)
+  const namedSetting = (s) => namedKeys.get(`${s.toolset}.${s.key}`) || namedKeys.get(s.key)
 
   for (const f of snap.functions) for (const r of f.refs || []) add(r, `fn:${f.s}.${f.n}`)
   for (const j of snap.jobs) { for (const r of j.refs || []) add(r, `job:${j.n}${j.active ? '' : ' (paused)'}`); if (j.edge_fn) add(`edge:${j.edge_fn}`, `job:${j.n}${j.active ? '' : ' (paused)'}`) }
@@ -143,6 +197,12 @@ export function buildInventory(snap, repo, rules, opts = {}) {
     for (const n of tokens(text, ID, known)) addTo(ui, n, file)
     for (const e of tokens(text, EDGE_ID, edgeSet)) addTo(ui, `edge:${e}`, file)
     for (const n of rpcNames(text)) if (!fnNames.has(n)) addTo(unresolved, n, file)
+  }
+  // COORD-S1 release 250 §2: a Worker or a workflow calling an object by name is a code caller, as a screen is
+  const codeRefs = new Map()
+  for (const { file, text } of [...(repo.srcFiles || []), ...(repo.workerFiles || []), ...(repo.workflowFiles || [])]) {
+    for (const n of tokens(text, ID, known)) addTo(codeRefs, n, file)
+    for (const e of tokens(text, EDGE_ID, edgeSet)) addTo(codeRefs, `edge:${e}`, file)
   }
   for (const e of repo.edges) {
     const text = repo.edgeText[e] || ''
@@ -277,9 +337,17 @@ export function buildInventory(snap, repo, rules, opts = {}) {
     if (!pick) return ['RETIRE', paused ? 'paused-legacy' : 'calls-retired', `${paused ? 'paused; ' : ''}calls only RETIRE objects`]
     return [pick === 'CONSUMER' ? 'CORE' : pick, paused ? 'paused-proposed' : 'calls', `${paused ? 'paused; proposed by what it calls: ' : 'calls '}${pick}`]
   }
+  const classifyNamed = (r) => {
+    const out = classify(r)
+    if (out[0] !== 'RETIRE' || r.reg?.replaced_by) return out
+    const doc = namedHit(r)
+    if (!doc) return out
+    r.namedDoc = doc
+    return ['UNPLACED', 'named-in-use', `named in ${doc}; never RETIRE without a named replacement (release 243 §2); would be RETIRE (${out[1]}): ${out[2]}`]
+  }
   for (let pass = 0; pass < 20; pass++) {
     let changed = 0
-    for (const r of rows) { const [c, rule, why] = classify(r); if (c !== r.cls) changed++; const d = dispositions.get(r.key); Object.assign(r, { cls: c, rule, why, module: d?.module || (c === 'CORE' && rule === 'module' ? why : mod(r.name)) }) }
+    for (const r of rows) { const [c, rule, why] = classifyNamed(r); if (c !== r.cls) changed++; const d = dispositions.get(r.key); Object.assign(r, { cls: c, rule, why, module: d?.module || (c === 'CORE' && rule === 'module' ? why : mod(r.name)) }) }
     if (!changed && pass > 0) break
   }
 
@@ -299,24 +367,48 @@ export function buildInventory(snap, repo, rules, opts = {}) {
     if (['function', 'table', 'view', 'edge_function'].includes(r.kind) && !r.g3 && !(r.callers || []).length && !(r.ui || []).length && !r.last) h.push('no-static-caller')
     // ... and anything a deployed CONFIG-SOURCE edge function names stays until that edge is replaced
     if ((r.callers || []).some((c) => c.startsWith('edge:') && (byRef.get(c) || []).some((x) => x.cls === 'CONFIG-SOURCE'))) h.push('config-source-edge-caller')
+    if (r.rule === 'named-in-use') h.push('named-in-use')
+    // release 250 §1 (c), QA #2580: a CONFIG-SOURCE object named in the on-demand documents keeps its class (its literals are still reported)
+    // but is held like a named RETIRE object, until a named replacement is registered
+    if (r.cls === 'CONFIG-SOURCE' && !r.reg?.replaced_by) { const doc = namedHit(r); if (doc) { r.namedDoc = doc; h.push('named-in-use') } }
     if (r.cls === 'RETIRE' && r.kept) h.push('kept-caller')
     if (r.cls === 'RETIRE' && (r.callers || []).some((c) => c.startsWith('job:') && !c.endsWith('(paused)') && jobRow.get(c.slice(4))?.cls !== 'RETIRE')) h.push('active-job-caller')
     r.holds = [...new Set(h)].sort()
     r.eligible = r.cls === 'RETIRE' && r.holds.length === 0
+  }
+  // COORD-S1 release 250 §2: anything called from a UI root, a Worker, a workflow or another live edge function is never marked retiring,
+  // unless that caller retires in the same release. Code files do not retire through the manifest, so a code caller always holds; an edge
+  // function caller holds unless its own row would be marked (RETIRE or CONFIG-SOURCE, with no blocking hold). Repeated until nothing changes.
+  const CC_BLOCK = ['code-caller', 'config-source-edge-caller', 'g3-dependency', 'named-object-held', 'named-in-use', 'kept-caller', 'active-job-caller', 'f7']
+  const edgeRetires = (e) => (byRef.get(`edge:${e}`) || []).every((x) => ['RETIRE', 'CONFIG-SOURCE'].includes(x.cls) && !x.holds.some((hh) => CC_BLOCK.includes(hh)) && !(x.ui || []).length)
+  for (const r of rows) { r.codeCallers = r.refName ? [...(codeRefs.get(r.refName) || [])].sort() : [] }
+  for (let pass = 0; pass < 20; pass++) {
+    let changed = 0
+    for (const r of rows) {
+      if (!['function', 'table', 'view', 'edge_function', 'job'].includes(r.kind) || r.holds.includes('code-caller')) continue
+      const viaEdge = (r.callers || []).filter((c) => c.startsWith('edge:')).map((c) => c.slice(5)).filter((e) => e !== r.name && !edgeRetires(e))
+      if (r.codeCallers.length || viaEdge.length) { r.holds = [...r.holds, 'code-caller'].sort(); r.eligible = false; changed++ }
+    }
+    if (!changed) break
   }
 
   // Settings, screens, specs and guides take their class from what they name.
   const clsOfName = (n) => (byRef.get(n) || []).map((x) => x.cls)
   // release 53 §2.3: a hold carries to what names the object; such a row is eligible only when every object it names is
   const heldOf = (names) => [...new Set(names.flatMap((n) => byRef.get(n) || []).filter((x) => !x.eligible).map((x) => x.sig))]
-  const extra = (o) => { const held = heldOf(o.names || []); const holds = held.length ? ['named-object-held'] : []
-    return { lit: [], weak: [], litCounts: {}, callers: [], ui: [], specs: [], ...o, holds, heldNames: held, eligible: o.cls === 'RETIRE' && !held.length } }
+  const extra = (o) => { const held = heldOf(o.names || [])
+    // release 250 §1 (c): a setting named by its full key in the on-demand documents is held, whatever retires around it
+    const holds = [...(held.length ? ['named-object-held'] : []), ...(o.namedDoc && ['RETIRE', 'CONFIG-SOURCE'].includes(o.cls) ? ['named-in-use'] : [])]
+    return { lit: [], weak: [], litCounts: {}, callers: [], ui: [], specs: [], ...o, holds, heldNames: held, eligible: o.cls === 'RETIRE' && !holds.length } }
   for (const s of snap.settings || []) {
     const named = [...new Set([...(s.used_by || '').matchAll(ID)].map((m) => m[0]).filter((n) => known.has(n)))]
     const cs = named.flatMap(clsOfName)
     const retire = cs.length > 0 && cs.every((c) => c === 'RETIRE')
-    rows.push(extra({ names: named, kind: 'setting', schema: s.toolset, name: s.key, sig: `${s.toolset}.${s.key}`, key: `setting|${s.toolset}.${s.key}`,
-      cls: retire ? 'RETIRE' : 'CORE', rule: retire ? 'used-by-retired' : 'settings', why: retire ? `used only by RETIRE objects (${named.slice(0, 4).join(', ')})` : 'operational setting (G2)', module: 'Platform' }))
+    const sd = dispositions.get(`setting|${s.toolset}.${s.key}`)
+    const sDoc = namedSetting(s)
+    rows.push(extra({ names: named, namedDoc: sDoc, kind: 'setting', schema: s.toolset, name: s.key, sig: `${s.toolset}.${s.key}`, key: `setting|${s.toolset}.${s.key}`,
+      ...(sd ? { cls: sd.class, rule: 'disposition', why: `${sd.reason} [evidence: ${sd.evidence}]`, module: sd.module || 'Platform' }
+        : { cls: retire ? 'RETIRE' : 'CORE', rule: retire ? 'used-by-retired' : 'settings', why: retire ? `used only by RETIRE objects (${named.slice(0, 4).join(', ')})` : 'operational setting (G2)', module: 'Platform' }) }))
   }
   for (const p of opts.screens || []) {
     const retire = rules.screens_retire.pages.includes(p.page) || rules.screens_retire.tabs.includes(p.key)
@@ -369,8 +461,9 @@ export function buildInventory(snap, repo, rules, opts = {}) {
   return rows
 }
 
-const CSV_COLS = ['kind', 'schema', 'object', 'chain', 'class', 'module', 'rule', 'reason', 'holds', 'retire_eligible', 'literal_kinds', 'review_literals', 'callers', 'callers_md5', 'caller_sample', 'schedules_or_calls', 'ui_refs', 'spec_refs', 'g3', 'in_repo', 'deployed', 'register_status', 'last_call', 'decision']
-const VOLATILE = new Set(['callers', 'caller_sample', 'ui_refs', 'spec_refs', 'last_call', 'review_literals', 'reason'])
+// code_callers (release 250 §2): UI, Worker and workflow files that name the object; its presence marks an inventory generated after that rule
+const CSV_COLS = ['kind', 'schema', 'object', 'chain', 'class', 'module', 'rule', 'reason', 'holds', 'retire_eligible', 'literal_kinds', 'review_literals', 'callers', 'callers_md5', 'caller_sample', 'schedules_or_calls', 'ui_refs', 'spec_refs', 'g3', 'in_repo', 'deployed', 'register_status', 'last_call', 'decision', 'code_callers']
+const VOLATILE = new Set(['callers', 'caller_sample', 'ui_refs', 'spec_refs', 'last_call', 'review_literals', 'reason', 'code_callers'])
 const q = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
 export function toCsvRows(rows) {
   return rows.map((r) => ({
@@ -381,7 +474,7 @@ export function toCsvRows(rows) {
     schedules_or_calls: r.kind === 'job' ? `${r.job.schedule}${r.job.active ? '' : ' paused'} -> ${(r.calls || []).slice(0, 4).join('; ')}` : r.callers.filter((c) => c.startsWith('job:')).join('; '),
     ui_refs: r.ui.length, spec_refs: r.specs.length, g3: r.g3 ? 'yes' : (r.g3p ? 'pattern only' : ''),
     in_repo: r.kind === 'edge_function' ? (r.inRepo ? 'yes' : 'no') : '', deployed: r.kind === 'edge_function' ? (r.deployed ? 'yes' : 'no') : '', register_status: r.reg ? `${r.reg.status}${r.reg.retire_after ? ` (${String(r.reg.retire_after).slice(0, 10)})` : ''}` : '',
-    last_call: r.last || '', decision: r.decision || '',
+    last_call: r.last || '', decision: r.decision || '', code_callers: (r.codeCallers || []).length,
   }))
 }
 export function csvText(rows) { const rs = toCsvRows(rows); return [CSV_COLS.join(','), ...rs.map((r) => CSV_COLS.map((c) => q(r[c])).join(','))].join('\n') + '\n' }
@@ -474,6 +567,9 @@ export function markdown(rows, snap, rules, meta) {
   L.push('', `## 6.2 Reviewed dispositions (${disp.length})`, '', 'From `scripts/untether/dispositions.json` (rules file `dispositions`): one decision per object, each with its live evidence. COORD-S1 and SS-Programme-Control review them at gate A.', '', '| Kind | Object | Class | Module | Evidence |', '|---|---|---|---|---|')
   for (const r of disp) L.push(`| ${r.kind} | \`${r.sig}\` | ${r.cls} | ${r.module || ''} | ${String(r.why).replace(/\|/g, '/')} |`)
   const unr = rows.filter((r) => r.kind === 'unresolved_rpc')
+  const nmd = rows.filter((r) => r.rule === 'named-in-use')
+  L.push('', `## 6.2a Named in on-demand documents and lane mailboxes (${nmd.length})`, '', 'Release 243 §2: these would be RETIRE by the rules above, but an on-demand document or a lane mailbox of the last 30 days names them, and the component register names no replacement. They are UNPLACED until gate A places them.', '', '| Kind | Object | Named in |', '|---|---|---|')
+  for (const r of nmd) L.push(`| ${r.kind} | \`${r.sig}\` | ${r.namedDoc} |`)
   L.push('', `## 6.3 Unresolved RPC references (${unr.length})`, '', 'Code calls these by name, but the snapshot has no function of that name: removed, renamed, or created outside the scanned schemas. Each needs a disposition.', '', '| RPC | Called from |', '|---|---|')
   for (const r of unr) L.push(`| \`${r.sig}\` | ${r.ui.slice(0, 4).join(', ')}${r.ui.length > 4 ? ', …' : ''} |`)
   const g3p = rows.filter((r) => r.g3p)
@@ -509,7 +605,7 @@ async function main(argv) {
   const a = {}; for (let i = 0; i < argv.length; i++) { const k = argv[i]; if (k.startsWith('--')) a[k.slice(2)] = argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[++i] : true }
   const sqlFile = path.join(ROOT, 'scripts/untether/snapshot.sql')
   if (a.sql) { process.stdout.write(fs.readFileSync(sqlFile, 'utf8')); return 0 }
-  if (!a.snapshot) { console.error('usage: --sql | --snapshot <file> [--deployed <file>] [--commit <sha>] (--out <dir> | --check <csv>)'); return 2 }
+  if (!a.snapshot) { console.error('usage: --sql | --snapshot <file> [--deployed <file>] [--named <list>] [--commit <sha>] (--out <dir> | --check <csv>)'); return 2 }
   const rules = loadRules(a.rules || undefined)
   const snap = readSnapshot(a.snapshot)
   let deployed = []
@@ -518,7 +614,8 @@ async function main(argv) {
     if (!Array.isArray(list) || !list.length) throw new Error('the deployed edge function list is empty or unreadable (fail closed)')
     deployed = list.map((f) => f.slug || f.name).filter(Boolean)
   }
-  const rows = buildInventory(snap, readRepo({ rules }), rules, { deployed, screens: await screensFromNav() })
+  const namedDocs = a.named ? readNamed(a.named) : []
+  const rows = buildInventory(snap, readRepo({ rules }), rules, { deployed, namedDocs, screens: await screensFromNav() })
   const md5 = (f) => crypto.createHash('md5').update(fs.readFileSync(f)).digest('hex')
   const dfile = path.join(ROOT, 'scripts/untether/dispositions.json')
   const meta = { commit: a.commit || '', rulesMd5: md5(path.join(ROOT, 'scripts/untether/classes.json')), dispMd5: fs.existsSync(dfile) ? md5(dfile) : '', genMd5: md5(new URL(import.meta.url)) }
