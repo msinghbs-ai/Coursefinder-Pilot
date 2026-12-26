@@ -27,6 +27,13 @@
 --   (N) an unverified row whose latest receipt is a re-verification blocks as held_row_unverified;
 --   (O) a basis-correction receipt with no after.status on a row that is not active blocks as held_row_<status>;
 --   (P) with the setting empty, even a genuine withdrawal keeps the row blocking (which actions count is the setting, not code).
+-- Part 5 (release 286 sections 1 and 2):
+--   (Q) a list row that is inactive or superseded while its latest receipt is still its own write is named held_row_<status>_own_write and blocks;
+--   (R) a row superseded by a governed supersession (slot replacement naming it in superseded_row_ids, or a year relabel) leaves the cohort, named
+--       superseded_not_shown, and the gate opens on the others;
+--   (S) a supersession receipt on a row still active changes nothing; a receipt after it makes the row judged again; with fees.cohort_supersession_actions
+--       empty the superseded row blocks (which actions count is the setting, not code);
+--   (U) s2207: the apply's year-context test reads an underscore as a word separator ("Fees_<year>" passes D-4); a context with no year still fails it.
 -- Each case is undone by its own raised marker; the whole run ends with CF-DBTEST-PASSED (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 set constraints pipeline.fee_schedule_gate_after_run immediate;  -- (A) to (I): each receipt stands for a whole run; (L) and (M) defer it again
@@ -322,6 +329,117 @@ begin
       raise exception 's2205 (P): with no withdrawal action set, a withdrawn row left the cohort: %', r; end if;
     raise exception 's2205-undo';
   exception when others then if sqlerrm <> 's2205-undo' then raise; end if;
+  end;
+
+  -- (Q) part 5 (release 286 section 1 (a)): a list row that is inactive or superseded while its latest receipt is still its own write is named and blocks
+  begin
+    delete from search.enrichment_source_gates where source_id = src and projection_code = 'courses' and domain_code = 'provider_current_tuition';  -- test only
+    update catalogue.course_fees set status = 'inactive' where id = fid;  -- test only: no receipt, so the latest receipt is still the list's own write
+    r := security.fee_schedule_prepublication_proof_v1(src, null, 's2205 test', true);
+    if r->>'outcome' is distinct from 'held' or not exists (select 1 from jsonb_array_elements(r->'blocking') b where b->>'fee_id' = fid::text and b->>'reason' = 'held_row_inactive_own_write')
+       or exists (select 1 from search.enrichment_source_gates g where g.source_id = src and g.projection_code = 'courses' and g.domain_code = 'provider_current_tuition') then
+      raise exception 's2205 (Q): an inactive row whose latest receipt is its own write was not named held_row_inactive_own_write: %', r; end if;
+    update catalogue.course_fees set status = 'superseded' where id = fid;  -- test only
+    r := security.fee_schedule_prepublication_proof_v1(src, null, 's2205 test', false);
+    if r->>'outcome' is distinct from 'held' or not exists (select 1 from jsonb_array_elements(r->'blocking') b where b->>'fee_id' = fid::text and b->>'reason' = 'held_row_superseded_own_write') then
+      raise exception 's2205 (Q): a superseded row whose latest receipt is its own write was not named held_row_superseded_own_write: %', r; end if;
+    raise exception 's2205-undo';
+  exception when others then if sqlerrm <> 's2205-undo' then raise; end if;
+  end;
+
+  -- (R) part 5 (release 286 section 1 (b)): a row superseded by the slot replacement route (the receipt names it in superseded_row_ids) leaves the cohort,
+  -- named superseded_not_shown, and the gate opens on the others; the year relabel route (the receipt is the row's own) does the same
+  begin
+    delete from search.enrichment_source_gates where source_id = src and projection_code = 'courses' and domain_code = 'provider_current_tuition';  -- test only
+    select (security.fee_schedule_prepublication_proof_v1(src, null, 's2205 test', false)->>'rows')::bigint into v_n0;
+    insert into pipeline.admin_control_events (area, action, target, detail)  -- test only: stands for a slot replacement whose new row is outside this list
+    values ('fees', 'fee_slot_replace', fid::text, jsonb_build_object('contract', 'pilot_write_v1', 'method', 'slot_supersede', 'table', 'catalogue.course_fees',
+                                                                      'row_id', gen_random_uuid(), 'superseded_row_ids', jsonb_build_array(fid), 'reason', 's2205 test'));
+    update catalogue.course_fees set status = 'superseded' where id = fid;  -- test only: the route's own status for the old row
+    r := security.fee_schedule_prepublication_proof_v1(src, null, 's2205 test', false);
+    if r->>'outcome' is distinct from 'passed' or (r->>'rows')::bigint <> v_n0 - 1
+       or not exists (select 1 from jsonb_array_elements(r->'superseded_not_shown') w where w->>'fee_id' = fid::text and w->>'action' = 'fee_slot_replace')
+       or exists (select 1 from jsonb_array_elements(r->'cohort') x where x->>'fee_id' = fid::text) then
+      raise exception 's2205 (R): a row superseded by a slot replacement did not leave the cohort, named (% rows before): %', v_n0, r; end if;
+    r := security.fee_schedule_prepublication_proof_v1(src, null, 's2205 test', true);
+    select g.gate_status into v_gate from search.enrichment_source_gates g where g.source_id = src and g.projection_code = 'courses' and g.domain_code = 'provider_current_tuition';
+    if r->>'outcome' is distinct from 'opened' or v_gate is distinct from 'approved'
+       or not exists (select 1 from pipeline.admin_control_events e where e.id = (r->>'recorded')::bigint
+                        and exists (select 1 from jsonb_array_elements(e.detail->'superseded_not_shown') w where w->>'fee_id' = fid::text)) then
+      raise exception 's2205 (R): the gate did not open on the % others with the superseded row named (%): %', v_n0 - 1, v_gate, r; end if;
+    v_e := v_e || ' | (R) opened on ' || (r->>'rows') || ' of ' || v_n0;
+    raise exception 's2205-undo';
+  exception when others then if sqlerrm <> 's2205-undo' then raise; end if;
+  end;
+  begin
+    delete from search.enrichment_source_gates where source_id = src and projection_code = 'courses' and domain_code = 'provider_current_tuition';  -- test only
+    insert into pipeline.admin_control_events (area, action, target, detail)  -- test only: stands for a governed year relabel of the row (no after.status)
+    values ('fees', 'course_fee_year_relabel', fid::text, jsonb_build_object('row_id', fid, 'table', 'catalogue.course_fees', 'field', 'fee_year', 'reason', 's2205 test'));
+    update catalogue.course_fees set status = 'superseded' where id = fid;  -- test only
+    r := security.fee_schedule_prepublication_proof_v1(src, null, 's2205 test', false);
+    if r->>'outcome' is distinct from 'passed'
+       or not exists (select 1 from jsonb_array_elements(r->'superseded_not_shown') w where w->>'fee_id' = fid::text and w->>'action' = 'course_fee_year_relabel') then
+      raise exception 's2205 (R): a row superseded by a year relabel did not leave the cohort, named: %', r; end if;
+    raise exception 's2205-undo';
+  exception when others then if sqlerrm <> 's2205-undo' then raise; end if;
+  end;
+
+  -- (S) part 5: which supersessions leave is the setting: with fees.cohort_supersession_actions empty the superseded row blocks; a row still active keeps
+  -- being judged; a receipt after the supersession (a restore) makes the row judged again
+  begin
+    delete from search.enrichment_source_gates where source_id = src and projection_code = 'courses' and domain_code = 'provider_current_tuition';  -- test only
+    insert into pipeline.admin_control_events (area, action, target, detail)  -- test only: stands for a slot replacement
+    values ('fees', 'fee_slot_replace', fid::text, jsonb_build_object('contract', 'pilot_write_v1', 'method', 'slot_supersede', 'table', 'catalogue.course_fees',
+                                                                      'row_id', gen_random_uuid(), 'superseded_row_ids', jsonb_build_array(fid), 'reason', 's2205 test'));
+    r := security.fee_schedule_prepublication_proof_v1(src, null, 's2205 test', false);  -- the row is still active: judged as before
+    if exists (select 1 from jsonb_array_elements(r->'superseded_not_shown') w where w->>'fee_id' = fid::text) then
+      raise exception 's2205 (S): an active row left the cohort on a supersession receipt: %', r; end if;
+    update catalogue.course_fees set status = 'superseded' where id = fid;  -- test only
+    insert into pipeline.admin_control_events (area, action, target, detail)  -- test only: stands for a restore after the supersession
+    values ('fees', 'value_restore', fid::text, jsonb_build_object('row_id', fid, 'table', 'catalogue.course_fees', 'after', jsonb_build_object('status', 'active'),
+                                                                  'reason', 's2205 test'));
+    r := security.fee_schedule_prepublication_proof_v1(src, null, 's2205 test', false);
+    if r->>'outcome' is distinct from 'held' or not exists (select 1 from jsonb_array_elements(r->'blocking') b where b->>'fee_id' = fid::text and b->>'reason' = 'held_row_superseded') then
+      raise exception 's2205 (S): a receipt after the supersession did not make the row judged again: %', r; end if;
+    raise exception 's2205-undo';
+  exception when others then if sqlerrm <> 's2205-undo' then raise; end if;
+  end;
+  begin
+    delete from search.enrichment_source_gates where source_id = src and projection_code = 'courses' and domain_code = 'provider_current_tuition';  -- test only
+    update pipeline.platform_toolset_settings set value = '[]'::jsonb where toolset_key = 'pipeline' and key = 'fees.cohort_supersession_actions';  -- test only
+    insert into pipeline.admin_control_events (area, action, target, detail)  -- test only: stands for a slot replacement
+    values ('fees', 'fee_slot_replace', fid::text, jsonb_build_object('contract', 'pilot_write_v1', 'method', 'slot_supersede', 'table', 'catalogue.course_fees',
+                                                                      'row_id', gen_random_uuid(), 'superseded_row_ids', jsonb_build_array(fid), 'reason', 's2205 test'));
+    update catalogue.course_fees set status = 'superseded' where id = fid;  -- test only
+    r := security.fee_schedule_prepublication_proof_v1(src, null, 's2205 test', false);
+    if r->>'outcome' is distinct from 'held' or not exists (select 1 from jsonb_array_elements(r->'blocking') b where b->>'fee_id' = fid::text and b->>'reason' = 'held_row_superseded_own_write') then
+      raise exception 's2205 (S): with no supersession action set, a superseded row left the cohort: %', r; end if;
+    raise exception 's2205-undo';
+  exception when others then if sqlerrm <> 's2205-undo' then raise; end if;
+  end;
+
+  -- (U) s2207 (release 286 section 2): the apply's year-context test reads an underscore as a word separator, as the reader does: a context whose fee word
+  -- and year are joined by an underscore passes D-4; a context with no year still fails it. Any registration of the list kind; the call is rolled back.
+  declare v_reg pipeline.fee_schedule_registrations; v_ctx text; v_msg text;
+  begin
+    select * into v_reg from pipeline.fee_schedule_registrations r0 where r0.state = 'active' and not r0.capture_only and r0.basis in ('annual', 'indicative_annual')
+     order by r0.updated_at desc limit 1;
+    if v_reg.schedule_key is null then raise exception 's2205 (U): no active list registration (fixture)'; end if;
+    v_ctx := 'International Course Fees_' || v_reg.fee_year;
+    if v_ctx ~* '\m(tuition|fees?)\M' then raise exception 's2205 (U): the case does not exercise the underscore'; end if;
+    begin
+      perform public.svc_fee_schedule_apply_verified_v1(v_reg.provider_cricos, v_reg.fee_year, v_reg.schedule_key, gen_random_uuid(), repeat('0', 64), v_ctx, '[]'::jsonb);
+      raise exception 's2205-undo-call:returned';
+    exception when others then v_msg := sqlerrm;
+    end;
+    if v_msg like 'D-4: missing retained year%' then raise exception 's2205 (U): an underscore-joined fee word and year still fail D-4'; end if;
+    begin
+      perform public.svc_fee_schedule_apply_verified_v1(v_reg.provider_cricos, v_reg.fee_year, v_reg.schedule_key, gen_random_uuid(), repeat('0', 64), 'International Course Fees_', '[]'::jsonb);
+      raise exception 's2205-undo-call:returned';
+    exception when others then
+      if sqlerrm not like 'D-4: missing retained year%' then raise exception 's2205 (U): a context with no year passed D-4 (%)', sqlerrm; end if;
+    end;
+    v_e := v_e || ' | (U) underscore passes D-4 (next: ' || left(v_msg, 60) || ')';
   end;
 
   -- (L) part 3: one run validates every cohort receipt; one proof event at the end of the run; the gate opens
