@@ -53,6 +53,13 @@ test('the label route: rows named, preview by default, each row checked against 
   expect(route).toContain("perform search.course_refresh_request_v1(v_courses, 'fee basis as registered (s2206)')")
 })
 
+test('the s2205 rolled-back test carries the relabelled-after-write case in the real order (release 271 section 7)', () => {
+  const t = fs.readFileSync('supabase/tests/s2205_fee_schedule_publish_order.sql', 'utf8')
+  expect(t).toContain("r := security.fee_schedule_basis_as_registered_v1(v_rows, 's2205 test', true, 's2205 test');")
+  expect(t).toContain("raise exception 's2205 (I): a relabelled row failed changed_after_receipt: %', r; end if;")
+  expect(t).toContain('perform security.pilot_write_validate_v1((x->>\'receipt\')::bigint);')
+})
+
 test('rolled-back database test: the real writer and validator, each case', () => {
   for (const k of ['s2206 (A)', 's2206 (B)', 's2206 (C)', 's2206 (D)', 's2206 (E)']) expect(dbt).toContain(k)
   expect(dbt).toContain('r := public.svc_fee_schedule_apply(')
