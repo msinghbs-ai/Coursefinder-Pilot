@@ -7,10 +7,12 @@
 --   (C) a blocked gate stays blocked: nothing opened, nothing recorded;
 --   (D) one healthy and one held row: the healthy receipt's outcome keeps the gate shut, the held row is named once; a second run records nothing new;
 --   (E) check only, every fee list source with no gate row today: the answer is reported, nothing is written.
+--   (I) s2206 (release 271 section 7): rows relabelled after their write through the label route: each gets its own schedule-verified receipt, so no row
+--       fails changed_after_receipt; until the validator judges the new receipts the rows are not_validated; once it has, the proof opens the gate.
 -- Each case is undone by its own raised marker; the whole run ends with CF-DBTEST-PASSED (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
-declare c record; src uuid; v_courses uuid[]; rc bigint; crs uuid; fid uuid; sib uuid; r jsonb; v_n0 bigint; v_n1 bigint; v_gate text; v_e text := '';
+declare c record; src uuid; v_courses uuid[]; v_rows uuid[]; v_sched text; v_basis text; v_x jsonb; rc bigint; crs uuid; fid uuid; sib uuid; r jsonb; v_n0 bigint; v_n1 bigint; v_gate text; v_e text := '';
 begin
   if security.pilot_write_validator_md5_v1() <> '1c92e4add6b3bc266114261881856a20' then raise exception 's2205 (0): the validator md5 changed'; end if;
 
@@ -114,6 +116,39 @@ begin
     if v_n0 <> v_n1 or r->>'outcome' is distinct from 'held' then raise exception 's2205 (D): a second run recorded again or changed (% -> %; %)', v_n1, v_n0, r; end if;
     raise exception 's2205-undo';
   exception when others then if sqlerrm <> 's2205-undo' then raise; end if;
+  end;
+
+  -- (I) relabelled after the write (s2206 label route), in the real order
+  begin
+    delete from search.enrichment_source_gates where source_id = src and projection_code = 'courses' and domain_code = 'provider_current_tuition';  -- test only
+    perform search.refresh_course_enrichment_scoped_v1(v_courses, true);
+    select e.detail->>'schedule' into v_sched from pipeline.admin_control_events e where e.id = rc;
+    select r0.basis into v_basis from pipeline.fee_schedule_registrations r0 where r0.schedule_key = v_sched and r0.state = 'active' order by r0.updated_at desc limit 1;
+    if security.fee_basis_family_v1(v_basis) is distinct from 'annual' then
+      raise exception 's2205-undo-skip:%', coalesce(v_basis, 'none');
+    end if;
+    update pipeline.fee_schedule_registrations set basis = case when lower(v_basis) = 'annual' then 'indicative_annual' else 'annual' end
+     where schedule_key = v_sched and state = 'active';  -- test only: the list's rows now carry the other label of the family
+    select array_agg(f.id order by f.id) into v_rows from catalogue.course_fees f
+     where f.source_id = src and f.status = 'active' and f.fee_type = 'provider_current_tuition'
+       and (select e.detail->>'schedule' from pipeline.admin_control_events e where e.action = 'pilot_write_v1' and e.area = 'fees' and e.detail->>'row_id' = f.id::text order by e.id desc limit 1) = v_sched;
+    r := security.fee_schedule_basis_as_registered_v1(v_rows, 's2205 test', true, 's2205 test');
+    if (r->>'corrected')::int <> cardinality(v_rows) then raise exception 's2205 (I): the label route did not correct every row: %', r; end if;
+    r := security.fee_schedule_prepublication_proof_v1(src, null, 's2205 test', false);
+    if exists (select 1 from jsonb_array_elements(r->'blocking') b where b->>'reason' = 'changed_after_receipt') then
+      raise exception 's2205 (I): a relabelled row failed changed_after_receipt: %', r; end if;
+    if not exists (select 1 from jsonb_array_elements(r->'blocking') b where b->>'fee_id' = fid::text and b->>'reason' = 'not_validated') then
+      raise exception 's2205 (I): before the validator the relabelled row is not not_validated: %', r; end if;
+    for v_x in select * from jsonb_array_elements((security.fee_schedule_prepublication_proof_v1(src, null, 's2205 test', false))->'cohort') loop
+      perform security.pilot_write_validate_v1((v_x->>'receipt')::bigint);  -- the validator judges each new receipt; its trigger runs the proof
+    end loop;
+    select g.gate_status into v_gate from search.enrichment_source_gates g where g.source_id = src and g.projection_code = 'courses' and g.domain_code = 'provider_current_tuition';
+    if v_gate is distinct from 'approved' then
+      raise exception 's2205 (I): after the validator judged the relabelled rows the gate did not open (%): %', v_gate, security.fee_schedule_prepublication_proof_v1(src, null, 's2205 test', false); end if;
+    raise exception 's2205-undo';
+  exception when others then
+    if sqlerrm like 's2205-undo-skip:%' then v_e := v_e || ' | (I) fixture list not annual family (' || substr(sqlerrm, 17) || ')';
+    elsif sqlerrm <> 's2205-undo' then raise; end if;
   end;
 
   -- (E) check only, each fee list source with no gate row today
