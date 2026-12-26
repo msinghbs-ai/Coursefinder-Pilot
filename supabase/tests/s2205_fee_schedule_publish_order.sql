@@ -304,7 +304,15 @@ begin
     delete from search.enrichment_source_gates where source_id = src and projection_code = 'courses' and domain_code = 'provider_current_tuition';  -- test only
     perform search.refresh_course_enrichment_scoped_v1(v_courses, true);
     v_cohort := security.fee_schedule_prepublication_proof_v1(src, null, 's2205 test', false)->'cohort';
-    update catalogue.course_fees set amount = amount + 1 where id = sib;  -- test only: the sibling's amount no longer equals its receipt
+    -- test only: the sibling row and its receipt stay as they are (so every check before the outcome passes); its course gains a registered total equal
+    -- to its annual fee over a multi-year duration, so only this run's validator outcome (plausibility) can hold it; the previous outcome passed
+    if security.fee_basis_family_v1((select f.basis from catalogue.course_fees f where f.id = sib)) is distinct from 'annual' then
+      raise exception 's2205-undo-skip:%', (select f.basis from catalogue.course_fees f where f.id = sib); end if;
+    insert into catalogue.course_fees
+    select (jsonb_populate_record(null::catalogue.course_fees, to_jsonb(f) || jsonb_build_object('id', gen_random_uuid(), 'fee_type', 'tuition',
+                                                                                                 'basis', 'registered_total_course', 'created_at', now(), 'updated_at', now()))).*
+      from catalogue.course_fees f where f.id = sib;
+    update catalogue.courses set duration_value = 3, duration_unit = 'years' where id = (select f.course_id from catalogue.course_fees f where f.id = sib);
     select count(*) into v_n0 from pipeline.admin_control_events where area = 'fees' and action = 'fee_schedule_prepublication_proof' and target = src::text;
     for v_x in select * from jsonb_array_elements(v_cohort) loop
       perform security.pilot_write_validate_v1((v_x->>'receipt')::bigint);
@@ -315,10 +323,16 @@ begin
       raise exception 's2205 (M): a run with a sibling turned invalid opened the gate'; end if;
     if v_n1 <> v_n0 + 1 or not exists (select 1 from pipeline.admin_control_events e where e.area = 'fees' and e.action = 'fee_schedule_prepublication_proof'
                                             and e.target = src::text and e.detail->>'outcome' = 'held'
-                                            and exists (select 1 from jsonb_array_elements(e.detail->'blocking') b where b->>'fee_id' = sib::text and b->>'reason' like 'held_invalid%')) then
-      raise exception 's2205 (M): the one proof did not name the sibling from this run (% -> %)', v_n0, v_n1; end if;
+                                            and exists (select 1 from jsonb_array_elements(e.detail->'blocking') b where b->>'fee_id' = sib::text and b->>'reason' like 'held\_%')) then
+      raise exception 's2205 (M): the one proof did not name the sibling from this run''s outcome (% -> %): %', v_n0, v_n1,
+        (select e.detail from pipeline.admin_control_events e where e.area = 'fees' and e.action = 'fee_schedule_prepublication_proof' and e.target = src::text order by e.id desc limit 1); end if;
+    v_e := v_e || ' | (M) sibling held by this run: ' || (select b->>'reason' from pipeline.admin_control_events e, jsonb_array_elements(e.detail->'blocking') b
+                                                         where e.area = 'fees' and e.action = 'fee_schedule_prepublication_proof' and e.target = src::text and b->>'fee_id' = sib::text
+                                                         order by e.id desc limit 1);
     raise exception 's2205-undo';
-  exception when others then if sqlerrm <> 's2205-undo' then raise; end if;
+  exception when others then
+    if sqlerrm like 's2205-undo-skip:%' then v_e := v_e || ' | (M) sibling not annual family (' || substr(sqlerrm, 17) || ')';
+    elsif sqlerrm <> 's2205-undo' then raise; end if;
   end;
 
   -- (T) the check-only proof timed on the largest fee list (release 278 section 1: against the 110 s limit)
