@@ -156,6 +156,8 @@ begin
   exception when others then
     if sqlerrm like 's2205-undo-skip:%' then v_e := v_e || ' | (I) fixture list not annual family (' || substr(sqlerrm, 17) || ')';
     elsif sqlerrm <> 's2205-undo' then raise; end if;
+  end;
+
   -- (F) withdrawn and written again: judged by the latest receipt, the cohort is healthy and the real order opens the gate
   begin
     delete from search.enrichment_source_gates where source_id = src and projection_code = 'courses' and domain_code = 'provider_current_tuition';  -- test only
