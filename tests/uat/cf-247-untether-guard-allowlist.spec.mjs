@@ -55,6 +55,10 @@ test('baseline mode: a new finding or a rising count fails, a fall passes, and t
   const more = { ...f, objects: [...f.objects, { kind: 'function', object: 'security.brand_new_v1()', cls: 'UNPLACED' }], byKindClass: { ...f.byKindClass, 'function:UNPLACED': (f.byKindClass['function:UNPLACED'] || 0) + 1 } }
   const r = allowlistAgainst(more, base)
   expect(r.failures).toContain('new: function|security.brand_new_v1()'); expect(r.rose.length).toBe(1)
+  // an object moving between two classes outside the kept ones (a review moving RETIRE to UNPLACED) is not a rise
+  const o0 = f.objects[0]; const other = o0.cls === 'UNPLACED' ? 'RETIRE' : 'UNPLACED'
+  const moved = { ...f, objects: [{ ...o0, cls: other }, ...f.objects.slice(1)], byKindClass: { ...f.byKindClass, [`${o0.kind}:${o0.cls}`]: f.byKindClass[`${o0.kind}:${o0.cls}`] - 1, [`${o0.kind}:${other}`]: (f.byKindClass[`${o0.kind}:${other}`] || 0) + 1 } }
+  expect(allowlistAgainst(moved, base).failures).toEqual([])
   // no baseline for the scope fails closed
   expect(allowlistAgainst(f, { allowlist: {} }).failures[0]).toMatch(/fail closed/)
   // literals: a rise or a new file fails; a fall passes
