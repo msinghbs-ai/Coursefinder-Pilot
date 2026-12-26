@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test'
 import { transformSync } from 'esbuild'
 
 const ETL = fs.readFileSync('supabase/functions/fee-schedule-etl/index.ts', 'utf8')
-const SQL = fs.readFileSync('supabase/migrations/20261217227966_cf247_s2208_fee_schedule_audience_companion.sql', 'utf8')
+const SQL = fs.readFileSync('supabase/migrations/20261217228000_cf247_s2208_fee_schedule_audience_companion.sql', 'utf8')
 const BODY = SQL.replace(/^--.*$/gm, '')
 const DBT = fs.readFileSync('supabase/tests/s2208_fee_schedule_audience_companion.sql', 'utf8')
 const section = (start, end) => { const i = ETL.indexOf(start), j = ETL.indexOf(end, i); return ETL.slice(i, j).replace(/export function/g, 'function') }
@@ -66,9 +66,12 @@ test('the reader: fetched only when the list proves no audience; held copy, own 
 })
 
 test('migration: one new column, one logged set route, one read, receipts cite both copies; housekeeping; nothing dropped; G3 untouched', () => {
-  expect(SQL).toMatch(/^-- Replaces: public\.svc_fee_schedule_apply_verified_v1 body \(s2206 form; same signature\)/m)
+  expect(SQL).toMatch(/^-- Replaces: public\.svc_fee_schedule_apply_verified_v1 body \(s2209 form, md5 a8a554bd; same signature\)/m)
   expect(SQL).toMatch(/^-- Retires: nothing$/m)
-  expect(BODY).toMatch(/do \$pre\$[\s\S]*1528d4679376e7b4d4e552815b6c0572[\s\S]*26c2bcdd3a90602390f9913e0e4a8d2b[\s\S]*end \$pre\$/)
+  expect(BODY).toMatch(/do \$pre\$[\s\S]*'a8a554bd2f0037007b3df331152da434'[\s\S]*end \$pre\$/)  // today's live body (s2209 form), read live 27 Dec 2026
+  expect(BODY).toContain("e.id=coalesce((native_result->>'evidence_id')::uuid, retained.id) and e.source_url=reg.url")  // s2209's change kept
+  expect(BODY).toContain("'evidence',jsonb_build_object('id',f.evidence_id,'sha256',p_sha256,'url',reg.url,'storage_path',f.ev_path))")
+  expect(BODY).toContain("s2208 read-back: s2209''s cited-copy change is not kept")
   expect(BODY).toContain('alter table pipeline.fee_schedule_registrations add column if not exists audience_companion jsonb;')
   expect(BODY).toContain('comment on column pipeline.fee_schedule_registrations.audience_companion is')
   expect(BODY).toContain("if coalesce(btrim(p_reason), '') = '' then raise exception 'INVALID_INPUT: give a reason'; end if;")
@@ -91,4 +94,33 @@ test('rolled-back database test: each route case', () => {
   for (const k of ['s2208 (A)', 's2208 (B)', 's2208 (C)', 's2208 (D)']) expect(DBT).toContain(k)
   expect(DBT).toContain("raise exception 'CF-DBTEST-PASSED s2208")
   expect(DBT).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|https?:\/\//)
+})
+
+test('release 271 §4: a year and the fee word joined by an underscore are read as printed; letters and digits still join', () => {
+  const sc0 = { fee_year: 2027, fee_period: 'year' }, tail = ['Course | Code | Fee', 'Bachelor of Example | 012345A | $30,000']
+  expect(R.retainedScheduleYearContext(['International students Course Fees_2027 per year', ...tail], sc0, doc, other)).toBe('International students Course Fees_2027 per year')
+  for (const h of ['International students Course Fees2027 per year', 'International students Course Fees_2027x per year', 'International students Coursefees_2027 per year'])
+    expect(R.retainedScheduleYearContext([h, 'Course | Code | Amount', tail[1]], sc0, doc, other)).toBeNull()  // a letter or a digit still joins
+  const etlFn = section('export function retainedScheduleYearContext', 'export function audienceCompanionCheck')
+  expect(etlFn).toContain('const years = /(?<![0-9A-Za-z])20[0-9]{2}(?![0-9A-Za-z])/g;')
+  expect(etlFn).toContain('/(?<![0-9A-Za-z])(?:tuition|fees?)(?![0-9A-Za-z])/i.test(candidate)')
+  // invented list in the shape of release 271 §4: no audience printed, the year behind an underscore in the table heading
+  const sc = { fee_year: 2027, fee_period: 'year' }
+  const us = ['Example University', 'COUNTRY', 'Course Fees_2027 per year', 'Course | Code | Fee', 'Bachelor of Example | 012345A | $30,000']
+  expect(R.retainedScheduleYearContext(us, sc, doc, other)).toBeNull()  // without the linking page: unproved, as before
+  const proved = R.retainedScheduleYearContext(us, sc, doc, other, {}, undefined, quote)  // with it: proved; the displayed heading lines are kept
+  expect(proved.startsWith(`${quote}\n`) && proved.endsWith('Course Fees_2027 per year')).toBe(true)
+  // another year behind an underscore is another year
+  expect(R.retainedScheduleYearContext(['Example University', 'Course Fees_2026 per year', ...us.slice(3)], sc, doc, other, {}, undefined, quote)).toBeNull()
+  // the companion never proves the year: no heading of the year, no proof
+  expect(R.retainedScheduleYearContext(['Example University', 'Course fees per year', ...us.slice(3)], sc, doc, other, {}, undefined, quote)).toBeNull()
+})
+
+test('release 271 §4: a file name or an address is never audience proof', () => {
+  const anyIntl = [/\binternational\b/i]
+  const file = 'Download Course-Fees-2027-International.pdf'
+  const page = (q) => ({ ...base, quote: q, companionLines: ['Fees', q], documentAudience: anyIntl })
+  expect(R.audienceCompanionCheck(page(file)).reason).toBe('AUDIENCE_COMPANION_LINE_NOT_THE_AUDIENCE')
+  expect(R.audienceCompanionCheck(page('See https://www.example.edu/international/fees-2027 for the list')).reason).toBe('AUDIENCE_COMPANION_LINE_NOT_THE_AUDIENCE')
+  expect(R.audienceCompanionCheck(page('International students: download the 2027 list (fees-2027.pdf)')).ok).toBe(true)  // the words stand in the line itself
 })

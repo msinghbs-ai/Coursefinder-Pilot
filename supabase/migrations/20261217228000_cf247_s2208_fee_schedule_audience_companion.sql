@@ -16,7 +16,7 @@
 -- Neither is a looser check: a missing or wrong proof is refused with its own reason (release 261 section 3).
 -- G3 untouched (no consumer object reads the registrations). Nothing dropped or deleted. No job or setting. No temporary objects.
 -- The validator's own functions (security.pilot_write_validator_md5_v1) are not touched. Spend: none.
--- Replaces: public.svc_fee_schedule_apply_verified_v1 body (s2206 form; same signature): receipts cite the audience companion copy when it proved the audience
+-- Replaces: public.svc_fee_schedule_apply_verified_v1 body (s2209 form, md5 a8a554bd; same signature): receipts cite the audience companion copy when it proved the audience
 -- Retires: nothing
 -- Guards: tests/uat/cf-247-s2208-fee-schedule-audience-companion-contract.spec.mjs; rolled-back database test supabase/tests/s2208_fee_schedule_audience_companion.sql
 
@@ -24,10 +24,10 @@ set local lock_timeout = '10s';  -- fixed: lock wait for the new column and defi
 
 do $pre$
 begin
-  -- the s2206 form (deploy order: s2206 runs first), or today's live body when this file is rehearsed alone: this body carries s2206's change too
+  -- today's live body (s2209 form, read live 27 Dec 2026 07:2x AEDT at migration head 20261217227990); this file carries s2209's change unchanged
   if md5(pg_get_functiondef('public.svc_fee_schedule_apply_verified_v1(text,integer,text,uuid,text,text,jsonb)'::regprocedure))
-       not in ('1528d4679376e7b4d4e552815b6c0572', '26c2bcdd3a90602390f9913e0e4a8d2b') then
-    raise exception 's2208: svc_fee_schedule_apply_verified_v1 is not the expected body (s2206 form, or the live form before it)'; end if;
+       <> 'a8a554bd2f0037007b3df331152da434' then
+    raise exception 's2208: svc_fee_schedule_apply_verified_v1 is not the expected body (s2209 form)'; end if;
 end $pre$;
 
 alter table pipeline.fee_schedule_registrations add column if not exists audience_companion jsonb;
@@ -254,13 +254,13 @@ begin
   native_result:=public.svc_fee_schedule_apply(p_provider_cricos,p_fee_year,retained.storage_path,reg.url,p_sha256,p_schedule,eligible);
   perform set_config('cf.authorised_scope_commit', '', true);  -- CF-247 s2026
   with admitted as (
-    select distinct on (f.id) f.*,x.quote into_witness
+    select distinct on (f.id) f.*,x.quote into_witness,e.storage_path ev_path  -- CF-247 s2209: the cited copy's own stored path
     from jsonb_to_recordset(eligible) x(course_id uuid,amount numeric,quote text)
     join catalogue.course_fees f on f.course_id=x.course_id and f.source_id=fee_source.id and f.amount=x.amount
       and f.fee_year=p_fee_year and f.audience='international' and f.currency_code='AUD'
       and f.fee_type='provider_current_tuition' and f.status='active'
     join pipeline.evidence_artifacts e on e.id=f.evidence_id and e.content_hash=p_sha256
-      and e.storage_path=retained.storage_path and e.source_url=reg.url
+      and e.id=coalesce((native_result->>'evidence_id')::uuid, retained.id) and e.source_url=reg.url  -- CF-247 s2209: the copy the writer cited (same bytes, same address)
     order by f.id,x.quote
   ), receipts as (
     insert into pipeline.admin_control_events(area,action,target,detail)
@@ -271,7 +271,7 @@ begin
       'after',jsonb_build_object('course_id',f.course_id,'fee_year',f.fee_year,'audience',f.audience,
         'fee_type',f.fee_type,'amount',f.amount,'basis',f.basis,'currency_code',f.currency_code,
         'status',f.status,'source_id',f.source_id,'evidence_id',f.evidence_id),
-      'evidence',jsonb_build_object('id',f.evidence_id,'sha256',p_sha256,'url',reg.url,'storage_path',retained.storage_path))
+      'evidence',jsonb_build_object('id',f.evidence_id,'sha256',p_sha256,'url',reg.url,'storage_path',f.ev_path))
       || case when v_companion is not null then jsonb_build_object('audience_companion', v_companion) else '{}'::jsonb end  -- CF-247 s2208
     from admitted f returning id,(detail->>'course_id')::uuid course_id
   )
@@ -363,6 +363,8 @@ declare b text := pg_get_functiondef('public.svc_fee_schedule_apply_verified_v1(
 begin
   if security.pilot_write_validator_md5_v1() <> '1c92e4add6b3bc266114261881856a20' then raise exception 's2208 read-back: the validator md5 changed'; end if;
   if position('jsonb_build_object(''audience_companion'', v_companion)' in b) = 0 then raise exception 's2208 read-back: receipts do not cite the companion'; end if;
+  if position('e.id=coalesce((native_result->>''evidence_id'')::uuid, retained.id)' in b) = 0 or position('''storage_path'',f.ev_path' in b) = 0 then
+    raise exception 's2208 read-back: s2209''s cited-copy change is not kept'; end if;
   if not exists (select 1 from information_schema.columns where table_schema = 'pipeline' and table_name = 'fee_schedule_registrations' and column_name = 'audience_companion') then
     raise exception 's2208 read-back: no audience_companion column'; end if;
   if exists (select 1 from pipeline.fee_schedule_registrations where audience_companion is not null) then

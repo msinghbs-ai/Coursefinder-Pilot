@@ -13,7 +13,7 @@ import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Fi
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.35";  // CF-247 s2202 FeeSchedule-RegistrationState (COORD-S1 release 257 §2): a dry run that read the address (direct or Firecrawl) stores the exact bytes it read as evidence (the capture path, svc_fee_schedule_capture_v1, once per sha-256; own site and robots.txt checked) and records that evidence id. CF-247 s2201 FeeSchedule-RegistrationState: mode dry_run records its result (svc_fee_schedule_dry_run_record_v1). CF-247 s2173 (COORD-S1 release 163 §2 and §4): a currency sign printed as its own cell is read with the amount beside it (currency-cells.ts); an apply whose bytes equal a readable stored copy of the registered address cites that copy and stores none (svc_fee_schedule_same_copy_v1). CF-247 s2061 Engine-FeeScheduleSplitBlock: a list whose year and international audience are printed once for the document (its title and audience lines) and whose courses are code-opened blocks with one configured fee line each is read through fees.schedule_block_* (split-block.ts). CF-247 s2042 Engine-FieldScopedFingerprint: the digest of the fee-schedule Acceptance Rules (fees.schedule_*, fees.period_patterns) is taken when the rules are read, carried on every verified row and compared by the verified apply, which holds the list if the rules changed since the read and writes the digest on each receipt. CF-247 s2031 Engine-FeeSchedulePreviewOverlay: mode preview_overlay reads the stored copy with request-scoped candidate rules and an optional candidate registration, writes nothing, and returns the rolled-back simulation of the existing proof path. CF-247 s2021 Engine-FeeScheduleFirstYearPeriod: a printed period outside the built-in units (first_year) is read through fees.period_patterns. CF-247 s2020: row provenance checks structural lines only, not other data rows. CF-247 s2017: a data row naming another audience or year holds its codes; the amount header is proved in the proven table only. CF-247 s2013: listed-code schedules read only the proven table block; literal code occurrences; heading windows never span data. CF-247 s2012: contiguous heading block; typed row provenance for scoped registrations. CF-247 s2010: a code-only multi-code cell is one row per code; a code printed elsewhere or a mixed cell is held. CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes CF-247 s2207 FeeSchedule-RepeatedHeading (COORD-S1 release 261 §1): a table heading printed again word for word, with only clean data rows between the prints, carries the same table on (scheduleTableScope, tableBlockProvenance); any other text between them refuses as before; each listed code is counted across the joined blocks. CF-247 s2208 FeeSchedule-AudienceCompanion (COORD-S1 release 261 §2): a list that proves no audience itself may be proved by its registration's one companion copy of the university's own page (svc_fee_schedule_audience_companion_v1), its verbatim line checked against that stored copy (audienceCompanionCheck); the audience only.
+const VERSION = "fee-schedule-etl-v0.9.36";  // CF-247 s2202 FeeSchedule-RegistrationState (COORD-S1 release 257 §2): a dry run that read the address (direct or Firecrawl) stores the exact bytes it read as evidence (the capture path, svc_fee_schedule_capture_v1, once per sha-256; own site and robots.txt checked) and records that evidence id. CF-247 s2201 FeeSchedule-RegistrationState: mode dry_run records its result (svc_fee_schedule_dry_run_record_v1). CF-247 s2173 (COORD-S1 release 163 §2 and §4): a currency sign printed as its own cell is read with the amount beside it (currency-cells.ts); an apply whose bytes equal a readable stored copy of the registered address cites that copy and stores none (svc_fee_schedule_same_copy_v1). CF-247 s2061 Engine-FeeScheduleSplitBlock: a list whose year and international audience are printed once for the document (its title and audience lines) and whose courses are code-opened blocks with one configured fee line each is read through fees.schedule_block_* (split-block.ts). CF-247 s2042 Engine-FieldScopedFingerprint: the digest of the fee-schedule Acceptance Rules (fees.schedule_*, fees.period_patterns) is taken when the rules are read, carried on every verified row and compared by the verified apply, which holds the list if the rules changed since the read and writes the digest on each receipt. CF-247 s2031 Engine-FeeSchedulePreviewOverlay: mode preview_overlay reads the stored copy with request-scoped candidate rules and an optional candidate registration, writes nothing, and returns the rolled-back simulation of the existing proof path. CF-247 s2021 Engine-FeeScheduleFirstYearPeriod: a printed period outside the built-in units (first_year) is read through fees.period_patterns. CF-247 s2020: row provenance checks structural lines only, not other data rows. CF-247 s2017: a data row naming another audience or year holds its codes; the amount header is proved in the proven table only. CF-247 s2013: listed-code schedules read only the proven table block; literal code occurrences; heading windows never span data. CF-247 s2012: contiguous heading block; typed row provenance for scoped registrations. CF-247 s2010: a code-only multi-code cell is one row per code; a code printed elsewhere or a mixed cell is held. CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes CF-247 s2207 FeeSchedule-RepeatedHeading (COORD-S1 release 261 §1): a table heading printed again word for word, with only clean data rows between the prints, carries the same table on (scheduleTableScope, tableBlockProvenance); any other text between them refuses as before; each listed code is counted across the joined blocks. CF-247 s2208 FeeSchedule-AudienceCompanion (COORD-S1 release 261 §2): a list that proves no audience itself may be proved by its registration's one companion copy of the university's own page (svc_fee_schedule_audience_companion_v1), its verbatim line checked against that stored copy (audienceCompanionCheck); the audience only. Release 271 §4: a year or the fee word joined by an underscore ("Fees_2027") is read as printed (the heading, block, scope and companion checks); a file name or an address in a companion line is never audience proof.
 // was v0.9.17 (v7.2 close item 3): a declared amount column header printed on the stored document goes with each row
 // was v0.9.16 (PR-B B1): hosts, English tables, amount cells, range and excluded titles are data, not code
 // v0.9.15 (header): s1801: route order from the reader rule fees.schedule_routes; s1819: Firecrawl runs wherever the order puts it; PR-A A5: fees kept as printed
@@ -109,7 +109,9 @@ export function retainedScheduleYearContext(rows: string[], schedule: Pick<Sched
   const unit = schedule.fee_period || "year";
   const period = schedulePeriodRx(unit, periodPatterns);
   if (!period) return null;
-  const years = /\b20[0-9]{2}\b/g;
+  // CF-247 release 271 §4: a year or the fee word joined to the text beside it by an underscore ("Fees_2027") is read as printed; a letter or a digit
+  // still joins (no year is read inside a longer word or number). The same form is used by the block, scope and companion checks.
+  const years = /(?<![0-9A-Za-z])20[0-9]{2}(?![0-9A-Za-z])/g;  // release 271 §4
   let headingStart = -1;  // CF-247 s2012: where the chosen heading starts, for the contiguous block check
   // CF-247 s2021: when the registration declares its amount header, the table whose own header lines print it is chosen among qualifying headings
   // (per-table proof); with none printing it the first qualifying heading is kept, as before, and the amount header proof then fails for it
@@ -134,7 +136,7 @@ export function retainedScheduleYearContext(rows: string[], schedule: Pick<Sched
         if (rows.slice(start, start + width).some((line) => /\b\d{6}[0-9A-Z]\b|\$\s?\d/.test(line))) break;
         if (otherAudience.some((p) => p.test(candidate))) continue;  // CF-247 s2007: a heading naming another audience is never this table's proof
         if (yearsShown.includes(year) && yearsShown.every((shown) => shown === year) &&
-          (!needAudience || /\binternational\b/i.test(candidate)) && /\b(tuition|fees?)\b/i.test(candidate) && period.test(candidate)) {
+          (!needAudience || /\binternational\b/i.test(candidate)) && /(?<![0-9A-Za-z])(?:tuition|fees?)(?![0-9A-Za-z])/i.test(candidate) && period.test(candidate)) {
           if (pick(start, candidate)) return candidate;
           break;
         }
@@ -178,11 +180,14 @@ export function audienceCompanionCheck(p: { quote: string; companionLines: strin
   const flat = (x: string) => String(x || "").replace(/\s+/g, " ").trim();
   const quote = flat(p.quote), year = String(p.feeYear);
   if (!quote) return { ok: false, line: null, reason: "AUDIENCE_COMPANION_NO_LINE" };
+  // release 271 §4: a file name or an address is never audience proof: the audience words must stand in the line with every address and file name removed
+  const fileOrAddress = /\b(?:https?:\/\/|www\.)\S+|\S+\.(?:pdf|docx?|xlsx?|html?|aspx?|php)\b/gi;
+  const prose = flat(quote.replace(fileOrAddress, " "));
   if (!p.companionLines.some((l) => flat(l).includes(quote))) return { ok: false, line: null, reason: "AUDIENCE_COMPANION_LINE_NOT_ON_COPY" };
-  if (!p.documentAudience.length || !p.documentAudience.some((r) => r.test(quote)) || p.otherAudience.some((r) => r.test(quote))) {
+  if (!p.documentAudience.length || !p.documentAudience.some((r) => r.test(prose)) || p.otherAudience.some((r) => r.test(quote))) {
     return { ok: false, line: null, reason: "AUDIENCE_COMPANION_LINE_NOT_THE_AUDIENCE" };
   }
-  if ((quote.match(/\b20[0-9]{2}\b/g) ?? []).some((y) => y !== year)) return { ok: false, line: null, reason: "AUDIENCE_COMPANION_LINE_OTHER_YEAR" };
+  if ((quote.match(/(?<![0-9A-Za-z])20[0-9]{2}(?![0-9A-Za-z])/g) ?? []).some((y) => y !== year)) return { ok: false, line: null, reason: "AUDIENCE_COMPANION_LINE_OTHER_YEAR" };
   const norm = (u: string) => { try { const x = new URL(u.replace(/&amp;/g, "&")); return (x.host + x.pathname).replace(/\/+$/, "").toLowerCase() + x.search } catch { return "" } };
   let base: URL | null = null;
   try { base = new URL(p.listUrl) } catch { base = null }
@@ -190,7 +195,7 @@ export function audienceCompanionCheck(p: { quote: string; companionLines: strin
   const links = [...String(p.companionHtml || "").matchAll(/href\s*=\s*["']([^"']+)["']/gi)].map((m) => { try { return norm(new URL(m[1].replace(/&amp;/g, "&"), base ?? undefined).toString()) } catch { return "" } });
   const linked = !!want && links.includes(want);
   const title = flat(p.listTitle);
-  const named = title.length >= 8 && p.companionLines.some((l) => flat(l).includes(title) && (flat(l).match(/\b20[0-9]{2}\b/g) ?? []).includes(year));  // fixed: a title shorter than a heading proves nothing
+  const named = title.length >= 8 && p.companionLines.some((l) => flat(l).includes(title) && (flat(l).match(/(?<![0-9A-Za-z])20[0-9]{2}(?![0-9A-Za-z])/g) ?? []).includes(year));  // fixed: a title shorter than a heading proves nothing
   if (!linked && !named) return { ok: false, line: null, reason: "AUDIENCE_COMPANION_DOES_NOT_NAME_THE_LIST" };
   if (p.listLines.some((l) => p.otherAudience.some((r) => r.test(l)))) return { ok: false, line: null, reason: "AUDIENCE_COMPANION_LIST_NAMES_OTHER_AUDIENCE" };
   return { ok: true, line: quote };
@@ -363,7 +368,7 @@ export function tableBlockProvenance(rows: string[], yearContext: string | null,
     { ok: boolean; table: string | null; reason?: string } {
   if (!yearContext) return { ok: false, table: null, reason: "YEAR_CONTEXT_MISSING" };
   const lines = yearContext.split("\n");
-  const year = String(feeYear), years = /\b20[0-9]{2}\b/g;
+  const year = String(feeYear), years = /(?<![0-9A-Za-z])20[0-9]{2}(?![0-9A-Za-z])/g;  // release 271 §4
   const dataRow = (line: string) => /\b\d{6}[0-9A-Z]\b|\$\s?\d/.test(line);
   const badLine = (line: string) => otherAudience.some((p) => p.test(line)) || (line.match(years) ?? []).some((shown) => shown !== year);
   // the table heading is the last one to three lines of the proof (an audience line may come first)
@@ -408,7 +413,7 @@ export function scheduleTableScope(rows: string[], yearContext: string | null, s
   const fail = (hold: string) => ({ hold, rows: [] as string[], excluded: [] as string[] });
   if (!yearContext || !sc.codes?.length) return fail("scope");
   const lines = yearContext.split("\n"), year = String(sc.fee_year);
-  const otherYear = (t: string) => (t.match(/\b20[0-9]{2}\b/g) ?? []).some((y) => y !== year);
+  const otherYear = (t: string) => (t.match(/(?<![0-9A-Za-z])20[0-9]{2}(?![0-9A-Za-z])/g) ?? []).some((y) => y !== year);  // release 271 §4
   const bad = (t: string) => otherAudience.some((p) => p.test(t)) || otherYear(t);
   let at = -1, width = 0, repeats: number[] = [];
   for (let w = Math.min(3, lines.length); w >= 1 && at < 0; w--) {
@@ -431,7 +436,7 @@ export function scheduleTableScope(rows: string[], yearContext: string | null, s
   if ((header.join("\n").match(SCOPE_UNIT) ?? []).some((u) => unit(u) !== (sc.fee_period || "year"))) return fail("period");
   let end = first;
   // CF-247 s2021: another heading of the same form (fee year, tuition or fee, and the registration's period wording) opens the next table
-  const sameForm = (t: string) => !!period && period.test(t) && /\b(?:tuition|fees?)\b/i.test(t) && (t.match(/\b20[0-9]{2}\b/g) ?? []).includes(year);
+  const sameForm = (t: string) => !!period && period.test(t) && /(?<![0-9A-Za-z])(?:tuition|fees?)(?![0-9A-Za-z])/i.test(t) && (t.match(/(?<![0-9A-Za-z])20[0-9]{2}(?![0-9A-Za-z])/g) ?? []).includes(year);  // release 271 §4
   while (end < rows.length) {
     if (repeats.includes(end)) { end += width; continue; }  // CF-247 s2207: the heading printed again inside the joined table
     if (SCOPE_DATA.test(rows[end]) || !(SCOPE_NEXT.test(rows[end]) || bad(rows[end]) || sameForm(rows[end]))) { end++; continue; }

@@ -10,7 +10,7 @@ test('s2005: own-audience heading first; the document line only as fallback, car
   expect(fn).toContain('const own = heading(true);\n  if (own) return own;')
   expect(fn).toContain('const audienceLine = documentAudienceLine(rows, documentAudience) ?? companionLine;')  // s2208: a checked companion line only where the document prints none
   expect(fn).toContain('return `${audienceLine}\\n${table}`;')
-  expect(fn).toContain('(!needAudience || /\\binternational\\b/i.test(candidate)) && /\\b(tuition|fees?)\\b/i.test(candidate) && period.test(candidate)')
+  expect(fn).toContain('(!needAudience || /\\binternational\\b/i.test(candidate)) && /(?<![0-9A-Za-z])(?:tuition|fees?)(?![0-9A-Za-z])/i.test(candidate) && period.test(candidate)')  // release 271 §4: an underscore does not join
   expect(fn).toContain('yearsShown.includes(year) && yearsShown.every((shown) => shown === year)')
   expect(ETL).toContain('retainedScheduleYearContext(headingRows, sc, readRules.docAudience || [], readRules.otherAudience || []')
   expect(ETL).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.(2[0-9]|3[0-9])";/)
