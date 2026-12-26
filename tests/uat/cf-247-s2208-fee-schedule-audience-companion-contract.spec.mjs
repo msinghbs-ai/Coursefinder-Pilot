@@ -103,7 +103,8 @@ test('release 271 §4: a year and the fee word joined by an underscore are read 
     expect(R.retainedScheduleYearContext([h, 'Course | Code | Amount', tail[1]], sc0, doc, other)).toBeNull()  // a letter or a digit still joins
   const etlFn = section('export function retainedScheduleYearContext', 'export function audienceCompanionCheck')
   expect(etlFn).toContain('const years = /(?<![0-9A-Za-z])20[0-9]{2}(?![0-9A-Za-z])/g;')
-  expect(etlFn).toContain('/(?<![0-9A-Za-z])(?:tuition|fees?)(?![0-9A-Za-z])/i.test(candidate)')
+  expect(etlFn).toContain('const candidate = displayed.split("_").join(" ");')  // the heading is judged with each underscore read as a space
+  expect(etlFn).toContain('if (pick(start, displayed)) return displayed;')  // and the receipt keeps the displayed lines
   // invented list in the shape of release 271 §4: no audience printed, the year behind an underscore in the table heading
   const sc = { fee_year: 2027, fee_period: 'year' }
   const us = ['Example University', 'COUNTRY', 'Course Fees_2027 per year', 'Course | Code | Fee', 'Bachelor of Example | 012345A | $30,000']

@@ -129,15 +129,16 @@ export function retainedScheduleYearContext(rows: string[], schedule: Pick<Sched
     for (let start = 0; start < rows.length; start++) {
       // A short, contiguous heading may wrap in a PDF. Keep the exact displayed lines for the receipt.
       for (let width = 1; width <= 3 && start + width <= rows.length; width++) {
-        const candidate = rows.slice(start, start + width).join("\n").trim();
+        const displayed = rows.slice(start, start + width).join("\n").trim();  // the exact displayed lines, kept for the receipt
+        const candidate = displayed.split("_").join(" ");  // release 271 §4: an underscore joins nothing ("Fees_2027" reads as "Fees 2027")
         if (candidate.length > 400) break;
         const yearsShown: readonly string[] = candidate.match(years) ?? [];
         // CF-247 s2013: a heading window never spans a data row (a course code or an amount)
         if (rows.slice(start, start + width).some((line) => /\b\d{6}[0-9A-Z]\b|\$\s?\d/.test(line))) break;
         if (otherAudience.some((p) => p.test(candidate))) continue;  // CF-247 s2007: a heading naming another audience is never this table's proof
         if (yearsShown.includes(year) && yearsShown.every((shown) => shown === year) &&
-          (!needAudience || /\binternational\b/i.test(candidate)) && /(?<![0-9A-Za-z])(?:tuition|fees?)(?![0-9A-Za-z])/i.test(candidate) && period.test(candidate)) {
-          if (pick(start, candidate)) return candidate;
+          (!needAudience || /\binternational\b/i.test(candidate)) && /\b(tuition|fees?)\b/i.test(candidate) && period.test(candidate)) {
+          if (pick(start, displayed)) return displayed;
           break;
         }
       }
@@ -394,7 +395,7 @@ export function tableBlockProvenance(rows: string[], yearContext: string | null,
     if (idx[0] < at + width) return { ok: false, table, reason: "ROW_BEFORE_HEADING" };
     // CF-247 s2020 (PC-ACCEPT-1116): the boundary is checked on the structural lines between the heading and the row; other data rows (a code or an
     // amount, held or not by the selection) are never read as headings
-    const between = rows.slice(at + width, idx[0]).filter((line, k) => !reprint(at + width + k) && !/\b\d{6}[0-9A-Z]\b|\$\s?\d/.test(line)).join("\n");
+    const between = rows.slice(at + width, idx[0]).filter((line, k) => !reprint(at + width + k) && !dataRow(line)).join("\n");
     if (otherAudience.some((p) => p.test(between))) return { ok: false, table, reason: "OTHER_AUDIENCE_IN_BLOCK" };
     if ((between.match(years) ?? []).some((shown) => shown !== year)) return { ok: false, table, reason: "OTHER_YEAR_IN_BLOCK" };
   }
@@ -436,7 +437,7 @@ export function scheduleTableScope(rows: string[], yearContext: string | null, s
   if ((header.join("\n").match(SCOPE_UNIT) ?? []).some((u) => unit(u) !== (sc.fee_period || "year"))) return fail("period");
   let end = first;
   // CF-247 s2021: another heading of the same form (fee year, tuition or fee, and the registration's period wording) opens the next table
-  const sameForm = (t: string) => !!period && period.test(t) && /(?<![0-9A-Za-z])(?:tuition|fees?)(?![0-9A-Za-z])/i.test(t) && (t.match(/(?<![0-9A-Za-z])20[0-9]{2}(?![0-9A-Za-z])/g) ?? []).includes(year);  // release 271 §4
+  const sameForm = (t: string) => !!period && period.test(t) && /\b(?:tuition|fees?)\b/i.test(t.split("_").join(" ")) && (t.match(/(?<![0-9A-Za-z])20[0-9]{2}(?![0-9A-Za-z])/g) ?? []).includes(year);  // release 271 §4
   while (end < rows.length) {
     if (repeats.includes(end)) { end += width; continue; }  // CF-247 s2207: the heading printed again inside the joined table
     if (SCOPE_DATA.test(rows[end]) || !(SCOPE_NEXT.test(rows[end]) || bad(rows[end]) || sameForm(rows[end]))) { end++; continue; }
@@ -713,7 +714,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
             if (dl.error || !dl.data) outcome = "AUDIENCE_COMPANION_COPY_UNREADABLE";
             else {
               const stored = new Uint8Array(await dl.data.arrayBuffer());
-              const bytes = /\.gz$/i.test(String(comp.storage_path)) ? new Uint8Array(await new Response(new Blob([stored]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()) : stored;
+              const bytes = String(comp.storage_path).toLowerCase().endsWith(".gz") ? new Uint8Array(await new Response(new Blob([stored]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()) : stored;
               const hex = async (x: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", x))].map((y) => y.toString(16).padStart(2, "0")).join("");
               const want = String(comp.content_hash || "");
               if (want !== await hex(stored) && want !== await hex(bytes)) outcome = "AUDIENCE_COMPANION_COPY_CHANGED";
