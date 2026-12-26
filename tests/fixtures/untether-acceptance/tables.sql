@@ -1060,6 +1060,30 @@ create table pipeline.entry_matrix_sources (
   CHECK ((status = ANY (ARRAY['found'::text, 'reading'::text, 'read'::text, 'failed'::text, 'robots_disallowed'::text, 'pdf_step_b'::text, 'inactive'::text]))),
   CHECK ((url ~ '^https?://'::text))
 );
+create table pipeline.evidence_approved_addresses (
+  id bigint generated always as identity not null,
+  provider_id uuid not null,
+  address text not null,
+  embedding_page_url text not null,
+  embedding_evidence_id uuid not null,
+  embedding_line text not null,
+  approval text not null,
+  approved_on date not null,
+  reason text not null,
+  state text default 'approved'::text not null,
+  created_by text,
+  created_at timestamp with time zone default now() not null,
+  withdrawn_at timestamp with time zone,
+  withdrawn_reason text,
+  CHECK ((address ~ '^https://[a-z0-9.-]+[/?]'::text)),
+  CHECK ((length(btrim(embedding_line)) > 0)),
+  CHECK ((length(btrim(approval)) >= 10)),
+  CHECK ((length(btrim(reason)) >= 10)),
+  CHECK ((state = ANY (ARRAY['approved'::text, 'withdrawn'::text]))),
+  CHECK (((state = 'withdrawn'::text) = (withdrawn_at IS NOT NULL))),
+  PRIMARY KEY (id)
+);
+CREATE UNIQUE INDEX evidence_approved_addresses_one_live ON pipeline.evidence_approved_addresses USING btree (provider_id, address) WHERE (state = 'approved'::text);
 create table pipeline.evidence_artifacts (
   id uuid default extensions.gen_random_uuid() not null,
   entity_id uuid,
