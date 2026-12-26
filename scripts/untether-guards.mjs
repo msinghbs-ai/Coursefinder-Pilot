@@ -43,13 +43,16 @@ export function readBaseline(file = BASELINE_FILE) {
   return JSON.parse(fs.readFileSync(file, 'utf8'))
 }
 const objKey = (o) => `${o.kind}|${o.object}`
+// counts are judged per kind: an object moving between two classes outside the kept ones (RETIRE to UNPLACED at a review) is not a rise
+const byKind = (bkc) => { const o = {}; for (const [k, n] of Object.entries(bkc || {})) { const kind = k.split(':')[0]; o[kind] = (o[kind] || 0) + n } return o }
 // Allow-list findings judged against the baseline for their scope: what is new, and any kind:class count that rose.
 export function allowlistAgainst(f, baseline) {
   const b = baseline?.allowlist?.[f.scope]
   if (!b) return { failures: [`no recorded ${f.scope} allow-list baseline (fail closed)`], added: [], rose: [] }
   const known = new Set(b.objects)
   const added = f.objects.map(objKey).filter((k) => !known.has(k))
-  const rose = Object.entries(f.byKindClass).filter(([k, n]) => n > (b.byKindClass[k] || 0)).map(([k, n]) => `${k} ${b.byKindClass[k] || 0} -> ${n}`)
+  const was = byKind(b.byKindClass)
+  const rose = Object.entries(byKind(f.byKindClass)).filter(([k, n]) => n > (was[k] || 0)).map(([k, n]) => `${k} ${was[k] || 0} -> ${n}`)
   return { failures: [...added.map((k) => `new: ${k}`), ...rose.map((r) => `rose: ${r}`)], added, rose }
 }
 // Literal findings judged against the baseline: a file with more literals than recorded, or a new file with any, fails.
@@ -68,7 +71,8 @@ export function baselineOnlyFalls(prev, next) {
     const p = prev.allowlist?.[scope]; if (!p) { out.push(`allowlist.${scope}: added scope`); continue }
     const known = new Set(p.objects)
     for (const k of next.allowlist[scope].objects) if (!known.has(k)) out.push(`allowlist.${scope}: added ${k}`)
-    for (const [k, n] of Object.entries(next.allowlist[scope].byKindClass)) if (n > (p.byKindClass[k] || 0)) out.push(`allowlist.${scope}: ${k} rose ${p.byKindClass[k] || 0} -> ${n}`)
+    const was = byKind(p.byKindClass)
+    for (const [k, n] of Object.entries(byKind(next.allowlist[scope].byKindClass))) if (n > (was[k] || 0)) out.push(`allowlist.${scope}: ${k} rose ${was[k] || 0} -> ${n}`)
   }
   for (const [file, n] of Object.entries(next.literals?.files || {})) if (n > (prev.literals?.files?.[file] || 0)) out.push(`literals: ${file} rose ${prev.literals?.files?.[file] || 0} -> ${n}`)
   return out
