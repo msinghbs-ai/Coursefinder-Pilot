@@ -68,7 +68,7 @@ test('the reader: fetched only when the list proves no audience; held copy, own 
 test('migration: one new column, one logged set route, one read, receipts cite both copies; housekeeping; nothing dropped; G3 untouched', () => {
   expect(SQL).toMatch(/^-- Replaces: public\.svc_fee_schedule_apply_verified_v1 body \(s2206 form; same signature\)/m)
   expect(SQL).toMatch(/^-- Retires: nothing$/m)
-  expect(BODY).toMatch(/do \$pre\$[\s\S]*1528d4679376e7b4d4e552815b6c0572[\s\S]*end \$pre\$/)
+  expect(BODY).toMatch(/do \$pre\$[\s\S]*1528d4679376e7b4d4e552815b6c0572[\s\S]*26c2bcdd3a90602390f9913e0e4a8d2b[\s\S]*end \$pre\$/)
   expect(BODY).toContain('alter table pipeline.fee_schedule_registrations add column if not exists audience_companion jsonb;')
   expect(BODY).toContain('comment on column pipeline.fee_schedule_registrations.audience_companion is')
   expect(BODY).toContain("if coalesce(btrim(p_reason), '') = '' then raise exception 'INVALID_INPUT: give a reason'; end if;")

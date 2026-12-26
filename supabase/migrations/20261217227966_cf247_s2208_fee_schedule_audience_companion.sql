@@ -24,8 +24,10 @@ set local lock_timeout = '10s';  -- fixed: lock wait for the new column and defi
 
 do $pre$
 begin
-  if md5(pg_get_functiondef('public.svc_fee_schedule_apply_verified_v1(text,integer,text,uuid,text,text,jsonb)'::regprocedure)) <> '1528d4679376e7b4d4e552815b6c0572' then
-    raise exception 's2208: svc_fee_schedule_apply_verified_v1 is not the expected body (s2206 form)'; end if;
+  -- the s2206 form (deploy order: s2206 runs first), or today's live body when this file is rehearsed alone: this body carries s2206's change too
+  if md5(pg_get_functiondef('public.svc_fee_schedule_apply_verified_v1(text,integer,text,uuid,text,text,jsonb)'::regprocedure))
+       not in ('1528d4679376e7b4d4e552815b6c0572', '26c2bcdd3a90602390f9913e0e4a8d2b') then
+    raise exception 's2208: svc_fee_schedule_apply_verified_v1 is not the expected body (s2206 form, or the live form before it)'; end if;
 end $pre$;
 
 alter table pipeline.fee_schedule_registrations add column if not exists audience_companion jsonb;
