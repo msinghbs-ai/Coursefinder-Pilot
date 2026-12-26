@@ -1,0 +1,132 @@
+-- CF-247 s2205 FeeSchedule-PublishOrder (COORD-S1 release 266 §2), rolled back. No university, source, row id, address, code or amount is written here:
+-- the fixture is an open fee list source whose whole cohort passes the proof today, found by query; its gate row is removed inside this transaction
+-- so it stands for a new source. The real validator runs in the real order; no outcome is injected.
+--   (A) receipt -> validator: cannot_validate, missing only consumer_showing -> the trigger's pre-publication proof opens the gate, records it and
+--       queues the courses -> refresh (stands for the minute worker) -> validator: valid on both consumers; a second proof changes nothing;
+--   (B) a wrong amount on the row: the validator says invalid, the gate stays shut, and the proof names the row;
+--   (C) a blocked gate stays blocked: nothing opened, nothing recorded;
+--   (D) one healthy and one held row: the healthy receipt's outcome keeps the gate shut, the held row is named once; a second run records nothing new;
+--   (E) check only, every fee list source with no gate row today: the answer is reported, nothing is written.
+-- Each case is undone by its own raised marker; the whole run ends with CF-DBTEST-PASSED (scripts/ci/db-test.sh). No temporary objects.
+set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
+do $t$
+declare c record; src uuid; v_courses uuid[]; rc bigint; crs uuid; fid uuid; sib uuid; r jsonb; v_n0 bigint; v_n1 bigint; v_gate text; v_e text := '';
+begin
+  if security.pilot_write_validator_md5_v1() <> '1c92e4add6b3bc266114261881856a20' then raise exception 's2205 (0): the validator md5 changed'; end if;
+
+  -- fixture: an approved fee list source with at least two active rows whose cohort passes the proof once its gate row is gone
+  for c in select s.id from pipeline.sources s
+             join search.enrichment_source_gates g on g.source_id = s.id and g.projection_code = 'courses' and g.domain_code = 'provider_current_tuition'
+                                                  and g.gate_status = 'approved'
+            where s.source_type = 'provider_fee_schedule' and s.status = 'active'
+              and (select count(*) from catalogue.course_fees f where f.source_id = s.id and f.status = 'active' and f.fee_type = 'provider_current_tuition') >= 2
+            order by s.id loop
+    begin
+      delete from search.enrichment_source_gates where source_id = c.id and projection_code = 'courses' and domain_code = 'provider_current_tuition';  -- test only
+      r := security.fee_schedule_prepublication_proof_v1(c.id, null, 's2205 test', false);
+      raise exception 's2205-undo:%', r->>'outcome';
+    exception when others then
+      if sqlerrm = 's2205-undo:passed' then src := c.id; exit; end if;
+      if sqlerrm not like 's2205-undo:%' then raise; end if;
+    end;
+  end loop;
+  if src is null then raise exception 's2205: no open fee list source with two rows passes the proof today (fixture)'; end if;
+  select array_agg(distinct f.course_id) into v_courses from catalogue.course_fees f where f.source_id = src and f.status = 'active' and f.fee_type = 'provider_current_tuition';
+  select e.id, (e.detail->>'course_id')::uuid, f.id into rc, crs, fid
+    from pipeline.admin_control_events e join catalogue.course_fees f on f.id::text = e.detail->>'row_id' and f.status = 'active'
+   where e.action = 'pilot_write_v1' and e.area = 'fees' and e.detail->>'method' = 'schedule_verified' and e.detail->>'source_id' = src::text
+   order by e.id desc limit 1;
+  select f.id into sib from catalogue.course_fees f where f.source_id = src and f.status = 'active' and f.fee_type = 'provider_current_tuition' and f.id <> fid order by f.id limit 1;
+
+  -- (A) the real order for a source with no gate row
+  begin
+    delete from search.enrichment_source_gates where source_id = src and projection_code = 'courses' and domain_code = 'provider_current_tuition';  -- test only
+    perform search.refresh_course_enrichment_scoped_v1(v_courses, true);  -- the projection a new source has: no fee from a source with no gate
+    select count(*) into v_n0 from pipeline.admin_control_events where area = 'fees' and action = 'fee_schedule_prepublication_proof' and target = src::text;
+    r := security.pilot_write_validate_v1(rc);
+    if r->>'state' is distinct from 'cannot_validate' or r->>'reason' is distinct from 'consumer_not_showing' or r->'missing' is distinct from '["consumer_showing"]'::jsonb then
+      raise exception 's2205 (A1): with no gate the receipt is not missing only consumer_showing: %', r; end if;
+    select g.gate_status into v_gate from search.enrichment_source_gates g where g.source_id = src and g.projection_code = 'courses' and g.domain_code = 'provider_current_tuition';
+    if v_gate is distinct from 'approved' then raise exception 's2205 (A2): the pre-publication proof did not open the gate (%)', v_gate; end if;
+    select count(*) into v_n1 from pipeline.admin_control_events where area = 'fees' and action = 'fee_schedule_prepublication_proof' and target = src::text;
+    if v_n1 <> v_n0 + 1 then raise exception 's2205 (A2): the opening was not recorded once (% -> %)', v_n0, v_n1; end if;
+    if exists (select 1 from unnest(v_courses) x where not exists (select 1 from search.course_refresh_requests q where q.course_id = x and q.requested_at >= now())) then
+      raise exception 's2205 (A2): a cohort course was not queued for the refresh'; end if;
+    perform search.refresh_course_enrichment_scoped_v1(v_courses, true);  -- stands for the minute refresh worker
+    r := security.pilot_write_validate_v1(rc);
+    if r->>'state' is distinct from 'valid' then raise exception 's2205 (A3): after the refresh the final verdict is not valid: %', r; end if;
+    r := security.fee_schedule_prepublication_proof_v1(src, null, 's2205 test', true);
+    select count(*) into v_n0 from pipeline.admin_control_events where area = 'fees' and action = 'fee_schedule_prepublication_proof' and target = src::text;
+    if r->>'outcome' is distinct from 'gate_approved' or v_n0 <> v_n1 then raise exception 's2205 (A4): a second run changed something: %', r; end if;
+    raise exception 's2205-undo';
+  exception when others then if sqlerrm <> 's2205-undo' then raise; end if;
+  end;
+
+  -- (B) a wrong amount: invalid, the gate stays shut, the row is named
+  begin
+    delete from search.enrichment_source_gates where source_id = src and projection_code = 'courses' and domain_code = 'provider_current_tuition';  -- test only
+    update catalogue.course_fees set amount = amount + 1 where id = fid;  -- test only: stands for a wrong amount
+    r := security.pilot_write_validate_v1(rc);
+    if r->>'state' is distinct from 'invalid' then raise exception 's2205 (B): a wrong amount was not invalid: %', r; end if;
+    if exists (select 1 from search.enrichment_source_gates g where g.source_id = src and g.projection_code = 'courses' and g.domain_code = 'provider_current_tuition') then
+      raise exception 's2205 (B): an invalid receipt opened the gate'; end if;
+    r := security.fee_schedule_prepublication_proof_v1(src, null, 's2205 test', true);
+    if r->>'outcome' is distinct from 'held' or not exists (select 1 from jsonb_array_elements(r->'blocking') b where b->>'fee_id' = fid::text) then
+      raise exception 's2205 (B): the proof did not hold the source on the wrong row: %', r; end if;
+    if exists (select 1 from search.enrichment_source_gates g where g.source_id = src and g.projection_code = 'courses' and g.domain_code = 'provider_current_tuition') then
+      raise exception 's2205 (B): a held proof opened the gate'; end if;
+    raise exception 's2205-undo';
+  exception when others then if sqlerrm <> 's2205-undo' then raise; end if;
+  end;
+
+  -- (C) a blocked gate stays blocked
+  begin
+    update search.enrichment_source_gates set gate_status = 'blocked' where source_id = src and projection_code = 'courses' and domain_code = 'provider_current_tuition';  -- test only
+    perform search.refresh_course_enrichment_scoped_v1(v_courses, true);
+    select count(*) into v_n0 from pipeline.admin_control_events where area = 'fees' and action = 'fee_schedule_prepublication_proof' and target = src::text;
+    r := security.pilot_write_validate_v1(rc);
+    select g.gate_status into v_gate from search.enrichment_source_gates g where g.source_id = src and g.projection_code = 'courses' and g.domain_code = 'provider_current_tuition';
+    select count(*) into v_n1 from pipeline.admin_control_events where area = 'fees' and action = 'fee_schedule_prepublication_proof' and target = src::text;
+    if v_gate is distinct from 'blocked' or v_n1 <> v_n0 then raise exception 's2205 (C): a blocked gate was changed or recorded (%, % -> %; %)', v_gate, v_n0, v_n1, r; end if;
+    r := security.fee_schedule_prepublication_proof_v1(src, null, 's2205 test', true);
+    if r->>'outcome' is distinct from 'gate_blocked' then raise exception 's2205 (C): the proof did not report the blocked gate: %', r; end if;
+    raise exception 's2205-undo';
+  exception when others then if sqlerrm <> 's2205-undo' then raise; end if;
+  end;
+
+  -- (D) one healthy and one held row
+  begin
+    delete from search.enrichment_source_gates where source_id = src and projection_code = 'courses' and domain_code = 'provider_current_tuition';  -- test only
+    update catalogue.course_fees set status = 'unverified' where id = sib;  -- test only: stands for a held sibling
+    perform search.refresh_course_enrichment_scoped_v1(v_courses, true);
+    select count(*) into v_n0 from pipeline.admin_control_events where area = 'fees' and action = 'fee_schedule_prepublication_proof' and target = src::text;
+    r := security.pilot_write_validate_v1(rc);
+    if exists (select 1 from search.enrichment_source_gates g where g.source_id = src and g.projection_code = 'courses' and g.domain_code = 'provider_current_tuition') then
+      raise exception 's2205 (D): a source with a held row was opened (%)', r; end if;
+    select count(*) into v_n1 from pipeline.admin_control_events where area = 'fees' and action = 'fee_schedule_prepublication_proof' and target = src::text;
+    if v_n1 <> v_n0 + 1 or not exists (select 1 from pipeline.admin_control_events e where e.area = 'fees' and e.action = 'fee_schedule_prepublication_proof'
+                                            and e.target = src::text and e.detail->>'outcome' = 'held'
+                                            and exists (select 1 from jsonb_array_elements(e.detail->'blocking') b where b->>'fee_id' = sib::text and b->>'reason' = 'held_row_unverified')) then
+      raise exception 's2205 (D): the held row was not named once (% -> %; %)', v_n0, v_n1, r; end if;
+    r := security.pilot_write_validate_v1(rc);
+    r := security.fee_schedule_prepublication_proof_v1(src, null, 's2205 test', true);
+    select count(*) into v_n0 from pipeline.admin_control_events where area = 'fees' and action = 'fee_schedule_prepublication_proof' and target = src::text;
+    if v_n0 <> v_n1 or r->>'outcome' is distinct from 'held' then raise exception 's2205 (D): a second run recorded again or changed (% -> %; %)', v_n1, v_n0, r; end if;
+    raise exception 's2205-undo';
+  exception when others then if sqlerrm <> 's2205-undo' then raise; end if;
+  end;
+
+  -- (E) check only, each fee list source with no gate row today
+  select count(*) into v_n0 from pipeline.admin_control_events where area = 'fees' and action = 'fee_schedule_prepublication_proof';
+  for c in select s.id from pipeline.sources s where s.source_type = 'provider_fee_schedule' and s.status = 'active'
+              and not exists (select 1 from search.enrichment_source_gates g where g.source_id = s.id and g.projection_code = 'courses' and g.domain_code = 'provider_current_tuition')
+            order by s.id loop
+    r := security.fee_schedule_prepublication_proof_v1(c.id, null, 's2205 test', false);
+    v_e := v_e || ' | ' || left(c.id::text, 8) || ' ' || coalesce(r->>'outcome', '?') || ' rows ' || coalesce(r->>'rows', '0')
+           || coalesce(' ' || (select string_agg(left(b->>'fee_id', 8) || ':' || (b->>'reason'), ', ') from jsonb_array_elements(r->'blocking') b), '');
+  end loop;
+  select count(*) into v_n1 from pipeline.admin_control_events where area = 'fees' and action = 'fee_schedule_prepublication_proof';
+  if v_n1 <> v_n0 then raise exception 's2205 (E): a check-only proof wrote a row'; end if;
+
+  raise exception 'CF-DBTEST-PASSED s2205 (fixture source %, % courses; ungated now:%)', left(src::text, 8), cardinality(v_courses), v_e;
+end $t$;
