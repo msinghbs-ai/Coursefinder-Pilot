@@ -29,3 +29,27 @@ test('fields-v1 reads the CRICOS code as the engine does, from the page markup t
   const S = fs.readFileSync('cloudflare/reader-burst/container/server.ts', 'utf8')
   expect(S).toContain('...readFields(text, j.mapping || {}, year, j.url || null, page)')
 })
+
+// Guards: s2211 Binding-SharedPageOwnCode, releases 240 §3 and 285 §1. Exercise the container's
+// plainText -> readFields path. A line break inside a cell is different from the next cell.
+test('fields-v1 preserves a wrapped course code list without collecting unrelated numbers', async () => {
+  const od = await import(pathToFileURL('supabase/functions/coverage-sweep/ondemand.ts').href)
+  const read = raw => od.readFields(od.plainText(raw), {}, 2027, null, raw)
+  for (const raw of [
+    'CRICOS: 012345A,<br>067890B',
+    'CRICOS: 012345A\r\n067890B',
+    'CRICOS: 012345A AND 067890B',
+    '<table><tr><td>CRICOS: 012345A<br>067890B</td></tr></table>',
+  ]) {
+    const fields = read(raw)
+    expect.soft(fields.cricos_codes, raw).toEqual(['012345A', '067890B'])
+    expect.soft(fields.cricos, raw).toBe('012345A')
+  }
+  for (const raw of [
+    '<table><tr><td>CRICOS: 012345A</td><td>1234567</td></tr></table>',
+    'CRICOS: 012345A<br>CRICOS Provider Code 0012345',
+    'CRICOS: 012345A,<br>Telephone 1234567',
+  ]) {
+    expect.soft(read(raw).cricos_codes, raw).toEqual(['012345A'])
+  }
+})
