@@ -27,9 +27,9 @@ begin
      order by coalesce(e.captured_at, e.created_at) desc, e.created_at desc limit 1;
   else
     v_sha := repeat('5d', 32);
-    update pipeline.evidence_artifacts set captured_at = now() + interval '1 second'
-     where id = (public.svc_fee_schedule_capture_v1(r1.provider_cricos, r1.fee_year,
-                   'layer2/AU/fee-schedules/' || upper(r1.provider_cricos) || '/' || r1.fee_year::text || '/' || v_sha || '.pdf', r1.url, v_sha, r1.schedule_key, 1, 'application/pdf')->>'evidence_id')::uuid;
+    v_res := public.svc_fee_schedule_capture_v1(r1.provider_cricos, r1.fee_year,
+               'layer2/AU/fee-schedules/' || upper(r1.provider_cricos) || '/' || r1.fee_year::text || '/' || v_sha || '.pdf', r1.url, v_sha, r1.schedule_key, 1, 'application/pdf');
+    update pipeline.evidence_artifacts set captured_at = now() + interval '1 second' where id = (v_res->>'evidence_id')::uuid;
   end if;
   if v_sha is null then raise exception 's2201: the registration to test with has no stored copy'; end if;
   select distinct r.provider_id into v_prov from catalogue.provider_registrations r
