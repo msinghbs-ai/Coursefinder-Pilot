@@ -60,7 +60,11 @@ export function literalsAgainst(f, baseline) {
   const b = baseline?.literals?.files
   if (!b) return { failures: ['no recorded literal baseline (fail closed)'] }
   const failures = []
-  for (const s of Object.values(f.areas)) for (const x of s.files) if (x.total > (b[x.file] || 0)) failures.push(`${x.file}: ${b[x.file] || 0} -> ${x.total}`)
+  // release 244 §2: the baseline is the list of literal findings (file and kind, with how many), never a value
+  for (const s of Object.values(f.areas)) for (const x of s.files) for (const [k, n] of Object.entries(x.kinds || { any: x.total })) {
+    const was = b[x.file]?.[k] || 0
+    if (n > was) failures.push(`${x.file} ${k}: ${was} -> ${n}`)
+  }
   return { failures }
 }
 // The baseline only falls: every object and file in the new baseline is in the old one, and no count is higher.
@@ -74,13 +78,16 @@ export function baselineOnlyFalls(prev, next) {
     const was = byKind(p.byKindClass)
     for (const [k, n] of Object.entries(byKind(next.allowlist[scope].byKindClass))) if (n > (was[k] || 0)) out.push(`allowlist.${scope}: ${k} rose ${was[k] || 0} -> ${n}`)
   }
-  for (const [file, n] of Object.entries(next.literals?.files || {})) if (n > (prev.literals?.files?.[file] || 0)) out.push(`literals: ${file} rose ${prev.literals?.files?.[file] || 0} -> ${n}`)
+  for (const [file, kinds] of Object.entries(next.literals?.files || {})) for (const [k, n] of Object.entries(kinds)) {
+    const was = prev.literals?.files?.[file]?.[k] || 0
+    if (n > was) out.push(`literals: ${file} ${k} rose ${was} -> ${n}`)
+  }
   return out
 }
 export function recordBaseline({ live = null, repository, literals, source = '' }) {
   const scope = (f) => ({ judged: f.judged, outside: f.outside, byKindClass: f.byKindClass, objects: f.objects.map(objKey).sort() })
   const files = {}
-  for (const s of Object.values(literals.areas)) for (const x of s.files) files[x.file] = x.total
+  for (const s of Object.values(literals.areas)) for (const x of s.files) files[x.file] = Object.fromEntries(Object.entries(x.kinds || { any: x.total }).sort())
   return { _comment: 'UNTETHER-01 phase 7 guard baseline (COORD-S1 release 243 §4). Recorded by `node scripts/untether-guards.mjs record`; it only falls (baseline-check). Object names and counts only, never a literal value.',
            source, allowlist: { ...(live ? { live: scope(live) } : {}), repository: scope(repository) }, literals: { total: literals.total, files: Object.fromEntries(Object.entries(files).sort()) } }
 }

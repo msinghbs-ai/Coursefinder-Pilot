@@ -6,6 +6,8 @@
 --   prior state is recorded first, in pipeline.untether_cutovers. Only one switch can be live at a time.
 --   The rollback returns every job and register row to its recorded prior state, but only where the current state is still what the switch
 --   set (compare-and-set), so a later change made by someone else is never overwritten; a mismatch stops the rollback and changes nothing.
+--   The rollback also lists every write receipt (pipeline.admin_control_events) between the switch and the rollback, for a person to check
+--   each against its page or reverse it through its governed route (release 244 §4); it reverses no value itself.
 --   Nothing is dropped: drops come after the 14-day window, by paste file, after a per-object usage check (phase 6).
 --   This migration switches nothing on by itself: it only creates the routes. The switch is called once, by S1-Build, at the cutover.
 -- Replaces: nothing
@@ -110,7 +112,7 @@ returns jsonb language plpgsql volatile security definer set search_path to ''
 as $function$
 declare
   v_run pipeline.untether_cutovers%rowtype; v_item jsonb; v_job record; v_row pipeline.component_register%rowtype; v_tag text;
-  v_jobs int := 0; v_restored int := 0; v_unregistered int := 0; v_id bigint;
+  v_jobs int := 0; v_restored int := 0; v_unregistered int := 0; v_id bigint; v_receipts jsonb;
 begin
   if coalesce(btrim(p_reason), '') = '' or coalesce(btrim(p_by), '') = '' then raise exception 'INVALID_INPUT: reason and actor are required'; end if;
   lock table pipeline.untether_cutovers in exclusive mode;
@@ -143,13 +145,18 @@ begin
     end if;
   end loop;
 
+  -- release 244 §4: every write receipt between the switch and the rollback is listed with the rollback, so each is checked against its
+  -- page or reversed through its governed route (write_receipt_reverse_v1, value_withdraw_v1); the rollback itself reverses no value
+  select coalesce(jsonb_agg(jsonb_build_object('id', e.id, 'area', e.area, 'action', e.action, 'target', e.target, 'at', e.created_at) order by e.id), '[]'::jsonb)
+    into v_receipts from pipeline.admin_control_events e where e.created_at >= v_run.at;
   update pipeline.untether_cutovers set rolled_back_at = now() where id = p_cutover;
-  insert into pipeline.untether_cutovers (direction, of_cutover, manifest_md5, inventory_run, reason, by_actor, counts)
-  values ('rollback', p_cutover, v_run.manifest_md5, v_run.inventory_run, p_reason, p_by,
-          jsonb_build_object('jobs_switched_on', v_jobs, 'register_restored', v_restored, 'register_unregistered', v_unregistered))
+  insert into pipeline.untether_cutovers (direction, of_cutover, manifest_md5, inventory_run, reason, by_actor, prior, counts)
+  values ('rollback', p_cutover, v_run.manifest_md5, v_run.inventory_run, p_reason, p_by, jsonb_build_object('receipts_since_switch', v_receipts),
+          jsonb_build_object('jobs_switched_on', v_jobs, 'register_restored', v_restored, 'register_unregistered', v_unregistered,
+                             'receipts_since_switch', jsonb_array_length(v_receipts)))
   returning id into v_id;
   return jsonb_build_object('rollback', v_id, 'of_cutover', p_cutover, 'jobs_switched_on', v_jobs, 'register_restored', v_restored,
-                            'register_unregistered', v_unregistered);
+                            'register_unregistered', v_unregistered, 'receipts_since_switch', jsonb_array_length(v_receipts));
 end
 $function$;
 revoke all on function security.untether_cutover_rollback_v1(bigint, text, text) from public, anon, authenticated;

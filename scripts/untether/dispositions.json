@@ -1592,6 +1592,118 @@
       "module": "Platform",
       "reason": "Untether cutover route",
       "evidence": "created by s2197 (Untether-Cutover, UNTETHER-01 phase 5); the cutover's switch, rollback and read (COORD-S1 release 243 §1)"
+    },
+    {
+      "kind": "function",
+      "object": "security.fee_schedule_register_v2(uuid,text,integer,text,text,text,text,text,text,text[])",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "on-demand tool (keep list, release 244; was UNPLACED/named-in-use)",
+      "evidence": "CUTOVER-READINESS.md addendum 15:45 and COORD-S1 release 244 §1 (iii) (S1-Acceptance 15:22 conditions); live pg_proc 26 Dec 2026 (signature exact); class in inventory run 51897635140 shown in the reason"
+    },
+    {
+      "kind": "function",
+      "object": "security.reader_job_admit_fees_governed_v2(uuid,text,uuid[])",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "on-demand tool (keep list, release 244; was CORE/module)",
+      "evidence": "CUTOVER-READINESS.md addendum 15:45 and COORD-S1 release 244 §1 (iii) (S1-Acceptance 15:22 conditions); live pg_proc 26 Dec 2026 (signature exact); class in inventory run 51897635140 shown in the reason"
+    },
+    {
+      "kind": "function",
+      "object": "security.reader_job_admit_intakes_governed_v2(uuid,text,uuid[])",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "on-demand tool (keep list, release 244; was CORE/module)",
+      "evidence": "CUTOVER-READINESS.md addendum 15:45 and COORD-S1 release 244 §1 (iii) (S1-Acceptance 15:22 conditions); live pg_proc 26 Dec 2026 (signature exact); class in inventory run 51897635140 shown in the reason"
+    },
+    {
+      "kind": "function",
+      "object": "security.write_receipt_reverse_v1(bigint,text,text)",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "on-demand tool (keep list, release 244; was UNPLACED/named-in-use)",
+      "evidence": "CUTOVER-READINESS.md addendum 15:45 and COORD-S1 release 244 §1 (iii) (S1-Acceptance 15:22 conditions); live pg_proc 26 Dec 2026 (signature exact); class in inventory run 51897635140 shown in the reason"
+    },
+    {
+      "kind": "function",
+      "object": "security.intake_row_correct_v1(uuid,text,text)",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "on-demand tool (keep list, release 244; was UNPLACED/named-in-use)",
+      "evidence": "CUTOVER-READINESS.md addendum 15:45 and COORD-S1 release 244 §1 (iii) (S1-Acceptance 15:22 conditions); live pg_proc 26 Dec 2026 (signature exact); class in inventory run 51897635140 shown in the reason"
+    },
+    {
+      "kind": "function",
+      "object": "security.intake_date_withdraw_v1(uuid,text,text,boolean)",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "on-demand tool (keep list, release 244; was UNPLACED/none)",
+      "evidence": "CUTOVER-READINESS.md addendum 15:45 and COORD-S1 release 244 §1 (iii) (S1-Acceptance 15:22 conditions); live pg_proc 26 Dec 2026 (signature exact); class in inventory run 51897635140 shown in the reason"
+    },
+    {
+      "kind": "function",
+      "object": "security.reader_build_confirm_v1(text,text)",
+      "class": "CORE",
+      "module": "UniRead",
+      "reason": "on-demand tool (keep list, release 244; was UNPLACED/named-in-use)",
+      "evidence": "CUTOVER-READINESS.md addendum 15:45 and COORD-S1 release 244 §1 (iii) (S1-Acceptance 15:22 conditions); live pg_proc 26 Dec 2026 (signature exact); class in inventory run 51897635140 shown in the reason"
+    },
+    {
+      "kind": "function",
+      "object": "security.layer4_course_link_rule_execute_v1(text,integer,boolean)",
+      "class": "CORE",
+      "module": "UniAdmit/UniGovern",
+      "reason": "on-demand tool (keep list, release 244; was CONFIG-SOURCE/literals (its literals stay open against exit item 4))",
+      "evidence": "CUTOVER-READINESS.md addendum 15:45 and COORD-S1 release 244 §1 (iii) (S1-Acceptance 15:22 conditions); live pg_proc 26 Dec 2026 (signature exact); class in inventory run 51897635140 shown in the reason"
+    },
+    {
+      "kind": "function",
+      "object": "security.intake_dates_plan_v3(uuid[],integer)",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "on-demand tool (keep list, release 244; was UNPLACED/none)",
+      "evidence": "CUTOVER-READINESS.md addendum 15:45 and COORD-S1 release 244 §1 (iii) (S1-Acceptance 15:22 conditions); live pg_proc 26 Dec 2026 (signature exact); class in inventory run 51897635140 shown in the reason"
+    },
+    {
+      "kind": "function",
+      "object": "security.intake_dates_apply_governed_v1(uuid[],text,integer)",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "on-demand tool (keep list, release 244; was UNPLACED/named-in-use)",
+      "evidence": "CUTOVER-READINESS.md addendum 15:45 and COORD-S1 release 244 §1 (iii) (S1-Acceptance 15:22 conditions); live pg_proc 26 Dec 2026 (signature exact); class in inventory run 51897635140 shown in the reason"
+    },
+    {
+      "kind": "function",
+      "object": "security.on_demand_open_v1(text,text,uuid[],jsonb,uuid,text[])",
+      "class": "CORE",
+      "module": "UniAdmit/UniGovern",
+      "reason": "on-demand tool (keep list, release 244; was CORE/module)",
+      "evidence": "CUTOVER-READINESS.md addendum 15:45 and COORD-S1 release 244 §1 (iii) (S1-Acceptance 15:22 conditions); live pg_proc 26 Dec 2026 (signature exact); class in inventory run 51897635140 shown in the reason"
+    },
+    {
+      "kind": "function",
+      "object": "security.on_demand_scope_v1(uuid,text[])",
+      "class": "CORE",
+      "module": "UniAdmit/UniGovern",
+      "reason": "on-demand tool (keep list, release 244; was UNPLACED/named-in-use)",
+      "evidence": "CUTOVER-READINESS.md addendum 15:45 and COORD-S1 release 244 §1 (iii) (S1-Acceptance 15:22 conditions); live pg_proc 26 Dec 2026 (signature exact); class in inventory run 51897635140 shown in the reason"
+    },
+    {
+      "kind": "function",
+      "object": "security.on_demand_close_v1(uuid)",
+      "class": "CORE",
+      "module": "UniAdmit/UniGovern",
+      "reason": "on-demand tool (keep list, release 244; was CORE/module)",
+      "evidence": "CUTOVER-READINESS.md addendum 15:45 and COORD-S1 release 244 §1 (iii) (S1-Acceptance 15:22 conditions); live pg_proc 26 Dec 2026 (signature exact); class in inventory run 51897635140 shown in the reason"
+    },
+    {
+      "kind": "function",
+      "object": "public.admit_now_status_v1(uuid)",
+      "class": "CORE",
+      "module": "UniAdmit/UniGovern",
+      "reason": "on-demand tool (keep list, release 244; was CORE/module)",
+      "evidence": "CUTOVER-READINESS.md addendum 15:45 and COORD-S1 release 244 §1 (iii) (S1-Acceptance 15:22 conditions); live pg_proc 26 Dec 2026 (signature exact); class in inventory run 51897635140 shown in the reason"
     }
   ]
 }
