@@ -67,8 +67,11 @@ begin
                                        jsonb_build_array(jsonb_build_object('course_cricos', v_code, 'title', '', 'amount', v_row.amount)));
     if (r->>'evidence_id')::uuid is distinct from fx.id or (r->>'evidence_id')::uuid = v_new then
       raise exception 's2209 (B): the writer did not cite the oldest readable copy: % (oldest %, newer %)', r, fx.id, v_new; end if;
-    if (select f.evidence_id from catalogue.course_fees f where f.id = v_row.id) is distinct from (r->>'evidence_id')::uuid then
-      raise exception 's2209 (B): the written row does not cite the writer''s own answer'; end if;
+    if (r->>'applied')::int < 1 then raise exception 's2209 (B): the writer wrote nothing: %', r; end if;
+    if not exists (select 1 from catalogue.course_fees f where f.course_id = v_row.course_id and f.source_id = c.source_id and f.status = 'active'
+                     and f.evidence_id = (r->>'evidence_id')::uuid) then
+      raise exception 's2209 (B): the written row does not cite the writer''s own answer: % / %', r,
+        (select jsonb_agg(jsonb_build_object('id', left(f.id::text, 8), 'ev', left(f.evidence_id::text, 8), 'st', f.status, 'key', f.source_fee_key)) from catalogue.course_fees f where f.course_id = v_row.course_id); end if;
     raise exception 's2209-undo';
   exception when others then if sqlerrm <> 's2209-undo' then raise; end if;
   end;
