@@ -310,7 +310,8 @@ begin
       raise exception 's2205-undo-skip:%', (select f.basis from catalogue.course_fees f where f.id = sib); end if;
     insert into catalogue.course_fees
     select (jsonb_populate_record(null::catalogue.course_fees, to_jsonb(f) || jsonb_build_object('id', gen_random_uuid(), 'fee_type', 'tuition',
-                                                                                                 'basis', 'registered_total_course', 'created_at', now(), 'updated_at', now()))).*
+                                                                                                 'basis', 'registered_total_course', 'source_fee_key', 's2205 test registered total',
+                                                                                                 'created_at', now(), 'updated_at', now()))).*
       from catalogue.course_fees f where f.id = sib;
     update catalogue.courses set duration_value = 3, duration_unit = 'years' where id = (select f.course_id from catalogue.course_fees f where f.id = sib);
     select count(*) into v_n0 from pipeline.admin_control_events where area = 'fees' and action = 'fee_schedule_prepublication_proof' and target = src::text;
