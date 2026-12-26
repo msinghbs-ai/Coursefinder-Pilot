@@ -53,6 +53,8 @@ jobs:
             git log --since='30 days ago' --name-only --format= -- ':(glob)**/mailbox/*.md' | sort -u; } > "$RUNNER_TEMP/paths.txt"
           : > "$RUNNER_TEMP/named.txt"
           while read -r f; do [ -n "$f" ] && git cat-file -e "HEAD:$f" 2>/dev/null && { git show "HEAD:$f" > "$RUNNER_TEMP/named-$(echo "$f" | tr '/' '_')"; echo "$RUNNER_TEMP/named-$(echo "$f" | tr '/' '_')" >> "$RUNNER_TEMP/named.txt"; } || true; done < "$RUNNER_TEMP/paths.txt"
+          # this repository's own working rules name governance routes (G2, G3, on demand) that are called by hand, never RETIRE
+          echo "$GITHUB_WORKSPACE/CLAUDE.md" >> "$RUNNER_TEMP/named.txt"
           for must in MANDATE-ONDEMAND-V743.md ONDEMAND-PIPELINE-V743.md; do grep -q "$must" "$RUNNER_TEMP/named.txt" || { echo "::error::$must not found in the admin repository (fail closed)"; exit 1; }; done
           echo "Named documents: $(wc -l < "$RUNNER_TEMP/named.txt")" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Generate
