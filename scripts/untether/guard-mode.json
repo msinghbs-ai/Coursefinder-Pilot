@@ -1,6 +1,6 @@
 {
-  "_comment": "UNTETHER-01 phase 7 guards (V743-UNTETHER-PROGRAMME.md section 5, phase 7; COORD-S1 release 148 item 1). report: the guards list and count, never fail. enforce: any finding fails (the cutover release sets this, with literals_migrations_after set to the cutover migration version so applied migrations are not re-judged).",
-  "allowlist": "report",
-  "literals": "report",
+  "_comment": "UNTETHER-01 phase 7 guards (V743-UNTETHER-PROGRAMME.md section 5, phase 7; COORD-S1 release 148 item 1; release 243 §4). report: the guards list and count, never fail. baseline (the cutover): any finding not in scripts/untether/guard-baseline.json fails and a count may only fall; the baseline file only falls (node scripts/untether-guards.mjs baseline-check). enforce: any finding fails (the exit state, UNTETHER-01 §8 item 4), with literals_migrations_after set to the cutover migration version so applied migrations are not re-judged.",
+  "allowlist": "baseline",
+  "literals": "baseline",
   "literals_migrations_after": null
 }

@@ -14,10 +14,13 @@
 // Literal VALUES are never printed, only kinds, counts and file names: the output goes to public repositories and run summaries.
 //
 // Usage: node scripts/untether-guards.mjs allowlist [--snapshot s.json] [--deployed d.json] [--named list.txt] [--json]
+//        node scripts/untether-guards.mjs record [--allowlist-json live.json | --snapshot s.json ...] [--source <run>] [--first]
+//        node scripts/untether-guards.mjs baseline-check [--base origin/main]
 //        node scripts/untether-guards.mjs literals [--json]
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { execFileSync } from 'node:child_process'
 import { buildInventory, loadRules, readRepo, readSnapshot, readNamed, literalCounts } from './untether-inventory.mjs'
 
 const ROOT = process.cwd()
@@ -26,8 +29,56 @@ export const GUARDED_KINDS = ['function', 'edge_function', 'job']
 
 export function guardMode(file = path.join(ROOT, 'scripts/untether/guard-mode.json')) {
   const m = JSON.parse(fs.readFileSync(file, 'utf8'))
-  for (const k of ['allowlist', 'literals']) if (!['report', 'enforce'].includes(m[k])) throw new Error(`guard-mode.json: ${k} must be report or enforce`)
+  for (const k of ['allowlist', 'literals']) if (!MODES.includes(m[k])) throw new Error(`guard-mode.json: ${k} must be ${MODES.join(', ')}`)
   return m
+}
+
+// COORD-S1 release 243 §4 (Untether-Cutover): at the cutover the guards enforce against a recorded baseline. A new finding fails, a count
+// may only fall, and the baseline file changes only downwards (baseline-check against the base branch). Zero stays the exit criterion
+// (UNTETHER-01 §8 item 4); 'enforce' (any finding fails) is the end state.
+export const MODES = ['report', 'baseline', 'enforce']
+export const BASELINE_FILE = path.join(ROOT, 'scripts/untether/guard-baseline.json')
+export function readBaseline(file = BASELINE_FILE) {
+  if (!fs.existsSync(file)) throw new Error(`${path.relative(ROOT, file)} is missing: baseline mode needs a recorded baseline (fail closed)`)
+  return JSON.parse(fs.readFileSync(file, 'utf8'))
+}
+const objKey = (o) => `${o.kind}|${o.object}`
+// Allow-list findings judged against the baseline for their scope: what is new, and any kind:class count that rose.
+export function allowlistAgainst(f, baseline) {
+  const b = baseline?.allowlist?.[f.scope]
+  if (!b) return { failures: [`no recorded ${f.scope} allow-list baseline (fail closed)`], added: [], rose: [] }
+  const known = new Set(b.objects)
+  const added = f.objects.map(objKey).filter((k) => !known.has(k))
+  const rose = Object.entries(f.byKindClass).filter(([k, n]) => n > (b.byKindClass[k] || 0)).map(([k, n]) => `${k} ${b.byKindClass[k] || 0} -> ${n}`)
+  return { failures: [...added.map((k) => `new: ${k}`), ...rose.map((r) => `rose: ${r}`)], added, rose }
+}
+// Literal findings judged against the baseline: a file with more literals than recorded, or a new file with any, fails.
+export function literalsAgainst(f, baseline) {
+  const b = baseline?.literals?.files
+  if (!b) return { failures: ['no recorded literal baseline (fail closed)'] }
+  const failures = []
+  for (const s of Object.values(f.areas)) for (const x of s.files) if (x.total > (b[x.file] || 0)) failures.push(`${x.file}: ${b[x.file] || 0} -> ${x.total}`)
+  return { failures }
+}
+// The baseline only falls: every object and file in the new baseline is in the old one, and no count is higher.
+export function baselineOnlyFalls(prev, next) {
+  const out = []
+  if (!prev) return out
+  for (const scope of Object.keys(next.allowlist || {})) {
+    const p = prev.allowlist?.[scope]; if (!p) { out.push(`allowlist.${scope}: added scope`); continue }
+    const known = new Set(p.objects)
+    for (const k of next.allowlist[scope].objects) if (!known.has(k)) out.push(`allowlist.${scope}: added ${k}`)
+    for (const [k, n] of Object.entries(next.allowlist[scope].byKindClass)) if (n > (p.byKindClass[k] || 0)) out.push(`allowlist.${scope}: ${k} rose ${p.byKindClass[k] || 0} -> ${n}`)
+  }
+  for (const [file, n] of Object.entries(next.literals?.files || {})) if (n > (prev.literals?.files?.[file] || 0)) out.push(`literals: ${file} rose ${prev.literals?.files?.[file] || 0} -> ${n}`)
+  return out
+}
+export function recordBaseline({ live = null, repository, literals, source = '' }) {
+  const scope = (f) => ({ judged: f.judged, outside: f.outside, byKindClass: f.byKindClass, objects: f.objects.map(objKey).sort() })
+  const files = {}
+  for (const s of Object.values(literals.areas)) for (const x of s.files) files[x.file] = x.total
+  return { _comment: 'UNTETHER-01 phase 7 guard baseline (COORD-S1 release 243 §4). Recorded by `node scripts/untether-guards.mjs record`; it only falls (baseline-check). Object names and counts only, never a literal value.',
+           source, allowlist: { ...(live ? { live: scope(live) } : {}), repository: scope(repository) }, literals: { total: literals.total, files: Object.fromEntries(Object.entries(files).sort()) } }
 }
 
 const EMPTY_SNAPSHOT = { functions: [], relations: [], jobs: [], triggers: [], view_refs: [], rollup_targets: [], admission_rules: [], register: [], settings: [], consumer: [{}] }
@@ -110,14 +161,40 @@ export async function main(argv) {
     }
     const f = allowlistFindings({ snap, deployed, namedDocs: a.named ? readNamed(a.named) : [] })
     print('allowlist', mode.allowlist, f, a.json)
+    if (mode.allowlist === 'baseline') { const r = allowlistAgainst(f, readBaseline()); for (const x of r.failures.slice(0, 50)) console.error(`  baseline: ${x}`); return r.failures.length ? 1 : 0 }
     return mode.allowlist === 'enforce' && f.outside > 0 ? 1 : 0
   }
   if (guard === 'literals') {
     const f = literalFindings({ migrationsAfter: mode.literals === 'enforce' ? mode.literals_migrations_after : null })
     print('literals', mode.literals, f, a.json)
+    if (mode.literals === 'baseline') { const r = literalsAgainst(f, readBaseline()); for (const x of r.failures.slice(0, 50)) console.error(`  baseline: ${x}`); return r.failures.length ? 1 : 0 }
     return mode.literals === 'enforce' && f.total > 0 ? 1 : 0
   }
-  console.error('usage: untether-guards.mjs allowlist|literals [--snapshot s.json] [--deployed d.json] [--json]')
+  if (guard === 'record') {
+    // --allowlist-json: the live allow-list findings (ALLOWLIST-GUARD.json from the inventory workflow), or --snapshot to judge here.
+    let live = null
+    if (a['allowlist-json']) live = JSON.parse(fs.readFileSync(a['allowlist-json'], 'utf8'))
+    else if (a.snapshot) live = allowlistFindings({ snap: readSnapshot(a.snapshot), deployed: a.deployed ? JSON.parse(fs.readFileSync(a.deployed, 'utf8')).map((x) => x.slug || x.name) : [], namedDocs: a.named ? readNamed(a.named) : [] })
+    if (live && live.scope !== 'live') throw new Error('the live allow-list findings are not live-scoped')
+    const next = recordBaseline({ live, repository: allowlistFindings(), literals: literalFindings(), source: a.source || '' })
+    const prev = fs.existsSync(BASELINE_FILE) ? readBaseline() : null
+    const up = baselineOnlyFalls(prev, next)
+    if (up.length && !a.first) { for (const x of up.slice(0, 50)) console.error(`  ${x}`); console.error('record: the baseline may only fall (give --first only for the first recording)'); return 1 }
+    fs.writeFileSync(BASELINE_FILE, JSON.stringify(next, null, 1) + '\n')
+    console.log(`recorded: allowlist ${Object.entries(next.allowlist).map(([k, v]) => `${k} ${v.outside}`).join(', ')}; literals ${next.literals.total}`)
+    return 0
+  }
+  if (guard === 'baseline-check') {
+    // The baseline file changes only downwards against the base branch (default origin/main).
+    const ref = a.base || 'origin/main'
+    let prev = null
+    try { prev = JSON.parse(execFileSync('git', ['show', `${ref}:scripts/untether/guard-baseline.json`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })) } catch { prev = null }
+    const up = baselineOnlyFalls(prev, readBaseline())
+    for (const x of up.slice(0, 50)) console.error(`  ${x}`)
+    console.log(`baseline-check against ${ref}: ${prev ? (up.length ? `${up.length} rise(s)` : 'only falls') : 'no baseline on the base branch'}`)
+    return up.length ? 1 : 0
+  }
+  console.error('usage: untether-guards.mjs allowlist|literals|record|baseline-check [--snapshot s.json] [--deployed d.json] [--json]')
   return 2
 }
 
