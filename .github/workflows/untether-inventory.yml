@@ -43,16 +43,28 @@ jobs:
           echo "Snapshot: $(wc -c < "$RUNNER_TEMP/snapshot.json") bytes" | tee -a "$GITHUB_STEP_SUMMARY"
           code=$(curl -sS -o "$RUNNER_TEMP/deployed.json" -w '%{http_code}' "https://api.supabase.com/v1/projects/$REF/functions" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN")
           if [ "$code" -lt 200 ] || [ "$code" -ge 300 ]; then echo "::error::Deployed edge function list unavailable (HTTP $code): the inventory needs it (fail closed)"; exit 1; fi
+      - name: On-demand documents and lane mailboxes of the last 30 days (COORD-S1 release 243 §2; read-only, public admin repository)
+        run: |
+          set -euo pipefail
+          A="$RUNNER_TEMP/admin"
+          git clone -q --filter=blob:none --no-checkout --single-branch --shallow-since="$(date -u -d '31 days ago' +%Y-%m-%d)" https://github.com/msinghbs-ai/coursefinder-admin.git "$A"
+          cd "$A"
+          { echo docs/platform/globaled-pim/v7.4/MANDATE-ONDEMAND-V743.md; echo docs/platform/globaled-pim/v7.4/ONDEMAND-PIPELINE-V743.md
+            git log --since='30 days ago' --name-only --format= -- ':(glob)**/mailbox/*.md' | sort -u; } > "$RUNNER_TEMP/paths.txt"
+          : > "$RUNNER_TEMP/named.txt"
+          while read -r f; do [ -n "$f" ] && git cat-file -e "HEAD:$f" 2>/dev/null && { git show "HEAD:$f" > "$RUNNER_TEMP/named-$(echo "$f" | tr '/' '_')"; echo "$RUNNER_TEMP/named-$(echo "$f" | tr '/' '_')" >> "$RUNNER_TEMP/named.txt"; } || true; done < "$RUNNER_TEMP/paths.txt"
+          for must in MANDATE-ONDEMAND-V743.md ONDEMAND-PIPELINE-V743.md; do grep -q "$must" "$RUNNER_TEMP/named.txt" || { echo "::error::$must not found in the admin repository (fail closed)"; exit 1; }; done
+          echo "Named documents: $(wc -l < "$RUNNER_TEMP/named.txt")" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Generate
         run: |
           set -o pipefail
-          node scripts/untether-inventory.mjs --snapshot "$RUNNER_TEMP/snapshot.json" --deployed "$RUNNER_TEMP/deployed.json" --commit "$GITHUB_SHA" --out out | tee -a "$GITHUB_STEP_SUMMARY"
+          node scripts/untether-inventory.mjs --snapshot "$RUNNER_TEMP/snapshot.json" --deployed "$RUNNER_TEMP/deployed.json" --named "$RUNNER_TEMP/named.txt" --commit "$GITHUB_SHA" --out out | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Allow-list guard (UNTETHER-01 phase 7, live; report mode until the cutover)
         run: |
           set -o pipefail
           echo '### Allow-list guard' >> "$GITHUB_STEP_SUMMARY"
-          node scripts/untether-guards.mjs allowlist --snapshot "$RUNNER_TEMP/snapshot.json" --deployed "$RUNNER_TEMP/deployed.json" | tee -a "$GITHUB_STEP_SUMMARY"
-          node scripts/untether-guards.mjs allowlist --snapshot "$RUNNER_TEMP/snapshot.json" --deployed "$RUNNER_TEMP/deployed.json" --json > out/ALLOWLIST-GUARD.json || true
+          node scripts/untether-guards.mjs allowlist --snapshot "$RUNNER_TEMP/snapshot.json" --deployed "$RUNNER_TEMP/deployed.json" --named "$RUNNER_TEMP/named.txt" | tee -a "$GITHUB_STEP_SUMMARY"
+          node scripts/untether-guards.mjs allowlist --snapshot "$RUNNER_TEMP/snapshot.json" --deployed "$RUNNER_TEMP/deployed.json" --named "$RUNNER_TEMP/named.txt" --json > out/ALLOWLIST-GUARD.json || true
       - uses: actions/upload-artifact@v4
         with:
           name: untether-inventory
@@ -72,4 +84,4 @@ jobs:
           code=$(curl -sS -o "$RUNNER_TEMP/admin.csv" -w '%{http_code}' "https://raw.githubusercontent.com/msinghbs-ai/coursefinder-admin/main/docs/platform/v743-untether/INVENTORY.csv")
           if [ "$code" != "200" ]; then echo "::error::Admin INVENTORY.csv not found (HTTP $code)"; exit 1; fi
           set -o pipefail
-          node scripts/untether-inventory.mjs --snapshot "$RUNNER_TEMP/snapshot.json" --deployed "$RUNNER_TEMP/deployed.json" --check "$RUNNER_TEMP/admin.csv" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+          node scripts/untether-inventory.mjs --snapshot "$RUNNER_TEMP/snapshot.json" --deployed "$RUNNER_TEMP/deployed.json" --named "$RUNNER_TEMP/named.txt" --check "$RUNNER_TEMP/admin.csv" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
