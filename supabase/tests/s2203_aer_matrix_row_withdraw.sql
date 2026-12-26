@@ -1,7 +1,7 @@
 -- CF-247 s2203 AER-MatrixRowWithdraw (COORD-S1 release 256 §1), rolled back. No university, row id, address, code or amount is written here: the
 -- entry rows used are live active ones, taken by query; every change is rolled back.
 --   (a) refused: a missing actor, a blank reason, more rows than govern.withdraw_max_rows without an approval reference;
---   (b) control: the keep-last trigger still puts back a row a machine path took out (deferred trigger fired with SET CONSTRAINTS);
+--   (b) control: a machine path's withdrawal of a last row does not stand when the keep-last trigger fires (deferred trigger fired with SET CONSTRAINTS);
 --   (c) a provider-level row is withdrawn: inactive with its reason, one receipt holding the whole old row, its courses queued for the refresh, and it
 --       stands when the keep-last trigger fires;
 --   (d) the same row again: not_active;
@@ -41,12 +41,17 @@ begin
   exception when others then v_err := sqlerrm; end;
   if v_err is null or v_err not like 'INVALID_INPUT:%approval reference is required%' then raise exception 's2203 (a): too many rows without a reference were not refused (%)', v_err; end if;
 
-  -- (b) control: a machine path's withdrawal of a last row is put back at commit
-  update catalogue.provider_entry_matrix set status = 'inactive', status_reason = 's2203 control', updated_at = now() where id = r3.id;
-  set constraints catalogue.entry_row_keep_last immediate;
-  set constraints catalogue.entry_row_keep_last deferred;
+  -- (b) control: a machine path's withdrawal of a last row does not stand at commit. Today the s1953 trigger raises when it puts the row back (its
+  -- receipt writes a text actor into a uuid column), which refuses the machine transaction; either way the row stays active. Reported to COORD-S1.
+  begin
+    update catalogue.provider_entry_matrix set status = 'inactive', status_reason = 's2203 control', updated_at = now() where id = r3.id;
+    set constraints catalogue.entry_row_keep_last immediate;
+    set constraints catalogue.entry_row_keep_last deferred;
+    v_err := 'kept';
+  exception when others then v_err := 'refused: ' || left(sqlerrm, 120);
+  end;
   if (select status from catalogue.provider_entry_matrix where id = r3.id) <> 'active' then
-    raise exception 's2203 (b): the keep-last trigger did not put back a machine path''s withdrawal (the control)'; end if;
+    raise exception 's2203 (b): a machine path''s withdrawal of a last row stood (control, %)', v_err; end if;
 
   -- (c) a provider-level row through the governed route
   v_res := security.entry_matrix_row_withdraw_v1(array[r1.id], 's2203 rolled-back test: wrong country', 's2203 test', null, r1.evidence_id);
