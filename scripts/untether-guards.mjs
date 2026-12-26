@@ -11,7 +11,8 @@
 //              in engine code (supabase/functions) or migrations (supabase/migrations; in enforce mode only those after
 //              literals_migrations_after). Configuration fixtures (tests/fixtures) and tests are not engine code.
 //
-// Literal VALUES are never printed, only kinds, counts and file names: the output goes to public repositories and run summaries.
+// Literal VALUES are never printed, only kinds, counts, file names and opaque finding identities: the output goes to public repositories and
+// run summaries.
 //
 // Usage: node scripts/untether-guards.mjs allowlist [--snapshot s.json] [--deployed d.json] [--named list.txt] [--json]
 //        node scripts/untether-guards.mjs record [--allowlist-json live.json | --snapshot s.json ...] [--source <run>] [--first]
@@ -21,7 +22,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { execFileSync } from 'node:child_process'
-import { buildInventory, loadRules, readRepo, readSnapshot, readNamed, literalCounts } from './untether-inventory.mjs'
+import { createHash } from 'node:crypto'
+import { buildInventory, loadRules, readRepo, readSnapshot, readNamed, literalCounts, literalMatches } from './untether-inventory.mjs'
 
 const ROOT = process.cwd()
 export const KEPT = ['CORE', 'CONSUMER', 'ADMIN-READ', 'REGISTER']
@@ -55,17 +57,29 @@ export function allowlistAgainst(f, baseline) {
   const rose = Object.entries(byKind(f.byKindClass)).filter(([k, n]) => n > (was[k] || 0)).map(([k, n]) => `${k} ${was[k] || 0} -> ${n}`)
   return { failures: [...added.map((k) => `new: ${k}`), ...rose.map((r) => `rose: ${r}`)], added, rose }
 }
-// Literal findings judged against the baseline: a file with more literals than recorded, or a new file with any, fails.
+// COORD-S1 release 246 §1: each literal finding has a stable opaque identity, a digest of its file, its kind and the normalised literal. The
+// literal itself is never stored or printed; the digest is what the baseline and the logs carry.
+export function literalIdentity(file, kind, literal) {
+  return createHash('sha256').update(`${file}\u0000${kind}\u0000${literal}`).digest('hex').slice(0, 20)
+}
+// Literal findings judged against the baseline (release 244 §2 (i), release 246 §1): any finding identity not in the baseline fails, whatever
+// the counts do, so a new literal cannot hide behind a removed one; and a file's count of a kind may only fall.
 export function literalsAgainst(f, baseline) {
   const b = baseline?.literals?.files
-  if (!b) return { failures: ['no recorded literal baseline (fail closed)'] }
-  const failures = []
-  // release 244 §2: the baseline is the list of literal findings (file and kind, with how many), never a value
-  for (const s of Object.values(f.areas)) for (const x of s.files) for (const [k, n] of Object.entries(x.kinds || { any: x.total })) {
-    const was = b[x.file]?.[k] || 0
-    if (n > was) failures.push(`${x.file} ${k}: ${was} -> ${n}`)
+  const known = baseline?.literals?.ids
+  if (!b) return { failures: ['no recorded literal baseline (fail closed)'], added: [] }
+  if (!Array.isArray(known)) return { failures: ['the literal baseline holds no finding identities (fail closed)'], added: [] }
+  const ids = new Set(known)
+  const failures = []; const added = []
+  for (const s of Object.values(f.areas)) for (const x of s.files) {
+    if (!Array.isArray(x.ids)) { failures.push(`${x.file}: findings carry no identities (fail closed)`); continue }
+    for (const id of x.ids) if (!ids.has(id)) { added.push(id); failures.push(`${x.file} new finding ${id}`) }
+    for (const [k, n] of Object.entries(x.kinds || { any: x.total })) {
+      const was = b[x.file]?.[k] || 0
+      if (n > was) failures.push(`${x.file} ${k}: ${was} -> ${n}`)
+    }
   }
-  return { failures }
+  return { failures, added }
 }
 // The baseline only falls: every object and file in the new baseline is in the old one, and no count is higher.
 export function baselineOnlyFalls(prev, next) {
@@ -82,14 +96,22 @@ export function baselineOnlyFalls(prev, next) {
     const was = prev.literals?.files?.[file]?.[k] || 0
     if (n > was) out.push(`literals: ${file} ${k} rose ${was} -> ${n}`)
   }
+  // release 246 §1: the identities only fall too; one that the base baseline does not hold is a new finding, whatever the counts do
+  if (!Array.isArray(next.literals?.ids)) out.push('literals: the new baseline holds no finding identities')
+  else if (!Array.isArray(prev.literals?.ids)) out.push('literals: the base baseline holds no finding identities')
+  else { const was = new Set(prev.literals.ids); for (const id of next.literals.ids) if (!was.has(id)) out.push(`literals: added finding ${id}`) }
   return out
 }
 export function recordBaseline({ live = null, repository, literals, source = '' }) {
   const scope = (f) => ({ judged: f.judged, outside: f.outside, byKindClass: f.byKindClass, objects: f.objects.map(objKey).sort() })
-  const files = {}
-  for (const s of Object.values(literals.areas)) for (const x of s.files) files[x.file] = Object.fromEntries(Object.entries(x.kinds || { any: x.total }).sort())
-  return { _comment: 'UNTETHER-01 phase 7 guard baseline (COORD-S1 release 243 §4). Recorded by `node scripts/untether-guards.mjs record`; it only falls (baseline-check). Object names and counts only, never a literal value.',
-           source, allowlist: { ...(live ? { live: scope(live) } : {}), repository: scope(repository) }, literals: { total: literals.total, files: Object.fromEntries(Object.entries(files).sort()) } }
+  const files = {}; const ids = new Set()
+  for (const s of Object.values(literals.areas)) for (const x of s.files) {
+    files[x.file] = Object.fromEntries(Object.entries(x.kinds || { any: x.total }).sort())
+    for (const id of x.ids || []) ids.add(id)
+  }
+  return { _comment: 'UNTETHER-01 phase 7 guard baseline (COORD-S1 release 243 §4, release 246 §1). Recorded by `node scripts/untether-guards.mjs record`; it only falls (baseline-check). Object names, counts and opaque literal finding identities (a digest of file, kind and normalised literal) only, never a literal value.',
+           source, allowlist: { ...(live ? { live: scope(live) } : {}), repository: scope(repository) },
+           literals: { total: literals.total, files: Object.fromEntries(Object.entries(files).sort()), ids: [...ids].sort() } }
 }
 
 const EMPTY_SNAPSHOT = { functions: [], relations: [], jobs: [], triggers: [], view_refs: [], rollup_targets: [], admission_rules: [], register: [], settings: [], consumer: [{}] }
@@ -120,6 +142,26 @@ function walk(dir, keep) {
 const rel = (p) => path.relative(ROOT, p).split(path.sep).join('/')
 const migVersion = (f) => (path.basename(f).match(/^(\d{14})_/) || [])[1] || null
 
+// One file's literal findings: counts per kind and the sorted distinct finding identities (never a value).
+export function fileLiterals(file, text) {
+  const c = literalCounts(text)
+  const total = Object.values(c).reduce((a, b) => a + b, 0)
+  if (!total) return null
+  const ids = [...new Set(literalMatches(text).map(([k, v]) => literalIdentity(file, k, v)))].sort()
+  return { file, total, kinds: c, ids }
+}
+// Findings for files given as text ({ area: { file: text } }), in the shape literalFindings returns: used by the fixtures (no repository read).
+export function literalFindingsFromTexts(areaTexts) {
+  const out = { migrations_after: null, areas: {} }
+  for (const [area, files] of Object.entries(areaTexts)) {
+    const perFile = Object.entries(files).map(([f, t]) => fileLiterals(f, t)).filter(Boolean)
+    const byKind = {}; for (const x of perFile) for (const [k, v] of Object.entries(x.kinds)) byKind[k] = (byKind[k] || 0) + v
+    out.areas[area] = { files_scanned: Object.keys(files).length, files_with_literals: perFile.length, total: perFile.reduce((a, b) => a + b.total, 0), byKind, files: perFile }
+  }
+  out.total = Object.values(out.areas).reduce((a, b) => a + b.total, 0)
+  return out
+}
+
 // The literal guard: literal kinds found in engine code and migrations (configuration fixtures and tests are not engine code).
 export function literalFindings({ migrationsAfter = null } = {}) {
   const areas = {
@@ -130,11 +172,10 @@ export function literalFindings({ migrationsAfter = null } = {}) {
   for (const [area, files] of Object.entries(areas)) {
     const byKind = {}; const perFile = []
     for (const f of files) {
-      const c = literalCounts(fs.readFileSync(f, 'utf8'))
-      const n = Object.values(c).reduce((a, b) => a + b, 0)
-      if (!n) continue
-      perFile.push({ file: rel(f), total: n, kinds: c })
-      for (const [k, v] of Object.entries(c)) byKind[k] = (byKind[k] || 0) + v
+      const x = fileLiterals(rel(f), fs.readFileSync(f, 'utf8'))
+      if (!x) continue
+      perFile.push(x)
+      for (const [k, v] of Object.entries(x.kinds)) byKind[k] = (byKind[k] || 0) + v
     }
     perFile.sort((a, b) => b.total - a.total || a.file.localeCompare(b.file))
     out.areas[area] = { files_scanned: files.length, files_with_literals: perFile.length, total: perFile.reduce((a, b) => a + b.total, 0), byKind, files: perFile }
