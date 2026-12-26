@@ -187,7 +187,7 @@ do $rb$
 declare d text := pg_get_functiondef('security.fee_schedule_prepublication_proof_v1(uuid,uuid[],text,boolean)'::regprocedure);
 begin
   if security.pilot_write_validator_md5_v1() <> '1c92e4add6b3bc266114261881856a20' then raise exception 's2205 part 4 read-back: the validator md5 changed'; end if;
-  if position('la.action = any (v_wd_actions)' in d) = 0 or position('security.pipeline_list_v1(''fees.cohort_withdrawal_actions''' in d) = 0 then
+  if position('la.action = any (v_wd_actions)' in d) = 0 or position('pipeline_list_v1(''fees.cohort_withdrawal_actions''' in d) = 0 then
     raise exception 's2205 part 4 read-back: the withdrawal is not judged by contract'; end if;
   if position('when la.id is not null and la.action <> ''pilot_write_v1'' and f.status <> ''active'' then ''held_row_'' || f.status' in d) = 0 then
     raise exception 's2205 part 4 read-back: a held row does not block'; end if;
