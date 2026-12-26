@@ -1,5 +1,5 @@
 -- CF-247 s2211 Binding-SharedPageOwnCode (approved by the Platform Admin by name, 26 Dec 2026 about 08:00; COORD-S1 release 263 §2 as corrected by
--- release 264 §1; order release 282 §3). Generic engine; no university, address, course code, title or pattern in this file.
+-- release 264 §1, with release 240 §3 and release 285 §1; order release 285 §2). Generic engine; no university, address, course code, title or pattern in this file.
 -- A course page whose address matches binding.shared_page_patterns was refused as a shared page even when the page is plainly the course's own: its
 -- newest signed read (fields_v1) prints exactly one course code, this course's own, under a heading (h1) equal to its title. Such a page is not a
 -- shared page, whatever the address pattern says. Kept as before:
@@ -8,8 +8,13 @@
 --   * a page with no readable heading, or a heading not equal to the course title (security.course_title_key), stays shared;
 --   * every check before the shared-page step (another provider, search or listing address, older handbook year, audience view) still refuses first.
 -- The 45 identity-exception lines already live are not changed (binding.identity_exceptions untouched).
--- security.course_page_check_v1 is patched in place on its live body (read live 27 Dec 2026, md5 ce873879): one new evidence column (shared_own_code),
--- one decision line before the shared-page refusal (pass, rule shared_address_own_code), and the column in the answer's checks. Same signature.
+-- Release 285 §1 (27 Dec 2026): only a reading that lists every code printed under one label counts (fields_v1 output cricos_label_list = true, written
+-- by the reader from this release's ondemand.ts once the reader container carries it). An older reading kept only the first code of a label, so a page
+-- printing two codes looked like one; such a reading never passes here, and the page stays shared as before. The heading comes from the same signed
+-- copy as the codes (the page row whose evidence is the copy that reading read), never from another read of the address.
+-- security.course_page_check_v1 is patched in place on its live body (read live 27 Dec 2026 09:2x, md5 ce873879): the printed-codes read also returns its
+-- copy and whether it lists every code of a label, one new evidence column (shared_own_code), one decision line before the shared-page refusal (pass,
+-- rule shared_address_own_code), and the column in the answer's checks. Same signature.
 -- Service only, as before. G3 untouched (the check is not a consumer object). Nothing dropped or deleted. No table, job or setting. No temporary objects.
 -- Spend: none.
 -- Replaces: security.course_page_check_v1 body (s2153 form, md5 ce873879; same signature)
@@ -36,6 +41,7 @@ declare
       -- whose newest signed read prints exactly one course code, this course''s own, under a heading (h1) equal to its title (security.course_title_key)
       -- is not a shared page. A page printing two codes stays shared (release 240 §3), whoever''s they are.
       (sh.n_other < s.min_other
+       and pp.printed_label_list
        and jsonb_typeof(pp.printed_codes) = ''array''
        and (select count(distinct lower(btrim(x #>> ''{}''))) from jsonb_array_elements(pp.printed_codes) x
              where jsonb_typeof(x) = ''string'' and btrim(x #>> ''{}'') <> '''') = 1
@@ -43,9 +49,7 @@ declare
                         where jsonb_typeof(x) is distinct from ''string'' or btrim(x #>> ''{}'') = ''''
                            or not coalesce(lower(btrim(x #>> ''{}'')) = any (k.own || k.cricos), false))
        and exists (select 1 from pipeline.coverage_course_pages g
-                    where g.provider_id = t.provider_id and g.read_status = ''read''
-                      and (g.url = p_url or g.candidates->>''final_url'' = p_url
-                           or g.url = any ((select security.course_page_url_variants_v1(co.provider_id, p_url) from catalogue.courses co where co.id = p_course)::text[]))
+                    where g.provider_id = t.provider_id and g.read_status = ''read'' and g.evidence_id = pp.printed_evidence
                       and nullif(btrim(g.candidates->>''h1''), '''') is not null and security.course_title_key(g.candidates->>''h1'') = t.tk)) shared_own_code,
 ';
   a2 text := '        when ev.shared then array[''refuse'', ''shared_page'',';
@@ -53,12 +57,21 @@ declare
         when ev.shared and ev.shared_own_code then array[''pass'', ''shared_address_own_code'', ''the address looks like a shared page, but the newest signed read prints exactly one course code, this course''''s own, under a heading equal to its title'']
 ';
   a3 text := '''printed_own'', v.printed_own, ''printed_codes''';
+  a4 text := '    select z.codes printed_codes
+';
+  r4 text := '    select z.codes printed_codes, z.ev_id printed_evidence, z.label_list printed_label_list
+';
+  a5 text := '        select r.output -> ''cricos_codes'' codes
+';
+  r5 text := '        select r.output -> ''cricos_codes'' codes, e.id ev_id, coalesce(r.output -> ''cricos_label_list'' = ''true''::jsonb, false) label_list
+';
   r3 text := '''printed_own'', v.printed_own, ''shared_own_code'', v.shared_own_code, ''printed_codes''';
 begin
   if (length(v_def) - length(replace(v_def, a1, ''))) / length(a1) <> 1 or (length(v_def) - length(replace(v_def, a2, ''))) / length(a2) <> 1
-     or (length(v_def) - length(replace(v_def, a3, ''))) / length(a3) <> 1 then
+     or (length(v_def) - length(replace(v_def, a3, ''))) / length(a3) <> 1 or (length(v_def) - length(replace(v_def, a4, ''))) / length(a4) <> 1
+     or (length(v_def) - length(replace(v_def, a5, ''))) / length(a5) <> 1 then
     raise exception 's2211: an anchor is not found exactly once in the live check'; end if;
-  v_new := replace(replace(replace(v_def, a1, a1 || n1), a2, n2 || a2), a3, r3);
+  v_new := replace(replace(replace(replace(replace(v_def, a1, a1 || n1), a2, n2 || a2), a3, r3), a4, r4), a5, r5);
   execute v_new;
 end $m$;
 
@@ -72,5 +85,8 @@ begin
     raise exception 's2211 read-back: the pass is not limited to an address-only shared page with a heading equal to the title'; end if;
   if position('when ev.shared then array[''refuse'', ''shared_page''' in d) < position('when ev.shared and ev.shared_own_code then' in d) then
     raise exception 's2211 read-back: the pass does not come before the shared-page refusal'; end if;
+  if position('and pp.printed_label_list' in d) = 0 or position('g.evidence_id = pp.printed_evidence' in d) = 0
+     or position('z.ev_id printed_evidence, z.label_list printed_label_list' in d) = 0 then
+    raise exception 's2211 read-back: the pass does not require a label-list reading and a heading from the same copy'; end if;
   if position('printed_own_code' in d) = 0 or position('exception_shared_page' in d) = 0 then raise exception 's2211 read-back: an earlier rule was lost'; end if;
 end $rb$;

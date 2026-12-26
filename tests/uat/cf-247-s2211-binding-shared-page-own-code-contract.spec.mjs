@@ -1,9 +1,9 @@
-// Guards: CF-247 s2211 Binding-SharedPageOwnCode (approved by the Platform Admin by name, 26 Dec 2026; COORD-S1 release 263 §2 as corrected by release 264 §1): a course page shared only by its address (binding.shared_page_patterns) whose newest signed read prints exactly one course code, this course's own, under a heading equal to its title, is not a shared page; a page printing two codes, a page other courses are bound to, or a page without such a heading stays shared; checks before the shared step still refuse first; the identity exceptions are not changed.
+// Guards: CF-247 s2211 Binding-SharedPageOwnCode (approved by the Platform Admin by name, 26 Dec 2026; COORD-S1 release 263 §2 as corrected by release 264 §1, with release 240 §3 and release 285 §1): the reader lists every code printed under one label; only such a reading counts, and the heading comes from the same signed copy as the codes; a course page shared only by its address (binding.shared_page_patterns) whose newest signed read prints exactly one course code, this course's own, under a heading equal to its title, is not a shared page; a page printing two codes, a page other courses are bound to, or a page without such a heading stays shared; checks before the shared step still refuse first; the identity exceptions are not changed.
 // Source contract on the migration (no database). The rolled-back database proof is supabase/tests/s2211_binding_shared_page_own_code.sql.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
-const sql = fs.readFileSync('supabase/migrations/20261217228020_cf247_s2211_binding_shared_page_own_code.sql', 'utf8')
+const sql = fs.readFileSync('supabase/migrations/20261217228040_cf247_s2211_binding_shared_page_own_code.sql', 'utf8')
 const body = sql.replace(/^--.*$/gm, '')
 const dbt = fs.readFileSync('supabase/tests/s2211_binding_shared_page_own_code.sql', 'utf8')
 const unq = (s) => s.replace(/''/g, "'")
@@ -13,7 +13,7 @@ test('housekeeping header, md5 pre-check, an in-place patch with each anchor fou
   expect(sql).toMatch(/^-- Retires: nothing$/m)
   expect(body).toMatch(/do \$pre\$[\s\S]*ce873879647961a5005026f9ca369c85[\s\S]*end \$pre\$/)
   expect(body).toContain("raise exception 's2211: an anchor is not found exactly once in the live check'; end if;")
-  expect(body).toContain('v_new := replace(replace(replace(v_def, a1, a1 || n1), a2, n2 || a2), a3, r3);')
+  expect(body).toContain('v_new := replace(replace(replace(replace(replace(v_def, a1, a1 || n1), a2, n2 || a2), a3, r3), a4, r4), a5, r5);')
   expect(body).toContain('execute v_new;')
   expect(body).toMatch(/do \$rb\$[\s\S]*s2211 read-back[\s\S]*end \$rb\$/)
   expect(body).not.toMatch(/\bdelete\s+from\b|\bdrop\s+(function|table|trigger|column)\b|\btruncate\b|create\s+temp|identity_exceptions/i)
@@ -24,6 +24,9 @@ test('housekeeping header, md5 pre-check, an in-place patch with each anchor fou
 test('the new evidence: shared only by the address, exactly one printed code and it is the course\'s own, a heading equal to the title', () => {
   const add = unq(body.slice(body.indexOf('n1 text := '), body.indexOf('a2 text := ')))
   expect(add).toContain('(sh.n_other < s.min_other')
+  expect(add).toContain('and pp.printed_label_list')  // release 285 §1: an older reading kept one code per label and never counts
+  expect(add).toContain("where g.provider_id = t.provider_id and g.read_status = 'read' and g.evidence_id = pp.printed_evidence")  // the same signed copy
+  expect(add).not.toContain('course_page_url_variants_v1')  // no other read of the address supplies the heading
   expect(add).toContain("(select count(distinct lower(btrim(x #>> '{}'))) from jsonb_array_elements(pp.printed_codes) x")
   expect(add).toContain("where jsonb_typeof(x) = 'string' and btrim(x #>> '{}') <> '') = 1")
   expect(add).toContain("or not coalesce(lower(btrim(x #>> '{}')) = any (k.own || k.cricos), false))")
@@ -35,13 +38,39 @@ test('the decision: one pass line right before the shared-page refusal; the answ
   const n2 = unq(body.slice(body.indexOf('n2 text := '), body.indexOf('a3 text := ')))
   expect(a2).toContain("when ev.shared then array['refuse', 'shared_page',")
   expect(n2).toContain("when ev.shared and ev.shared_own_code then array['pass', 'shared_address_own_code',")
-  expect(body).toContain('v_new := replace(replace(replace(v_def, a1, a1 || n1), a2, n2 || a2), a3, r3);')  // n2 goes before the refusal
+  expect(body).toContain('v_new := replace(replace(replace(replace(replace(v_def, a1, a1 || n1), a2, n2 || a2), a3, r3), a4, r4), a5, r5);')  // n2 goes before the refusal
+  const pp = unq(body.slice(body.indexOf('a4 text := '), body.indexOf('begin\n  if (length')))
+  expect(pp).toContain('select z.codes printed_codes, z.ev_id printed_evidence, z.label_list printed_label_list')
+  expect(pp).toContain("select r.output -> 'cricos_codes' codes, e.id ev_id, coalesce(r.output -> 'cricos_label_list' = 'true'::jsonb, false) label_list")
   expect(unq(body)).toContain("'printed_own', v.printed_own, 'shared_own_code', v.shared_own_code, 'printed_codes'")
 })
 
-test('rolled-back database test: release 264 §1 cases and Adelaide\'s twelve', () => {
-  for (const k of ["s2211 (A)", "s2211 (B)", "s2211 (E)", "CF-DBTEST-PASSED s2211"]) expect(dbt).toContain(k)
-  for (const c of ['071997F', '092944A', '096869G', '103891C', '105139H', '108667D', '121412G', '121414E', '115012G', '115975M', '118891B']) expect(dbt).toContain(c)
+test('rolled-back database test: release 264 §1 and 285 §1 cases, today and after the label-list re-read; only the readings it names are touched, rolled back', () => {
+  for (const k of ['s2211 (0)', 's2211 (A)', 's2211 (B)', 's2211 (E)', 'CF-DBTEST-PASSED s2211']) expect(dbt).toContain(k)
+  for (const c of ['071997F', '092944A', '096869G', '103891C', '105139H', '108667D', '121412G', '121414E', '115012G', '115975M', '118891B',
+                   '0100213', '0100214', '0100215', '0100216', '103521G', '105141C', '103256H', '083307E', '105066J', '103292D', '083310K']) expect(dbt).toContain(c)
+  expect(dbt).toContain("'B6', '071997F', 'https://www.vu.edu.au/courses/bachelor-of-information-technology-nbit/international', '[\"071997F\"]', '[\"071997F\",\"093390M\"]'")
   expect(dbt).toContain('if v_pass <> 41 then')
-  expect(dbt).not.toMatch(/\bdelete\s+from\b|\binsert\s+into\b|\bupdate\s+[a-z_]+\.[a-z_]+\s+set\b/i)
+  expect(dbt).toContain('if v_today <> 0 then')
+  expect(dbt).toContain('if v_cur is distinct from r.before then')
+  expect(dbt).not.toMatch(/\bdelete\s+from\b|\binsert\s+into\b|create\s+temp/i)
+  const upd = [...dbt.matchAll(/\bupdate\s+([a-z_]+\.[a-z_]+)\s+set\b/gi)].map((m) => m[1])
+  expect(upd).toEqual(['pipeline.reader_job_results'])
+  expect(dbt).toContain("set output = output || jsonb_build_object('cricos_codes', r.after, 'cricos_label_list', true) where ctid = v_ctid;")
+})
+
+test('reader: every code a label lists (comma, "and", one a line), first code unchanged; the engine fee binding keeps its first-code read', async () => {
+  const { pathToFileURL } = await import('node:url')
+  const od = await import(pathToFileURL('supabase/functions/coverage-sweep/ondemand.ts').href)
+  expect(od.readCricosCodes('', 'VU course code: NBIT | CRICOS: 071997F, 093390M | Level of study: Undergraduate', {})).toEqual(['071997F', '093390M'])
+  expect(od.readCricosCodes('', 'CRICOS Code 0100213 and 0100214', {})).toEqual(['0100213', '0100214'])
+  expect(od.readCricosCodes('', 'CRICOS code\n012345A\n067890B\nDuration 3 years', {})).toEqual(['012345A', '067890B'])
+  expect(od.readCricosCodes('', 'CRICOS: 071997F, 093390M', {}, 400, { list: false })).toEqual(['071997F'])
+  expect(od.readCricosCodes('', 'CRICOS: 012345A | Fees 2027 123456A', {})).toEqual(['012345A'])  // a later code not joined to the list is not taken
+  const f = od.readFields('CRICOS: 071997F, 093390M', {}, 2027, null, 'CRICOS: 071997F, 093390M')
+  expect(f.cricos).toBe('071997F')
+  expect(f.cricos_codes).toEqual(['071997F', '093390M'])
+  expect(f.cricos_label_list).toBe(true)
+  const idx = fs.readFileSync('supabase/functions/coverage-sweep/index.ts', 'utf8')
+  expect(idx).toContain('const codes = readCricosCodes(raw, text, nx.mapping, Number(nx.cricos_window) || 400, { list: false });')
 })

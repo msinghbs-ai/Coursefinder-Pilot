@@ -249,7 +249,13 @@ export function readCricos(text: string, m: Mapping): string | null {
 // (<meta name="cricos" content="…">, read from the stored markup), and any code within `window` characters after a CRICOS label in the page's
 // text (help text or an icon can sit between the label and the code). A page that lists several codes gives them all; the caller proves identity
 // only when the course's own code is among them.
-export function readCricosCodes(raw: string, text: string, m: Mapping, window = 400): string[] {
+// CF-247 s2211 Binding-SharedPageOwnCode (release 240 §3, release 285 §1): a label that lists several codes ("CRICOS: 071997F, 093390M", "… and …",
+// or one code a line) gives every code of that list, in printed order. The list runs on from the first code only while the next item is another code
+// joined by a comma, "and" or a line break, inside the same window, so a provider code, a telephone number or a sentence after the list is never
+// taken. The first code is unchanged, so `cricos` (the first code) reads as before; `list: false` keeps the first code of each label only.
+const LIST_JOIN = String.raw`(?:[ \t]*,[ \t]*(?:and[ \t]+)?|[ \t]+and[ \t]+|[ \t]*\n[ \t]*)`  // fixed: the joins of a printed list
+export function readCricosCodes(raw: string, text: string, m: Mapping, window = 400, opts: { list?: boolean } = {}): string[] {
+  const list = opts.list !== false
   const out: string[] = []
   const add = (s: string | undefined | null) => { const c = String(s || "").toUpperCase(); if (c && isCricosCode(c, m) && !out.includes(c)) out.push(c) }
   const alt = cricosAlternation(m)
@@ -262,7 +268,11 @@ export function readCricosCodes(raw: string, text: string, m: Mapping, window = 
   for (const lb of text.matchAll(/CRICOS(?! ?provider)/gi)) {
     const span = text.slice(lb.index! + lb[0].length, lb.index! + lb[0].length + w)
     const hit = new RegExp("(?<![0-9A-Za-z])(" + alt + ")(?![0-9A-Za-z])").exec(span)
-    if (hit) add(hit[1])
+    if (!hit) continue
+    add(hit[1])
+    if (!list) continue
+    const next = new RegExp("^" + LIST_JOIN + "(" + alt + ")(?![0-9A-Za-z])")
+    for (let at = hit.index + hit[0].length, n = next.exec(span.slice(at)); n; at += n[0].length, n = next.exec(span.slice(at))) add(n[1])
   }
   return out
 }
@@ -706,6 +716,8 @@ export function readFields(text: string, m: Mapping & { url_pattern?: string }, 
     fee_period: feePeriod,
     cricos: readCricosCodes(raw, text, m)[0] ?? null,  // s1576: the same identity read as the engine (pattern, meta tag, label window)
     cricos_codes: readCricosCodes(raw, text, m),
+    // CF-247 s2211: this reading lists every code printed under one label (release 240 §3); the shared-address own-code check counts only such reads
+    cricos_label_list: true,
     intakes: intakes.rows.map((x) => ({ period: x.period, campus: x.campus, date: x.date, year: x.year, kind: x.kind, quote: x.quote,
       ...(x.year_basis ? { year_basis: x.year_basis, year_quote: x.year_quote, calendar_scope: x.calendar_scope } : {}) })),
     intake_status: intakes.status,
