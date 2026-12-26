@@ -101,9 +101,11 @@ begin
   if s2 ->> 'register_md5' <> s0 ->> 'register_md5' then raise exception 's2197: the register is not back to its prior state'; end if;
   if s2 ->> 'cron_md5' <> s0 ->> 'cron_md5' then raise exception 's2197: the scheduled jobs are not back to their prior state'; end if;
   if (s2 ->> 'live_switch') is not null then raise exception 's2197: a switch is still live after the rollback'; end if;
-  raise exception 'CF-DBTEST-PASSED s2197: switch marked % (named %, already retiring %), jobs off % of %, cron % -> % -> %; rollback restored %, unregistered %, jobs on %; register and cron fingerprints equal before and after',
+  if (b ->> 'receipts_since_switch') is null then raise exception 's2197: the rollback did not list the write receipts since the switch'; end if;
+  if (select prior -> 'receipts_since_switch' from pipeline.untether_cutovers where id = (b ->> 'rollback')::bigint) is null then raise exception 's2197: the receipt list is not recorded'; end if;
+  raise exception 'CF-DBTEST-PASSED s2197: switch marked % (named %, already retiring %), jobs off % of %, cron % -> % -> %; rollback restored %, unregistered %, jobs on %, receipts listed %; register and cron fingerprints equal before and after',
     r ->> 'register_marked', r ->> 'retiring_named', r ->> 'register_already_retiring', r ->> 'jobs_switched_off', r ->> 'jobs_named',
-    s0 ->> 'cron_active', s1 ->> 'cron_active', s2 ->> 'cron_active', b ->> 'register_restored', b ->> 'register_unregistered', b ->> 'jobs_switched_on';
+    s0 ->> 'cron_active', s1 ->> 'cron_active', s2 ->> 'cron_active', b ->> 'register_restored', b ->> 'register_unregistered', b ->> 'jobs_switched_on', b ->> 'receipts_since_switch';
 end
 $test$;
 `

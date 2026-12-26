@@ -1,6 +1,6 @@
 {
  "_comment": "UNTETHER-01 phase 7 guard baseline (COORD-S1 release 243 §4). Recorded by `node scripts/untether-guards.mjs record`; it only falls (baseline-check). Object names and counts only, never a literal value.",
- "source": "Untether inventory run 51897635140 (live snapshot 2026-12-26T04:37Z, Pilot c0583721)",
+ "source": "interim (run 51897635140); re-recorded below",
  "allowlist": {
   "live": {
    "judged": 4761,
@@ -3098,539 +3098,1969 @@
  "literals": {
   "total": 9234,
   "files": {
-   "supabase/functions/_shared/cf247-cricos-provider-website.mjs": 1,
-   "supabase/functions/_shared/cf247-html-table.js": 2,
-   "supabase/functions/_shared/cf247-layer1-spec.ts": 3,
-   "supabase/functions/_shared/cf247-page-facts.js": 13,
-   "supabase/functions/_shared/cf247-register-ca-ref.ts": 36,
-   "supabase/functions/_shared/cf247-register-html.ts": 21,
-   "supabase/functions/_shared/cf247-register-items.ts": 13,
-   "supabase/functions/_shared/cf247-register-xlsx.ts": 21,
-   "supabase/functions/_shared/cf247-register-zip.ts": 16,
-   "supabase/functions/admin-evidence-access/index.ts": 2,
-   "supabase/functions/admin-user-management/index.ts": 7,
-   "supabase/functions/coverage-sweep/adapters.ts": 20,
-   "supabase/functions/coverage-sweep/admission-gate.ts": 10,
-   "supabase/functions/coverage-sweep/aer-chunk-smoke.ts": 2,
-   "supabase/functions/coverage-sweep/aer-completeness.ts": 1,
-   "supabase/functions/coverage-sweep/aer-det-reader.ts": 13,
-   "supabase/functions/coverage-sweep/aer-quote-classify.ts": 1,
-   "supabase/functions/coverage-sweep/aer-table-map.ts": 15,
-   "supabase/functions/coverage-sweep/aer-v2.ts": 12,
-   "supabase/functions/coverage-sweep/audience.ts": 1,
-   "supabase/functions/coverage-sweep/boost-fields.ts": 22,
-   "supabase/functions/coverage-sweep/boost.ts": 2,
-   "supabase/functions/coverage-sweep/builder.ts": 8,
-   "supabase/functions/coverage-sweep/calendar.ts": 21,
-   "supabase/functions/coverage-sweep/cascade.ts": 4,
-   "supabase/functions/coverage-sweep/catalogue.ts": 23,
-   "supabase/functions/coverage-sweep/central.ts": 10,
-   "supabase/functions/coverage-sweep/course-entry.ts": 4,
-   "supabase/functions/coverage-sweep/course-text.ts": 6,
-   "supabase/functions/coverage-sweep/d74-proof.ts": 27,
-   "supabase/functions/coverage-sweep/description.ts": 58,
-   "supabase/functions/coverage-sweep/eligibility.ts": 5,
-   "supabase/functions/coverage-sweep/elr-band-reader.ts": 1,
-   "supabase/functions/coverage-sweep/elr-central-reader.ts": 16,
-   "supabase/functions/coverage-sweep/elr-det-reader.ts": 26,
-   "supabase/functions/coverage-sweep/entry-cells.ts": 18,
-   "supabase/functions/coverage-sweep/entry-chunks.ts": 4,
-   "supabase/functions/coverage-sweep/entry-grid.ts": 11,
-   "supabase/functions/coverage-sweep/entry-html-table.ts": 17,
-   "supabase/functions/coverage-sweep/entry-pdf-columns.ts": 5,
-   "supabase/functions/coverage-sweep/entry-pdf-export.ts": 2,
-   "supabase/functions/coverage-sweep/entry-pdf-sniff.ts": 2,
-   "supabase/functions/coverage-sweep/entry-ruled-grid.ts": 3,
-   "supabase/functions/coverage-sweep/entry-rules.ts": 1,
-   "supabase/functions/coverage-sweep/entry.ts": 25,
-   "supabase/functions/coverage-sweep/extract.ts": 59,
-   "supabase/functions/coverage-sweep/fees.ts": 8,
-   "supabase/functions/coverage-sweep/fid-det-reader.ts": 11,
-   "supabase/functions/coverage-sweep/firecrawl.ts": 20,
-   "supabase/functions/coverage-sweep/index.ts": 203,
-   "supabase/functions/coverage-sweep/intake-offering.ts": 19,
-   "supabase/functions/coverage-sweep/intake.ts": 1,
-   "supabase/functions/coverage-sweep/layer3-rules.ts": 3,
-   "supabase/functions/coverage-sweep/lean-input.ts": 17,
-   "supabase/functions/coverage-sweep/lean-miss.ts": 1,
-   "supabase/functions/coverage-sweep/link-rollover.ts": 7,
-   "supabase/functions/coverage-sweep/logo.ts": 19,
-   "supabase/functions/coverage-sweep/native-course.ts": 2,
-   "supabase/functions/coverage-sweep/native-l3.ts": 3,
-   "supabase/functions/coverage-sweep/ondemand-calendar.ts": 7,
-   "supabase/functions/coverage-sweep/ondemand-description.ts": 15,
-   "supabase/functions/coverage-sweep/ondemand.ts": 52,
-   "supabase/functions/coverage-sweep/page-meta.ts": 8,
-   "supabase/functions/coverage-sweep/page-text.ts": 3,
-   "supabase/functions/coverage-sweep/pageid.ts": 4,
-   "supabase/functions/coverage-sweep/pdf.ts": 2,
-   "supabase/functions/coverage-sweep/policy.ts": 42,
-   "supabase/functions/coverage-sweep/provider-document-structure.ts": 11,
-   "supabase/functions/coverage-sweep/sch-audience.ts": 3,
-   "supabase/functions/coverage-sweep/sch-extract.ts": 41,
-   "supabase/functions/coverage-sweep/scholarship.ts": 78,
-   "supabase/functions/coverage-sweep/struct-det-reader.ts": 16,
-   "supabase/functions/coverage-sweep/typed-candidates.ts": 37,
-   "supabase/functions/coverage-sweep/website-check.mjs": 8,
-   "supabase/functions/coverage-sweep/website-registers.mjs": 16,
-   "supabase/functions/dot-intake/index.ts": 12,
-   "supabase/functions/evidence-link-index/index.ts": 7,
-   "supabase/functions/fee-schedule-etl/elp.ts": 12,
-   "supabase/functions/fee-schedule-etl/html-rows.ts": 2,
-   "supabase/functions/fee-schedule-etl/index.ts": 27,
-   "supabase/functions/fee-schedule-etl/md-rows.ts": 1,
-   "supabase/functions/fee-schedule-etl/split-block.ts": 4,
-   "supabase/functions/firecrawl-monitor-webhook/index.ts": 3,
-   "supabase/functions/layer1-ai-induction-mapper/index.ts": 2,
-   "supabase/functions/layer1-au-cricos-facts/index.ts": 6,
-   "supabase/functions/layer1-au-depth/index.ts": 15,
-   "supabase/functions/layer1-ca-ab-alis-degrees/index.ts": 6,
-   "supabase/functions/layer1-ca-algonquin-catalogue/index.ts": 4,
-   "supabase/functions/layer1-ca-bc-epbc-programs/index.ts": 3,
-   "supabase/functions/layer1-ca-boreal-programs/index.ts": 1,
-   "supabase/functions/layer1-ca-cambrian-programs/index.ts": 4,
-   "supabase/functions/layer1-ca-centennial-programs/index.ts": 6,
-   "supabase/functions/layer1-ca-conestoga-catalogue/index.ts": 4,
-   "supabase/functions/layer1-ca-durham-programs/index.ts": 3,
-   "supabase/functions/layer1-ca-fanshawe-pgwp/index.ts": 4,
-   "supabase/functions/layer1-ca-fanshawe-programs/index.ts": 5,
-   "supabase/functions/layer1-ca-firstparty-catalogues/index.ts": 9,
-   "supabase/functions/layer1-ca-fleming-programs/index.ts": 4,
-   "supabase/functions/layer1-ca-georgian-catalogue/index.ts": 4,
-   "supabase/functions/layer1-ca-lambton-programs/index.ts": 4,
-   "supabase/functions/layer1-ca-live/index.ts": 4,
-   "supabase/functions/layer1-ca-mb-programs/index.ts": 5,
-   "supabase/functions/layer1-ca-mohawk-catalogue/index.ts": 4,
-   "supabase/functions/layer1-ca-niagara-catalogue/index.ts": 3,
-   "supabase/functions/layer1-ca-northern-programs/index.ts": 6,
-   "supabase/functions/layer1-ca-ns-sk-programs/index.ts": 8,
-   "supabase/functions/layer1-ca-on-college-programs/index.ts": 6,
-   "supabase/functions/layer1-ca-provider-geography/index.ts": 2,
-   "supabase/functions/layer1-ca-qc-university-programs/index.ts": 4,
-   "supabase/functions/layer1-ca-sault-programs/index.ts": 5,
-   "supabase/functions/layer1-ca-seneca-catalogue/index.ts": 7,
-   "supabase/functions/layer1-ca-sheridan-programs/index.ts": 7,
-   "supabase/functions/layer1-ca-sk-programs/index.ts": 4,
-   "supabase/functions/layer1-ca-stclair-programs/index.ts": 4,
-   "supabase/functions/layer1-ca-stlawrence-programs/index.ts": 8,
-   "supabase/functions/layer1-declarative-runner/index.ts": 3,
-   "supabase/functions/layer1-destination-geo-loader/index.ts": 10,
-   "supabase/functions/layer1-nz-live/index.ts": 13,
-   "supabase/functions/layer1-operations-control/index.ts": 19,
-   "supabase/functions/layer1-operations-scheduled/index.ts": 14,
-   "supabase/functions/layer1-provider-facts/index.ts": 6,
-   "supabase/functions/layer1-register-etl/index.ts": 14,
-   "supabase/functions/layer2-provider-control/index.ts": 3,
-   "supabase/functions/layer3-provider-control/index.ts": 4,
-   "supabase/functions/ondemand-crawl/index.ts": 13,
-   "supabase/functions/ondemand-crawl/page.ts": 3,
-   "supabase/functions/ondemand-crawl/provider-document.ts": 1,
-   "supabase/functions/ondemand-crawl/scripts.ts": 1,
-   "supabase/functions/ondemand-reader-callback/index.ts": 14,
-   "supabase/functions/ondemand-run/index.ts": 4,
-   "supabase/functions/platform-environment-control/index.ts": 2,
-   "supabase/functions/prisms-au-etl/index.ts": 8,
-   "supabase/functions/provider-asset-upload/index.ts": 5,
-   "supabase/functions/provider-contact-control/index.ts": 5,
-   "supabase/functions/provider-contact-discover-scheduled/index.ts": 33,
-   "supabase/functions/provider-contact-enrich-apollo/index.ts": 6,
-   "supabase/functions/provider-contact-import/index.ts": 8,
-   "supabase/functions/qilt-au-etl/index.ts": 14,
-   "supabase/functions/ranking-evidence-export/index.ts": 5,
-   "supabase/functions/ranking-layer1-etl/index.ts": 21,
-   "supabase/functions/ranking-layer1-etl/public-readers.ts": 25,
-   "supabase/functions/ranking-publisher-control/index.ts": 6,
-   "supabase/functions/ranking-publisher-import/index.ts": 9,
-   "supabase/functions/ranking-qs-official-etl/index.ts": 9,
-   "supabase/functions/ranking-the-official-etl/index.ts": 12,
-   "supabase/functions/statcan-ca-psis-etl/index.ts": 5,
-   "supabase/functions/statistics-edition-discovery/index.ts": 2,
-   "supabase/functions/website-api-v2/index.ts": 2,
-   "supabase/functions/website-api-v3/index.ts": 2,
-   "supabase/functions/website-course-api/index.ts": 1,
-   "supabase/functions/wix-course-api/index.ts": 2,
-   "supabase/functions/worker-boost-bulk-ingest/index.ts": 1,
-   "supabase/functions/zoho-api-v2/index.ts": 3,
-   "supabase/functions/zoho-api-v3/index.ts": 3,
-   "supabase/functions/zoho-course-api/index.ts": 1,
-   "supabase/migrations/20261119043000_cf247_api_field_dictionary_v3_pr_d.sql": 2334,
-   "supabase/migrations/20261119052500_cf247_s741_aer_matrix_completion_clauses_course_link.sql": 1,
-   "supabase/migrations/20261119053000_cf247_coverage_tracked_fields_telemetry.sql": 3,
-   "supabase/migrations/20261119062000_cf247_s727_campus_locality_campus_name.sql": 5,
-   "supabase/migrations/20261119080000_cf247_pdesc_prompt_record_and_held_reread_restore.sql": 1,
-   "supabase/migrations/20261119083100_cf247_lin_19_198_living_cost.sql": 7,
-   "supabase/migrations/20261119085100_cf247_layer1_register_health_ca_cleanup.sql": 9,
-   "supabase/migrations/20261119085200_cf247_wave2_destination_sources_layer1_register.sql": 38,
-   "supabase/migrations/20261119090000_cf247_pdesc_route_gpt41_mini_stored_page_drain.sql": 5,
-   "supabase/migrations/20261119095000_cf247_pr4_lane_fold_cutover.sql": 3,
-   "supabase/migrations/20261119103000_cf247_boost_fields_v2_intakes_deadlines.sql": 1,
-   "supabase/migrations/20261119104100_cf247_lin_pattern_wave2_open_owners.sql": 3,
-   "supabase/migrations/20261119104500_cf247_reliability_unblock_bounded_paths.sql": 3,
-   "supabase/migrations/20261119114500_cf247_evidence_link_feed_setwise.sql": 1,
-   "supabase/migrations/20261119125500_cf247_close_verified_reliability_issues.sql": 1,
-   "supabase/migrations/20261119130000_cf247_s769_scholarship_coverage_fast.sql": 1,
-   "supabase/migrations/20261119144500_cf247_s769_coverage_drawer_scoped_checks.sql": 1,
-   "supabase/migrations/20261119153000_cf247_s772_close_iq_00606.sql": 2,
-   "supabase/migrations/20261119155000_cf247_s773_adapter_overwrite_window.sql": 2,
-   "supabase/migrations/20261119155500_cf247_s774_coverage_admission_window.sql": 2,
-   "supabase/migrations/20261119170500_cf247_s754_he_pdesc_stored_page_recheck.sql": 1,
-   "supabase/migrations/20261119172000_cf247_s766_au_university_identity.sql": 33,
-   "supabase/migrations/20261119173500_cf247_s780_provider_detail_access.sql": 4,
-   "supabase/migrations/20261119174000_cf247_s777_pipeline_field_eta.sql": 3,
-   "supabase/migrations/20261119175000_cf247_s766_trading_names_on_demand_read.sql": 13,
-   "supabase/migrations/20261119181000_cf247_s766_close_on_demand_window.sql": 4,
-   "supabase/migrations/20261119191000_cf247_s794_search_lag_requeue.sql": 1,
-   "supabase/migrations/20261120002000_cf247_s790_s791_intake_run_validate.sql": 4,
-   "supabase/migrations/20261120093000_cf247_s797_b7_study_load_b2_primary_campus.sql": 2,
-   "supabase/migrations/20261120094000_cf247_s798_b1_b3_b4_accreditations_alliance_oet.sql": 212,
-   "supabase/migrations/20261120094100_cf247_s798_api_field_dictionary.sql": 2361,
-   "supabase/migrations/20261120101000_cf247_s802_s805_layer4_edit_admit_human_edit_audit.sql": 3,
-   "supabase/migrations/20261120112000_cf247_s815_scholarship_domestic_rule_and_timeouts.sql": 4,
-   "supabase/migrations/20261120115000_cf247_s818_campus_tie_breaks_nz_ca_projection.sql": 2,
-   "supabase/migrations/20261120121000_cf247_s819_description_banned_word_strip_recovery.sql": 1,
-   "supabase/migrations/20261120140000_cf247_s823_ops_pulse_snapshot_state_transition_logging.sql": 1,
-   "supabase/migrations/20261120163000_cf247_s835_aer_det_academic_promotion_and_sweep.sql": 2,
-   "supabase/migrations/20261120163500_cf247_s861_struct_det_promotion_and_sweep.sql": 4,
-   "supabase/migrations/20261120170000_cf247_s840_elr_det_reader_promotion.sql": 4,
-   "supabase/migrations/20261120174700_cf247_s872_l4_system_queues_apart.sql": 1,
-   "supabase/migrations/20261120175100_cf247_s851_s852_fid_det_reader_and_sweep.sql": 5,
-   "supabase/migrations/20261120181000_cf247_s881_retire_idle_cron_jobs.sql": 1,
-   "supabase/migrations/20261120220000_cf247_s884_elr_central_policy.sql": 3,
-   "supabase/migrations/20261120231000_cf247_s890_vu_02475d_parent_description.sql": 6,
-   "supabase/migrations/20261120235000_cf247_s891_course_link_year_rollover.sql": 3,
-   "supabase/migrations/20261121080000_cf247_s895_s896_elr_central_v11.sql": 2,
-   "supabase/migrations/20261121093000_cf247_s894_link_rollover_stored_copy_tuning.sql": 1,
-   "supabase/migrations/20261121102000_cf247_s903_on_demand_coverage_unlock_window.sql": 1,
-   "supabase/migrations/20261121110000_cf247_s904_s909_elr_bands_and_central_fetch.sql": 2,
-   "supabase/migrations/20261121120000_cf247_s910_elr_sweep_unblock.sql": 2,
-   "supabase/migrations/20261121140000_cf247_s913_elr_worker_modes_reachable.sql": 1,
-   "supabase/migrations/20261121170000_cf247_s925_iq00313_generic_wording_no_start_day.sql": 6,
-   "supabase/migrations/20261121190000_cf247_s930_dynamic_lookups.sql": 2,
-   "supabase/migrations/20261121220000_cf247_s940_iq00313_general_semester_spans.sql": 1,
-   "supabase/migrations/20261121235000_cf247_s945_close_coverage_window_ad97c846.sql": 1,
-   "supabase/migrations/20261122020000_cf247_s951_v3_signin_reachable.sql": 2,
-   "supabase/migrations/20261122030000_cf247_s955_zoho_v3_export_english_tests_sync_countries.sql": 3,
-   "supabase/migrations/20261122040000_cf247_s960_rm1c_au_application_routes.sql": 22,
-   "supabase/migrations/20261122100000_cf247_s965_rm1i_tasmania_living_costs.sql": 6,
-   "supabase/migrations/20261122110000_cf247_s966_public_ranking_readers_the_qs.sql": 11,
-   "supabase/migrations/20261122120000_cf247_s967_ranking_apply_scope_and_hold.sql": 3,
-   "supabase/migrations/20261122130000_cf247_s968_ranking_runs_after_preview_fix.sql": 1,
-   "supabase/migrations/20261122140000_cf247_s969_ranking_apply_batch_setting.sql": 3,
-   "supabase/migrations/20261122150000_cf247_s971_rankings_arwu_editions_publish.sql": 11,
-   "supabase/migrations/20261123020000_cf247_s979_close_iq_00367_iq_00239.sql": 2,
-   "supabase/migrations/20261123100000_cf247_s1000_aer_course_rows_v3_resolver_coverage.sql": 1,
-   "supabase/migrations/20261123110000_cf247_s985_scholarship_cut_split_and_torrens_scope.sql": 1,
-   "supabase/migrations/20261123120000_cf247_s986_int_named_period_month_rescue.sql": 1,
-   "supabase/migrations/20261123150000_cf247_s988_int_rule_b_three_1.sql": 6,
-   "supabase/migrations/20261123150001_cf247_s988_int_rule_b_three_2.sql": 8,
-   "supabase/migrations/20261123150002_cf247_s988_int_rule_b_three_3.sql": 6,
-   "supabase/migrations/20261123200000_cf247_s992_scholarship_slice2_direct_reads.sql": 10,
-   "supabase/migrations/20261123220000_cf247_s1011_rls_and_index_hardening.sql": 1,
-   "supabase/migrations/20261123223000_cf247_s1012_provider_representation_and_cbse_grade_scale.sql": 2,
-   "supabase/migrations/20261123233000_cf247_s1013_admin_read_indexes.sql": 1,
-   "supabase/migrations/20261124060000_cf247_s1017_ruled_grid_reader_det_only_lease.sql": 4,
-   "supabase/migrations/20261124070000_cf247_s1019_course_title_siblings.sql": 3,
-   "supabase/migrations/20261124080000_cf247_s1020_preadmission_gates.sql": 1,
-   "supabase/migrations/20261124120000_cf247_s1027_firecrawl_monitor.sql": 23,
-   "supabase/migrations/20261124140000_cf247_s1029_aer_html_table_reader.sql": 5,
-   "supabase/migrations/20261124150000_cf247_s1035_scholarship_heading_awards_and_firecrawl_unlock.sql": 9,
-   "supabase/migrations/20261124160000_cf247_s1037_label_tier_award_sections.sql": 3,
-   "supabase/migrations/20261124170000_cf247_s1038_aer_provider_host_aliases_adelaide.sql": 13,
-   "supabase/migrations/20261124173000_cf247_s1043_scholarship_adelaide_host_cdu_hub.sql": 15,
-   "supabase/migrations/20261124180000_cf247_s1039_canadian_scholarship_hubs.sql": 14,
-   "supabase/migrations/20261124190000_cf247_s1041_nz_course_label_abbreviations.sql": 4,
-   "supabase/migrations/20261124190100_cf247_s1041_ca_scoped_matrix_eligibility.sql": 9,
-   "supabase/migrations/20261124190200_cf247_s1041_nzca_scoped_entry_reread.sql": 4,
-   "supabase/migrations/20261124191000_cf247_s1045_entry_matrices_route_lean_cascade.sql": 1,
-   "supabase/migrations/20261124200000_cf247_s1046_canadian_scholarship_hubs_wave2.sql": 22,
-   "supabase/migrations/20261124203000_cf247_s1044_nzca_wave3_scoped_sources.sql": 44,
-   "supabase/migrations/20261124210000_cf247_s1045_nzca_wave4_45_sources.sql": 93,
-   "supabase/migrations/20261124213000_cf247_s1048_aer_host_shared_primary_curtin_alias.sql": 9,
-   "supabase/migrations/20261124234000_cf247_s1047_english_test_inheritance.sql": 4,
-   "supabase/migrations/20261124250000_cf247_s1065_nzca_wave5_3x15_sources.sql": 35,
-   "supabase/migrations/20261125000000_cf247_s1066_ca_college_scholarship_admission.sql": 11,
-   "supabase/migrations/20261125010000_cf247_s1067_ca_college_scholarship_admission_wave3.sql": 14,
-   "supabase/migrations/20261125040000_cf247_s1053_item2_official_sources.sql": 77,
-   "supabase/migrations/20261125120000_cf247_s1076_au_aer_source_acquisition_batch1.sql": 17,
-   "supabase/migrations/20261125130000_cf247_s1055_nz_scoped_scholarship_recovery.sql": 7,
-   "supabase/migrations/20261125150000_cf247_s1078_au_aer_source_acquisition_batch2.sql": 12,
-   "supabase/migrations/20261125170000_cf247_s1084_canadian_scholarship_hubs_wave4.sql": 30,
-   "supabase/migrations/20261125180000_cf247_s1056_fee_selection_and_feedback4.sql": 14,
-   "supabase/migrations/20261125190000_cf247_s1086_au_aer_source_acquisition_batch3.sql": 4,
-   "supabase/migrations/20261125220000_cf247_s1085_entry_matrix_timeouts_utas_prize_rule.sql": 2,
-   "supabase/migrations/20261125233000_cf247_s1091_au_aer_source_acquisition_batch4.sql": 6,
-   "supabase/migrations/20261125235000_cf247_s1092_au_aer_saibt_current_edition.sql": 2,
-   "supabase/migrations/20261126003000_cf247_s1094_au_aer_source_acquisition_wave2_batch1.sql": 2,
-   "supabase/migrations/20261126003000_cf247_s1094_canadian_scholarship_hubs_wave5.sql": 6,
-   "supabase/migrations/20261126013000_cf247_s1095_au_aer_source_acquisition_returned_providers_wave1.sql": 15,
-   "supabase/migrations/20261126023000_cf247_s1096_au_aer_source_acquisition_returned_providers_wave2_and_kent_reregister.sql": 15,
-   "supabase/migrations/20261126030000_cf247_s1097_canadian_scholarship_hubs_wave6.sql": 4,
-   "supabase/migrations/20261126033000_cf247_s1100_au_aer_source_acquisition_returned_providers_wave3_and_url_corrections.sql": 13,
-   "supabase/migrations/20261126050000_cf247_s1099_entry_matrices_route_routed.sql": 1,
-   "supabase/migrations/20261126061000_cf247_s1107_au_aer_wave1_steps12_source_registration.sql": 58,
-   "supabase/migrations/20261126090000_cf247_s1110_entry_pdf_by_content_type.sql": 4,
-   "supabase/migrations/20261126130000_cf247_s1114_au_aer_wave1_failed_course_reads_reread.sql": 32,
-   "supabase/migrations/20261126170000_cf247_s1115_au_aer_wave1_superseded_course_reads_reread.sql": 32,
-   "supabase/migrations/20261126190000_cf247_s1125_entry_sections_first_qualify.sql": 42,
-   "supabase/migrations/20261127000000_cf247_s1151_entry_model_comparison_openai.sql": 1,
-   "supabase/migrations/20261127030000_cf247_s1154_entry_gpt41mini_window1.sql": 180,
-   "supabase/migrations/20261127040000_cf247_s1155_entry_window1_close_window2.sql": 1,
-   "supabase/migrations/20261128200000_cf247_s1157_entry_window2_remainder.sql": 1,
-   "supabase/migrations/20261128210000_cf247_s1158_entry_window3_universities.sql": 1,
-   "supabase/migrations/20261128220000_cf247_s1159_entry_window4_gate_checked.sql": 1,
-   "supabase/migrations/20261128230000_cf247_s1190_entry_window4_close.sql": 1,
-   "supabase/migrations/20261129000000_cf247_s1191_entry_proven_sibling_page_identity.sql": 1,
-   "supabase/migrations/20261129003000_cf247_s1210_portal_proposals.sql": 2,
-   "supabase/migrations/20261129010000_cf247_s1192_entry_sibling_identity_machine_and_ai.sql": 1,
-   "supabase/migrations/20261129020000_cf247_s1193_entry_window5_sibling_proven.sql": 1,
-   "supabase/migrations/20261129030000_cf247_s1194_entry_window5_close.sql": 1,
-   "supabase/migrations/20261129031000_cf247_s3_witt_2026_official_source.sql": 22,
-   "supabase/migrations/20261129040000_cf247_s1211_portal_search_latency.sql": 1,
-   "supabase/migrations/20261129061000_cf247_s3_aer_1049_nzca_source_candidates.sql": 49,
-   "supabase/migrations/20261129062000_cf247_s3_aer_scoped_det_v15.sql": 3,
-   "supabase/migrations/20261129070000_cf247_s1213_daytime_quiet_hours.sql": 3,
-   "supabase/migrations/20261129080000_cf247_s1214_portal_course_detail_and_aer.sql": 4,
-   "supabase/migrations/20261129100000_cf247_s1216_portal_detail_fields.sql": 4,
-   "supabase/migrations/20261129103000_cf247_s1174_data_delivery_helper_snapshots.sql": 2,
-   "supabase/migrations/20261129113000_cf247_s1175_pim_operations_no_sync_fallback.sql": 1,
-   "supabase/migrations/20261129121500_cf247_s1196_retired_host_relink.sql": 3,
-   "supabase/migrations/20261129130000_cf247_s1222_portal_uat_data.sql": 4,
-   "supabase/migrations/20261129150000_cf247_s1260_s1240_aliases_and_retire.sql": 14,
-   "supabase/migrations/20261129170000_cf247_s1271_portal_sole_city.sql": 4,
-   "supabase/migrations/20261129200000_cf247_s1272_dr19_record_journey.sql": 4,
-   "supabase/migrations/20261129235000_cf247_s1276_quiet_hours_off_continuous_operation.sql": 1,
-   "supabase/migrations/20261130020000_cf247_s1176_pim_jobs_lanes_monitoring.sql": 3,
-   "supabase/migrations/20261130024500_cf247_s1281_s1_data_gaps_det_scope_and_url_worklist.sql": 25,
-   "supabase/migrations/20261130031500_cf247_s1280_aer_equivalent_route_audience.sql": 9,
-   "supabase/migrations/20261130100000_cf247_s1292_operational_learning_lessons.sql": 1,
-   "supabase/migrations/20261130113000_cf247_s1294_closure_learning_and_link_audience_signal.sql": 2,
-   "supabase/migrations/20261130134500_cf247_s1302_s1_data_gaps_relink_priority_providers.sql": 4,
-   "supabase/migrations/20261130143000_cf247_s1303_reader_lifecycle_aer.sql": 3,
-   "supabase/migrations/20261130153000_cf247_s1306_s1_data_gaps_relink_gone_pages.sql": 2,
-   "supabase/migrations/20261130160000_cf247_s1304_reader_lifecycle_scholarships.sql": 4,
-   "supabase/migrations/20261130171000_cf247_s1310_reader_config_operations.sql": 1,
-   "supabase/migrations/20261130203000_cf247_s1322_scholarship_course_tiers.sql": 3,
-   "supabase/migrations/20261130223000_cf247_s1327_fee_schedule_une_tafeqld.sql": 6,
-   "supabase/migrations/20261130233000_cf247_s1330_elr_official_component_minima.sql": 57,
-   "supabase/migrations/20261201010000_cf247_s1332_scholarship_reader_recovery.sql": 15,
-   "supabase/migrations/20261201014000_cf247_s1333_b07_scholarship_value_corrections.sql": 24,
-   "supabase/migrations/20261201023000_cf247_s1336_elr_official_equivalent_tests.sql": 22,
-   "supabase/migrations/20261201040000_cf247_s1344_data_intake_dropoff.sql": 1,
-   "supabase/migrations/20261201053000_cf247_s2int_une_calendar_teaching_starts.sql": 2,
-   "supabase/migrations/20261201062000_cf247_s1346_elr_tiwa_official_bands.sql": 30,
-   "supabase/migrations/20261201190000_cf247_s1386_governed_intake_connector.sql": 1,
-   "supabase/migrations/20261201213000_cf247_s1387_entry_sector_applicability.sql": 2,
-   "supabase/migrations/20261201220000_cf247_s1388_gdam_autonomous_admission.sql": 3,
-   "supabase/migrations/20261201223000_cf247_s1389_page_find_retained_movement.sql": 2,
-   "supabase/migrations/20261201230000_cf247_s1391_gdam_course_attributes.sql": 2,
-   "supabase/migrations/20261201231500_cf247_s1392_search_waste_stops.sql": 3,
-   "supabase/migrations/20261202005000_cf247_s1396_deakin_2027_fee_schedule.sql": 7,
-   "supabase/migrations/20261202030000_cf247_s1398_native_intake_boundary.sql": 1,
-   "supabase/migrations/20261202051000_cf247_s1426_gdam_l4_decision_adapter.sql": 1,
-   "supabase/migrations/20261202070000_cf247_s1450_intake_deadline_is_application.sql": 2,
-   "supabase/migrations/20261202080000_cf247_s1460_toronto_international_scholar_total_correction.sql": 2,
-   "supabase/migrations/20261204041100_cf247_s1411_native_l3_entry_pdf_module.sql": 1,
-   "supabase/migrations/20261204051000_cf247_s1429_gdam_course_lineage_trace.sql": 1,
-   "supabase/migrations/20261207030000_cf247_s1491_elr_cdu_116327b_and_packs.sql": 82,
-   "supabase/migrations/20261207042000_cf247_s1481_portal_activity_limit_clear.sql": 1,
-   "supabase/migrations/20261208041000_cf247_s1482_portal_query_scrub.sql": 1,
-   "supabase/migrations/20261208051000_cf247_s1430_location_contact_not_course_page.sql": 2,
-   "supabase/migrations/20261209041000_cf247_s1483_portal_search_v2.sql": 3,
-   "supabase/migrations/20261209044500_cf247_s1493_stale_alerts_not_sent.sql": 4,
-   "supabase/migrations/20261209045500_cf247_s1495_portal_search_v2_safeupdate.sql": 3,
-   "supabase/migrations/20261210010000_cf247_s1496_portal_search_v2_speed.sql": 5,
-   "supabase/migrations/20261210030000_cf247_s1499_portal_search_v2_code_and_title.sql": 13,
-   "supabase/migrations/20261210050000_cf247_s1501_native_l3_course_page.sql": 1,
-   "supabase/migrations/20261210060000_cf247_s1502_portal_search_v2_programme_spelling.sql": 3,
-   "supabase/migrations/20261210070000_cf247_s1503_native_course_stored_first.sql": 1,
-   "supabase/migrations/20261210080000_cf247_s1504_saibt_lifecycle_monash_b2030_evidence.sql": 38,
-   "supabase/migrations/20261210090000_cf247_s1505_portal_search_v2_broad_speed.sql": 2,
-   "supabase/migrations/20261210091000_cf247_s1506_native_course_submit_rules.sql": 2,
-   "supabase/migrations/20261210100000_cf247_s1507_native_course_stored_lookup_index.sql": 2,
-   "supabase/migrations/20261210101000_cf247_s1508_native_course_complete_read.sql": 1,
-   "supabase/migrations/20261210110000_cf247_s1509_portal_search_v2_session_tables.sql": 4,
-   "supabase/migrations/20261210111000_cf247_s1510_fee_schedule_capture.sql": 1,
-   "supabase/migrations/20261210120000_cf247_s1511_portal_search_v2_restore_s1505.sql": 4,
-   "supabase/migrations/20261210130000_cf247_s1512_container_expansion_six_domains.sql": 1,
-   "supabase/migrations/20261210151000_cf247_s1515_container_credit_once_per_row.sql": 2,
-   "supabase/migrations/20261210160000_cf247_s1516_outcome_gate_codes_and_search_signal_bridge.sql": 7,
-   "supabase/migrations/20261210170000_cf247_s1517_scholarship_attempts_spend_hold_codes_issue_owners.sql": 16,
-   "supabase/migrations/20261210190000_cf247_s1519_outcome_codes_on_final_state.sql": 2,
-   "supabase/migrations/20261210201000_cf247_s1521_fee_row_course_match_layer4.sql": 2,
-   "supabase/migrations/20261210210000_cf247_s1522_proposal_pdf_template.sql": 1,
-   "supabase/migrations/20261210220000_cf247_s1523_dw335_profiles_branches.sql": 58,
-   "supabase/migrations/20261210221000_cf247_s1524_embed_batch_timeout_code.sql": 2,
-   "supabase/migrations/20261211002000_cf247_s1529_portal_branding_settings.sql": 3,
-   "supabase/migrations/20261211007000_cf247_s1533_master_delta_gap_controller.sql": 3,
-   "supabase/migrations/20261211008000_cf247_s1534_intakes_step1_v3.sql": 21,
-   "supabase/migrations/20261212041000_cf247_s1485_aer_audience_check_open_routes.sql": 1,
-   "supabase/migrations/20261212043000_cf247_s1486_course_link_international_view.sql": 25,
-   "supabase/migrations/20261212050000_cf247_s1538_intakes_fees_gap_closure.sql": 1,
-   "supabase/migrations/20261212053000_cf247_s1489_aer_row_limits_six_universities.sql": 19,
-   "supabase/migrations/20261212076000_cf247_s1547_fee_exposure_rechecks.sql": 7,
-   "supabase/migrations/20261212080000_cf247_s1550_calendar_recovery_and_rule_b_by_rule.sql": 5,
-   "supabase/migrations/20261213032000_cf247_s1564_mdg_governed_fence_locks_report.sql": 2,
-   "supabase/migrations/20261213037000_cf247_s1567_native_gdam_fee_admission.sql": 5,
-   "supabase/migrations/20261213038000_cf247_s1568_ondemand_engine.sql": 24,
-   "supabase/migrations/20261213039500_cf247_s1570_fee_schedule_registrations.sql": 17,
-   "supabase/migrations/20261213039700_cf247_s1571_reader_container_ondemand_domain.sql": 2,
-   "supabase/migrations/20261213049000_cf247_s1586_reader_p0.sql": 1,
-   "supabase/migrations/20261213050000_cf247_s1587_load_controls_intake_apply.sql": 3,
-   "supabase/migrations/20261213052000_cf247_s1589_d22_legacy_writers_retired.sql": 2,
-   "supabase/migrations/20261213053000_cf247_s1588_reader_d11_d13_entry_tables.sql": 1,
-   "supabase/migrations/20261213056000_cf247_s1590_qualify_month_only_pilot_intakes.sql": 3,
-   "supabase/migrations/20261213057000_cf247_s1591_wp0_crawl_chat_adapter_hygiene.sql": 3,
-   "supabase/migrations/20261213059000_cf247_s1593_c1_c2_job_contract.sql": 1,
-   "supabase/migrations/20261213060000_cf247_s1594_stage5_c21_c22_c24.sql": 1,
-   "supabase/migrations/20261213061000_cf247_s1595_governed_writers_d19_backend.sql": 1,
-   "supabase/migrations/20261213064000_cf247_s1599_d35_vu_02475d_display_name.sql": 8,
-   "supabase/migrations/20261213075000_cf247_s1614_ondemand_page_capture.sql": 1,
-   "supabase/migrations/20261213081000_cf247_s1621_validator_recovery_qualification_harness.sql": 1,
-   "supabase/migrations/20261213083000_cf247_s1623_cycle_a_readiness_evidence_pack.sql": 13,
-   "supabase/migrations/20261213092000_cf247_s1635_validator_c62_c63.sql": 1,
-   "supabase/migrations/20261213098000_cf247_s1651_cycle_per_module.sql": 1,
-   "supabase/migrations/20261213100000_cf247_s1654_university_run_part1.sql": 8,
-   "supabase/migrations/20261213100500_cf247_s1655_site_map_answer_fix.sql": 6,
-   "supabase/migrations/20261213101500_cf247_s1657_run_map_depth.sql": 3,
-   "supabase/migrations/20261213107500_cf247_s1667_validator_v11_receipt_classes.sql": 2,
-   "supabase/migrations/20261213108500_cf247_s1678_api_source_cookie_capture.sql": 16,
-   "supabase/migrations/20261213110000_cf247_s1679_engine_e1_workflows.sql": 3,
-   "supabase/migrations/20261213116000_cf247_s1684_rule_batch_approval.sql": 3,
-   "supabase/migrations/20261213117000_cf247_s1685_module_canary_recipes.sql": 2,
-   "supabase/migrations/20261213118000_cf247_s1686_gap_register.sql": 1,
-   "supabase/migrations/20261213119000_cf247_s1687_governed_engine_pilot.sql": 2,
-   "supabase/migrations/20261213120000_cf247_s1688_english_band_comparison.sql": 4,
-   "supabase/migrations/20261213121000_cf247_s1689_monitor_refresh.sql": 1,
-   "supabase/migrations/20261213125000_cf247_s1691_brain_stall_playbook.sql": 1,
-   "supabase/migrations/20261213127500_cf247_s1711_entry_scholarship_comparisons.sql": 11,
-   "supabase/migrations/20261213129000_cf247_s1693_brain_rank_adoption.sql": 1,
-   "supabase/migrations/20261213134500_cf247_s1712_workflow_validate_recovery.sql": 1,
-   "supabase/migrations/20261213135000_cf247_s1698_workflow_requalify.sql": 4,
-   "supabase/migrations/20261213135250_cf247_s1699_brain_streams_contracts.sql": 1,
-   "supabase/migrations/20261213135750_cf247_s1696_brain_crawl_detector.sql": 1,
-   "supabase/migrations/20261213138000_cf247_s1697_brain_module_detectors.sql": 2,
-   "supabase/migrations/20261213141000_cf247_s1713_small_provider_workflow.sql": 5,
-   "supabase/migrations/20261213142000_cf247_s1715_monitor_delivery_receipts.sql": 1,
-   "supabase/migrations/20261213143000_cf247_s1710_provider_website_discovery.sql": 8,
-   "supabase/migrations/20261213143500_cf247_s1717_map_storage_recovery.sql": 1,
-   "supabase/migrations/20261213144000_cf247_s1730_d74_verified_intakes.sql": 19,
-   "supabase/migrations/20261213144500_cf247_s1731_d74_verified_fees_english.sql": 1,
-   "supabase/migrations/20261213144600_cf247_s1718_mapping_autobuilder.sql": 18,
-   "supabase/migrations/20261213145000_cf247_s1732_workflow_refusal_parks.sql": 1,
-   "supabase/migrations/20261213145100_cf247_s1716_course_field_reader.sql": 4,
-   "supabase/migrations/20261213145200_cf247_s1719_calendar_missing.sql": 3,
-   "supabase/migrations/20261213145500_cf247_s1733_brain_fee_schedules.sql": 6,
-   "supabase/migrations/20261213146500_cf247_s1735_d74_batch_hold_rate.sql": 1,
-   "supabase/migrations/20261213147000_cf247_s1736_d74_source_changes.sql": 3,
-   "supabase/migrations/20261213147500_cf247_s1737_d74_downstream_requests.sql": 1,
-   "supabase/migrations/20261213148001_cf247_s1750_d73_sample_and_prompt.sql": 4,
-   "supabase/migrations/20261213148002_cf247_s1751_page_moved.sql": 14,
-   "supabase/migrations/20261213150500_cf247_s1743_c74_provider_matrix_validation.sql": 2,
-   "supabase/migrations/20261213150600_cf247_s1752_draft_row_census_ielts_block.sql": 1,
-   "supabase/migrations/20261213161000_cf247_s1744_requalify_owner_routing.sql": 67,
-   "supabase/migrations/20261213210000_cf247_s1790_currency_validator.sql": 2,
-   "supabase/migrations/20261213210100_cf247_s1792_currency_c16_shape.sql": 1,
-   "supabase/migrations/20261213210200_cf247_s1795_ondemand_runs.sql": 2,
-   "supabase/migrations/20261213231300_cf247_s1777_restore_reread_missed_proposals.sql": 1,
-   "supabase/migrations/20261213231400_cf247_s1778_aer_decision_adapter.sql": 1,
-   "supabase/migrations/20261213234000_cf247_s1796_currency_view_rule.sql": 1,
-   "supabase/migrations/20261213237500_cf247_s1797_portal_search_exact_title_with_provider.sql": 1,
-   "supabase/migrations/20261213239000_cf247_s1784_aer_source_reader.sql": 1,
-   "supabase/migrations/20261213240000_cf247_s1800_portal_next_intake_provider_words_min_fee.sql": 19,
-   "supabase/migrations/20261213241000_cf247_s1801_reader_rules.sql": 14,
-   "supabase/migrations/20261213242000_cf247_s1802_firecrawl_original_file.sql": 2,
-   "supabase/migrations/20261213243000_cf247_s1803_global_qualifications.sql": 8,
-   "supabase/migrations/20261213246100_cf247_s1810_calendar_decision_record.sql": 1,
-   "supabase/migrations/20261213247200_cf247_s1813_calendar_edition_correct.sql": 5,
-   "supabase/migrations/20261213247300_cf247_s1814_year_path_segment_binding.sql": 11,
-   "supabase/migrations/20261213248100_cf247_s1816_links_cricos7_language_segment.sql": 4,
-   "supabase/migrations/20261213248200_cf247_s1817_scholarship_named_plus_levels_vet.sql": 5,
-   "supabase/migrations/20261213249000_cf247_s1818_provider_course_codes.sql": 1,
-   "supabase/migrations/20261213250000_cf247_s1819_read_order.sql": 3,
-   "supabase/migrations/20261213270100_cf247_s1818_course_offering_hold.sql": 1,
-   "supabase/migrations/20261213280300_cf247_s1823_fee_year_relabel_and_year_disclaimer.sql": 3,
-   "supabase/migrations/20261213280400_cf247_s1824_calendar_recorder_ranges_titles_sources.sql": 2,
-   "supabase/migrations/20261213290600_cf247_s1834_vu_derived_fee_label.sql": 1,
-   "supabase/migrations/20261213291500_cf247_s1831_official_link_admit.sql": 4,
-   "supabase/migrations/20261213292000_cf247_s1845_portal_course_scholarships_career_label.sql": 1,
-   "supabase/migrations/20261213292100_cf247_s1844_english_other_tests_per_band.sql": 2,
-   "supabase/migrations/20261213292200_cf247_s1846_english_year_not_required.sql": 1,
-   "supabase/migrations/20261213292500_cf247_s1850_service_corrections_and_undated_intakes.sql": 1,
-   "supabase/migrations/20261213292700_cf247_s1847_entry_pathway_not_offered.sql": 5,
-   "supabase/migrations/20261213293000_cf247_s1855_portal_branch_default_timezone_name.sql": 7,
-   "supabase/migrations/20261214010000_cf247_pra_a1_entry_heading_sections.sql": 1,
-   "supabase/migrations/20261214010100_cf247_pra_a2_course_page_refind.sql": 1,
-   "supabase/migrations/20261214012000_cf247_pra_a10_gap_controller.sql": 1,
-   "supabase/migrations/20261214012200_cf247_pra_a7_d74_deadline_duration_writers.sql": 1,
-   "supabase/migrations/20261214020100_cf247_prb_b2_fee_amount_forms.sql": 1,
-   "supabase/migrations/20261214030200_cf247_prc_c3_c4_country_runs.sql": 1,
-   "supabase/migrations/20261214030300_cf247_prc_c7_requalify_park_build.sql": 1,
-   "supabase/migrations/20261214030400_cf247_prc_c8_english_observation_rules.sql": 1,
-   "supabase/migrations/20261214040500_cf247_prd_d4_retired_screen_parts.sql": 1,
-   "supabase/migrations/20261214090000_cf247_reader_fix_space_separated_amounts.sql": 2,
-   "supabase/migrations/20261214110000_cf247_v72close_calendar_date_forms.sql": 14,
-   "supabase/migrations/20261214110200_cf247_v72close_fee_list_bare_amounts.sql": 1,
-   "supabase/migrations/20261214131000_cf247_scholarship_award_read.sql": 1,
-   "supabase/migrations/20261214190000_cf247_pr_j2_dated_fields_in_container.sql": 1,
-   "supabase/migrations/20261214215000_cf247_pr_m_read_only_missing.sql": 2,
-   "supabase/migrations/20261215000000_cf247_s1888_engine_control.sql": 4,
-   "supabase/migrations/20261215030000_cf247_d74_retry_after_hold_clears.sql": 2,
-   "supabase/migrations/20261215040000_cf247_v72_unifinder_link_writer.sql": 3,
-   "supabase/migrations/20261215050000_cf247_v72_unifinder_run_engine.sql": 1,
-   "supabase/migrations/20261215060000_cf247_v72_unifinder_writers_descriptions.sql": 1,
-   "supabase/migrations/20261215110000_cf247_s1901_uniscout_stage.sql": 4,
-   "supabase/migrations/20261215140000_cf247_s1904_field_contracts_gap_requests.sql": 1,
-   "supabase/migrations/20261216080000_cf247_s1922_uniscout_draft_argument_order.sql": 2,
-   "supabase/migrations/20261216140000_cf247_s1928_carry_forward_reused_results.sql": 1,
-   "supabase/migrations/20261216150000_cf247_s1929_capture_vet_before_read.sql": 1,
-   "supabase/migrations/20261216170000_cf247_s1931_layer3_rule_proposals.sql": 2,
-   "supabase/migrations/20261216225000_cf247_s1940_brain_class_isolation.sql": 2,
-   "supabase/migrations/20261216233000_cf247_s1943_engine_admit_what_is_missing.sql": 3,
-   "supabase/migrations/20261217010000_cf247_s1945_engine_proof_to_admission_correction.sql": 2,
-   "supabase/migrations/20261217080000_cf247_s1952_engine_intake_row_identity.sql": 2,
-   "supabase/migrations/20261217130000_cf247_s1954_engine_admission_stage_trace.sql": 2,
-   "supabase/migrations/20261217140000_cf247_s1955_engine_admission_decision_consolidation.sql": 2,
-   "supabase/migrations/20261217150000_cf247_s1956_engine_admission_single_queue_rc1.sql": 4,
-   "supabase/migrations/20261217160000_cf247_s1957_engine_admission_completion.sql": 2,
-   "supabase/migrations/20261217171800_cf247_s1968_engine_aer53.sql": 1,
-   "supabase/migrations/20261217173000_cf247_s1974_ecb_field_fingerprint.sql": 1,
-   "supabase/migrations/20261217174700_cf247_s1980_firecrawl_meter_v2.sql": 1,
-   "supabase/migrations/20261217180900_cf247_s2007_maintenance_status_p2.sql": 1,
-   "supabase/migrations/20261217181600_cf247_s2018_central_term_config_first.sql": 2,
-   "supabase/migrations/20261217181700_cf247_s2019_reader_gate_field_config.sql": 1,
-   "supabase/migrations/20261217181800_cf247_s2020_field_config_fixes.sql": 1,
-   "supabase/migrations/20261217182100_cf247_s2023_configured_term_binding.sql": 1,
-   "supabase/migrations/20261217185700_cf247_s2062_english_policy_qualification.sql": 4,
-   "supabase/migrations/20261217185900_cf247_s2064_corrections_english_selector_board_tables.sql": 1,
-   "supabase/migrations/20261217190200_cf247_s2068_schedule_only_min_rows_provider.sql": 1,
-   "supabase/migrations/20261217190800_cf247_s2076_ui_ondemand_run_now.sql": 1,
-   "supabase/migrations/20261217191100_cf247_s2080_engine_ondemand_run_api.sql": 2,
-   "supabase/migrations/20261217191500_cf247_throwaway_basic_admit_now.sql": 4,
-   "supabase/migrations/20261217191700_cf247_admit_now_permanent.sql": 1,
-   "supabase/migrations/20261217192300_cf247_s2090_draft_proof_and_case_qualification.sql": 1,
-   "supabase/migrations/20261217192500_cf247_s2092_admit_now_field_deadline.sql": 6,
-   "supabase/migrations/20261217193000_cf247_s2097_case_qualification_binding.sql": 1,
-   "supabase/migrations/20261217193200_cf247_s2095_unchanged_cycles.sql": 2,
-   "supabase/migrations/20261217193600_cf247_s2101_c6_caller_rank_first_global_rollback.sql": 1,
-   "supabase/migrations/20261217194100_cf247_s2106_case_switch_on.sql": 2,
-   "supabase/migrations/20261217194300_cf247_s2108_admit_now_link_exact_address.sql": 2,
-   "supabase/migrations/20261217195000_cf247_s2110_entry_english_case_route.sql": 4,
-   "supabase/migrations/20261217196800_cf247_s2118_identity_printed_other_code.sql": 5,
-   "supabase/migrations/20261217196900_cf247_s2122_bind_verified_copy.sql": 1,
-   "supabase/migrations/20261217197100_cf247_s2117_admit_now_write_scope.sql": 2,
-   "supabase/migrations/20261217197300_cf247_s2124_bind_copy_declared_view.sql": 2,
-   "supabase/migrations/20261217197600_cf247_s2128_bind_copy_none_marker.sql": 2,
-   "supabase/migrations/20261217197650_cf247_s2129_golden_hold_first_fill.sql": 2,
-   "supabase/migrations/20261217198400_cf247_s2130_bind_copy_view_kind.sql": 2,
-   "supabase/migrations/20261217198600_cf247_s2136_golden_hold_rollover_notes.sql": 4,
-   "supabase/migrations/20261217199600_cf247_s2144_check_printed_own_code.sql": 3,
-   "supabase/migrations/20261217200300_cf247_s2153_printed_own_cricos_registration.sql": 3,
-   "supabase/migrations/20261217200400_cf247_s2154_write_receipt_reverse.sql": 1,
-   "supabase/migrations/20261217202100_cf247_s2174_admit_now_field_aer.sql": 2,
-   "supabase/migrations/20261217216000_cf247_s2178_offering_year_outcome.sql": 1,
-   "supabase/migrations/20261217218000_cf247_s2180_untether_equivalence_post_run4.sql": 7,
-   "supabase/migrations/20261217219000_cf247_s2181_value_withdraw_route.sql": 2,
-   "supabase/migrations/20261217223000_cf247_s2185_untether_equivalence_post_run5.sql": 1
+   "supabase/functions/_shared/cf247-cricos-provider-website.mjs": {
+    "pattern": 1
+   },
+   "supabase/functions/_shared/cf247-html-table.js": {
+    "pattern": 2
+   },
+   "supabase/functions/_shared/cf247-layer1-spec.ts": {
+    "pattern": 1,
+    "word_list": 2
+   },
+   "supabase/functions/_shared/cf247-page-facts.js": {
+    "pattern": 13
+   },
+   "supabase/functions/_shared/cf247-register-ca-ref.ts": {
+    "institution_name": 30,
+    "pattern": 5,
+    "word_list": 1
+   },
+   "supabase/functions/_shared/cf247-register-html.ts": {
+    "pattern": 21
+   },
+   "supabase/functions/_shared/cf247-register-items.ts": {
+    "pattern": 13
+   },
+   "supabase/functions/_shared/cf247-register-xlsx.ts": {
+    "host": 4,
+    "pattern": 15,
+    "word_list": 2
+   },
+   "supabase/functions/_shared/cf247-register-zip.ts": {
+    "pattern": 15,
+    "word_list": 1
+   },
+   "supabase/functions/admin-evidence-access/index.ts": {
+    "word_list": 2
+   },
+   "supabase/functions/admin-user-management/index.ts": {
+    "host": 5,
+    "pattern": 2
+   },
+   "supabase/functions/coverage-sweep/adapters.ts": {
+    "amount": 1,
+    "date": 2,
+    "pattern": 15,
+    "word_list": 2
+   },
+   "supabase/functions/coverage-sweep/admission-gate.ts": {
+    "pattern": 6,
+    "word_list": 4
+   },
+   "supabase/functions/coverage-sweep/aer-chunk-smoke.ts": {
+    "word_list": 2
+   },
+   "supabase/functions/coverage-sweep/aer-completeness.ts": {
+    "pattern": 1
+   },
+   "supabase/functions/coverage-sweep/aer-det-reader.ts": {
+    "institution_name": 1,
+    "pattern": 12
+   },
+   "supabase/functions/coverage-sweep/aer-quote-classify.ts": {
+    "word_list": 1
+   },
+   "supabase/functions/coverage-sweep/aer-table-map.ts": {
+    "pattern": 12,
+    "word_list": 3
+   },
+   "supabase/functions/coverage-sweep/aer-v2.ts": {
+    "pattern": 2,
+    "word_list": 10
+   },
+   "supabase/functions/coverage-sweep/audience.ts": {
+    "pattern": 1
+   },
+   "supabase/functions/coverage-sweep/boost-fields.ts": {
+    "pattern": 17,
+    "word_list": 5
+   },
+   "supabase/functions/coverage-sweep/boost.ts": {
+    "pattern": 1,
+    "word_list": 1
+   },
+   "supabase/functions/coverage-sweep/builder.ts": {
+    "pattern": 4,
+    "word_list": 4
+   },
+   "supabase/functions/coverage-sweep/calendar.ts": {
+    "institution_name": 1,
+    "pattern": 12,
+    "word_list": 8
+   },
+   "supabase/functions/coverage-sweep/cascade.ts": {
+    "pattern": 4
+   },
+   "supabase/functions/coverage-sweep/catalogue.ts": {
+    "amount": 1,
+    "host": 2,
+    "institution_name": 1,
+    "pattern": 18,
+    "word_list": 1
+   },
+   "supabase/functions/coverage-sweep/central.ts": {
+    "host": 3,
+    "institution_name": 1,
+    "pattern": 6
+   },
+   "supabase/functions/coverage-sweep/course-entry.ts": {
+    "pattern": 1,
+    "word_list": 3
+   },
+   "supabase/functions/coverage-sweep/course-text.ts": {
+    "pattern": 1,
+    "word_list": 5
+   },
+   "supabase/functions/coverage-sweep/d74-proof.ts": {
+    "pattern": 21,
+    "word_list": 6
+   },
+   "supabase/functions/coverage-sweep/description.ts": {
+    "host": 1,
+    "institution_name": 34,
+    "pattern": 19,
+    "word_list": 4
+   },
+   "supabase/functions/coverage-sweep/eligibility.ts": {
+    "host": 3,
+    "pattern": 1,
+    "word_list": 1
+   },
+   "supabase/functions/coverage-sweep/elr-band-reader.ts": {
+    "pattern": 1
+   },
+   "supabase/functions/coverage-sweep/elr-central-reader.ts": {
+    "pattern": 15,
+    "word_list": 1
+   },
+   "supabase/functions/coverage-sweep/elr-det-reader.ts": {
+    "pattern": 25,
+    "word_list": 1
+   },
+   "supabase/functions/coverage-sweep/entry-cells.ts": {
+    "pattern": 17,
+    "word_list": 1
+   },
+   "supabase/functions/coverage-sweep/entry-chunks.ts": {
+    "pattern": 4
+   },
+   "supabase/functions/coverage-sweep/entry-grid.ts": {
+    "pattern": 11
+   },
+   "supabase/functions/coverage-sweep/entry-html-table.ts": {
+    "country_branch": 4,
+    "pattern": 13
+   },
+   "supabase/functions/coverage-sweep/entry-pdf-columns.ts": {
+    "institution_name": 1,
+    "pattern": 4
+   },
+   "supabase/functions/coverage-sweep/entry-pdf-export.ts": {
+    "pattern": 2
+   },
+   "supabase/functions/coverage-sweep/entry-pdf-sniff.ts": {
+    "institution_name": 1,
+    "pattern": 1
+   },
+   "supabase/functions/coverage-sweep/entry-ruled-grid.ts": {
+    "pattern": 3
+   },
+   "supabase/functions/coverage-sweep/entry-rules.ts": {
+    "pattern": 1
+   },
+   "supabase/functions/coverage-sweep/entry.ts": {
+    "pattern": 21,
+    "word_list": 4
+   },
+   "supabase/functions/coverage-sweep/extract.ts": {
+    "amount": 3,
+    "country_branch": 2,
+    "pattern": 48,
+    "word_list": 6
+   },
+   "supabase/functions/coverage-sweep/fees.ts": {
+    "amount": 1,
+    "pattern": 3,
+    "word_list": 4
+   },
+   "supabase/functions/coverage-sweep/fid-det-reader.ts": {
+    "amount": 1,
+    "pattern": 8,
+    "word_list": 2
+   },
+   "supabase/functions/coverage-sweep/firecrawl.ts": {
+    "host": 1,
+    "pattern": 7,
+    "word_list": 12
+   },
+   "supabase/functions/coverage-sweep/index.ts": {
+    "amount": 2,
+    "host": 42,
+    "institution_name": 10,
+    "pattern": 124,
+    "word_list": 25
+   },
+   "supabase/functions/coverage-sweep/intake-offering.ts": {
+    "pattern": 18,
+    "word_list": 1
+   },
+   "supabase/functions/coverage-sweep/intake.ts": {
+    "pattern": 1
+   },
+   "supabase/functions/coverage-sweep/layer3-rules.ts": {
+    "word_list": 3
+   },
+   "supabase/functions/coverage-sweep/lean-input.ts": {
+    "pattern": 17
+   },
+   "supabase/functions/coverage-sweep/lean-miss.ts": {
+    "pattern": 1
+   },
+   "supabase/functions/coverage-sweep/link-rollover.ts": {
+    "pattern": 7
+   },
+   "supabase/functions/coverage-sweep/logo.ts": {
+    "pattern": 19
+   },
+   "supabase/functions/coverage-sweep/native-course.ts": {
+    "pattern": 2
+   },
+   "supabase/functions/coverage-sweep/native-l3.ts": {
+    "pattern": 3
+   },
+   "supabase/functions/coverage-sweep/ondemand-calendar.ts": {
+    "pattern": 7
+   },
+   "supabase/functions/coverage-sweep/ondemand-description.ts": {
+    "pattern": 13,
+    "word_list": 2
+   },
+   "supabase/functions/coverage-sweep/ondemand.ts": {
+    "amount": 3,
+    "pattern": 46,
+    "word_list": 3
+   },
+   "supabase/functions/coverage-sweep/page-meta.ts": {
+    "pattern": 8
+   },
+   "supabase/functions/coverage-sweep/page-text.ts": {
+    "pattern": 3
+   },
+   "supabase/functions/coverage-sweep/pageid.ts": {
+    "pattern": 2,
+    "word_list": 2
+   },
+   "supabase/functions/coverage-sweep/pdf.ts": {
+    "pattern": 2
+   },
+   "supabase/functions/coverage-sweep/policy.ts": {
+    "pattern": 39,
+    "word_list": 3
+   },
+   "supabase/functions/coverage-sweep/provider-document-structure.ts": {
+    "pattern": 11
+   },
+   "supabase/functions/coverage-sweep/sch-audience.ts": {
+    "pattern": 3
+   },
+   "supabase/functions/coverage-sweep/sch-extract.ts": {
+    "amount": 1,
+    "pattern": 13,
+    "word_list": 27
+   },
+   "supabase/functions/coverage-sweep/scholarship.ts": {
+    "host": 2,
+    "institution_name": 1,
+    "pattern": 70,
+    "word_list": 5
+   },
+   "supabase/functions/coverage-sweep/struct-det-reader.ts": {
+    "pattern": 15,
+    "word_list": 1
+   },
+   "supabase/functions/coverage-sweep/typed-candidates.ts": {
+    "pattern": 33,
+    "word_list": 4
+   },
+   "supabase/functions/coverage-sweep/website-check.mjs": {
+    "institution_name": 1,
+    "pattern": 6,
+    "word_list": 1
+   },
+   "supabase/functions/coverage-sweep/website-registers.mjs": {
+    "host": 3,
+    "pattern": 13
+   },
+   "supabase/functions/dot-intake/index.ts": {
+    "date": 1,
+    "pattern": 7,
+    "word_list": 4
+   },
+   "supabase/functions/evidence-link-index/index.ts": {
+    "host": 1,
+    "pattern": 6
+   },
+   "supabase/functions/fee-schedule-etl/elp.ts": {
+    "pattern": 11,
+    "word_list": 1
+   },
+   "supabase/functions/fee-schedule-etl/html-rows.ts": {
+    "institution_name": 1,
+    "pattern": 1
+   },
+   "supabase/functions/fee-schedule-etl/index.ts": {
+    "pattern": 25,
+    "word_list": 2
+   },
+   "supabase/functions/fee-schedule-etl/md-rows.ts": {
+    "pattern": 1
+   },
+   "supabase/functions/fee-schedule-etl/split-block.ts": {
+    "pattern": 4
+   },
+   "supabase/functions/firecrawl-monitor-webhook/index.ts": {
+    "host": 1,
+    "pattern": 2
+   },
+   "supabase/functions/layer1-ai-induction-mapper/index.ts": {
+    "pattern": 1,
+    "word_list": 1
+   },
+   "supabase/functions/layer1-au-cricos-facts/index.ts": {
+    "host": 1,
+    "pattern": 2,
+    "uuid": 1,
+    "word_list": 2
+   },
+   "supabase/functions/layer1-au-depth/index.ts": {
+    "host": 2,
+    "pattern": 11,
+    "uuid": 1,
+    "word_list": 1
+   },
+   "supabase/functions/layer1-ca-ab-alis-degrees/index.ts": {
+    "host": 1,
+    "pattern": 3,
+    "uuid": 1,
+    "word_list": 1
+   },
+   "supabase/functions/layer1-ca-algonquin-catalogue/index.ts": {
+    "institution_name": 4
+   },
+   "supabase/functions/layer1-ca-bc-epbc-programs/index.ts": {
+    "host": 1,
+    "pattern": 2
+   },
+   "supabase/functions/layer1-ca-boreal-programs/index.ts": {
+    "host": 1
+   },
+   "supabase/functions/layer1-ca-cambrian-programs/index.ts": {
+    "host": 1,
+    "institution_name": 3
+   },
+   "supabase/functions/layer1-ca-centennial-programs/index.ts": {
+    "host": 1,
+    "institution_name": 5
+   },
+   "supabase/functions/layer1-ca-conestoga-catalogue/index.ts": {
+    "institution_name": 4
+   },
+   "supabase/functions/layer1-ca-durham-programs/index.ts": {
+    "institution_name": 3
+   },
+   "supabase/functions/layer1-ca-fanshawe-pgwp/index.ts": {
+    "institution_name": 4
+   },
+   "supabase/functions/layer1-ca-fanshawe-programs/index.ts": {
+    "host": 2,
+    "institution_name": 3
+   },
+   "supabase/functions/layer1-ca-firstparty-catalogues/index.ts": {
+    "host": 4,
+    "institution_name": 5
+   },
+   "supabase/functions/layer1-ca-fleming-programs/index.ts": {
+    "host": 1,
+    "institution_name": 3
+   },
+   "supabase/functions/layer1-ca-georgian-catalogue/index.ts": {
+    "host": 1,
+    "institution_name": 3
+   },
+   "supabase/functions/layer1-ca-lambton-programs/index.ts": {
+    "host": 1,
+    "institution_name": 3
+   },
+   "supabase/functions/layer1-ca-live/index.ts": {
+    "host": 1,
+    "pattern": 2,
+    "uuid": 1
+   },
+   "supabase/functions/layer1-ca-mb-programs/index.ts": {
+    "host": 1,
+    "institution_name": 2,
+    "pattern": 2
+   },
+   "supabase/functions/layer1-ca-mohawk-catalogue/index.ts": {
+    "institution_name": 4
+   },
+   "supabase/functions/layer1-ca-niagara-catalogue/index.ts": {
+    "institution_name": 3
+   },
+   "supabase/functions/layer1-ca-northern-programs/index.ts": {
+    "host": 2,
+    "institution_name": 3,
+    "pattern": 1
+   },
+   "supabase/functions/layer1-ca-ns-sk-programs/index.ts": {
+    "host": 3,
+    "institution_name": 2,
+    "pattern": 3
+   },
+   "supabase/functions/layer1-ca-on-college-programs/index.ts": {
+    "host": 1,
+    "institution_name": 1,
+    "pattern": 3,
+    "uuid": 1
+   },
+   "supabase/functions/layer1-ca-provider-geography/index.ts": {
+    "host": 1,
+    "pattern": 1
+   },
+   "supabase/functions/layer1-ca-qc-university-programs/index.ts": {
+    "host": 1,
+    "pattern": 3
+   },
+   "supabase/functions/layer1-ca-sault-programs/index.ts": {
+    "host": 2,
+    "institution_name": 3
+   },
+   "supabase/functions/layer1-ca-seneca-catalogue/index.ts": {
+    "host": 3,
+    "institution_name": 3,
+    "word_list": 1
+   },
+   "supabase/functions/layer1-ca-sheridan-programs/index.ts": {
+    "host": 1,
+    "institution_name": 3,
+    "uuid": 3
+   },
+   "supabase/functions/layer1-ca-sk-programs/index.ts": {
+    "host": 1,
+    "institution_name": 2,
+    "pattern": 1
+   },
+   "supabase/functions/layer1-ca-stclair-programs/index.ts": {
+    "host": 1,
+    "institution_name": 3
+   },
+   "supabase/functions/layer1-ca-stlawrence-programs/index.ts": {
+    "host": 1,
+    "institution_name": 3,
+    "pattern": 4
+   },
+   "supabase/functions/layer1-declarative-runner/index.ts": {
+    "country_branch": 1,
+    "pattern": 2
+   },
+   "supabase/functions/layer1-destination-geo-loader/index.ts": {
+    "date": 1,
+    "host": 2,
+    "pattern": 7
+   },
+   "supabase/functions/layer1-nz-live/index.ts": {
+    "host": 1,
+    "pattern": 11,
+    "word_list": 1
+   },
+   "supabase/functions/layer1-operations-control/index.ts": {
+    "country_branch": 6,
+    "host": 2,
+    "pattern": 9,
+    "word_list": 2
+   },
+   "supabase/functions/layer1-operations-scheduled/index.ts": {
+    "country_branch": 2,
+    "host": 2,
+    "pattern": 8,
+    "word_list": 2
+   },
+   "supabase/functions/layer1-provider-facts/index.ts": {
+    "pattern": 6
+   },
+   "supabase/functions/layer1-register-etl/index.ts": {
+    "country_branch": 3,
+    "host": 1,
+    "pattern": 9,
+    "word_list": 1
+   },
+   "supabase/functions/layer2-provider-control/index.ts": {
+    "host": 2,
+    "word_list": 1
+   },
+   "supabase/functions/layer3-provider-control/index.ts": {
+    "host": 3,
+    "pattern": 1
+   },
+   "supabase/functions/ondemand-crawl/index.ts": {
+    "host": 1,
+    "pattern": 10,
+    "word_list": 2
+   },
+   "supabase/functions/ondemand-crawl/page.ts": {
+    "pattern": 1,
+    "word_list": 2
+   },
+   "supabase/functions/ondemand-crawl/provider-document.ts": {
+    "pattern": 1
+   },
+   "supabase/functions/ondemand-crawl/scripts.ts": {
+    "pattern": 1
+   },
+   "supabase/functions/ondemand-reader-callback/index.ts": {
+    "host": 4,
+    "pattern": 10
+   },
+   "supabase/functions/ondemand-run/index.ts": {
+    "word_list": 4
+   },
+   "supabase/functions/platform-environment-control/index.ts": {
+    "host": 2
+   },
+   "supabase/functions/prisms-au-etl/index.ts": {
+    "host": 2,
+    "pattern": 5,
+    "word_list": 1
+   },
+   "supabase/functions/provider-asset-upload/index.ts": {
+    "pattern": 4,
+    "word_list": 1
+   },
+   "supabase/functions/provider-contact-control/index.ts": {
+    "host": 3,
+    "pattern": 2
+   },
+   "supabase/functions/provider-contact-discover-scheduled/index.ts": {
+    "pattern": 30,
+    "word_list": 3
+   },
+   "supabase/functions/provider-contact-enrich-apollo/index.ts": {
+    "host": 1,
+    "pattern": 3,
+    "word_list": 2
+   },
+   "supabase/functions/provider-contact-import/index.ts": {
+    "host": 3,
+    "pattern": 3,
+    "word_list": 2
+   },
+   "supabase/functions/qilt-au-etl/index.ts": {
+    "host": 6,
+    "pattern": 7,
+    "word_list": 1
+   },
+   "supabase/functions/ranking-evidence-export/index.ts": {
+    "host": 3,
+    "pattern": 1,
+    "word_list": 1
+   },
+   "supabase/functions/ranking-layer1-etl/index.ts": {
+    "host": 2,
+    "pattern": 11,
+    "word_list": 8
+   },
+   "supabase/functions/ranking-layer1-etl/public-readers.ts": {
+    "host": 8,
+    "institution_name": 3,
+    "pattern": 7,
+    "word_list": 7
+   },
+   "supabase/functions/ranking-publisher-control/index.ts": {
+    "host": 3,
+    "pattern": 2,
+    "uuid": 1
+   },
+   "supabase/functions/ranking-publisher-import/index.ts": {
+    "host": 3,
+    "pattern": 2,
+    "word_list": 4
+   },
+   "supabase/functions/ranking-qs-official-etl/index.ts": {
+    "pattern": 5,
+    "word_list": 4
+   },
+   "supabase/functions/ranking-the-official-etl/index.ts": {
+    "pattern": 4,
+    "word_list": 8
+   },
+   "supabase/functions/statcan-ca-psis-etl/index.ts": {
+    "host": 1,
+    "pattern": 3,
+    "word_list": 1
+   },
+   "supabase/functions/statistics-edition-discovery/index.ts": {
+    "pattern": 2
+   },
+   "supabase/functions/website-api-v2/index.ts": {
+    "pattern": 1,
+    "word_list": 1
+   },
+   "supabase/functions/website-api-v3/index.ts": {
+    "pattern": 1,
+    "word_list": 1
+   },
+   "supabase/functions/website-course-api/index.ts": {
+    "word_list": 1
+   },
+   "supabase/functions/wix-course-api/index.ts": {
+    "word_list": 2
+   },
+   "supabase/functions/worker-boost-bulk-ingest/index.ts": {
+    "pattern": 1
+   },
+   "supabase/functions/zoho-api-v2/index.ts": {
+    "word_list": 3
+   },
+   "supabase/functions/zoho-api-v3/index.ts": {
+    "word_list": 3
+   },
+   "supabase/functions/zoho-course-api/index.ts": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261119043000_cf247_api_field_dictionary_v3_pr_d.sql": {
+    "institution_name": 3,
+    "word_list": 2331
+   },
+   "supabase/migrations/20261119052500_cf247_s741_aer_matrix_completion_clauses_course_link.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261119053000_cf247_coverage_tracked_fields_telemetry.sql": {
+    "date": 1,
+    "word_list": 2
+   },
+   "supabase/migrations/20261119062000_cf247_s727_campus_locality_campus_name.sql": {
+    "institution_name": 4,
+    "uuid": 1
+   },
+   "supabase/migrations/20261119080000_cf247_pdesc_prompt_record_and_held_reread_restore.sql": {
+    "uuid": 1
+   },
+   "supabase/migrations/20261119083100_cf247_lin_19_198_living_cost.sql": {
+    "host": 5,
+    "uuid": 2
+   },
+   "supabase/migrations/20261119085100_cf247_layer1_register_health_ca_cleanup.sql": {
+    "institution_name": 9
+   },
+   "supabase/migrations/20261119085200_cf247_wave2_destination_sources_layer1_register.sql": {
+    "country_branch": 1,
+    "host": 27,
+    "uuid": 1,
+    "word_list": 9
+   },
+   "supabase/migrations/20261119090000_cf247_pdesc_route_gpt41_mini_stored_page_drain.sql": {
+    "date": 1,
+    "uuid": 1,
+    "word_list": 3
+   },
+   "supabase/migrations/20261119095000_cf247_pr4_lane_fold_cutover.sql": {
+    "date": 1,
+    "word_list": 2
+   },
+   "supabase/migrations/20261119103000_cf247_boost_fields_v2_intakes_deadlines.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261119104100_cf247_lin_pattern_wave2_open_owners.sql": {
+    "host": 2,
+    "word_list": 1
+   },
+   "supabase/migrations/20261119104500_cf247_reliability_unblock_bounded_paths.sql": {
+    "course_code": 3
+   },
+   "supabase/migrations/20261119114500_cf247_evidence_link_feed_setwise.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261119125500_cf247_close_verified_reliability_issues.sql": {
+    "date": 1
+   },
+   "supabase/migrations/20261119130000_cf247_s769_scholarship_coverage_fast.sql": {
+    "uuid": 1
+   },
+   "supabase/migrations/20261119144500_cf247_s769_coverage_drawer_scoped_checks.sql": {
+    "uuid": 1
+   },
+   "supabase/migrations/20261119153000_cf247_s772_close_iq_00606.sql": {
+    "date": 2
+   },
+   "supabase/migrations/20261119155000_cf247_s773_adapter_overwrite_window.sql": {
+    "uuid": 2
+   },
+   "supabase/migrations/20261119155500_cf247_s774_coverage_admission_window.sql": {
+    "uuid": 2
+   },
+   "supabase/migrations/20261119170500_cf247_s754_he_pdesc_stored_page_recheck.sql": {
+    "uuid": 1
+   },
+   "supabase/migrations/20261119172000_cf247_s766_au_university_identity.sql": {
+    "host": 16,
+    "institution_name": 16,
+    "uuid": 1
+   },
+   "supabase/migrations/20261119173500_cf247_s780_provider_detail_access.sql": {
+    "uuid": 4
+   },
+   "supabase/migrations/20261119174000_cf247_s777_pipeline_field_eta.sql": {
+    "amount": 1,
+    "word_list": 2
+   },
+   "supabase/migrations/20261119175000_cf247_s766_trading_names_on_demand_read.sql": {
+    "host": 2,
+    "institution_name": 8,
+    "uuid": 3
+   },
+   "supabase/migrations/20261119181000_cf247_s766_close_on_demand_window.sql": {
+    "uuid": 4
+   },
+   "supabase/migrations/20261119191000_cf247_s794_search_lag_requeue.sql": {
+    "country_branch": 1
+   },
+   "supabase/migrations/20261120002000_cf247_s790_s791_intake_run_validate.sql": {
+    "country_branch": 4
+   },
+   "supabase/migrations/20261120093000_cf247_s797_b7_study_load_b2_primary_campus.sql": {
+    "country_branch": 2
+   },
+   "supabase/migrations/20261120094000_cf247_s798_b1_b3_b4_accreditations_alliance_oet.sql": {
+    "date": 1,
+    "host": 90,
+    "institution_name": 27,
+    "uuid": 94
+   },
+   "supabase/migrations/20261120094100_cf247_s798_api_field_dictionary.sql": {
+    "institution_name": 3,
+    "word_list": 2358
+   },
+   "supabase/migrations/20261120101000_cf247_s802_s805_layer4_edit_admit_human_edit_audit.sql": {
+    "institution_name": 1,
+    "word_list": 2
+   },
+   "supabase/migrations/20261120112000_cf247_s815_scholarship_domestic_rule_and_timeouts.sql": {
+    "uuid": 1,
+    "word_list": 3
+   },
+   "supabase/migrations/20261120115000_cf247_s818_campus_tie_breaks_nz_ca_projection.sql": {
+    "country_branch": 2
+   },
+   "supabase/migrations/20261120121000_cf247_s819_description_banned_word_strip_recovery.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261120140000_cf247_s823_ops_pulse_snapshot_state_transition_logging.sql": {
+    "country_branch": 1
+   },
+   "supabase/migrations/20261120163000_cf247_s835_aer_det_academic_promotion_and_sweep.sql": {
+    "institution_name": 2
+   },
+   "supabase/migrations/20261120163500_cf247_s861_struct_det_promotion_and_sweep.sql": {
+    "word_list": 4
+   },
+   "supabase/migrations/20261120170000_cf247_s840_elr_det_reader_promotion.sql": {
+    "country_branch": 1,
+    "uuid": 3
+   },
+   "supabase/migrations/20261120174700_cf247_s872_l4_system_queues_apart.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261120175100_cf247_s851_s852_fid_det_reader_and_sweep.sql": {
+    "uuid": 5
+   },
+   "supabase/migrations/20261120181000_cf247_s881_retire_idle_cron_jobs.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261120220000_cf247_s884_elr_central_policy.sql": {
+    "country_branch": 1,
+    "uuid": 1,
+    "word_list": 1
+   },
+   "supabase/migrations/20261120231000_cf247_s890_vu_02475d_parent_description.sql": {
+    "host": 2,
+    "uuid": 4
+   },
+   "supabase/migrations/20261120235000_cf247_s891_course_link_year_rollover.sql": {
+    "host": 1,
+    "uuid": 1,
+    "word_list": 1
+   },
+   "supabase/migrations/20261121080000_cf247_s895_s896_elr_central_v11.sql": {
+    "uuid": 1,
+    "word_list": 1
+   },
+   "supabase/migrations/20261121093000_cf247_s894_link_rollover_stored_copy_tuning.sql": {
+    "date": 1
+   },
+   "supabase/migrations/20261121102000_cf247_s903_on_demand_coverage_unlock_window.sql": {
+    "country_branch": 1
+   },
+   "supabase/migrations/20261121110000_cf247_s904_s909_elr_bands_and_central_fetch.sql": {
+    "uuid": 1,
+    "word_list": 1
+   },
+   "supabase/migrations/20261121120000_cf247_s910_elr_sweep_unblock.sql": {
+    "uuid": 1,
+    "word_list": 1
+   },
+   "supabase/migrations/20261121140000_cf247_s913_elr_worker_modes_reachable.sql": {
+    "uuid": 1
+   },
+   "supabase/migrations/20261121170000_cf247_s925_iq00313_generic_wording_no_start_day.sql": {
+    "uuid": 3,
+    "word_list": 3
+   },
+   "supabase/migrations/20261121190000_cf247_s930_dynamic_lookups.sql": {
+    "institution_name": 1,
+    "uuid": 1
+   },
+   "supabase/migrations/20261121220000_cf247_s940_iq00313_general_semester_spans.sql": {
+    "uuid": 1
+   },
+   "supabase/migrations/20261121235000_cf247_s945_close_coverage_window_ad97c846.sql": {
+    "uuid": 1
+   },
+   "supabase/migrations/20261122020000_cf247_s951_v3_signin_reachable.sql": {
+    "uuid": 2
+   },
+   "supabase/migrations/20261122030000_cf247_s955_zoho_v3_export_english_tests_sync_countries.sql": {
+    "word_list": 3
+   },
+   "supabase/migrations/20261122040000_cf247_s960_rm1c_au_application_routes.sql": {
+    "host": 22
+   },
+   "supabase/migrations/20261122100000_cf247_s965_rm1i_tasmania_living_costs.sql": {
+    "host": 6
+   },
+   "supabase/migrations/20261122110000_cf247_s966_public_ranking_readers_the_qs.sql": {
+    "host": 2,
+    "institution_name": 4,
+    "uuid": 5
+   },
+   "supabase/migrations/20261122120000_cf247_s967_ranking_apply_scope_and_hold.sql": {
+    "institution_name": 2,
+    "uuid": 1
+   },
+   "supabase/migrations/20261122130000_cf247_s968_ranking_runs_after_preview_fix.sql": {
+    "uuid": 1
+   },
+   "supabase/migrations/20261122140000_cf247_s969_ranking_apply_batch_setting.sql": {
+    "uuid": 3
+   },
+   "supabase/migrations/20261122150000_cf247_s971_rankings_arwu_editions_publish.sql": {
+    "host": 3,
+    "institution_name": 5,
+    "uuid": 3
+   },
+   "supabase/migrations/20261123020000_cf247_s979_close_iq_00367_iq_00239.sql": {
+    "date": 2
+   },
+   "supabase/migrations/20261123100000_cf247_s1000_aer_course_rows_v3_resolver_coverage.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261123110000_cf247_s985_scholarship_cut_split_and_torrens_scope.sql": {
+    "uuid": 1
+   },
+   "supabase/migrations/20261123120000_cf247_s986_int_named_period_month_rescue.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261123150000_cf247_s988_int_rule_b_three_1.sql": {
+    "uuid": 5,
+    "word_list": 1
+   },
+   "supabase/migrations/20261123150001_cf247_s988_int_rule_b_three_2.sql": {
+    "uuid": 7,
+    "word_list": 1
+   },
+   "supabase/migrations/20261123150002_cf247_s988_int_rule_b_three_3.sql": {
+    "uuid": 5,
+    "word_list": 1
+   },
+   "supabase/migrations/20261123200000_cf247_s992_scholarship_slice2_direct_reads.sql": {
+    "host": 7,
+    "uuid": 3
+   },
+   "supabase/migrations/20261123220000_cf247_s1011_rls_and_index_hardening.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261123223000_cf247_s1012_provider_representation_and_cbse_grade_scale.sql": {
+    "host": 2
+   },
+   "supabase/migrations/20261123233000_cf247_s1013_admin_read_indexes.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261124060000_cf247_s1017_ruled_grid_reader_det_only_lease.sql": {
+    "institution_name": 4
+   },
+   "supabase/migrations/20261124070000_cf247_s1019_course_title_siblings.sql": {
+    "uuid": 3
+   },
+   "supabase/migrations/20261124080000_cf247_s1020_preadmission_gates.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261124120000_cf247_s1027_firecrawl_monitor.sql": {
+    "host": 2,
+    "institution_name": 12,
+    "uuid": 9
+   },
+   "supabase/migrations/20261124140000_cf247_s1029_aer_html_table_reader.sql": {
+    "institution_name": 1,
+    "uuid": 3,
+    "word_list": 1
+   },
+   "supabase/migrations/20261124150000_cf247_s1035_scholarship_heading_awards_and_firecrawl_unlock.sql": {
+    "uuid": 9
+   },
+   "supabase/migrations/20261124160000_cf247_s1037_label_tier_award_sections.sql": {
+    "uuid": 2,
+    "word_list": 1
+   },
+   "supabase/migrations/20261124170000_cf247_s1038_aer_provider_host_aliases_adelaide.sql": {
+    "host": 10,
+    "uuid": 3
+   },
+   "supabase/migrations/20261124173000_cf247_s1043_scholarship_adelaide_host_cdu_hub.sql": {
+    "host": 15
+   },
+   "supabase/migrations/20261124180000_cf247_s1039_canadian_scholarship_hubs.sql": {
+    "host": 7,
+    "uuid": 7
+   },
+   "supabase/migrations/20261124190000_cf247_s1041_nz_course_label_abbreviations.sql": {
+    "uuid": 4
+   },
+   "supabase/migrations/20261124190100_cf247_s1041_ca_scoped_matrix_eligibility.sql": {
+    "uuid": 8,
+    "word_list": 1
+   },
+   "supabase/migrations/20261124190200_cf247_s1041_nzca_scoped_entry_reread.sql": {
+    "uuid": 4
+   },
+   "supabase/migrations/20261124191000_cf247_s1045_entry_matrices_route_lean_cascade.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261124200000_cf247_s1046_canadian_scholarship_hubs_wave2.sql": {
+    "host": 11,
+    "uuid": 11
+   },
+   "supabase/migrations/20261124203000_cf247_s1044_nzca_wave3_scoped_sources.sql": {
+    "country_branch": 1,
+    "host": 10,
+    "institution_name": 4,
+    "uuid": 28,
+    "word_list": 1
+   },
+   "supabase/migrations/20261124210000_cf247_s1045_nzca_wave4_45_sources.sql": {
+    "country_branch": 1,
+    "host": 22,
+    "institution_name": 7,
+    "uuid": 62,
+    "word_list": 1
+   },
+   "supabase/migrations/20261124213000_cf247_s1048_aer_host_shared_primary_curtin_alias.sql": {
+    "host": 1,
+    "institution_name": 6,
+    "uuid": 2
+   },
+   "supabase/migrations/20261124234000_cf247_s1047_english_test_inheritance.sql": {
+    "institution_name": 1,
+    "uuid": 3
+   },
+   "supabase/migrations/20261124250000_cf247_s1065_nzca_wave5_3x15_sources.sql": {
+    "host": 5,
+    "institution_name": 3,
+    "uuid": 26,
+    "word_list": 1
+   },
+   "supabase/migrations/20261125000000_cf247_s1066_ca_college_scholarship_admission.sql": {
+    "uuid": 10,
+    "word_list": 1
+   },
+   "supabase/migrations/20261125010000_cf247_s1067_ca_college_scholarship_admission_wave3.sql": {
+    "uuid": 13,
+    "word_list": 1
+   },
+   "supabase/migrations/20261125040000_cf247_s1053_item2_official_sources.sql": {
+    "host": 38,
+    "uuid": 39
+   },
+   "supabase/migrations/20261125120000_cf247_s1076_au_aer_source_acquisition_batch1.sql": {
+    "host": 8,
+    "institution_name": 1,
+    "uuid": 8
+   },
+   "supabase/migrations/20261125130000_cf247_s1055_nz_scoped_scholarship_recovery.sql": {
+    "uuid": 7
+   },
+   "supabase/migrations/20261125150000_cf247_s1078_au_aer_source_acquisition_batch2.sql": {
+    "host": 5,
+    "institution_name": 2,
+    "uuid": 5
+   },
+   "supabase/migrations/20261125170000_cf247_s1084_canadian_scholarship_hubs_wave4.sql": {
+    "host": 15,
+    "uuid": 15
+   },
+   "supabase/migrations/20261125180000_cf247_s1056_fee_selection_and_feedback4.sql": {
+    "course_code": 7,
+    "host": 3,
+    "uuid": 4
+   },
+   "supabase/migrations/20261125190000_cf247_s1086_au_aer_source_acquisition_batch3.sql": {
+    "host": 2,
+    "uuid": 2
+   },
+   "supabase/migrations/20261125220000_cf247_s1085_entry_matrix_timeouts_utas_prize_rule.sql": {
+    "date": 2
+   },
+   "supabase/migrations/20261125233000_cf247_s1091_au_aer_source_acquisition_batch4.sql": {
+    "host": 3,
+    "uuid": 3
+   },
+   "supabase/migrations/20261125235000_cf247_s1092_au_aer_saibt_current_edition.sql": {
+    "host": 1,
+    "uuid": 1
+   },
+   "supabase/migrations/20261126003000_cf247_s1094_au_aer_source_acquisition_wave2_batch1.sql": {
+    "host": 1,
+    "uuid": 1
+   },
+   "supabase/migrations/20261126003000_cf247_s1094_canadian_scholarship_hubs_wave5.sql": {
+    "host": 3,
+    "uuid": 3
+   },
+   "supabase/migrations/20261126013000_cf247_s1095_au_aer_source_acquisition_returned_providers_wave1.sql": {
+    "host": 6,
+    "institution_name": 3,
+    "uuid": 6
+   },
+   "supabase/migrations/20261126023000_cf247_s1096_au_aer_source_acquisition_returned_providers_wave2_and_kent_reregister.sql": {
+    "host": 6,
+    "institution_name": 3,
+    "uuid": 6
+   },
+   "supabase/migrations/20261126030000_cf247_s1097_canadian_scholarship_hubs_wave6.sql": {
+    "host": 2,
+    "uuid": 2
+   },
+   "supabase/migrations/20261126033000_cf247_s1100_au_aer_source_acquisition_returned_providers_wave3_and_url_corrections.sql": {
+    "host": 6,
+    "institution_name": 1,
+    "uuid": 6
+   },
+   "supabase/migrations/20261126050000_cf247_s1099_entry_matrices_route_routed.sql": {
+    "date": 1
+   },
+   "supabase/migrations/20261126061000_cf247_s1107_au_aer_wave1_steps12_source_registration.sql": {
+    "host": 24,
+    "institution_name": 10,
+    "uuid": 24
+   },
+   "supabase/migrations/20261126090000_cf247_s1110_entry_pdf_by_content_type.sql": {
+    "uuid": 4
+   },
+   "supabase/migrations/20261126130000_cf247_s1114_au_aer_wave1_failed_course_reads_reread.sql": {
+    "uuid": 31,
+    "word_list": 1
+   },
+   "supabase/migrations/20261126170000_cf247_s1115_au_aer_wave1_superseded_course_reads_reread.sql": {
+    "uuid": 31,
+    "word_list": 1
+   },
+   "supabase/migrations/20261126190000_cf247_s1125_entry_sections_first_qualify.sql": {
+    "uuid": 40,
+    "word_list": 2
+   },
+   "supabase/migrations/20261127000000_cf247_s1151_entry_model_comparison_openai.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261127030000_cf247_s1154_entry_gpt41mini_window1.sql": {
+    "uuid": 179,
+    "word_list": 1
+   },
+   "supabase/migrations/20261127040000_cf247_s1155_entry_window1_close_window2.sql": {
+    "uuid": 1
+   },
+   "supabase/migrations/20261128200000_cf247_s1157_entry_window2_remainder.sql": {
+    "uuid": 1
+   },
+   "supabase/migrations/20261128210000_cf247_s1158_entry_window3_universities.sql": {
+    "uuid": 1
+   },
+   "supabase/migrations/20261128220000_cf247_s1159_entry_window4_gate_checked.sql": {
+    "uuid": 1
+   },
+   "supabase/migrations/20261128230000_cf247_s1190_entry_window4_close.sql": {
+    "uuid": 1
+   },
+   "supabase/migrations/20261129000000_cf247_s1191_entry_proven_sibling_page_identity.sql": {
+    "uuid": 1
+   },
+   "supabase/migrations/20261129003000_cf247_s1210_portal_proposals.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261129010000_cf247_s1192_entry_sibling_identity_machine_and_ai.sql": {
+    "uuid": 1
+   },
+   "supabase/migrations/20261129020000_cf247_s1193_entry_window5_sibling_proven.sql": {
+    "uuid": 1
+   },
+   "supabase/migrations/20261129030000_cf247_s1194_entry_window5_close.sql": {
+    "uuid": 1
+   },
+   "supabase/migrations/20261129031000_cf247_s3_witt_2026_official_source.sql": {
+    "host": 10,
+    "institution_name": 1,
+    "uuid": 11
+   },
+   "supabase/migrations/20261129040000_cf247_s1211_portal_search_latency.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261129061000_cf247_s3_aer_1049_nzca_source_candidates.sql": {
+    "country_branch": 1,
+    "host": 21,
+    "institution_name": 6,
+    "uuid": 21
+   },
+   "supabase/migrations/20261129062000_cf247_s3_aer_scoped_det_v15.sql": {
+    "uuid": 3
+   },
+   "supabase/migrations/20261129070000_cf247_s1213_daytime_quiet_hours.sql": {
+    "date": 2,
+    "word_list": 1
+   },
+   "supabase/migrations/20261129080000_cf247_s1214_portal_course_detail_and_aer.sql": {
+    "host": 4
+   },
+   "supabase/migrations/20261129100000_cf247_s1216_portal_detail_fields.sql": {
+    "host": 4
+   },
+   "supabase/migrations/20261129103000_cf247_s1174_data_delivery_helper_snapshots.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261129113000_cf247_s1175_pim_operations_no_sync_fallback.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261129121500_cf247_s1196_retired_host_relink.sql": {
+    "host": 3
+   },
+   "supabase/migrations/20261129130000_cf247_s1222_portal_uat_data.sql": {
+    "host": 4
+   },
+   "supabase/migrations/20261129150000_cf247_s1260_s1240_aliases_and_retire.sql": {
+    "host": 5,
+    "uuid": 9
+   },
+   "supabase/migrations/20261129170000_cf247_s1271_portal_sole_city.sql": {
+    "host": 4
+   },
+   "supabase/migrations/20261129200000_cf247_s1272_dr19_record_journey.sql": {
+    "word_list": 4
+   },
+   "supabase/migrations/20261129235000_cf247_s1276_quiet_hours_off_continuous_operation.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261130020000_cf247_s1176_pim_jobs_lanes_monitoring.sql": {
+    "word_list": 3
+   },
+   "supabase/migrations/20261130024500_cf247_s1281_s1_data_gaps_det_scope_and_url_worklist.sql": {
+    "uuid": 23,
+    "word_list": 2
+   },
+   "supabase/migrations/20261130031500_cf247_s1280_aer_equivalent_route_audience.sql": {
+    "course_code": 7,
+    "host": 2
+   },
+   "supabase/migrations/20261130100000_cf247_s1292_operational_learning_lessons.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261130113000_cf247_s1294_closure_learning_and_link_audience_signal.sql": {
+    "country_branch": 1,
+    "host": 1
+   },
+   "supabase/migrations/20261130134500_cf247_s1302_s1_data_gaps_relink_priority_providers.sql": {
+    "uuid": 4
+   },
+   "supabase/migrations/20261130143000_cf247_s1303_reader_lifecycle_aer.sql": {
+    "host": 2,
+    "institution_name": 1
+   },
+   "supabase/migrations/20261130153000_cf247_s1306_s1_data_gaps_relink_gone_pages.sql": {
+    "uuid": 2
+   },
+   "supabase/migrations/20261130160000_cf247_s1304_reader_lifecycle_scholarships.sql": {
+    "host": 3,
+    "institution_name": 1
+   },
+   "supabase/migrations/20261130171000_cf247_s1310_reader_config_operations.sql": {
+    "institution_name": 1
+   },
+   "supabase/migrations/20261130203000_cf247_s1322_scholarship_course_tiers.sql": {
+    "uuid": 3
+   },
+   "supabase/migrations/20261130223000_cf247_s1327_fee_schedule_une_tafeqld.sql": {
+    "host": 2,
+    "institution_name": 2,
+    "uuid": 2
+   },
+   "supabase/migrations/20261130233000_cf247_s1330_elr_official_component_minima.sql": {
+    "host": 3,
+    "institution_name": 2,
+    "uuid": 51,
+    "word_list": 1
+   },
+   "supabase/migrations/20261201010000_cf247_s1332_scholarship_reader_recovery.sql": {
+    "host": 5,
+    "institution_name": 2,
+    "uuid": 8
+   },
+   "supabase/migrations/20261201014000_cf247_s1333_b07_scholarship_value_corrections.sql": {
+    "institution_name": 1,
+    "uuid": 22,
+    "word_list": 1
+   },
+   "supabase/migrations/20261201023000_cf247_s1336_elr_official_equivalent_tests.sql": {
+    "host": 1,
+    "uuid": 20,
+    "word_list": 1
+   },
+   "supabase/migrations/20261201040000_cf247_s1344_data_intake_dropoff.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261201053000_cf247_s2int_une_calendar_teaching_starts.sql": {
+    "uuid": 2
+   },
+   "supabase/migrations/20261201062000_cf247_s1346_elr_tiwa_official_bands.sql": {
+    "host": 1,
+    "uuid": 28,
+    "word_list": 1
+   },
+   "supabase/migrations/20261201190000_cf247_s1386_governed_intake_connector.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261201213000_cf247_s1387_entry_sector_applicability.sql": {
+    "institution_name": 1,
+    "word_list": 1
+   },
+   "supabase/migrations/20261201220000_cf247_s1388_gdam_autonomous_admission.sql": {
+    "amount": 1,
+    "word_list": 2
+   },
+   "supabase/migrations/20261201223000_cf247_s1389_page_find_retained_movement.sql": {
+    "uuid": 2
+   },
+   "supabase/migrations/20261201230000_cf247_s1391_gdam_course_attributes.sql": {
+    "amount": 1,
+    "word_list": 1
+   },
+   "supabase/migrations/20261201231500_cf247_s1392_search_waste_stops.sql": {
+    "host": 1,
+    "institution_name": 2
+   },
+   "supabase/migrations/20261202005000_cf247_s1396_deakin_2027_fee_schedule.sql": {
+    "course_code": 2,
+    "host": 2,
+    "institution_name": 1,
+    "uuid": 2
+   },
+   "supabase/migrations/20261202030000_cf247_s1398_native_intake_boundary.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261202051000_cf247_s1426_gdam_l4_decision_adapter.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261202070000_cf247_s1450_intake_deadline_is_application.sql": {
+    "uuid": 2
+   },
+   "supabase/migrations/20261202080000_cf247_s1460_toronto_international_scholar_total_correction.sql": {
+    "uuid": 2
+   },
+   "supabase/migrations/20261204041100_cf247_s1411_native_l3_entry_pdf_module.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261204051000_cf247_s1429_gdam_course_lineage_trace.sql": {
+    "uuid": 1
+   },
+   "supabase/migrations/20261207030000_cf247_s1491_elr_cdu_116327b_and_packs.sql": {
+    "host": 2,
+    "uuid": 79,
+    "word_list": 1
+   },
+   "supabase/migrations/20261207042000_cf247_s1481_portal_activity_limit_clear.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261208041000_cf247_s1482_portal_query_scrub.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261208051000_cf247_s1430_location_contact_not_course_page.sql": {
+    "host": 2
+   },
+   "supabase/migrations/20261209041000_cf247_s1483_portal_search_v2.sql": {
+    "institution_name": 1,
+    "word_list": 2
+   },
+   "supabase/migrations/20261209044500_cf247_s1493_stale_alerts_not_sent.sql": {
+    "date": 4
+   },
+   "supabase/migrations/20261209045500_cf247_s1495_portal_search_v2_safeupdate.sql": {
+    "institution_name": 1,
+    "word_list": 2
+   },
+   "supabase/migrations/20261210010000_cf247_s1496_portal_search_v2_speed.sql": {
+    "institution_name": 2,
+    "word_list": 3
+   },
+   "supabase/migrations/20261210030000_cf247_s1499_portal_search_v2_code_and_title.sql": {
+    "course_code": 6,
+    "institution_name": 2,
+    "uuid": 2,
+    "word_list": 3
+   },
+   "supabase/migrations/20261210050000_cf247_s1501_native_l3_course_page.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261210060000_cf247_s1502_portal_search_v2_programme_spelling.sql": {
+    "course_code": 1,
+    "institution_name": 1,
+    "word_list": 1
+   },
+   "supabase/migrations/20261210070000_cf247_s1503_native_course_stored_first.sql": {
+    "host": 1
+   },
+   "supabase/migrations/20261210080000_cf247_s1504_saibt_lifecycle_monash_b2030_evidence.sql": {
+    "course_code": 11,
+    "date": 3,
+    "host": 1,
+    "uuid": 23
+   },
+   "supabase/migrations/20261210090000_cf247_s1505_portal_search_v2_broad_speed.sql": {
+    "course_code": 2
+   },
+   "supabase/migrations/20261210091000_cf247_s1506_native_course_submit_rules.sql": {
+    "uuid": 1,
+    "word_list": 1
+   },
+   "supabase/migrations/20261210100000_cf247_s1507_native_course_stored_lookup_index.sql": {
+    "host": 1,
+    "uuid": 1
+   },
+   "supabase/migrations/20261210101000_cf247_s1508_native_course_complete_read.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261210110000_cf247_s1509_portal_search_v2_session_tables.sql": {
+    "course_code": 2,
+    "word_list": 2
+   },
+   "supabase/migrations/20261210111000_cf247_s1510_fee_schedule_capture.sql": {
+    "institution_name": 1
+   },
+   "supabase/migrations/20261210120000_cf247_s1511_portal_search_v2_restore_s1505.sql": {
+    "course_code": 1,
+    "institution_name": 1,
+    "word_list": 2
+   },
+   "supabase/migrations/20261210130000_cf247_s1512_container_expansion_six_domains.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261210151000_cf247_s1515_container_credit_once_per_row.sql": {
+    "uuid": 2
+   },
+   "supabase/migrations/20261210160000_cf247_s1516_outcome_gate_codes_and_search_signal_bridge.sql": {
+    "word_list": 7
+   },
+   "supabase/migrations/20261210170000_cf247_s1517_scholarship_attempts_spend_hold_codes_issue_owners.sql": {
+    "date": 7,
+    "word_list": 9
+   },
+   "supabase/migrations/20261210190000_cf247_s1519_outcome_codes_on_final_state.sql": {
+    "date": 2
+   },
+   "supabase/migrations/20261210201000_cf247_s1521_fee_row_course_match_layer4.sql": {
+    "course_code": 2
+   },
+   "supabase/migrations/20261210210000_cf247_s1522_proposal_pdf_template.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261210220000_cf247_s1523_dw335_profiles_branches.sql": {
+    "date": 28,
+    "host": 30
+   },
+   "supabase/migrations/20261210221000_cf247_s1524_embed_batch_timeout_code.sql": {
+    "date": 2
+   },
+   "supabase/migrations/20261211002000_cf247_s1529_portal_branding_settings.sql": {
+    "host": 2,
+    "word_list": 1
+   },
+   "supabase/migrations/20261211007000_cf247_s1533_master_delta_gap_controller.sql": {
+    "uuid": 3
+   },
+   "supabase/migrations/20261211008000_cf247_s1534_intakes_step1_v3.sql": {
+    "uuid": 15,
+    "word_list": 6
+   },
+   "supabase/migrations/20261212041000_cf247_s1485_aer_audience_check_open_routes.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261212043000_cf247_s1486_course_link_international_view.sql": {
+    "course_code": 2,
+    "host": 21,
+    "uuid": 1,
+    "word_list": 1
+   },
+   "supabase/migrations/20261212050000_cf247_s1538_intakes_fees_gap_closure.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261212053000_cf247_s1489_aer_row_limits_six_universities.sql": {
+    "uuid": 18,
+    "word_list": 1
+   },
+   "supabase/migrations/20261212076000_cf247_s1547_fee_exposure_rechecks.sql": {
+    "course_code": 3,
+    "institution_name": 4
+   },
+   "supabase/migrations/20261212080000_cf247_s1550_calendar_recovery_and_rule_b_by_rule.sql": {
+    "host": 5
+   },
+   "supabase/migrations/20261213032000_cf247_s1564_mdg_governed_fence_locks_report.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261213037000_cf247_s1567_native_gdam_fee_admission.sql": {
+    "institution_name": 5
+   },
+   "supabase/migrations/20261213038000_cf247_s1568_ondemand_engine.sql": {
+    "date": 13,
+    "host": 2,
+    "institution_name": 9
+   },
+   "supabase/migrations/20261213039500_cf247_s1570_fee_schedule_registrations.sql": {
+    "course_code": 1,
+    "host": 12,
+    "institution_name": 4
+   },
+   "supabase/migrations/20261213039700_cf247_s1571_reader_container_ondemand_domain.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261213049000_cf247_s1586_reader_p0.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261213050000_cf247_s1587_load_controls_intake_apply.sql": {
+    "uuid": 3
+   },
+   "supabase/migrations/20261213052000_cf247_s1589_d22_legacy_writers_retired.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261213053000_cf247_s1588_reader_d11_d13_entry_tables.sql": {
+    "date": 1
+   },
+   "supabase/migrations/20261213056000_cf247_s1590_qualify_month_only_pilot_intakes.sql": {
+    "word_list": 3
+   },
+   "supabase/migrations/20261213057000_cf247_s1591_wp0_crawl_chat_adapter_hygiene.sql": {
+    "word_list": 3
+   },
+   "supabase/migrations/20261213059000_cf247_s1593_c1_c2_job_contract.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261213060000_cf247_s1594_stage5_c21_c22_c24.sql": {
+    "uuid": 1
+   },
+   "supabase/migrations/20261213061000_cf247_s1595_governed_writers_d19_backend.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261213064000_cf247_s1599_d35_vu_02475d_display_name.sql": {
+    "institution_name": 4,
+    "uuid": 4
+   },
+   "supabase/migrations/20261213075000_cf247_s1614_ondemand_page_capture.sql": {
+    "host": 1
+   },
+   "supabase/migrations/20261213081000_cf247_s1621_validator_recovery_qualification_harness.sql": {
+    "amount": 1
+   },
+   "supabase/migrations/20261213083000_cf247_s1623_cycle_a_readiness_evidence_pack.sql": {
+    "institution_name": 5,
+    "uuid": 6,
+    "word_list": 2
+   },
+   "supabase/migrations/20261213092000_cf247_s1635_validator_c62_c63.sql": {
+    "amount": 1
+   },
+   "supabase/migrations/20261213098000_cf247_s1651_cycle_per_module.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261213100000_cf247_s1654_university_run_part1.sql": {
+    "host": 5,
+    "institution_name": 2,
+    "word_list": 1
+   },
+   "supabase/migrations/20261213100500_cf247_s1655_site_map_answer_fix.sql": {
+    "host": 5,
+    "institution_name": 1
+   },
+   "supabase/migrations/20261213101500_cf247_s1657_run_map_depth.sql": {
+    "host": 1,
+    "institution_name": 1,
+    "word_list": 1
+   },
+   "supabase/migrations/20261213107500_cf247_s1667_validator_v11_receipt_classes.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261213108500_cf247_s1678_api_source_cookie_capture.sql": {
+    "host": 14,
+    "institution_name": 1,
+    "uuid": 1
+   },
+   "supabase/migrations/20261213110000_cf247_s1679_engine_e1_workflows.sql": {
+    "institution_name": 1,
+    "word_list": 2
+   },
+   "supabase/migrations/20261213116000_cf247_s1684_rule_batch_approval.sql": {
+    "word_list": 3
+   },
+   "supabase/migrations/20261213117000_cf247_s1685_module_canary_recipes.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261213118000_cf247_s1686_gap_register.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261213119000_cf247_s1687_governed_engine_pilot.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261213120000_cf247_s1688_english_band_comparison.sql": {
+    "word_list": 4
+   },
+   "supabase/migrations/20261213121000_cf247_s1689_monitor_refresh.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261213125000_cf247_s1691_brain_stall_playbook.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261213127500_cf247_s1711_entry_scholarship_comparisons.sql": {
+    "word_list": 11
+   },
+   "supabase/migrations/20261213129000_cf247_s1693_brain_rank_adoption.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261213134500_cf247_s1712_workflow_validate_recovery.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261213135000_cf247_s1698_workflow_requalify.sql": {
+    "institution_name": 3,
+    "word_list": 1
+   },
+   "supabase/migrations/20261213135250_cf247_s1699_brain_streams_contracts.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261213135750_cf247_s1696_brain_crawl_detector.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261213138000_cf247_s1697_brain_module_detectors.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261213141000_cf247_s1713_small_provider_workflow.sql": {
+    "host": 1,
+    "word_list": 4
+   },
+   "supabase/migrations/20261213142000_cf247_s1715_monitor_delivery_receipts.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261213143000_cf247_s1710_provider_website_discovery.sql": {
+    "host": 6,
+    "word_list": 2
+   },
+   "supabase/migrations/20261213143500_cf247_s1717_map_storage_recovery.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261213144000_cf247_s1730_d74_verified_intakes.sql": {
+    "uuid": 19
+   },
+   "supabase/migrations/20261213144500_cf247_s1731_d74_verified_fees_english.sql": {
+    "amount": 1
+   },
+   "supabase/migrations/20261213144600_cf247_s1718_mapping_autobuilder.sql": {
+    "institution_name": 2,
+    "uuid": 11,
+    "word_list": 5
+   },
+   "supabase/migrations/20261213145000_cf247_s1732_workflow_refusal_parks.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261213145100_cf247_s1716_course_field_reader.sql": {
+    "date": 1,
+    "word_list": 3
+   },
+   "supabase/migrations/20261213145200_cf247_s1719_calendar_missing.sql": {
+    "word_list": 3
+   },
+   "supabase/migrations/20261213145500_cf247_s1733_brain_fee_schedules.sql": {
+    "uuid": 4,
+    "word_list": 2
+   },
+   "supabase/migrations/20261213146500_cf247_s1735_d74_batch_hold_rate.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261213147000_cf247_s1736_d74_source_changes.sql": {
+    "word_list": 3
+   },
+   "supabase/migrations/20261213147500_cf247_s1737_d74_downstream_requests.sql": {
+    "institution_name": 1
+   },
+   "supabase/migrations/20261213148001_cf247_s1750_d73_sample_and_prompt.sql": {
+    "date": 1,
+    "uuid": 1,
+    "word_list": 2
+   },
+   "supabase/migrations/20261213148002_cf247_s1751_page_moved.sql": {
+    "institution_name": 1,
+    "uuid": 7,
+    "word_list": 6
+   },
+   "supabase/migrations/20261213150500_cf247_s1743_c74_provider_matrix_validation.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261213150600_cf247_s1752_draft_row_census_ielts_block.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261213161000_cf247_s1744_requalify_owner_routing.sql": {
+    "uuid": 67
+   },
+   "supabase/migrations/20261213210000_cf247_s1790_currency_validator.sql": {
+    "institution_name": 1,
+    "word_list": 1
+   },
+   "supabase/migrations/20261213210100_cf247_s1792_currency_c16_shape.sql": {
+    "institution_name": 1
+   },
+   "supabase/migrations/20261213210200_cf247_s1795_ondemand_runs.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261213231300_cf247_s1777_restore_reread_missed_proposals.sql": {
+    "date": 1
+   },
+   "supabase/migrations/20261213231400_cf247_s1778_aer_decision_adapter.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261213234000_cf247_s1796_currency_view_rule.sql": {
+    "host": 1
+   },
+   "supabase/migrations/20261213237500_cf247_s1797_portal_search_exact_title_with_provider.sql": {
+    "institution_name": 1
+   },
+   "supabase/migrations/20261213239000_cf247_s1784_aer_source_reader.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261213240000_cf247_s1800_portal_next_intake_provider_words_min_fee.sql": {
+    "date": 12,
+    "institution_name": 6,
+    "word_list": 1
+   },
+   "supabase/migrations/20261213241000_cf247_s1801_reader_rules.sql": {
+    "institution_name": 2,
+    "uuid": 1,
+    "word_list": 11
+   },
+   "supabase/migrations/20261213242000_cf247_s1802_firecrawl_original_file.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261213243000_cf247_s1803_global_qualifications.sql": {
+    "word_list": 8
+   },
+   "supabase/migrations/20261213246100_cf247_s1810_calendar_decision_record.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261213247200_cf247_s1813_calendar_edition_correct.sql": {
+    "date": 1,
+    "host": 1,
+    "uuid": 3
+   },
+   "supabase/migrations/20261213247300_cf247_s1814_year_path_segment_binding.sql": {
+    "host": 9,
+    "uuid": 2
+   },
+   "supabase/migrations/20261213248100_cf247_s1816_links_cricos7_language_segment.sql": {
+    "course_code": 1,
+    "host": 1,
+    "uuid": 1,
+    "word_list": 1
+   },
+   "supabase/migrations/20261213248200_cf247_s1817_scholarship_named_plus_levels_vet.sql": {
+    "institution_name": 1,
+    "uuid": 3,
+    "word_list": 1
+   },
+   "supabase/migrations/20261213249000_cf247_s1818_provider_course_codes.sql": {
+    "institution_name": 1
+   },
+   "supabase/migrations/20261213250000_cf247_s1819_read_order.sql": {
+    "word_list": 3
+   },
+   "supabase/migrations/20261213270100_cf247_s1818_course_offering_hold.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261213280300_cf247_s1823_fee_year_relabel_and_year_disclaimer.sql": {
+    "uuid": 3
+   },
+   "supabase/migrations/20261213280400_cf247_s1824_calendar_recorder_ranges_titles_sources.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261213290600_cf247_s1834_vu_derived_fee_label.sql": {
+    "uuid": 1
+   },
+   "supabase/migrations/20261213291500_cf247_s1831_official_link_admit.sql": {
+    "word_list": 4
+   },
+   "supabase/migrations/20261213292000_cf247_s1845_portal_course_scholarships_career_label.sql": {
+    "institution_name": 1
+   },
+   "supabase/migrations/20261213292100_cf247_s1844_english_other_tests_per_band.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261213292200_cf247_s1846_english_year_not_required.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261213292500_cf247_s1850_service_corrections_and_undated_intakes.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261213292700_cf247_s1847_entry_pathway_not_offered.sql": {
+    "uuid": 4,
+    "word_list": 1
+   },
+   "supabase/migrations/20261213293000_cf247_s1855_portal_branch_default_timezone_name.sql": {
+    "institution_name": 7
+   },
+   "supabase/migrations/20261214010000_cf247_pra_a1_entry_heading_sections.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261214010100_cf247_pra_a2_course_page_refind.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261214012000_cf247_pra_a10_gap_controller.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261214012200_cf247_pra_a7_d74_deadline_duration_writers.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261214020100_cf247_prb_b2_fee_amount_forms.sql": {
+    "amount": 1
+   },
+   "supabase/migrations/20261214030200_cf247_prc_c3_c4_country_runs.sql": {
+    "uuid": 1
+   },
+   "supabase/migrations/20261214030300_cf247_prc_c7_requalify_park_build.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261214030400_cf247_prc_c8_english_observation_rules.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261214040500_cf247_prd_d4_retired_screen_parts.sql": {
+    "date": 1
+   },
+   "supabase/migrations/20261214090000_cf247_reader_fix_space_separated_amounts.sql": {
+    "amount": 1,
+    "word_list": 1
+   },
+   "supabase/migrations/20261214110000_cf247_v72close_calendar_date_forms.sql": {
+    "date": 3,
+    "word_list": 11
+   },
+   "supabase/migrations/20261214110200_cf247_v72close_fee_list_bare_amounts.sql": {
+    "host": 1
+   },
+   "supabase/migrations/20261214131000_cf247_scholarship_award_read.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261214190000_cf247_pr_j2_dated_fields_in_container.sql": {
+    "institution_name": 1
+   },
+   "supabase/migrations/20261214215000_cf247_pr_m_read_only_missing.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261215000000_cf247_s1888_engine_control.sql": {
+    "institution_name": 2,
+    "word_list": 2
+   },
+   "supabase/migrations/20261215030000_cf247_d74_retry_after_hold_clears.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261215040000_cf247_v72_unifinder_link_writer.sql": {
+    "word_list": 3
+   },
+   "supabase/migrations/20261215050000_cf247_v72_unifinder_run_engine.sql": {
+    "institution_name": 1
+   },
+   "supabase/migrations/20261215060000_cf247_v72_unifinder_writers_descriptions.sql": {
+    "uuid": 1
+   },
+   "supabase/migrations/20261215110000_cf247_s1901_uniscout_stage.sql": {
+    "institution_name": 1,
+    "word_list": 3
+   },
+   "supabase/migrations/20261215140000_cf247_s1904_field_contracts_gap_requests.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261216080000_cf247_s1922_uniscout_draft_argument_order.sql": {
+    "institution_name": 2
+   },
+   "supabase/migrations/20261216140000_cf247_s1928_carry_forward_reused_results.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261216150000_cf247_s1929_capture_vet_before_read.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261216170000_cf247_s1931_layer3_rule_proposals.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261216225000_cf247_s1940_brain_class_isolation.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261216233000_cf247_s1943_engine_admit_what_is_missing.sql": {
+    "word_list": 3
+   },
+   "supabase/migrations/20261217010000_cf247_s1945_engine_proof_to_admission_correction.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261217080000_cf247_s1952_engine_intake_row_identity.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261217130000_cf247_s1954_engine_admission_stage_trace.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261217140000_cf247_s1955_engine_admission_decision_consolidation.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261217150000_cf247_s1956_engine_admission_single_queue_rc1.sql": {
+    "amount": 2,
+    "word_list": 2
+   },
+   "supabase/migrations/20261217160000_cf247_s1957_engine_admission_completion.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261217171800_cf247_s1968_engine_aer53.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261217173000_cf247_s1974_ecb_field_fingerprint.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261217174700_cf247_s1980_firecrawl_meter_v2.sql": {
+    "host": 1
+   },
+   "supabase/migrations/20261217180900_cf247_s2007_maintenance_status_p2.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261217181600_cf247_s2018_central_term_config_first.sql": {
+    "date": 2
+   },
+   "supabase/migrations/20261217181700_cf247_s2019_reader_gate_field_config.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261217181800_cf247_s2020_field_config_fixes.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261217182100_cf247_s2023_configured_term_binding.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261217185700_cf247_s2062_english_policy_qualification.sql": {
+    "word_list": 4
+   },
+   "supabase/migrations/20261217185900_cf247_s2064_corrections_english_selector_board_tables.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261217190200_cf247_s2068_schedule_only_min_rows_provider.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261217190800_cf247_s2076_ui_ondemand_run_now.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261217191100_cf247_s2080_engine_ondemand_run_api.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261217191500_cf247_throwaway_basic_admit_now.sql": {
+    "uuid": 1,
+    "word_list": 3
+   },
+   "supabase/migrations/20261217191700_cf247_admit_now_permanent.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261217192300_cf247_s2090_draft_proof_and_case_qualification.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261217192500_cf247_s2092_admit_now_field_deadline.sql": {
+    "word_list": 6
+   },
+   "supabase/migrations/20261217193000_cf247_s2097_case_qualification_binding.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261217193200_cf247_s2095_unchanged_cycles.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261217193600_cf247_s2101_c6_caller_rank_first_global_rollback.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261217194100_cf247_s2106_case_switch_on.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261217194300_cf247_s2108_admit_now_link_exact_address.sql": {
+    "host": 2
+   },
+   "supabase/migrations/20261217195000_cf247_s2110_entry_english_case_route.sql": {
+    "word_list": 4
+   },
+   "supabase/migrations/20261217196800_cf247_s2118_identity_printed_other_code.sql": {
+    "word_list": 5
+   },
+   "supabase/migrations/20261217196900_cf247_s2122_bind_verified_copy.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261217197100_cf247_s2117_admit_now_write_scope.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261217197300_cf247_s2124_bind_copy_declared_view.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261217197600_cf247_s2128_bind_copy_none_marker.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261217197650_cf247_s2129_golden_hold_first_fill.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261217198400_cf247_s2130_bind_copy_view_kind.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261217198600_cf247_s2136_golden_hold_rollover_notes.sql": {
+    "word_list": 4
+   },
+   "supabase/migrations/20261217199600_cf247_s2144_check_printed_own_code.sql": {
+    "word_list": 3
+   },
+   "supabase/migrations/20261217200300_cf247_s2153_printed_own_cricos_registration.sql": {
+    "word_list": 3
+   },
+   "supabase/migrations/20261217200400_cf247_s2154_write_receipt_reverse.sql": {
+    "word_list": 1
+   },
+   "supabase/migrations/20261217202100_cf247_s2174_admit_now_field_aer.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261217216000_cf247_s2178_offering_year_outcome.sql": {
+    "institution_name": 1
+   },
+   "supabase/migrations/20261217218000_cf247_s2180_untether_equivalence_post_run4.sql": {
+    "institution_name": 2,
+    "word_list": 5
+   },
+   "supabase/migrations/20261217219000_cf247_s2181_value_withdraw_route.sql": {
+    "word_list": 2
+   },
+   "supabase/migrations/20261217223000_cf247_s2185_untether_equivalence_post_run5.sql": {
+    "institution_name": 1
+   }
   }
  }
 }

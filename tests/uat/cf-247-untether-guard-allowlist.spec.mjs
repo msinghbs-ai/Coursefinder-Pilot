@@ -45,7 +45,7 @@ test('baseline mode: a new finding or a rising count fails, a fall passes, and t
   const snap = readSnapshot('tests/fixtures/untether/snapshot.sample.json')
   const f = allowlistFindings({ snap, rules: { ...loadRules(), chains: [] } })
   expect(f.objects.length).toBeGreaterThan(1)
-  const lit = { total: 3, areas: { migrations: { files: [{ file: 'supabase/migrations/a.sql', total: 2 }, { file: 'supabase/migrations/b.sql', total: 1 }] } } }
+  const lit = { total: 3, areas: { migrations: { files: [{ file: 'supabase/migrations/a.sql', total: 2, kinds: { uuid: 2 } }, { file: 'supabase/migrations/b.sql', total: 1, kinds: { host: 1 } }] } } }
   const base = recordBaseline({ live: f, repository: allowlistFindings(), literals: lit, source: 'test' })
   expect(allowlistAgainst(f, base).failures).toEqual([])
   // a fall passes
@@ -63,10 +63,12 @@ test('baseline mode: a new finding or a rising count fails, a fall passes, and t
   expect(allowlistAgainst(f, { allowlist: {} }).failures[0]).toMatch(/fail closed/)
   // literals: a rise or a new file fails; a fall passes
   expect(literalsAgainst(lit, base).failures).toEqual([])
-  expect(literalsAgainst({ areas: { migrations: { files: [{ file: 'supabase/migrations/a.sql', total: 1 }] } } }, base).failures).toEqual([])
-  expect(literalsAgainst({ areas: { migrations: { files: [{ file: 'supabase/migrations/a.sql', total: 3 }, { file: 'supabase/migrations/c.sql', total: 1 }] } } }, base).failures).toEqual(['supabase/migrations/a.sql: 2 -> 3', 'supabase/migrations/c.sql: 0 -> 1'])
+  expect(literalsAgainst({ areas: { migrations: { files: [{ file: 'supabase/migrations/a.sql', total: 1, kinds: { uuid: 1 } }] } } }, base).failures).toEqual([])
+  expect(literalsAgainst({ areas: { migrations: { files: [{ file: 'supabase/migrations/a.sql', total: 3, kinds: { uuid: 3 } }, { file: 'supabase/migrations/c.sql', total: 1, kinds: { host: 1 } }] } } }, base).failures).toEqual(['supabase/migrations/a.sql uuid: 2 -> 3', 'supabase/migrations/c.sql host: 0 -> 1'])
+  // a new kind in a known file is a new finding even when the file's total does not rise
+  expect(literalsAgainst({ areas: { migrations: { files: [{ file: 'supabase/migrations/a.sql', total: 2, kinds: { uuid: 1, host: 1 } }] } } }, base).failures).toEqual(['supabase/migrations/a.sql host: 0 -> 1'])
   // the baseline file only falls
-  const lower = recordBaseline({ live: fewer, repository: allowlistFindings(), literals: { total: 1, areas: { migrations: { files: [{ file: 'supabase/migrations/a.sql', total: 1 }] } } } })
+  const lower = recordBaseline({ live: fewer, repository: allowlistFindings(), literals: { total: 1, areas: { migrations: { files: [{ file: 'supabase/migrations/a.sql', total: 1, kinds: { uuid: 1 } }] } } } })
   expect(baselineOnlyFalls(base, lower)).toEqual([])
   expect(baselineOnlyFalls(lower, base).length).toBeGreaterThan(0)
   expect(baselineOnlyFalls(null, base)).toEqual([])
@@ -79,7 +81,7 @@ test('the recorded baseline exists, is live and repository scoped, and only fall
   expect(b.allowlist.repository.objects.length).toBe(b.allowlist.repository.outside)
   expect(b.allowlist.live?.objects.length).toBe(b.allowlist.live?.outside)
   expect(b.source).toMatch(/run \d+/)
-  for (const [k, n] of Object.entries(b.literals.files)) { expect(k).toMatch(/^supabase\/(functions|migrations)\//); expect(n).toBeGreaterThan(0) }
+  for (const [k, kinds] of Object.entries(b.literals.files)) { expect(k).toMatch(/^supabase\/(functions|migrations)\//); for (const n of Object.values(kinds)) expect(n).toBeGreaterThan(0) }
   // against main's baseline, when main holds one: nothing added, no count higher
   let prev = null
   try { prev = JSON.parse(execFileSync('git', ['show', 'origin/main:scripts/untether/guard-baseline.json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })) } catch { prev = null }
