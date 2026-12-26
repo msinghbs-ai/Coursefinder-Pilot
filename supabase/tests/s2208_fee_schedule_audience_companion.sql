@@ -23,6 +23,7 @@ begin
     if c_ev is not null and public.svc_provider_url_own_v1(c.provider_cricos, (select e.source_url from pipeline.evidence_artifacts e where e.id = c_ev)) then
       select c.schedule_key, c.fee_year, c.url, c.provider_cricos, c_ev ev into fx; exit;
     end if;
+    c_ev := null;
   end loop;
   if c_ev is null then raise exception 's2208: no registration with a held own-site copy of another page today (fixture)'; end if;
   select e.id into v_list from pipeline.evidence_artifacts e where e.source_url = fx.url and e.valid_to is null and coalesce(e.storage_path, '') <> ''
