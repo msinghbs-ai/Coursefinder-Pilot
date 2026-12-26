@@ -90,7 +90,7 @@ export function compileRules(keys: Record<string, unknown>): FeeRules {
   };
 }
 
-const codesIn = (R: FeeRules, t: string) => { R.codeText.lastIndex = 0; return t.match(R.codeText) ?? [] };
+export const codesIn = (R: FeeRules, t: string) => { R.codeText.lastIndex = 0; return t.match(R.codeText) ?? [] };
 const isCodeCell = (R: FeeRules, c: string) => R.codeCell.some((r) => r.test(c));
 /** A cell of one code, a cell of several codes separated by commas, or a cell holding two or more codes beside other text (mixed). */
 export function cellCodes(R: FeeRules, c: string): { codes: string[]; multi: boolean; mixed: boolean } {
@@ -104,8 +104,8 @@ const dataLine = (R: FeeRules, line: string) => codesIn(R, line).length > 0 || R
 // Untether-Core (release 215 §4 (v)): a row that prints a course code, an amount marker or an amount cell (the cells parseRows reads a fee from) is a
 // data row. A year printed inside it bounds only that row (bindRows' own row check), never a heading window or the walk of other rows to their heading.
 // Read by provenWindows, headerBlocks, nearestHeading and headerAbove's stacking only; today's reading (readSchedule, tableScope) is unchanged.
-const amountLine = (R: FeeRules, line: string) => line.split(" | ").some((c) => { const v = c.trim(); return !!v && R.cells.some((r) => r.test(v)); });
-const isRow = (R: FeeRules, line: string) => dataLine(R, line) || amountLine(R, line);
+export const amountLine = (R: FeeRules, line: string) => line.split(" | ").some((c) => { const v = c.trim(); return !!v && R.cells.some((r) => r.test(v)); });
+export const isRow = (R: FeeRules, line: string) => dataLine(R, line) || amountLine(R, line);
 const titleLine = (R: FeeRules, line: string) => !isRow(R, line) && R.tableEnd.some((p) => p.test(line));
 // An HTML capture's heading lines print each table cell on its own line, so a data row's title cell can stand alone there: a heading line that is
 // exactly a cell of one of the document's data rows is that row's text, and its year bounds only that row (release 215 §4 (v), case 9's 38).
@@ -456,7 +456,7 @@ export function provenWindows(R: FeeRules, headings: string[], sc: { fee_year: n
   return out;
 }
 /** What a non-data line between a row and its heading says: nothing that matters (neutral), or a boundary of another scope. */
-function boundary(R: FeeRules, line: string, sc: { fee_year: number; fee_period?: string }): string | null {
+export function boundary(R: FeeRules, line: string, sc: { fee_year: number; fee_period?: string }): string | null {
   const want = sc.fee_period || "year";
   if (R.otherAudience.some((p) => p.test(line))) return "OTHER_AUDIENCE";
   if (feeYearsIn(R, line).some((y) => y !== String(sc.fee_year))) return "OTHER_YEAR";

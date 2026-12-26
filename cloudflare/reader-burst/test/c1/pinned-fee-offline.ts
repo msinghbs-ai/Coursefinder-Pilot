@@ -72,6 +72,31 @@ async function explainRows(req: any, ctx: any, ans: any, today: any) {
   const windows = fee.provenWindows(R, headings, sc, tableHeads);
   const read = fee.readSchedule(R, rs, headings, sc, true, false);
   if (!read.ok) return { proven_windows: windows.length, explain: [] };
+  // PROBE (release 235 §2 with S1-Acceptance 26 Dec 10:55): shapes (a) and (b) on the operation's own streams; codes and line numbers only, no page text
+  try {
+    const flat = (x: string) => String(x || "").replace(/\s+/g, " ").trim();
+    // deno-lint-ignore no-explicit-any
+    const readRows = read.rows as any[];
+    // deno-lint-ignore no-explicit-any
+    const keptCodes = new Set(((ans?.result?.rows ?? []) as any[]).map((r) => r.code));
+    const cellOwner = new Map<string, string[]>();
+    for (const r of readRows) for (const cl of String(r.raw).split(" | ").map(flat).filter(Boolean)) cellOwner.set(cl, [...(cellOwner.get(cl) ?? []), r.code]);
+    headings.forEach((line: string, i: number) => {
+      if (fee.isRow(R, line)) return;
+      const kind = fee.boundary(R, line, sc);
+      const owners = cellOwner.get(flat(line));
+      if (kind && owners) console.error(`SHAPE_A ${req.evidence.evidence_id} heading_line=${i + 1} kind=${kind} cell_of=${[...new Set(owners)].join(",")} kept=${[...new Set(owners)].filter((c) => keptCodes.has(c)).join(",") || "-"}`);
+    });
+    for (let k = 0; k + 2 < rs.length; k++) {
+      const h = rs[k], m = rs[k + 1], c = rs[k + 2];
+      if (fee.isRow(R, h) || h.split(" | ").length < 4) continue;
+      if (!(fee.amountLine(R, m) && fee.codesIn(R, m).length === 0)) continue;
+      const codes = fee.codesIn(R, c);
+      if (!codes.length) continue;
+      console.error(`SHAPE_B ${req.evidence.evidence_id} header_row=${k + 1} cells=${h.split(" | ").length} course_row=${k + 3} codes=${codes.join(",")} kept=${codes.filter((x: string) => keptCodes.has(x)).join(",") || "-"}`);
+    }
+    console.error(`SHAPES_SCANNED ${req.evidence.evidence_id} headings=${headings.length} rows=${rs.length} read_rows=${readRows.length} kept=${keptCodes.size}`);
+  } catch (e) { console.error(`SHAPES_ERROR ${req.evidence.evidence_id} ${String((e as Error).message).slice(0, 120)}`); }
   // deno-lint-ignore no-explicit-any
   const cand = (code: string, line: number) => read.rows.find((r: any) => r.code === code && r.line === line);
   // deno-lint-ignore no-explicit-any
