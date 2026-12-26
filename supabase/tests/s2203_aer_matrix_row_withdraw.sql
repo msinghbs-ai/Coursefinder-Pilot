@@ -6,7 +6,7 @@
 --       stands when the keep-last trigger fires;
 --   (d) the same row again: not_active;
 --   (e) a row under a provider entry lock: locked, unchanged;
---   (f) the receipt is restored exactly (status back, reason fields cleared); a second restore: already_restored;
+--   (f) the receipt is restored exactly (status back, the old reason fields back since s2210); a second restore: already_restored;
 --   (g) a course-level row is withdrawn and restored, its course republished through gdam_publish_v1;
 --   (h) no row deleted.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
@@ -41,8 +41,8 @@ begin
   exception when others then v_err := sqlerrm; end;
   if v_err is null or v_err not like 'INVALID_INPUT:%approval reference is required%' then raise exception 's2203 (a): too many rows without a reference were not refused (%)', v_err; end if;
 
-  -- (b) control: a machine path's withdrawal of a last row does not stand at commit. Today the s1953 trigger raises when it puts the row back (its
-  -- receipt writes a text actor into a uuid column), which refuses the machine transaction; either way the row stays active. Reported to COORD-S1.
+  -- (b) control: a machine path's withdrawal of a last row does not stand at commit. Before s2210 the s1953 trigger raised when it put the row back
+  -- (its receipt wrote a text actor into a uuid column); since s2210 (Govern-KeepLastActor) it keeps the row; either way the row stays active.
   begin
     update catalogue.provider_entry_matrix set status = 'inactive', status_reason = 's2203 control', updated_at = now() where id = r3.id;
     set constraints catalogue.entry_row_keep_last immediate;
@@ -81,7 +81,7 @@ begin
   v_res := security.entry_matrix_row_restore_v1(array[v_receipt], 's2203 rolled-back test: restore', 's2203 test');
   if not (v_res->'receipts'->0->>'restored')::boolean then raise exception 's2203 (f): the receipt was not restored: %', v_res; end if;
   if (select status from catalogue.provider_entry_matrix where id = r1.id) <> 'active'
-     or (select status_reason is not null or withdrawal_reason is not null from catalogue.provider_entry_matrix where id = r1.id) then
+     or (select status_reason is distinct from r1.status_reason or withdrawal_reason is distinct from r1.withdrawal_reason from catalogue.provider_entry_matrix where id = r1.id) then  -- s2210 (release 262 §2 (d)): the old reasons come back
     raise exception 's2203 (f): the row did not go back exactly'; end if;
   v_res := security.entry_matrix_row_restore_v1(array[v_receipt], 's2203 rolled-back test: restore', 's2203 test');
   if v_res->'receipts'->0->>'why' <> 'already_restored' then raise exception 's2203 (f): a second restore was not refused: %', v_res; end if;
