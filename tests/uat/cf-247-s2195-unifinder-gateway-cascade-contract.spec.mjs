@@ -110,7 +110,9 @@ test('the request must name the route\'s first model; with no route list the pin
 test('no model in code: the list is read from the governed route at deploy; the daily cap is not raised here', () => {
   expect(GW).not.toMatch(/qwen|mistral|mimo|claude|gpt-|openai\//i)
   expect(DEPLOY).toContain('security.unifinder_lane_v1()')
-  expect(DEPLOY).toContain('read_only: true')
+  // s2197: no read_only flag (its role cannot execute security functions); the query is a plain select and a failed read is named with its status
+  expect(DEPLOY).not.toContain('read_only: true')
+  expect(DEPLOY).toContain('UniFinder route read: HTTP $code')
   expect(DEPLOY).toContain('${UNIFINDER_MODELS:+--var "UNIFINDER_MODELS:$UNIFINDER_MODELS"}')
   expect(WRANGLER).not.toContain('UNIFINDER_MODELS')
   expect(WRANGLER).toContain('"DAILY_CAP_USD": "5"')
