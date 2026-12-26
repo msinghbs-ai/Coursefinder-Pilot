@@ -1,0 +1,124 @@
+#!/usr/bin/env node
+// CF-247 s2197 Untether-Cutover (UNTETHER-01 phase 5; COORD-S1 release 243 §1, §2 and §5). Builds the switch manifest for
+// security.untether_cutover_switch_v1 from a generated inventory (INVENTORY.csv of scripts/untether-inventory.mjs). It changes nothing.
+//
+//   jobs_off  every ACTIVE scheduled job not in a kept class (CORE, CONSUMER, ADMIN-READ, REGISTER), with the state it must still be in.
+//   retiring  every RETIRE and CONFIG-SOURCE function, table, view, edge function, job and pipeline setting not already retiring or retired,
+//             except (each counted in `kept` with its reason):
+//               - a function name with any overload in another class (the register holds one row per name);
+//               - anything still used: a live caller through a CONFIG-SOURCE edge (hold config-source-edge-caller), a G3 dependency,
+//                 a setting naming a held object, an object named in the on-demand documents (UNPLACED, never here);
+//               - a CONFIG-SOURCE object that is still called (release 243 §5: none is marked retiring while it is the only route).
+//   Object names and counts only: never a literal value.
+//
+// Usage: node scripts/untether/cutover-manifest.mjs --inventory INVENTORY.csv --run <inventory run id> [--out manifest.json] [--sql-test <file>]
+import fs from 'node:fs'
+import { pathToFileURL } from 'node:url'
+
+const KEPT = new Set(['CORE', 'CONSUMER', 'ADMIN-READ', 'REGISTER'])
+const KINDS = new Set(['function', 'table', 'view', 'edge_function', 'job', 'setting'])
+const BLOCKING_HOLDS = ['config-source-edge-caller', 'g3-dependency', 'named-object-held', 'named-in-use', 'kept-caller', 'active-job-caller', 'f7']
+
+export function parseCsv(text) {
+  const rows = []; let row = []; let f = ''; let q = false
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (q) { if (c === '"' && text[i + 1] === '"') { f += '"'; i++ } else if (c === '"') q = false; else f += c; continue }
+    if (c === '"') q = true; else if (c === ',') { row.push(f); f = '' } else if (c === '\n') { row.push(f); rows.push(row); row = []; f = '' } else if (c !== '\r') f += c
+  }
+  if (f.length || row.length) { row.push(f); rows.push(row) }
+  const [head, ...body] = rows
+  return body.filter((r) => r.length === head.length).map((r) => Object.fromEntries(head.map((h, i) => [h, r[i]])))
+}
+
+const registerName = (r) => r.kind === 'function' ? r.object.replace(/\(.*$/, '') : r.kind === 'setting' ? r.object.replace(/^pipeline\./, '') : r.object
+const used = (r) => (Number(r.callers) || 0) > 0 || Boolean(r.last_call)
+
+export function buildManifest(rows, run = '') {
+  const kept = {}; const keep = (why) => { kept[why] = (kept[why] || 0) + 1 }
+  const jobs_off = rows.filter((r) => r.kind === 'job' && !KEPT.has(r.class) && (r.holds || '').split(/\s+/).includes('active-job'))
+    .map((r) => ({ name: r.object, expect_active: true })).sort((a, b) => a.name.localeCompare(b.name))
+  // overloads share one register row: a name is marked only when every overload is marked
+  const byName = new Map()
+  for (const r of rows.filter((x) => x.kind === 'function')) { const n = registerName(r); if (!byName.has(n)) byName.set(n, []); byName.get(n).push(r) }
+  const out = new Map()
+  for (const r of rows) {
+    if (!KINDS.has(r.kind) || !['RETIRE', 'CONFIG-SOURCE'].includes(r.class)) continue
+    if (/^(retiring|retired)/.test(r.register_status || '')) { keep('already retiring or retired'); continue }
+    if (r.kind === 'setting' && !r.object.startsWith('pipeline.')) { keep('setting outside the pipeline toolset (register names pipeline keys)'); continue }
+    const holds = (r.holds || '').split(/\s+/).filter(Boolean)
+    const block = BLOCKING_HOLDS.find((h) => holds.includes(h))
+    if (block) { keep(`hold ${block}`); continue }
+    if (r.class === 'CONFIG-SOURCE' && used(r)) { keep('CONFIG-SOURCE still called (only route; release 243 §5)'); continue }
+    const name = registerName(r)
+    if (r.kind === 'function' && byName.get(name).some((o) => !['RETIRE', 'CONFIG-SOURCE'].includes(o.class))) { keep('an overload of the name is kept'); continue }
+    const key = `${r.kind}|${name}`
+    if (out.has(key)) continue
+    out.set(key, { kind: r.kind, name, replaced_by: r.class === 'CONFIG-SOURCE' ? 'UNTETHER-01 CORE: configuration through the C4/C5 routes (gate B)' : `UNTETHER-01 CORE (inventory rule: ${r.rule})` })
+  }
+  const retiring = [...out.values()].sort((a, b) => (a.kind + a.name).localeCompare(b.kind + b.name))
+  const byKind = {}; for (const x of retiring) byKind[x.kind] = (byKind[x.kind] || 0) + 1
+  return { inventory_run: String(run), jobs_off, retiring, summary: { jobs_off: jobs_off.length, retiring: retiring.length, retiring_by_kind: byKind, kept } }
+}
+
+// The rolled-back rehearsal test (supabase/tests): switch, check, refuse a second switch, roll back, prove the state is back, raise the marker.
+export function sqlTest(manifest, name) {
+  const m = JSON.stringify({ inventory_run: manifest.inventory_run, jobs_off: manifest.jobs_off, retiring: manifest.retiring })
+  if (m.includes('$m$')) throw new Error('manifest holds the dollar-quote tag')
+  return `-- Guards: UNTETHER-01 phase 5 (Untether-Cutover, s2197; COORD-S1 release 243 §1): the switch and the rollback to the recorded prior state,
+-- both directions, on the live state, rolled back. Generated by scripts/untether/cutover-manifest.mjs --sql-test from inventory run ${manifest.inventory_run}
+-- (${manifest.summary.retiring} objects to mark retiring, ${manifest.summary.jobs_off} jobs to switch off). Object names only.
+do $test$
+declare m jsonb := $m$${m}$m$::jsonb; s0 jsonb; s1 jsonb; s2 jsonb; r jsonb; b jsonb; v_new int; v_live int;
+begin
+  s0 := security.untether_cutover_state_v1();
+  if (s0 ->> 'live_switch') is not null then raise exception 's2197: a switch is already live'; end if;
+  -- what the switch must mark: named objects with no row, or a row that is still active
+  select count(*) into v_new from jsonb_array_elements(m -> 'retiring') e
+   where not exists (select 1 from pipeline.component_register c where c.kind = e ->> 'kind' and c.name = e ->> 'name' and c.status in ('retiring', 'retired'));
+  select count(*) into v_live from jsonb_array_elements(m -> 'jobs_off') e join cron.job j on j.jobname = e ->> 'name' and j.active;
+  -- direction 1: the switch
+  r := security.untether_cutover_switch_v1(m, 's2197 rehearsal (rolled back)', 'S1-Build');
+  if (r ->> 'register_marked')::int <> v_new then raise exception 's2197: marked % of % expected', r ->> 'register_marked', v_new; end if;
+  if (r ->> 'jobs_switched_off')::int <> v_live then raise exception 's2197: switched off % of % expected', r ->> 'jobs_switched_off', v_live; end if;
+  s1 := security.untether_cutover_state_v1();
+  if (s1 ->> 'cron_active')::int <> (s0 ->> 'cron_active')::int - v_live then raise exception 's2197: active cron % after, % before, % off', s1 ->> 'cron_active', s0 ->> 'cron_active', v_live; end if;
+  if (s1 ->> 'cron_active')::int > (s0 ->> 'cron_active')::int then raise exception 's2197: active cron rose'; end if;
+  if exists (select 1 from jsonb_array_elements(m -> 'retiring') e left join pipeline.component_register c on c.kind = e ->> 'kind' and c.name = e ->> 'name'
+             where c.status is distinct from 'retiring' and c.status is distinct from 'retired') then raise exception 's2197: a named object is not retiring after the switch'; end if;
+  if exists (select 1 from jsonb_array_elements(m -> 'retiring') e join pipeline.consumer_api_baseline g on g.kind = e ->> 'kind' and split_part(g.name, '(', 1) = e ->> 'name') then
+    raise exception 's2197: a G3 object is in the manifest'; end if;
+  -- the fence: a second switch is refused while the first is live
+  begin
+    perform security.untether_cutover_switch_v1(m, 's2197 second switch', 'S1-Build');
+    raise exception 's2197: a second switch was not refused';
+  exception when others then
+    if sqlerrm not like 'UNTETHER_CUTOVER_FENCE%' then raise; end if;
+  end;
+  -- direction 2: the rollback to the recorded prior state
+  b := security.untether_cutover_rollback_v1((r ->> 'cutover')::bigint, 's2197 rehearsal rollback (rolled back)', 'S1-Build');
+  s2 := security.untether_cutover_state_v1();
+  if s2 ->> 'register_md5' <> s0 ->> 'register_md5' then raise exception 's2197: the register is not back to its prior state'; end if;
+  if s2 ->> 'cron_md5' <> s0 ->> 'cron_md5' then raise exception 's2197: the scheduled jobs are not back to their prior state'; end if;
+  if (s2 ->> 'live_switch') is not null then raise exception 's2197: a switch is still live after the rollback'; end if;
+  raise exception 'CF-DBTEST-PASSED s2197: switch marked % (named %, already retiring %), jobs off % of %, cron % -> % -> %; rollback restored %, unregistered %, jobs on %; register and cron fingerprints equal before and after',
+    r ->> 'register_marked', r ->> 'retiring_named', r ->> 'register_already_retiring', r ->> 'jobs_switched_off', r ->> 'jobs_named',
+    s0 ->> 'cron_active', s1 ->> 'cron_active', s2 ->> 'cron_active', b ->> 'register_restored', b ->> 'register_unregistered', b ->> 'jobs_switched_on';
+end
+$test$;
+`
+}
+
+async function main(argv) {
+  const a = {}; for (let i = 0; i < argv.length; i++) { const k = argv[i]; if (k.startsWith('--')) a[k.slice(2)] = argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[++i] : true }
+  if (!a.inventory || !a.run) { console.error('usage: --inventory INVENTORY.csv --run <inventory run id> [--out manifest.json] [--sql-test <file>]'); return 2 }
+  const rows = parseCsv(fs.readFileSync(a.inventory, 'utf8'))
+  if (!rows.length) throw new Error('the inventory is empty or unreadable (fail closed)')
+  const m = buildManifest(rows, a.run)
+  if (a.out) fs.writeFileSync(a.out, JSON.stringify(m, null, 1) + '\n')
+  if (a['sql-test']) fs.writeFileSync(a['sql-test'], sqlTest(m))
+  console.log(JSON.stringify(m.summary))
+  return 0
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] || '').href) main(process.argv.slice(2)).then((code) => process.exit(code))

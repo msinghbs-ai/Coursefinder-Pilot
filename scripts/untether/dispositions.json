@@ -1560,6 +1560,38 @@
       "module": "UniFinder",
       "reason": "UniFinder setting (keep list)",
       "evidence": "live pipeline.platform_toolset_settings 26 Dec 2026 15:40 AEDT (toolset pipeline); read by security.unifinder_run_v1(); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.untether_cutover_switch_v1(jsonb,text,text)",
+      "class": "CORE",
+      "module": "Platform",
+      "reason": "Untether cutover route",
+      "evidence": "created by s2197 (Untether-Cutover, UNTETHER-01 phase 5); the cutover's switch, rollback and read (COORD-S1 release 243 §1)"
+    },
+    {
+      "kind": "function",
+      "object": "security.untether_cutover_rollback_v1(bigint,text,text)",
+      "class": "CORE",
+      "module": "Platform",
+      "reason": "Untether cutover route",
+      "evidence": "created by s2197 (Untether-Cutover, UNTETHER-01 phase 5); the cutover's switch, rollback and read (COORD-S1 release 243 §1)"
+    },
+    {
+      "kind": "function",
+      "object": "security.untether_cutover_state_v1()",
+      "class": "CORE",
+      "module": "Platform",
+      "reason": "Untether cutover route",
+      "evidence": "created by s2197 (Untether-Cutover, UNTETHER-01 phase 5); the cutover's switch, rollback and read (COORD-S1 release 243 §1)"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.untether_cutovers",
+      "class": "CORE",
+      "module": "Platform",
+      "reason": "Untether cutover route",
+      "evidence": "created by s2197 (Untether-Cutover, UNTETHER-01 phase 5); the cutover's switch, rollback and read (COORD-S1 release 243 §1)"
     }
   ]
 }

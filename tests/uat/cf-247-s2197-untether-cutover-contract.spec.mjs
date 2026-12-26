@@ -1,0 +1,82 @@
+// Guards: UNTETHER-01 phase 5 (Untether-Cutover, s2197; Platform Admin approval 19 Dec 2026 20:15, V743-UNTETHER-PROGRAMME.md section 6;
+// COORD-S1 release 243 §1, §2 and §5): the switch is fenced and compare-and-set, records every prior state, and rolls back only what it set;
+// the migration switches nothing on and holds no catalogue value; the manifest never marks a kept, used, overloaded-kept, G3 or on-demand object.
+import { test, expect } from '@playwright/test'
+import fs from 'node:fs'
+import { buildManifest, parseCsv, sqlTest } from '../../scripts/untether/cutover-manifest.mjs'
+import { literalCounts } from '../../scripts/untether-inventory.mjs'
+
+const MIG = 'supabase/migrations/20261217229000_cf247_s2197_untether_cutover.sql'
+const sql = fs.readFileSync(MIG, 'utf8')
+const body = sql.replace(/--[^\n]*/g, '')
+
+test('the migration creates the routes only: nothing switched, nothing dropped, no catalogue value, housekeeping lines', () => {
+  expect(sql).toMatch(/^-- Replaces: nothing$/m); expect(sql).toMatch(/^-- Retires: nothing$/m)
+  expect(sql).toMatch(/comment on table pipeline\.untether_cutovers is/)
+  expect(body).not.toMatch(/\b(drop|truncate)\b/i)
+  // no call of the switch at apply time: only definitions
+  expect(body.replace(/\$function\$[\s\S]*?\$function\$/g, '')).not.toMatch(/untether_cutover_switch_v1\s*\(\s*'/)
+  expect(body.replace(/\$function\$[\s\S]*?\$function\$/g, '')).not.toMatch(/cron\.(alter_job|schedule|unschedule)/)
+  expect(literalCounts(body)).toEqual({})
+  for (const f of ['security.untether_cutover_switch_v1(jsonb, text, text)', 'security.untether_cutover_rollback_v1(bigint, text, text)', 'security.untether_cutover_state_v1()']) {
+    expect(sql).toContain(`revoke all on function ${f} from public, anon, authenticated;`)
+    expect(sql).toContain(`grant execute on function ${f} to service_role;`)
+  }
+  expect(sql).toContain("security.pipeline_num_v1('hygiene.retire_after_days', 14)")
+})
+
+test('the switch is fenced, compare-and-set, G3-safe and records the prior state; the rollback restores only what it set', () => {
+  expect(body).toMatch(/UNTETHER_CUTOVER_FENCE: a switch is already live/)
+  expect(body).toMatch(/lock table pipeline\.untether_cutovers in exclusive mode/)
+  expect(body).toMatch(/UNTETHER_CUTOVER_G3/); expect(body).toMatch(/pipeline\.consumer_api_baseline/)
+  expect(body).toMatch(/is not in the state the manifest expects/)
+  expect(body).toMatch(/active cron rose/)
+  expect(body).toMatch(/'row', case when v_found then jsonb_build_object\('status', v_row\.status, 'replaced_by', v_row\.replaced_by, 'retire_after', v_row\.retire_after, 'note', v_row\.note\)/)
+  expect(body).toMatch(/changed since the switch/); expect(body).toMatch(/was switched on since the switch/)
+  // the switch only ever switches jobs off; only the rollback switches on, and only what was on before
+  const sw = sql.slice(sql.indexOf('function security.untether_cutover_switch_v1'), sql.indexOf('function security.untether_cutover_rollback_v1'))
+  expect(sw).not.toMatch(/active := true/)
+})
+
+const row = (o) => ({ kind: 'function', object: 'security.x_v1()', class: 'RETIRE', rule: 'unused', holds: '', register_status: '', callers: '0', last_call: '', ...o })
+
+test('the manifest marks RETIRE and CONFIG-SOURCE only, never what is kept, used, held, G3, on-demand or a kept overload', () => {
+  const rows = [
+    row({ object: 'security.gone_v1()' }),
+    row({ object: 'security.kept_v1()', class: 'CORE' }),
+    row({ object: 'security.ondemand_tool_v1()', class: 'UNPLACED', rule: 'named-in-use', holds: 'named-in-use' }),
+    row({ object: 'security.over_v1(text)' }), row({ object: 'security.over_v1(text,text)', class: 'CORE' }),
+    row({ object: 'security.held_v1()', holds: 'config-source-edge-caller' }),
+    row({ object: 'security.g3dep_v1()', class: 'CONFIG-SOURCE', holds: 'g3-dependency' }),
+    row({ kind: 'edge_function', object: 'only-route', class: 'CONFIG-SOURCE', rule: 'literals', last_call: '9 calls, last 2026-12-26' }),
+    row({ kind: 'edge_function', object: 'unused-loader', class: 'CONFIG-SOURCE', rule: 'literals' }),
+    row({ object: 'security.done_v1()', register_status: 'retiring (2026-12-20)' }),
+    row({ kind: 'setting', object: 'pipeline.batch.gone', rule: 'used-by-retired' }),
+    row({ kind: 'setting', object: 'firecrawl.other' }),
+    row({ kind: 'job', object: 'legacy-on', class: 'RETIRE', holds: 'active-job' }),
+    row({ kind: 'job', object: 'core-on', class: 'CORE', holds: 'active-job' }),
+    row({ kind: 'spec', object: 'tests/uat/x.spec.mjs' }),
+  ]
+  const m = buildManifest(rows, '1')
+  const names = m.retiring.map((x) => `${x.kind}|${x.name}`)
+  expect(names).toEqual(['edge_function|unused-loader', 'function|security.gone_v1', 'job|legacy-on', 'setting|batch.gone'])
+  expect(m.jobs_off).toEqual([{ name: 'legacy-on', expect_active: true }])
+  for (const x of m.retiring) expect(x.replaced_by).toBeTruthy()
+  expect(m.summary.kept['CONFIG-SOURCE still called (only route; release 243 §5)']).toBe(1)
+  expect(m.summary.kept['an overload of the name is kept']).toBe(1)
+  expect(m.summary.kept['already retiring or retired']).toBe(1)
+})
+
+test('the rehearsal test runs both directions on the live state and is rolled back', () => {
+  const t = fs.readFileSync('supabase/tests/s2197_untether_cutover_rehearsal.sql', 'utf8')
+  expect(t).toMatch(/^-- Guards: UNTETHER-01 phase 5/)
+  expect(t).toContain("security.untether_cutover_switch_v1(m, 's2197 rehearsal (rolled back)', 'S1-Build')")
+  expect(t).toContain('security.untether_cutover_rollback_v1(')
+  expect(t).toMatch(/register_md5' <> s0 ->> 'register_md5'/); expect(t).toMatch(/cron_md5' <> s0 ->> 'cron_md5'/)
+  expect(t).toContain("raise exception 'CF-DBTEST-PASSED s2197")
+  expect(t).not.toMatch(/^\s*(begin|commit|rollback)\s*;/im)
+  // the embedded manifest is the generator's own output for its inventory run (no hand edits)
+  const m = JSON.parse(t.match(/\$m\$([\s\S]*?)\$m\$/)[1])
+  expect(sqlTest({ ...m, summary: { retiring: m.retiring.length, jobs_off: m.jobs_off.length } })).toBe(t)
+  expect(parseCsv('a,b\n"x,1","y ""q"""\n')).toEqual([{ a: 'x,1', b: 'y "q"' }])
+})
