@@ -23,6 +23,10 @@
 --   (L) every cohort receipt validated in one run writes one proof event at the end of the run, and the gate opens;
 --   (M) a sibling turning invalid in the same run keeps the gate shut: the one proof reads that run's outcomes and names the sibling;
 --   (T) the check-only proof timed on the largest fee list (rows and milliseconds reported against the 110 s limit).
+-- Part 4 (release 283 section 1): only a withdrawal by contract (fees.cohort_withdrawal_actions) leaves the cohort; (J) and (K) still hold:
+--   (N) an unverified row whose latest receipt is a re-verification blocks as held_row_unverified;
+--   (O) a basis-correction receipt with no after.status on a row that is not active blocks as held_row_<status>;
+--   (P) with the setting empty, even a genuine withdrawal keeps the row blocking (which actions count is the setting, not code).
 -- Each case is undone by its own raised marker; the whole run ends with CF-DBTEST-PASSED (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 set constraints pipeline.fee_schedule_gate_after_run immediate;  -- (A) to (I): each receipt stands for a whole run; (L) and (M) defer it again
@@ -271,6 +275,51 @@ begin
        or exists (select 1 from jsonb_array_elements(r->'withdrawn_not_shown') w where w->>'fee_id' = fid::text) then
       raise exception 's2205 (K): a restored row was not back in the cohort and judged: %', r; end if;
     v_e := v_e || ' | (K) restored row judged ' || (select b->>'reason' from jsonb_array_elements(r->'blocking') b where b->>'fee_id' = fid::text limit 1);
+    raise exception 's2205-undo';
+  exception when others then if sqlerrm <> 's2205-undo' then raise; end if;
+  end;
+
+  -- (N) part 4 (release 283 section 1): an unverified row whose latest receipt is a re-verification (after unverified) blocks as held_row_unverified
+  begin
+    delete from search.enrichment_source_gates where source_id = src and projection_code = 'courses' and domain_code = 'provider_current_tuition';  -- test only
+    insert into pipeline.admin_control_events (area, action, target, detail)  -- test only: stands for a re-verification that held the row
+    values ('fees', 'fee_identity_reverify', fid::text, jsonb_build_object('row_id', fid, 'table', 'catalogue.course_fees', 'after', jsonb_build_object('status', 'unverified'),
+                                                                          'reason', 's2205 test'));
+    update catalogue.course_fees set status = 'unverified' where id = fid;  -- test only
+    r := security.fee_schedule_prepublication_proof_v1(src, null, 's2205 test', true);
+    if r->>'outcome' is distinct from 'held' or not exists (select 1 from jsonb_array_elements(r->'blocking') b where b->>'fee_id' = fid::text and b->>'reason' = 'held_row_unverified')
+       or exists (select 1 from jsonb_array_elements(r->'withdrawn_not_shown') w where w->>'fee_id' = fid::text)
+       or exists (select 1 from search.enrichment_source_gates g where g.source_id = src and g.projection_code = 'courses' and g.domain_code = 'provider_current_tuition') then
+      raise exception 's2205 (N): an unverified row after a re-verification did not block as held_row_unverified: %', r; end if;
+    raise exception 's2205-undo';
+  exception when others then if sqlerrm <> 's2205-undo' then raise; end if;
+  end;
+
+  -- (O) part 4: a basis-correction receipt with no after.status on a row that is not active blocks as held_row_<status>
+  begin
+    delete from search.enrichment_source_gates where source_id = src and projection_code = 'courses' and domain_code = 'provider_current_tuition';  -- test only
+    insert into pipeline.admin_control_events (area, action, target, detail)  -- test only: stands for a basis correction (no after.status)
+    values ('fees', 'fee_short_course_basis_correct', fid::text, jsonb_build_object('row_id', fid, 'table', 'catalogue.course_fees', 'reason', 's2205 test'));
+    update catalogue.course_fees set status = 'inactive' where id = fid;  -- test only
+    r := security.fee_schedule_prepublication_proof_v1(src, null, 's2205 test', false);
+    if r->>'outcome' is distinct from 'held' or not exists (select 1 from jsonb_array_elements(r->'blocking') b where b->>'fee_id' = fid::text and b->>'reason' = 'held_row_inactive')
+       or exists (select 1 from jsonb_array_elements(r->'withdrawn_not_shown') w where w->>'fee_id' = fid::text) then
+      raise exception 's2205 (O): a basis correction with no after.status did not block: %', r; end if;
+    raise exception 's2205-undo';
+  exception when others then if sqlerrm <> 's2205-undo' then raise; end if;
+  end;
+
+  -- (P) part 4: which actions withdraw is the setting: with fees.cohort_withdrawal_actions empty, even a genuine withdrawal keeps the row blocking
+  begin
+    delete from search.enrichment_source_gates where source_id = src and projection_code = 'courses' and domain_code = 'provider_current_tuition';  -- test only
+    update pipeline.platform_toolset_settings set value = '[]'::jsonb where toolset_key = 'pipeline' and key = 'fees.cohort_withdrawal_actions';  -- test only
+    insert into pipeline.admin_control_events (area, action, target, detail)  -- test only: stands for a withdrawal of the row
+    values ('fees', 'value_withdraw', fid::text, jsonb_build_object('row_id', fid, 'table', 'catalogue.course_fees', 'after', jsonb_build_object('status', 'inactive'),
+                                                                   'reason', 's2205 test'));
+    update catalogue.course_fees set status = 'inactive' where id = fid;  -- test only
+    r := security.fee_schedule_prepublication_proof_v1(src, null, 's2205 test', false);
+    if r->>'outcome' is distinct from 'held' or not exists (select 1 from jsonb_array_elements(r->'blocking') b where b->>'fee_id' = fid::text and b->>'reason' = 'held_row_inactive') then
+      raise exception 's2205 (P): with no withdrawal action set, a withdrawn row left the cohort: %', r; end if;
     raise exception 's2205-undo';
   exception when others then if sqlerrm <> 's2205-undo' then raise; end if;
   end;
