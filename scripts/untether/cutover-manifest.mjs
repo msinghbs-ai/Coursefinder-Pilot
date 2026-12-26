@@ -13,12 +13,14 @@
 //
 // Usage: node scripts/untether/cutover-manifest.mjs --inventory INVENTORY.csv --run <inventory run id> [--out manifest.json] [--sql-test <file>]
 import fs from 'node:fs'
+import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const KEPT = new Set(['CORE', 'CONSUMER', 'ADMIN-READ', 'REGISTER'])
 const KINDS = new Set(['function', 'table', 'view', 'edge_function', 'job', 'setting'])
 // release 250 §2: the code-caller rule; a manifest names it, and the switch route refuses one that does not
-export const CODE_CALLER_RULE = 'code-caller-v1'
+// release 253 §3 (S1-Acceptance 18:44): v2 adds scripts/ as a caller root and scheduled jobs by name (scriptJobCallers below)
+export const CODE_CALLER_RULE = 'code-caller-v2'
 const BLOCKING_HOLDS = ['code-caller', 'config-source-edge-caller', 'g3-dependency', 'named-object-held', 'named-in-use', 'kept-caller', 'active-job-caller', 'f7']
 
 export function parseCsv(text) {
@@ -33,10 +35,49 @@ export function parseCsv(text) {
   return body.filter((r) => r.length === head.length).map((r) => Object.fromEntries(head.map((h, i) => [h, r[i]])))
 }
 
+// release 253 §3: the files read for callers the inventory does not see: scripts/ (not a caller root of the inventory) and, for scheduled jobs
+// (which the inventory never matches by name), every code root. The untether machinery itself names objects as its subject, not as a caller,
+// so scripts/untether/ and scripts/untether-*.mjs are not read. Fail closed: an empty read of scripts/ or of the workflows stops the build.
+export const CALLER_ROOTS = ['scripts', '.github/workflows', 'src', 'cloudflare']
+const CALLER_EXT = /\.(m?js|cjs|ts|tsx|jsx|sh|py|sql|ya?ml)$/
+const SELF = /^scripts\/(untether\/|untether-[^/]*\.mjs$)/
+export function readCallerFiles(root = process.cwd()) {
+  const out = []
+  const walk = (dir) => {
+    let ents = []; try { ents = fs.readdirSync(path.join(root, dir), { withFileTypes: true }) } catch { return }
+    for (const e of ents) {
+      const r = `${dir}/${e.name}`
+      if (e.isDirectory()) { if (e.name !== 'node_modules') walk(r); continue }
+      if (CALLER_EXT.test(e.name) && !SELF.test(r)) out.push({ file: r, text: fs.readFileSync(path.join(root, r), 'utf8') })
+    }
+  }
+  for (const d of CALLER_ROOTS) walk(d)
+  for (const d of ['scripts/', '.github/workflows/']) if (!out.some((f) => f.file.startsWith(d))) throw new Error(`the caller read of ${d} is empty (fail closed; COORD-S1 release 253 §3)`)
+  return out.sort((a, b) => a.file.localeCompare(b.file))
+}
+// The name a code file would use: a function, table or view by its bare name (as the inventory matches it), a setting by its full key,
+// an edge function and a job by their own names. Matched whole: no letter, digit, underscore or hyphen on either side.
+const callerName = (x) => ['function', 'table', 'view'].includes(x.kind) ? x.name.replace(/^.*\./, '') : x.name
+const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+export function scriptJobCallers(entries, files) {
+  if (!Array.isArray(files)) throw new Error('no caller files were read (fail closed; COORD-S1 release 253 §3)')
+  const held = new Map()
+  for (const x of entries) {
+    const n = callerName(x)
+    if (!n) continue
+    // the inventory already reads src/, cloudflare/ and the workflows for everything but jobs; scripts/ is new for every kind
+    const scope = (x.kind === 'job' ? files : files.filter((f) => f.file.startsWith('scripts/'))).filter((f) => !SELF.test(f.file))
+    const rx = new RegExp(`(?<![A-Za-z0-9_-])${esc(n)}(?![A-Za-z0-9_-])`)
+    const hit = scope.filter((f) => rx.test(f.text)).map((f) => f.file)
+    if (hit.length) held.set(`${x.kind}|${x.name}`, hit)
+  }
+  return held
+}
+
 const registerName = (r) => r.kind === 'function' ? r.object.replace(/\(.*$/, '') : r.kind === 'setting' ? r.object.replace(/^pipeline\./, '') : r.object
 const used = (r) => (Number(r.callers) || 0) > 0 || (Number(r.ui_refs) || 0) > 0 || (Number(r.code_callers) || 0) > 0 || Boolean(r.last_call)
 
-export function buildManifest(rows, run = '') {
+export function buildManifest(rows, run = '', callerFiles = readCallerFiles()) {  // release 253 §3: by default the callers of this head
   // fail closed: an inventory generated before the code-caller rule has no code_callers column (release 250 §2)
   if (!rows.length || rows.some((r) => r.code_callers === undefined)) throw new Error(`the inventory was not generated with the code-caller rule (${CODE_CALLER_RULE}); regenerate it (fail closed)`)
   const kept = {}; const keep = (why) => { kept[why] = (kept[why] || 0) + 1 }
@@ -60,9 +101,14 @@ export function buildManifest(rows, run = '') {
     if (out.has(key)) continue
     out.set(key, { kind: r.kind, name, replaced_by: r.class === 'CONFIG-SOURCE' ? 'UNTETHER-01 CORE: configuration through the C4/C5 routes (gate B)' : `UNTETHER-01 CORE (inventory rule: ${r.rule})` })
   }
+  // release 253 §3: anything a script names, or a job any code file names, is kept, off both lists
+  const scriptHeld = scriptJobCallers([...out.values(), ...jobs_off.map((j) => ({ kind: 'job', name: j.name }))], callerFiles)
+  for (const k of scriptHeld.keys()) { if (out.delete(k)) keep('hold script-or-job-caller') }
+  const jobsOff = jobs_off.filter((j) => { const h = scriptHeld.has(`job|${j.name}`); if (h) keep('job kept on: a code file names it'); return !h })
+  const script_job_callers = Object.fromEntries([...scriptHeld].sort(([a], [b]) => a.localeCompare(b)))
   const retiring = [...out.values()].sort((a, b) => (a.kind + a.name).localeCompare(b.kind + b.name))
   const byKind = {}; for (const x of retiring) byKind[x.kind] = (byKind[x.kind] || 0) + 1
-  return { inventory_run: String(run), code_caller_rule: CODE_CALLER_RULE, jobs_off, retiring, summary: { jobs_off: jobs_off.length, retiring: retiring.length, retiring_by_kind: byKind, kept } }
+  return { inventory_run: String(run), code_caller_rule: CODE_CALLER_RULE, jobs_off: jobsOff, retiring, script_job_callers, summary: { jobs_off: jobsOff.length, retiring: retiring.length, retiring_by_kind: byKind, kept } }
 }
 
 // The rolled-back rehearsal test (supabase/tests): switch, check, refuse a second switch, roll back, prove the state is back, raise the marker.
@@ -120,7 +166,7 @@ async function main(argv) {
   if (!a.inventory || !a.run) { console.error('usage: --inventory INVENTORY.csv --run <inventory run id> [--out manifest.json] [--sql-test <file>]'); return 2 }
   const rows = parseCsv(fs.readFileSync(a.inventory, 'utf8'))
   if (!rows.length) throw new Error('the inventory is empty or unreadable (fail closed)')
-  const m = buildManifest(rows, a.run)
+  const m = buildManifest(rows, a.run, readCallerFiles(a.repo || process.cwd()))
   if (a.out) fs.writeFileSync(a.out, JSON.stringify(m, null, 1) + '\n')
   if (a['sql-test']) fs.writeFileSync(a['sql-test'], sqlTest(m))
   console.log(JSON.stringify(m.summary))
