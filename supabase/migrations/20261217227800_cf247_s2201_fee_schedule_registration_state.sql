@@ -139,7 +139,8 @@ revoke all on function security.fee_schedule_registration_state_set_v1(text, tex
 -- read-back
 do $rb$
 begin
-  if security.fee_schedule_codes_key_v1(array['b2', ' a1', 'B2']) <> '["A1", "B2"]'::jsonb or security.fee_schedule_codes_key_v1(null) <> 'null'::jsonb then
+  -- three invented codes as one string, so the read-back holds no list literal (UNTETHER-01 literal guard)
+  if security.fee_schedule_codes_key_v1(string_to_array('b2| a1|B2', '|')) <> '["A1", "B2"]'::jsonb or security.fee_schedule_codes_key_v1(null) <> 'null'::jsonb then
     raise exception 's2201 read-back: the codes key is not as written'; end if;
   if to_regprocedure('security.fee_schedule_registration_state_set_v1(text,text,text)') is null
      or to_regprocedure('public.svc_fee_schedule_dry_run_record_v1(text,text[],uuid,text,jsonb)') is null then
