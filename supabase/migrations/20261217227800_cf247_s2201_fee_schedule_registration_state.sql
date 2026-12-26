@@ -9,7 +9,8 @@
 --     register_source (the only route that stores a preview) refuses a list that is not active.
 --   * security.fee_schedule_registration_state_set_v1(schedule, state, reason) (Platform Admin or the service; reason required): held -> active,
 --     held -> retired and active -> retired only; retired is final; anything else is refused INVALID_INPUT. held -> active is refused unless a dry
---     run is on record for the registration's present codes, made at or after the registration last changed (updated_at), with rows parsed. One
+--     run is on record for the registration's present codes and for the same file (release 255 §1: its sha-256 is the newest stored copy of the
+--     registered address, so a newer stored file needs a new dry run), made at or after the registration last changed (updated_at), with rows parsed. One
 --     admin_control_events row (area fee_schedules, action fee_schedule_state: before, after, reason, the dry-run record it rests on, reverse).
 --   * Retiring takes no live fee off and deletes no row; a retired registration's codes no longer block security.fee_schedule_register_v2 (that
 --     check already ignores retired), so a list is narrowed by retiring it and registering again, held, with the codes that passed. No codes edit.
@@ -49,8 +50,8 @@ begin
   if reg.schedule_key is null then raise exception 'INVALID_INPUT: no such fee list registration' using errcode = '22023'; end if;
   if reg.state = 'retired' then raise exception 'INVALID_INPUT: the registration is retired' using errcode = '22023'; end if;
   if coalesce(p_sha256, '') !~ '^[0-9a-f]{64}$' then raise exception 'INVALID_INPUT: the sha-256 of the bytes read is required' using errcode = '22023'; end if;
-  if p_evidence is not null and not exists (select 1 from pipeline.evidence_artifacts e where e.id = p_evidence and e.content_hash = p_sha256) then
-    raise exception 'INVALID_INPUT: the stored copy does not hold those bytes' using errcode = '22023'; end if;
+  if p_evidence is not null and not exists (select 1 from pipeline.evidence_artifacts e where e.id = p_evidence and e.content_hash = p_sha256 and e.source_url = reg.url) then
+    raise exception 'INVALID_INPUT: the stored copy is not those bytes of the registered address' using errcode = '22023'; end if;
   if jsonb_typeof(p_result) is distinct from 'object' or jsonb_typeof(p_result->'parsed_rows') is distinct from 'number' then
     raise exception 'INVALID_INPUT: the dry run result names no rows parsed' using errcode = '22023'; end if;
   v_parsed := (p_result->>'parsed_rows')::numeric::integer;
@@ -59,7 +60,8 @@ begin
   values ('fee_schedules', 'fee_schedule_dry_run', p_schedule,
           jsonb_build_object('schedule', p_schedule, 'codes_read', v_codes, 'registration_codes', v_reg_codes, 'codes_match', v_codes = v_reg_codes,
                              'evidence_id', p_evidence, 'sha256', p_sha256, 'parsed_rows', v_parsed,
-                             'rejected_rows', p_result->'rejected_rows', 'parked', p_result->'parked', 'preview', p_result->'preview', 'worker', p_result->'worker',
+                             'rejected_rows', p_result->'rejected_rows', 'parked', p_result->'parked', 'preview', p_result->'preview', 'conflicts', p_result->'conflicts',
+                             'worker', p_result->'worker',
                              'registration_state', reg.state, 'registration_updated_at', reg.updated_at, 'change_ref', 'CF-247 s2201 FeeSchedule-RegistrationState'),
           auth.uid())
   returning id into v_id;
@@ -85,7 +87,7 @@ language plpgsql
 security definer
 set search_path to ''
 as $function$
-declare reg pipeline.fee_schedule_registrations; v_dry record; v_after text;
+declare reg pipeline.fee_schedule_registrations; v_dry record; v_after text; v_file text;
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' and coalesce(security.current_role_rank(), 0) < 6 then  -- fixed: role rule
     raise exception 'Platform Admin or the service required' using errcode = '42501';
@@ -99,16 +101,22 @@ begin
   if reg.state = p_state then raise exception 'INVALID_INPUT: the registration is already %', p_state using errcode = '22023'; end if;
   -- what is left: held -> active, held -> retired, active -> retired
   if p_state = 'active' then
-    -- a dry run on record for the present codes, made at or after the registration last changed, with rows parsed
+    -- release 255 §1: the same file: the newest stored copy of the registered address
+    select e.content_hash into v_file from pipeline.evidence_artifacts e
+     where e.source_url = reg.url and e.storage_path is not null and e.content_hash ~ '^[0-9a-f]{64}$'
+     order by coalesce(e.captured_at, e.created_at) desc, e.created_at desc limit 1;
+    if v_file is null then raise exception 'INVALID_INPUT: no stored copy of the registered address' using errcode = '22023'; end if;
+    -- a dry run on record for the present codes and that file, made at or after the registration last changed, with rows parsed
     select e.id, e.created_at, e.detail into v_dry
       from pipeline.admin_control_events e
      where e.area = 'fee_schedules' and e.action = 'fee_schedule_dry_run' and e.target = p_schedule
        and e.created_at >= reg.updated_at
        and e.detail->'codes_read' = security.fee_schedule_codes_key_v1(reg.codes)
+       and e.detail->>'sha256' = v_file
        and coalesce((e.detail->>'parsed_rows')::integer, 0) > 0
      order by e.created_at desc, e.id desc limit 1;
     if v_dry.id is null then
-      raise exception 'INVALID_INPUT: no dry run is on record for the present codes since the registration last changed; run fee-schedule-etl mode dry_run first' using errcode = '22023';
+      raise exception 'INVALID_INPUT: no dry run is on record for the present codes and the newest stored copy since the registration last changed; run fee-schedule-etl mode dry_run first' using errcode = '22023';
     end if;
   end if;
   update pipeline.fee_schedule_registrations r set state = p_state, updated_at = now(), reason = left(btrim(p_reason), 500)
@@ -125,7 +133,7 @@ begin
           auth.uid());
   return jsonb_build_object('ok', true, 'schedule', p_schedule, 'before', reg.state, 'after', v_after, 'dry_run_event', v_dry.id);
 end $function$;
-comment on function security.fee_schedule_registration_state_set_v1(text, text, text) is 'CF-247 s2201 FeeSchedule-RegistrationState: held -> active (only with a dry run on record for the present codes since the last change), held -> retired, active -> retired; retired is final. Platform Admin or the service, with a reason; logged with its reverse. Takes no fee off and deletes no row; activates nothing by itself.';
+comment on function security.fee_schedule_registration_state_set_v1(text, text, text) is 'CF-247 s2201 FeeSchedule-RegistrationState: held -> active (only with a dry run on record for the present codes and the newest stored copy of the address since the last change), held -> retired, active -> retired; retired is final. Platform Admin or the service, with a reason; logged with its reverse. Takes no fee off and deletes no row; activates nothing by itself.';
 revoke all on function security.fee_schedule_registration_state_set_v1(text, text, text) from public, anon, authenticated;
 
 -- read-back

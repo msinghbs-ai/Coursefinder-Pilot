@@ -1,4 +1,4 @@
-// Guards: CF-247 s2201 FeeSchedule-RegistrationState (COORD-S1 release 254 §1; name approved by COORD-S1 under the Platform Admin's 26 Dec item 2): one logged route moves a fee list registration held -> active (only on a recorded dry run of its present codes since its last change), held -> retired or active -> retired; retired is final; it takes no fee off, deletes no row and activates nothing by itself; fee-schedule-etl mode dry_run records its result.
+// Guards: CF-247 s2201 FeeSchedule-RegistrationState (COORD-S1 release 254 §1; name approved by COORD-S1 under the Platform Admin's 26 Dec item 2): one logged route moves a fee list registration held -> active (only on a recorded dry run of its present codes and the newest stored copy since its last change), held -> retired or active -> retired; retired is final; it takes no fee off, deletes no row and activates nothing by itself; fee-schedule-etl mode dry_run records its result.
 // Source contract on the migration and the edge function (no database). The rolled-back database proof is supabase/tests/s2201_fee_schedule_registration_state.sql.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
@@ -33,6 +33,8 @@ test('held -> active needs a recorded dry run of the present codes, since the la
   expect(route).toContain("e.area = 'fee_schedules' and e.action = 'fee_schedule_dry_run' and e.target = p_schedule")
   expect(route).toContain('and e.created_at >= reg.updated_at')
   expect(route).toContain("and e.detail->'codes_read' = security.fee_schedule_codes_key_v1(reg.codes)")
+  expect(route).toContain("and e.detail->>'sha256' = v_file")  // release 255 §1: the same file, the newest stored copy of the address
+  expect(route).toContain("where e.source_url = reg.url and e.storage_path is not null")
   expect(route).toContain("and coalesce((e.detail->>'parsed_rows')::integer, 0) > 0")
   expect(route).not.toMatch(/p_reason\s*(~|like|similar)|position\([^)]*p_reason|regexp_[a-z]+\(\s*p_reason/i)  // the reason is never searched (a request id typed into it is not read)
 })

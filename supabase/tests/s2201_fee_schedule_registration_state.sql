@@ -1,7 +1,8 @@
 -- CF-247 s2201 FeeSchedule-RegistrationState (COORD-S1 release 254 §1), rolled back. No university, address, code or amount is written here: the
--- registrations used are live held ones, taken by query; the dry-run bytes are an invented sha-256; every change is rolled back.
+-- registrations used are live held ones, taken by query; the dry runs name the newest stored copy of the address; every change is rolled back.
 --   (1) refused: a blank reason, state held, an unknown state, held -> active with no dry run;
---   (2) a dry run of other codes, or one made before the registration last changed, does not count; one of the present codes does: held -> active;
+--   (2) a dry run of other codes, of another file, or made before the registration last changed, does not count; one of the present codes and the
+--       newest stored copy does: held -> active;
 --   (3) active -> held refused; active -> retired; retired -> anything refused (retired is final);
 --   (4) held -> retired directly on a second registration;
 --   (5) retiring leaves every live fee row of the provider unchanged and deletes no registration;
@@ -10,7 +11,7 @@
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
-declare r1 pipeline.fee_schedule_registrations; r2 pipeline.fee_schedule_registrations; v_prov uuid; v_sha text := repeat('ab', 32);
+declare r1 pipeline.fee_schedule_registrations; r2 pipeline.fee_schedule_registrations; v_prov uuid; v_sha text; v_other text := repeat('ab', 32);
         v_res jsonb; v_err text; v_fees_before text; v_fees_after text; v_regs_before int; v_n int; v_sub text[];
   function_refuses text;
 begin
@@ -18,6 +19,9 @@ begin
   select * into r1 from pipeline.fee_schedule_registrations where state = 'held' and cardinality(codes) >= 2 order by schedule_key limit 1;
   select * into r2 from pipeline.fee_schedule_registrations where state = 'held' and schedule_key <> r1.schedule_key order by schedule_key limit 1;
   if r1.schedule_key is null or r2.schedule_key is null then raise exception 's2201: two held registrations are needed to test with'; end if;
+  select e.content_hash into v_sha from pipeline.evidence_artifacts e where e.source_url = r1.url and e.storage_path is not null and e.content_hash ~ '^[0-9a-f]{64}$'
+   order by coalesce(e.captured_at, e.created_at) desc, e.created_at desc limit 1;
+  if v_sha is null then raise exception 's2201: the registration to test with has no stored copy'; end if;
   select distinct r.provider_id into v_prov from catalogue.provider_registrations r
    where lower(r.registration_scheme) = 'cricos' and upper(btrim(r.registration_code)) = r1.provider_cricos limit 1;
   select md5(coalesce(string_agg(f.id::text || f.status || f.amount::text, ',' order by f.id), '')) into v_fees_before from catalogue.course_fees f
@@ -42,6 +46,11 @@ begin
   begin perform security.fee_schedule_registration_state_set_v1(r1.schedule_key, 'active', 's2201 rolled-back test'); v_err := null;
   exception when others then v_err := sqlerrm; end;
   if v_err is null then raise exception 's2201 (2): a dry run of other codes switched the list on'; end if;
+  -- another file, the present codes
+  perform security.fee_schedule_dry_run_record_v1(r1.schedule_key, r1.codes, null, v_other, '{"parsed_rows": 2}');
+  begin perform security.fee_schedule_registration_state_set_v1(r1.schedule_key, 'active', 's2201 rolled-back test'); v_err := null;
+  exception when others then v_err := sqlerrm; end;
+  if v_err is null then raise exception 's2201 (2): a dry run of another file switched the list on'; end if;
   perform security.fee_schedule_dry_run_record_v1(r1.schedule_key, r1.codes, null, v_sha, '{"parsed_rows": 2}');
   update pipeline.fee_schedule_registrations set updated_at = now() + interval '1 second' where schedule_key = r1.schedule_key;  -- a later change
   begin perform security.fee_schedule_registration_state_set_v1(r1.schedule_key, 'active', 's2201 rolled-back test'); v_err := null;

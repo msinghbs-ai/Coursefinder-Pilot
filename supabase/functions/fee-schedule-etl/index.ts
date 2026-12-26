@@ -741,7 +741,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       // is switched on (security.fee_schedule_registration_state_set_v1) only after a dry run of its present codes
       const { data: dryRunRecord, error: dryRunErr } = await c.rpc("svc_fee_schedule_dry_run_record_v1", { p_schedule: t(body.schedule),
         p_codes: only ? [...only].sort() : null, p_evidence: capture?.evidence_id ?? null, p_sha256: retainedOnly ? capture?.content_hash ?? null : sha,
-        p_result: { parsed_rows: parsed.rows.length, rejected_rows: parsed.rejected.length, parked: parked.length, preview, worker: VERSION } });
+        p_result: { parsed_rows: parsed.rows.length, rejected_rows: parsed.rejected.length, parked: parked.length, preview, conflicts: preview?.conflicts ?? null, worker: VERSION } });
       return j({ ok: true, mode, schedule: t(body.schedule), label: sc.label, held: !!sc.held, url: sc.url,
         dry_run_record: dryRunErr ? { recorded: false, error: dryRunErr.message } : dryRunRecord,
         sha256: retainedOnly ? capture?.content_hash : sha, year_context: yearContext, amount_header: sc.amountHeader ? amountHeader : undefined, bytes: b.length, numPages: d.numPages,
