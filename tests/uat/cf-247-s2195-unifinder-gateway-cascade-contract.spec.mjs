@@ -113,6 +113,11 @@ test('no model in code: the list is read from the governed route at deploy; the 
   // s2197: no read_only flag (its role cannot execute security functions); the query is a plain select and a failed read is named with its status
   expect(DEPLOY).not.toContain('read_only: true')
   expect(DEPLOY).toContain('UniFinder route read: HTTP $code')
+  // s2198 (release 239 §4): a failed read prints only the numeric status and a fixed reason word, never response text
+  expect(DEPLOY).toContain('UniFinder route read: HTTP $code route_read_failed"')
+  expect(DEPLOY).not.toMatch(/head -c \d+ "\$RUNNER_TEMP\/r\.json"/)
+  expect(DEPLOY).toContain('case "$code" in \'\'|*[!0-9]*) code=000 ;; esac')
+  expect((DEPLOY.match(/database\/query/g) || []).length).toBe(1)
   expect(DEPLOY).toContain('${UNIFINDER_MODELS:+--var "UNIFINDER_MODELS:$UNIFINDER_MODELS"}')
   expect(WRANGLER).not.toContain('UNIFINDER_MODELS')
   expect(WRANGLER).toContain('"DAILY_CAP_USD": "5"')
