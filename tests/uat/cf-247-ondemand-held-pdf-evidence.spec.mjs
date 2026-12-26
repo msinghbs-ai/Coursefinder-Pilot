@@ -1,4 +1,4 @@
-// Guards: release 257 §2 and s2201. A held fee list's on-demand dry run must bind the exact PDF read to its preview without applying fees.
+// Guards: releases 257 §2 and 264 §2, s2201 and s2209. A held fee list's on-demand dry run must bind the exact PDF read to its preview without applying fees.
 import { test } from '@playwright/test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -15,7 +15,7 @@ const url = 'https://provider.invalid/fees.pdf'
 const evidence = '00000000-0000-4000-8000-000000000017'
 const registration = { provider_cricos: '00000A', fee_year: 2027, basis: 'annual', label: 'Fixture', url, codes: ['000001A'], held: true }
 
-async function preview(refused) {
+async function preview(refused, reusedPath = null) {
   const pdf = Buffer.from('%PDF-1.7\n' + (refused ? 'fallback' : 'direct') + '\n%%EOF')
   const sha = createHash('sha256').update(pdf).digest('hex')
   const uploads = [], captures = [], records = [], reads = [], unexpected = []
@@ -38,6 +38,7 @@ async function preview(refused) {
         case 'svc_fee_schedule_preview': return { data: { conflicts: [], bound: args.p_rows.length } }
         case 'svc_fee_schedule_capture_v1':
           captures.push(structuredClone(args))
+          if (reusedPath) return { data: { evidence_id: evidence, new: false, storage_path: reusedPath } }
           return { data: { evidence_id: evidence, new: true } }
         case 'svc_fee_schedule_dry_run_record_v1':
           records.push(structuredClone(args))
@@ -86,8 +87,20 @@ async function preview(refused) {
   assert.equal(captures[0].p_sha256, sha)
   assert.equal(captures[0].p_mime, 'application/pdf')
   assert.equal(captures[0].p_schedule, 'fixture')
+  if (reusedPath) {
+    assert.notEqual(captures[0].p_storage_path, reusedPath, 'The upload and the older evidence must have distinct paths')
+    const identity = ref => [ref.evidence_id, ref.new, ref.storage_path]
+    assert.deepEqual(
+      [identity(body.dry_run_evidence), identity(records[0].p_result.store)],
+      [[evidence, false, reusedPath], [evidence, false, reusedPath]],
+      'The reply and saved preview must both name the object belonging to the reused evidence ID'
+    )
+  }
   assert.deepEqual(uploads, [{ bucket: 'evidence', path: captures[0].p_storage_path, bytes: pdf }])
 }
 
 test('a held PDF dry run records the direct response as evidence without another read', async () => preview(false))
 test('after a direct 403 the held dry run records the fallback PDF, never the refusal body', async () => preview(true))
+test('a dry run reusing identical bytes cites the existing evidence path in both the reply and the saved preview', async () => {
+  await preview(false, 'fixture/older-copy.pdf')
+})
