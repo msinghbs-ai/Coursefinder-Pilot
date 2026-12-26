@@ -12,6 +12,7 @@
 //   - s2000/s2005/s2007/s2012/s2021: the year, the fee word and the period are proved by the table's own heading; the audience by that heading or the
 //     document's opening; a heading naming another audience or year fails closed; an amount header declared by the registration picks its own table;
 //   - s2013/s2017/s2020: a listed-code schedule reads only the proven table block; codes not printed exactly once there, or on a contradicting row, are held;
+//   - s2207: the table's heading printed again with only clean data rows between carries the same table on (codes still counted across it);
 //   - s2061: a split-block list is read block by block; year and audience come from the document's opening.
 // No imports beyond ./contract.ts: the same module runs in the container (Deno) and in the specs (Node).
 import { canonicalJson, sha256Hex, type KeySpec } from "./op-contract.ts";
@@ -235,22 +236,38 @@ export function yearContext(R: FeeRules, rows: string[], sc: { fee_year: number;
   return { context: `${audienceLine}\n${table}`, start: headingStart };
 }
 
+/**
+ * CF-247 s2207 FeeSchedule-RepeatedHeading (COORD-S1 release 261 §1; the same rule as fee-schedule-etl's repeatedHeadingJoin): a heading printed again
+ * word for word is the same table carried on only when every line between two prints is a data line that names no other audience or year; any other
+ * text between them refuses the read as before. The later prints, or null when they cannot join.
+ */
+export function repeatedHeadingJoin(rows: string[], hits: number[], width: number, isData: (line: string) => boolean, bad: (line: string) => boolean): number[] | null {
+  for (let k = 0; k + 1 < hits.length; k++) {
+    if (hits[k + 1] < hits[k] + width) return null;  // overlapping prints are no repetition
+    if (!rows.slice(hits[k] + width, hits[k + 1]).every((line) => isData(line) && !bad(line))) return null;
+  }
+  return hits.slice(1);
+}
 /** A listed-code schedule reads only the proven table block (scheduleTableScope). */
 export function tableScope(R: FeeRules, rows: string[], context: string | null, sc: { codes?: string[]; fee_year: number; fee_period?: string }) {
   const fail = (hold: string) => ({ hold, rows: [] as string[], from: -1, excluded: [] as string[], contradicted: [] as string[], header: [] as string[], table: "" });
   if (!context || !sc.codes?.length) return fail("scope");
   const lines = context.split("\n"), year = String(sc.fee_year);
-  let at = -1, width = 0;
+  const otherYear = (t: string) => yearsIn(t).some((y) => y !== year);
+  const bad = (t: string) => R.otherAudience.some((p) => p.test(t)) || otherYear(t);
+  let at = -1, width = 0, repeats: number[] = [];
   for (let w = Math.min(3, lines.length); w >= 1 && at < 0; w--) {
     const want = lines.slice(lines.length - w).join("\n").trim();
     const hits: number[] = [];
     for (let i = 0; i + w <= rows.length; i++) if (rows.slice(i, i + w).join("\n").trim() === want) hits.push(i);
-    if (hits.length > 1) return fail("heading_not_unique");
+    if (hits.length > 1) {  // s2207: the same table carried on under its heading printed again; anything else between is refused as before
+      const joined = repeatedHeadingJoin(rows, hits, w, (t) => dataLine(R, t), bad);
+      if (!joined) return fail("heading_not_unique");
+      at = hits[0]; width = w; repeats = joined;
+    }
     if (hits.length === 1) { at = hits[0]; width = w; }
   }
   if (at < 0) return fail("heading_not_found");
-  const otherYear = (t: string) => yearsIn(t).some((y) => y !== year);
-  const bad = (t: string) => R.otherAudience.some((p) => p.test(t)) || otherYear(t);
   const first = rows.findIndex((r, i) => i >= at + width && dataLine(R, r));
   if (first < 0) return fail("no_rows");
   const header = rows.slice(at, first);
@@ -261,8 +278,12 @@ export function tableScope(R: FeeRules, rows: string[], context: string | null, 
   const period = periodRx(R, want);
   let end = first;
   const sameForm = (t: string) => !!period && period.test(t) && R.headFee.some((p) => p.test(t)) && yearsIn(t).includes(year);
-  while (end < rows.length && (dataLine(R, rows[end]) || !(R.tableEnd.some((p) => p.test(rows[end])) || bad(rows[end]) || sameForm(rows[end])))) end++;
-  const block = rows.slice(at, end);
+  while (end < rows.length) {
+    if (repeats.includes(end)) { end += width; continue; }  // s2207: the heading printed again inside the joined table
+    if (dataLine(R, rows[end]) || !(R.tableEnd.some((p) => p.test(rows[end])) || bad(rows[end]) || sameForm(rows[end]))) { end++; continue; }
+    break;
+  }
+  const block = rows.slice(at, end);  // each listed code is still counted across the joined blocks: printed more than once, it is held
   const counts = new Map<string, number>();
   for (const line of block) for (const c of codesIn(R, line)) counts.set(c, (counts.get(c) ?? 0) + 1);
   const contradicted = sc.codes.filter((c) => block.slice(first - at).some((line) => dataLine(R, line) && codesIn(R, line).includes(c) && bad(line)));

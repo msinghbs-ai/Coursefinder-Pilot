@@ -13,7 +13,7 @@ import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Fi
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.33";  // CF-247 s2202 FeeSchedule-RegistrationState (COORD-S1 release 257 §2): a dry run that read the address (direct or Firecrawl) stores the exact bytes it read as evidence (the capture path, svc_fee_schedule_capture_v1, once per sha-256; own site and robots.txt checked) and records that evidence id. CF-247 s2201 FeeSchedule-RegistrationState: mode dry_run records its result (svc_fee_schedule_dry_run_record_v1). CF-247 s2173 (COORD-S1 release 163 §2 and §4): a currency sign printed as its own cell is read with the amount beside it (currency-cells.ts); an apply whose bytes equal a readable stored copy of the registered address cites that copy and stores none (svc_fee_schedule_same_copy_v1). CF-247 s2061 Engine-FeeScheduleSplitBlock: a list whose year and international audience are printed once for the document (its title and audience lines) and whose courses are code-opened blocks with one configured fee line each is read through fees.schedule_block_* (split-block.ts). CF-247 s2042 Engine-FieldScopedFingerprint: the digest of the fee-schedule Acceptance Rules (fees.schedule_*, fees.period_patterns) is taken when the rules are read, carried on every verified row and compared by the verified apply, which holds the list if the rules changed since the read and writes the digest on each receipt. CF-247 s2031 Engine-FeeSchedulePreviewOverlay: mode preview_overlay reads the stored copy with request-scoped candidate rules and an optional candidate registration, writes nothing, and returns the rolled-back simulation of the existing proof path. CF-247 s2021 Engine-FeeScheduleFirstYearPeriod: a printed period outside the built-in units (first_year) is read through fees.period_patterns. CF-247 s2020: row provenance checks structural lines only, not other data rows. CF-247 s2017: a data row naming another audience or year holds its codes; the amount header is proved in the proven table only. CF-247 s2013: listed-code schedules read only the proven table block; literal code occurrences; heading windows never span data. CF-247 s2012: contiguous heading block; typed row provenance for scoped registrations. CF-247 s2010: a code-only multi-code cell is one row per code; a code printed elsewhere or a mixed cell is held. CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes
+const VERSION = "fee-schedule-etl-v0.9.34";  // CF-247 s2202 FeeSchedule-RegistrationState (COORD-S1 release 257 §2): a dry run that read the address (direct or Firecrawl) stores the exact bytes it read as evidence (the capture path, svc_fee_schedule_capture_v1, once per sha-256; own site and robots.txt checked) and records that evidence id. CF-247 s2201 FeeSchedule-RegistrationState: mode dry_run records its result (svc_fee_schedule_dry_run_record_v1). CF-247 s2173 (COORD-S1 release 163 §2 and §4): a currency sign printed as its own cell is read with the amount beside it (currency-cells.ts); an apply whose bytes equal a readable stored copy of the registered address cites that copy and stores none (svc_fee_schedule_same_copy_v1). CF-247 s2061 Engine-FeeScheduleSplitBlock: a list whose year and international audience are printed once for the document (its title and audience lines) and whose courses are code-opened blocks with one configured fee line each is read through fees.schedule_block_* (split-block.ts). CF-247 s2042 Engine-FieldScopedFingerprint: the digest of the fee-schedule Acceptance Rules (fees.schedule_*, fees.period_patterns) is taken when the rules are read, carried on every verified row and compared by the verified apply, which holds the list if the rules changed since the read and writes the digest on each receipt. CF-247 s2031 Engine-FeeSchedulePreviewOverlay: mode preview_overlay reads the stored copy with request-scoped candidate rules and an optional candidate registration, writes nothing, and returns the rolled-back simulation of the existing proof path. CF-247 s2021 Engine-FeeScheduleFirstYearPeriod: a printed period outside the built-in units (first_year) is read through fees.period_patterns. CF-247 s2020: row provenance checks structural lines only, not other data rows. CF-247 s2017: a data row naming another audience or year holds its codes; the amount header is proved in the proven table only. CF-247 s2013: listed-code schedules read only the proven table block; literal code occurrences; heading windows never span data. CF-247 s2012: contiguous heading block; typed row provenance for scoped registrations. CF-247 s2010: a code-only multi-code cell is one row per code; a code printed elsewhere or a mixed cell is held. CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes CF-247 s2207 FeeSchedule-RepeatedHeading (COORD-S1 release 261 §1): a table heading printed again word for word, with only clean data rows between the prints, carries the same table on (scheduleTableScope, tableBlockProvenance); any other text between them refuses as before; each listed code is counted across the joined blocks.
 // was v0.9.17 (v7.2 close item 3): a declared amount column header printed on the stored document goes with each row
 // was v0.9.16 (PR-B B1): hosts, English tables, amount cells, range and excluded titles are data, not code
 // v0.9.15 (header): s1801: route order from the reader rule fees.schedule_routes; s1819: Firecrawl runs wherever the order puts it; PR-A A5: fees kept as printed
@@ -315,6 +315,16 @@ function parseRows(rows: string[], rules: ReadRules) {
   if (conflict.size) held.push({ codes: [...conflict], reason: "MULTI_CODE_PRINTED_ELSEWHERE" });
   return { rows: out.filter((r) => !conflict.has(r.course_cricos)), rejected, held };
 }
+// CF-247 s2207 FeeSchedule-RepeatedHeading (COORD-S1 release 261 §1): a heading printed again word for word is the same table carried on (a page
+// break) only when every line between two prints is a data line that names no other audience or year. Any other text between them (another audience,
+// year, period or table, or anything else) refuses the read as before. Answers the later prints (each `width` lines), or null when they cannot join.
+export function repeatedHeadingJoin(rows: string[], hits: number[], width: number, isData: (line: string) => boolean, bad: (line: string) => boolean): number[] | null {
+  for (let k = 0; k + 1 < hits.length; k++) {
+    if (hits[k + 1] < hits[k] + width) return null;  // overlapping prints are no repetition
+    if (!rows.slice(hits[k] + width, hits[k + 1]).every((line) => isData(line) && !bad(line))) return null;
+  }
+  return hits.slice(1);
+}
 // CF-247 s2012 Engine-FeeScheduleScopedQualification (Platform Admin approval by name, 18 Dec 2026 09:00): typed row provenance. Every row read must sit
 // in the contiguous block of the one heading that proved the year: the heading is printed exactly once, each row follows it, and no line in between
 // names another audience (fees.schedule_other_audience_patterns) or prints another year. Anything else fails closed.
@@ -323,15 +333,22 @@ export function tableBlockProvenance(rows: string[], yearContext: string | null,
   if (!yearContext) return { ok: false, table: null, reason: "YEAR_CONTEXT_MISSING" };
   const lines = yearContext.split("\n");
   const year = String(feeYear), years = /\b20[0-9]{2}\b/g;
+  const dataRow = (line: string) => /\b\d{6}[0-9A-Z]\b|\$\s?\d/.test(line);
+  const badLine = (line: string) => otherAudience.some((p) => p.test(line)) || (line.match(years) ?? []).some((shown) => shown !== year);
   // the table heading is the last one to three lines of the proof (an audience line may come first)
-  let at = -1, width = 0;
+  let at = -1, width = 0, repeats: number[] = [];
   for (let w = Math.min(3, lines.length); w >= 1 && at < 0; w--) {
     const want = lines.slice(lines.length - w).join("\n").trim();
     const hits: number[] = [];
     for (let i = 0; i + w <= rows.length; i++) if (rows.slice(i, i + w).join("\n").trim() === want) hits.push(i);
-    if (hits.length > 1) return { ok: false, table: want, reason: "TABLE_HEADING_NOT_UNIQUE" };
+    if (hits.length > 1) {  // CF-247 s2207: printed again with only clean data rows between is the same table; anything else as before
+      const joined = repeatedHeadingJoin(rows, hits, w, dataRow, badLine);
+      if (!joined) return { ok: false, table: want, reason: "TABLE_HEADING_NOT_UNIQUE" };
+      at = hits[0]; width = w; repeats = joined;
+    }
     if (hits.length === 1) { at = hits[0]; width = w; }
   }
+  const reprint = (i: number) => repeats.some((h) => i >= h && i < h + width);
   if (at < 0) return { ok: false, table: null, reason: "TABLE_HEADING_NOT_FOUND" };
   const table = rows.slice(at, at + width).join("\n").trim();
   for (const raw of rowRaws) {
@@ -341,7 +358,7 @@ export function tableBlockProvenance(rows: string[], yearContext: string | null,
     if (idx[0] < at + width) return { ok: false, table, reason: "ROW_BEFORE_HEADING" };
     // CF-247 s2020 (PC-ACCEPT-1116): the boundary is checked on the structural lines between the heading and the row; other data rows (a code or an
     // amount, held or not by the selection) are never read as headings
-    const between = rows.slice(at + width, idx[0]).filter((line) => !/\b\d{6}[0-9A-Z]\b|\$\s?\d/.test(line)).join("\n");
+    const between = rows.slice(at + width, idx[0]).filter((line, k) => !reprint(at + width + k) && !/\b\d{6}[0-9A-Z]\b|\$\s?\d/.test(line)).join("\n");
     if (otherAudience.some((p) => p.test(between))) return { ok: false, table, reason: "OTHER_AUDIENCE_IN_BLOCK" };
     if ((between.match(years) ?? []).some((shown) => shown !== year)) return { ok: false, table, reason: "OTHER_YEAR_IN_BLOCK" };
   }
@@ -360,17 +377,21 @@ export function scheduleTableScope(rows: string[], yearContext: string | null, s
   const fail = (hold: string) => ({ hold, rows: [] as string[], excluded: [] as string[] });
   if (!yearContext || !sc.codes?.length) return fail("scope");
   const lines = yearContext.split("\n"), year = String(sc.fee_year);
-  let at = -1, width = 0;
+  const otherYear = (t: string) => (t.match(/\b20[0-9]{2}\b/g) ?? []).some((y) => y !== year);
+  const bad = (t: string) => otherAudience.some((p) => p.test(t)) || otherYear(t);
+  let at = -1, width = 0, repeats: number[] = [];
   for (let w = Math.min(3, lines.length); w >= 1 && at < 0; w--) {
     const want = lines.slice(lines.length - w).join("\n").trim();
     const hits: number[] = [];
     for (let i = 0; i + w <= rows.length; i++) if (rows.slice(i, i + w).join("\n").trim() === want) hits.push(i);
-    if (hits.length > 1) return fail("heading_not_unique");
+    if (hits.length > 1) {  // CF-247 s2207: the same table carried on under its heading printed again; anything else between is refused as before
+      const joined = repeatedHeadingJoin(rows, hits, w, (t) => SCOPE_DATA.test(t), bad);
+      if (!joined) return fail("heading_not_unique");
+      at = hits[0]; width = w; repeats = joined;
+    }
     if (hits.length === 1) { at = hits[0]; width = w; }
   }
   if (at < 0) return fail("heading_not_found");
-  const otherYear = (t: string) => (t.match(/\b20[0-9]{2}\b/g) ?? []).some((y) => y !== year);
-  const bad = (t: string) => otherAudience.some((p) => p.test(t)) || otherYear(t);
   const first = rows.findIndex((r, i) => i >= at + width && SCOPE_DATA.test(r));
   if (first < 0) return fail("no_rows");
   const header = rows.slice(at, first);
@@ -380,8 +401,12 @@ export function scheduleTableScope(rows: string[], yearContext: string | null, s
   let end = first;
   // CF-247 s2021: another heading of the same form (fee year, tuition or fee, and the registration's period wording) opens the next table
   const sameForm = (t: string) => !!period && period.test(t) && /\b(?:tuition|fees?)\b/i.test(t) && (t.match(/\b20[0-9]{2}\b/g) ?? []).includes(year);
-  while (end < rows.length && (SCOPE_DATA.test(rows[end]) || !(SCOPE_NEXT.test(rows[end]) || bad(rows[end]) || sameForm(rows[end])))) end++;
-  const block = rows.slice(at, end);
+  while (end < rows.length) {
+    if (repeats.includes(end)) { end += width; continue; }  // CF-247 s2207: the heading printed again inside the joined table
+    if (SCOPE_DATA.test(rows[end]) || !(SCOPE_NEXT.test(rows[end]) || bad(rows[end]) || sameForm(rows[end]))) { end++; continue; }
+    break;
+  }
+  const block = rows.slice(at, end);  // each listed code is still counted across the joined blocks: printed more than once, it is held
   const counts = new Map<string, number>();
   for (const line of block) for (const c of line.match(ANY_CODE) ?? []) counts.set(c, (counts.get(c) ?? 0) + 1);
   // CF-247 s2017 (PC-ACCEPT-1016): a data row that itself names another audience or another year contradicts the table; its codes are held

@@ -31,32 +31,32 @@ function read(lines) {
   return { scope, proof, rows: rows.map(r => [r.course_cricos, r.amount]) }
 }
 
-for (const [name, lines] of [['a single heading', [heading, a, b]], ['the heading repeated on page two', [heading, a, heading, b]]]) {
-  test(name + ' preserves both fees and the verbatim table proof', () => {
+test('a single heading, and the heading repeated on page two, preserve both fees and the verbatim table proof', () => {
+  for (const lines of [[heading, a, b], [heading, a, heading, b]]) {
     const { scope, proof, rows } = read(lines)
     expect(scope.hold).toBeNull()
     expect(rows).toEqual([['012345A', 13000], ['067890B', 14000]])
     expect(proof).toMatchObject({ ok: true, table: heading })
-  })
-}
+  }
+})
 
-for (const repeat of [a, a.replace('13,000', '15,000')]) {
-  test('keep the unique sibling but hold the code repeated at ' + repeat.split(' | ').at(-1), () => {
+test('keep the unique sibling but hold the code repeated at the same or a different price', () => {
+  for (const repeat of [a, a.replace('13,000', '15,000')]) {
     const { scope, proof, rows } = read([heading, a, heading, repeat, b])
     expect(scope.hold).toBeNull()
     expect(scope.excluded).toContain('012345A')
     expect(rows).toEqual([['067890B', 14000]])
     expect(proof).toMatchObject({ ok: true, table: heading })
-  })
-}
+  }
+})
 
-for (const boundary of ['Domestic students', '2028 tuition fees', 'Fees per year', 'Table 2']) {
-  test('a repeated heading cannot bridge ' + boundary, () => {
+test('a repeated heading cannot bridge another audience, year, period or table', () => {
+  for (const boundary of ['Domestic students', '2028 tuition fees', 'Fees per year', 'Table 2']) {
     const lines = [heading, a, boundary, heading, b]
     const { scope } = read(lines)
-    expect(scope.hold).toBeTruthy()
+    expect(scope.hold, boundary).toBeTruthy()
     const proof = reader.tableBlockProvenance(lines, heading, [a, b], list.fee_year, other)
-    expect(proof.ok).toBe(false)
-    expect(proof.reason).toBeTruthy()
-  })
-}
+    expect(proof.ok, boundary).toBe(false)
+    expect(proof.reason, boundary).toBeTruthy()
+  }
+})
