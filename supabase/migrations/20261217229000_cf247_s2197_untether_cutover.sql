@@ -33,7 +33,7 @@ revoke all on table pipeline.untether_cutovers from public, anon, authenticated;
 revoke all on sequence pipeline.untether_cutovers_id_seq from public, anon, authenticated;
 
 -- ---- the switch -------------------------------------------------------------------------------------------------------------------------
--- p_manifest: { "inventory_run": text, "jobs_off": [{"name": text, "expect_active": bool}],
+-- p_manifest: { "inventory_run": text, "code_caller_rule": "code-caller-v1", "jobs_off": [{"name": text, "expect_active": bool}],
 --               "retiring": [{"kind": text, "name": text, "replaced_by": text}] }
 create or replace function security.untether_cutover_switch_v1(p_manifest jsonb, p_reason text, p_by text)
 returns jsonb language plpgsql volatile security definer set search_path to ''
@@ -46,6 +46,11 @@ begin
   if coalesce(btrim(p_reason), '') = '' or coalesce(btrim(p_by), '') = '' then raise exception 'INVALID_INPUT: reason and actor are required'; end if;
   if jsonb_typeof(p_manifest -> 'jobs_off') is distinct from 'array' or jsonb_typeof(p_manifest -> 'retiring') is distinct from 'array' then
     raise exception 'INVALID_INPUT: the manifest needs the arrays jobs_off and retiring';
+  end if;
+  -- COORD-S1 release 250 §2: only a manifest generated after the code-caller rule (nothing a screen, a Worker, a workflow or a live edge
+  -- function calls is marked retiring) is accepted
+  if p_manifest ->> 'code_caller_rule' is distinct from 'code-caller-v1' then
+    raise exception 'INVALID_INPUT: the manifest was not generated with the code-caller rule (code-caller-v1); regenerate it';
   end if;
   -- the fence: one live switch at a time (serialised by the lock, refused while another switch is not rolled back)
   lock table pipeline.untether_cutovers in exclusive mode;
