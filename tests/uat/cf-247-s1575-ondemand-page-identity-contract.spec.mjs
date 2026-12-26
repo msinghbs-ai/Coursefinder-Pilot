@@ -24,7 +24,8 @@ test('the migration applies only on the expected live definitions and changes no
 
 test('the worker fetches only in-pattern pages and proves the course\'s own code', () => {
   expect(W).toContain('if (!fee && it.url && !it.in_pattern) { bump("held:url_outside_mapping"); continue }')
-  expect(W).toContain('const codes = readCricosCodes(raw, text, nx.mapping, Number(nx.cricos_window) || 400);')
+  // s2211 (Binding-SharedPageOwnCode, release 285 §1): the engine fee binding keeps the first code of each label (list: false) while the reader lists them all
+  expect(W).toContain('const codes = readCricosCodes(raw, text, nx.mapping, Number(nx.cricos_window) || 400, { list: false });')
   expect(W).toContain('page_code: code, page_url: String(it.url || ""), page_storage_path: pagePath,')
 })
 
