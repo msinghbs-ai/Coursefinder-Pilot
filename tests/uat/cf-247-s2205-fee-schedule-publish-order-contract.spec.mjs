@@ -2,6 +2,8 @@
 // Part 2 (COORD-S1 release 267 sections 1 and 2): the basis is compared by family and each row is judged by its latest receipt.
 // Part 3 (COORD-S1 release 278 sections 1 and 2, release 280 section 1): a withdrawn row that is not shown leaves the cohort, named; one proof per source per
 // validator run, at the end of the run's transaction, reading that run's outcomes.
+// Part 4 (COORD-S1 release 283 section 1): only a withdrawal by contract (setting fees.cohort_withdrawal_actions) leaves the cohort; any other receipt on a row
+// that is not active keeps blocking as held_row_<status>.
 // Source contract on the migrations (no database). The rolled-back database proof is supabase/tests/s2205_fee_schedule_publish_order.sql.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
@@ -132,4 +134,29 @@ test('part 3: withdrawn and not shown leaves the cohort, named; still active kee
   expect(dbt).toContain('set constraints pipeline.fee_schedule_gate_after_run immediate;')
   for (const k of ['s2205 (J)', 's2205 (K)', 's2205 (L)', 's2205 (M)', 's2205 (T)']) expect(dbt).toContain(k)
   expect(dbt).toContain('set constraints pipeline.fee_schedule_gate_after_run deferred;')
+})
+
+// Part 4 (COORD-S1 release 283 section 1): only a withdrawal by contract leaves the cohort; any other receipt on a row that is not active blocks.
+const sql4 = fs.readFileSync('supabase/migrations/20261217228030_cf247_s2205_fee_schedule_publish_order_part4.sql', 'utf8')
+const body4 = sql4.replace(/^--.*$/gm, '')
+const proof4 = body4.slice(body4.indexOf('create or replace function security.fee_schedule_prepublication_proof_v1('), body4.indexOf('$function$;', body4.indexOf('create or replace function security.fee_schedule_prepublication_proof_v1(')))
+
+test('part 4: a withdrawal by contract (a setting) leaves the cohort; any other receipt on a row that is not active blocks as held_row_<status>; housekeeping', () => {
+  expect(sql4).toMatch(/^-- Replaces: security\.fee_schedule_prepublication_proof_v1 body \(part 3, md5 290e074c; same signature\)$/m)
+  expect(sql4).toMatch(/^-- Retires: nothing$/m)
+  expect(body4).toMatch(/do \$pre\$[\s\S]*290e074ce50964b33476a855becf404e[\s\S]*end \$pre\$/)
+  expect(body4).toMatch(/do \$rb\$[\s\S]*1c92e4add6b3bc266114261881856a20[\s\S]*s2205 part 4 read-back/)
+  expect(body4).toContain("values ('pipeline', 'fees.cohort_withdrawal_actions', 'Fee lists: receipt actions that withdraw a row from a list''s cohort',")
+  expect(body4).toContain("'list', '[\"value_withdraw\"]'::jsonb, null, null, 'actions', 1118,")
+  expect(proof4).toContain("v_wd_actions := coalesce(security.pipeline_list_v1('fees.cohort_withdrawal_actions', '[]'::jsonb), '{}'::text[]);")
+  expect(proof4).toContain("when la.id is not null and la.action <> 'pilot_write_v1' and la.action = any (v_wd_actions)\n                    and coalesce(la.after_status, '') <> 'active' and f.status <> 'active' then 'withdrawn_not_shown'")
+  expect(proof4).toContain("when la.id is not null and la.action <> 'pilot_write_v1' and f.status <> 'active' then 'held_row_' || f.status")
+  expect(proof4.indexOf("then 'withdrawn_not_shown'")).toBeLessThan(proof4.indexOf("then 'held_row_' || f.status\n               when la.id"))
+  expect(proof4.indexOf("and f.status <> 'active' then 'held_row_' || f.status")).toBeLessThan(proof4.indexOf("then 'latest_receipt_withdrawal'"))
+  expect(proof4).not.toContain("la.action <> 'pilot_write_v1' and coalesce(la.after_status, '') <> 'active' and f.status <> 'active' then 'withdrawn_not_shown'")  // the part 3 defect is gone
+  expect(body4).not.toMatch(/create or replace function security\.(fee_schedule_gate_on_validation_tg_v1|fee_schedule_gate_after_run_tg_v1|fee_schedule_search_gate_open_v1|pilot_write_valid)/)
+  expect(body4).not.toMatch(/\bdelete\s+from\b|\bdrop\s+(function|table|trigger)\b|\btruncate\b|create\s+temp/i)
+  expect(body4).not.toMatch(/website_v2_|website_edge_|website_api_v2_|zoho_edge_|svc_website_settings_v1|\bapi\./)
+  expect(body4).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b\d{6}[A-Z]\b|https?:\/\/[a-z0-9-]+\./i)  // RULE 0 section 5
+  for (const k of ['s2205 (N)', 's2205 (O)', 's2205 (P)', 'held_row_unverified', 'fees.cohort_withdrawal_actions']) expect(dbt).toContain(k)
 })
