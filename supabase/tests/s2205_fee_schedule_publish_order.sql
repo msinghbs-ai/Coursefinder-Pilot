@@ -12,7 +12,7 @@
 -- Each case is undone by its own raised marker; the whole run ends with CF-DBTEST-PASSED (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
-declare c record; src uuid; v_courses uuid[]; v_rows uuid[]; v_sched text; v_basis text; x jsonb; rc bigint; crs uuid; fid uuid; sib uuid; r jsonb; v_n0 bigint; v_n1 bigint; v_gate text; v_e text := '';
+declare c record; src uuid; v_courses uuid[]; v_rows uuid[]; v_sched text; v_basis text; v_x jsonb; rc bigint; crs uuid; fid uuid; sib uuid; r jsonb; v_n0 bigint; v_n1 bigint; v_gate text; v_e text := '';
 begin
   if security.pilot_write_validator_md5_v1() <> '1c92e4add6b3bc266114261881856a20' then raise exception 's2205 (0): the validator md5 changed'; end if;
 
@@ -139,8 +139,8 @@ begin
       raise exception 's2205 (I): a relabelled row failed changed_after_receipt: %', r; end if;
     if not exists (select 1 from jsonb_array_elements(r->'blocking') b where b->>'fee_id' = fid::text and b->>'reason' = 'not_validated') then
       raise exception 's2205 (I): before the validator the relabelled row is not not_validated: %', r; end if;
-    for x in select * from jsonb_array_elements((security.fee_schedule_prepublication_proof_v1(src, null, 's2205 test', false))->'cohort') loop
-      perform security.pilot_write_validate_v1((x->>'receipt')::bigint);  -- the validator judges each new receipt; its trigger runs the proof
+    for v_x in select * from jsonb_array_elements((security.fee_schedule_prepublication_proof_v1(src, null, 's2205 test', false))->'cohort') loop
+      perform security.pilot_write_validate_v1((v_x->>'receipt')::bigint);  -- the validator judges each new receipt; its trigger runs the proof
     end loop;
     select g.gate_status into v_gate from search.enrichment_source_gates g where g.source_id = src and g.projection_code = 'courses' and g.domain_code = 'provider_current_tuition';
     if v_gate is distinct from 'approved' then
