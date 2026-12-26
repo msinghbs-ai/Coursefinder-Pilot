@@ -452,7 +452,7 @@ begin
   if security.pilot_write_validator_md5_v1() <> '1c92e4add6b3bc266114261881856a20' then raise exception 's2206 read-back: the validator md5 changed'; end if;
   if position('''fee_basis'',v_row_basis' in a) = 0 or position('fee_schedule_expected_basis_v1(v_reg)' in a) = 0 then
     raise exception 's2206 read-back: the writer does not store the registered basis'; end if;
-  if position('security.fee_basis_family_v1(f.basis) = security.fee_basis_family_v1(v_basis)' in b) = 0 then
+  if position('fee_basis_family_v1(f.basis) = security.fee_basis_family_v1(v_basis)' in b) = 0 then
     raise exception 's2206 read-back: the same-copy match is not by family'; end if;
   if security.fee_basis_family_v1('indicative_annual') is distinct from security.fee_basis_family_v1('annual') then
     raise exception 's2206 read-back: the family changed'; end if;
