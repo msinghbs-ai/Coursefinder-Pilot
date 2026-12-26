@@ -8,20 +8,23 @@
 -- Each case is undone by its own raised marker; the run ends with CF-DBTEST-PASSED (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
-declare fx record; r jsonb; v_n0 bigint; v_n1 bigint; v_list uuid; v_e text := '';
+declare c record; c_ev uuid; fx record; r jsonb; v_n0 bigint; v_n1 bigint; v_list uuid; v_e text := '';
 begin
   if security.pilot_write_validator_md5_v1() <> '1c92e4add6b3bc266114261881856a20' then raise exception 's2208 (0): the validator md5 changed'; end if;
   -- (D)
   if exists (select 1 from pipeline.fee_schedule_registrations where audience_companion is not null) then raise exception 's2208 (D): a companion is already set'; end if;
 
-  select rg.schedule_key, rg.fee_year, rg.url, rg.provider_cricos, e.id ev into fx
-    from pipeline.fee_schedule_registrations rg
-    join pipeline.evidence_artifacts e on e.valid_to is null and coalesce(e.storage_path, '') <> '' and e.content_hash ~ '^[0-9a-f]{64}$'
-                                       and e.source_url is distinct from rg.url
-                                       and split_part(split_part(e.source_url, '://', 2), '/', 1) = split_part(split_part(rg.url, '://', 2), '/', 1)
-   where rg.state = 'active' and public.svc_provider_url_own_v1(rg.provider_cricos, e.source_url)
-   order by rg.schedule_key, e.id limit 1;
-  if fx.schedule_key is null then raise exception 's2208: no registration with a held own-site copy of another page today (fixture)'; end if;
+  for c in select rg.schedule_key, rg.fee_year, rg.url, rg.provider_cricos from pipeline.fee_schedule_registrations rg
+             where rg.state = 'active' and rg.url ~ '^https://[^/]+/' order by rg.schedule_key loop
+    select e.id into c_ev from pipeline.evidence_artifacts e
+     where lower(e.source_url) like lower(substring(c.url from '^https://[^/]+/')) || '%' and e.source_url is distinct from c.url
+       and e.valid_to is null and coalesce(e.storage_path, '') <> '' and e.content_hash ~ '^[0-9a-f]{64}$'
+     order by e.id limit 1;
+    if c_ev is not null and public.svc_provider_url_own_v1(c.provider_cricos, (select e.source_url from pipeline.evidence_artifacts e where e.id = c_ev)) then
+      select c.schedule_key, c.fee_year, c.url, c.provider_cricos, c_ev ev into fx; exit;
+    end if;
+  end loop;
+  if c_ev is null then raise exception 's2208: no registration with a held own-site copy of another page today (fixture)'; end if;
   select e.id into v_list from pipeline.evidence_artifacts e where e.source_url = fx.url and e.valid_to is null and coalesce(e.storage_path, '') <> ''
      and e.content_hash ~ '^[0-9a-f]{64}$' order by e.captured_at desc limit 1;
 
