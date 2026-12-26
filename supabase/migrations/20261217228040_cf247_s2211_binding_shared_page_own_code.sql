@@ -11,7 +11,7 @@
 -- Release 285 §1 (27 Dec 2026): only a reading that lists every code printed under one label counts (fields_v1 output cricos_label_list = true, written
 -- by the reader from this release's ondemand.ts once the reader container carries it). An older reading kept only the first code of a label, so a page
 -- printing two codes looked like one; such a reading never passes here, and the page stays shared as before. The heading comes from the same signed
--- copy as the codes (the page row whose evidence is the copy that reading read), never from another read of the address.
+-- copy as the codes (that copy's own page_text_v1 level-1 headings, or the page row recorded for that copy), never from another read of the address.
 -- security.course_page_check_v1 is patched in place on its live body (read live 27 Dec 2026 09:2x, md5 ce873879): the printed-codes read also returns its
 -- copy and whether it lists every code of a label, one new evidence column (shared_own_code), one decision line before the shared-page refusal (pass,
 -- rule shared_address_own_code), and the column in the answer's checks. Same signature.
@@ -48,9 +48,17 @@ declare
        and not exists (select 1 from jsonb_array_elements(pp.printed_codes) x
                         where jsonb_typeof(x) is distinct from ''string'' or btrim(x #>> ''{}'') = ''''
                            or not coalesce(lower(btrim(x #>> ''{}'')) = any (k.own || k.cricos), false))
-       and exists (select 1 from pipeline.coverage_course_pages g
-                    where g.provider_id = t.provider_id and g.read_status = ''read'' and g.evidence_id = pp.printed_evidence
-                      and nullif(btrim(g.candidates->>''h1''), '''') is not null and security.course_title_key(g.candidates->>''h1'') = t.tk)) shared_own_code,
+       -- release 285 §1: the heading is the same signed copy''s own: its newest page_text_v1 read of the same bytes, whose level-1 headings are all
+       -- equal to the title (at least one), or else the page row recorded for that copy
+       and (coalesce((select bool_and(security.course_title_key(hd->>''text'') = t.tk) and count(*) > 0
+                        from (select ptx.output -> ''headings'' hs from pipeline.reader_job_results ptx join pipeline.evidence_artifacts pe on pe.id = ptx.evidence_id
+                               where ptx.evidence_id = pp.printed_evidence and ptx.route = ''page_text_v1'' and ptx.status = ''ok''
+                                 and ptx.evidence_sha256 = pe.content_hash and jsonb_typeof(ptx.output -> ''headings'') = ''array''
+                               order by ptx.recorded_at desc limit 1) ph, jsonb_array_elements(ph.hs) hd
+                       where hd->>''level'' = ''1'' and nullif(btrim(hd->>''text''), '''') is not null), false)
+            or exists (select 1 from pipeline.coverage_course_pages g
+                        where g.provider_id = t.provider_id and g.read_status = ''read'' and g.evidence_id = pp.printed_evidence
+                          and nullif(btrim(g.candidates->>''h1''), '''') is not null and security.course_title_key(g.candidates->>''h1'') = t.tk))) shared_own_code,
 ';
   a2 text := '        when ev.shared then array[''refuse'', ''shared_page'',';
   n2 text := '        -- CF-247 s2211 Binding-SharedPageOwnCode: shared only by its address, yet it prints exactly this course''s own code under a heading equal to its title
@@ -86,6 +94,7 @@ begin
   if position('when ev.shared then array[''refuse'', ''shared_page''' in d) < position('when ev.shared and ev.shared_own_code then' in d) then
     raise exception 's2211 read-back: the pass does not come before the shared-page refusal'; end if;
   if position('and pp.printed_label_list' in d) = 0 or position('g.evidence_id = pp.printed_evidence' in d) = 0
+     or position('where ptx.evidence_id = pp.printed_evidence and ptx.route = ''page_text_v1''' in d) = 0
      or position('z.ev_id printed_evidence, z.label_list printed_label_list' in d) = 0 then
     raise exception 's2211 read-back: the pass does not require a label-list reading and a heading from the same copy'; end if;
   if position('printed_own_code' in d) = 0 or position('exception_shared_page' in d) = 0 then raise exception 's2211 read-back: an earlier rule was lost'; end if;

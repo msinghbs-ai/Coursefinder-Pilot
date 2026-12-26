@@ -26,11 +26,14 @@ test('the new evidence: shared only by the address, exactly one printed code and
   expect(add).toContain('(sh.n_other < s.min_other')
   expect(add).toContain('and pp.printed_label_list')  // release 285 §1: an older reading kept one code per label and never counts
   expect(add).toContain("where g.provider_id = t.provider_id and g.read_status = 'read' and g.evidence_id = pp.printed_evidence")  // the same signed copy
+  expect(add).toContain("where ptx.evidence_id = pp.printed_evidence and ptx.route = 'page_text_v1' and ptx.status = 'ok'")
+  expect(add).toContain("and ptx.evidence_sha256 = pe.content_hash and jsonb_typeof(ptx.output -> 'headings') = 'array'")
+  expect(add).toContain("(select bool_and(security.course_title_key(hd->>'text') = t.tk) and count(*) > 0")
   expect(add).not.toContain('course_page_url_variants_v1')  // no other read of the address supplies the heading
   expect(add).toContain("(select count(distinct lower(btrim(x #>> '{}'))) from jsonb_array_elements(pp.printed_codes) x")
   expect(add).toContain("where jsonb_typeof(x) = 'string' and btrim(x #>> '{}') <> '') = 1")
   expect(add).toContain("or not coalesce(lower(btrim(x #>> '{}')) = any (k.own || k.cricos), false))")
-  expect(add).toContain("nullif(btrim(g.candidates->>'h1'), '') is not null and security.course_title_key(g.candidates->>'h1') = t.tk)) shared_own_code,")
+  expect(add).toContain("and nullif(btrim(g.candidates->>'h1'), '') is not null and security.course_title_key(g.candidates->>'h1') = t.tk))) shared_own_code,")
 })
 
 test('the decision: one pass line right before the shared-page refusal; the answer carries the evidence', () => {
