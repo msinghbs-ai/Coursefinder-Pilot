@@ -109,7 +109,8 @@ const LIT_RX = {
   host: /https?:\/\/[a-z0-9.-]+|[a-z0-9-]+\.(edu|ac|edu\.au|ac\.nz|ac\.uk)\b/gi,
   country_branch: /(iso_alpha2|country_code|country)\s*(===?|!==?|in)\s*\(?\s*['"][A-Z]{2}['"]/gi,
   institution_name: /['"`][^'"`\n]{0,60}(University|College|Institute|TAFE|Polytechnic|Academy)[^'"`\n]{0,60}['"`]/g,
-  course_code: /['"][0-9]{6}[A-Z]['"]/g,
+  // release 250 §1 (b): a CRICOS course code is six digits and a letter, or seven digits
+  course_code: /['"](?:[0-9]{6}[A-Z]|[0-9]{7})['"]/g,
   pattern: /\/[^/\n]{3,}\/[gimsuy]*\.(test|exec)\(|new RegExp\(/g,
   word_list: /\[\s*['"][^'"]*['"]\s*,\s*['"][^'"]*['"]\s*,\s*['"]/g,
   amount: /[^0-9a-z_][0-9]{3,}\.[0-9]{2}[^0-9]/g,
@@ -119,10 +120,30 @@ export const literalCounts = (text) => Object.fromEntries(Object.entries(LIT_RX)
 // Each literal found, as [kind, normalised literal] (COORD-S1 release 246 §1: the guard compares findings, not counts). The literal is
 // lower-cased for the case-insensitive kinds and stripped of the quote, bracket or boundary characters the kind's pattern takes with it.
 // Callers keep only a digest of it; the value itself is never written to a record or a log.
-export const literalMatches = (text) => Object.entries(LIT_RX).flatMap(([k, rx]) => [...String(text).matchAll(rx)].map((m) => {
-  const v = m[0].replace(/\s+/g, ' ').replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '')
+// COORD-S1 release 250 §1 (a): a word list's identity covers the whole list up to its closing bracket, and a `new RegExp(` finding covers its
+// whole argument up to the closing parenthesis, so changing any entry, adding one or changing the pattern is a new finding (the count is not
+// changed: a finding is still counted once, where it starts).
+const QUOTES = new Set(['"', "'", '`'])
+export function closingSpan(text, from, open, close) {
+  let depth = 0; let q = null
+  for (let i = from; i < text.length; i++) {
+    const c = text[i]
+    if (q) { if (c === '\\') i++; else if (c === q) q = null; continue }
+    if (QUOTES.has(c)) q = c
+    else if (c === open) depth++
+    else if (c === close && --depth === 0) return text.slice(from, i + 1)
+  }
+  return text.slice(from) // unclosed: the rest of the text is the finding
+}
+const findingText = (k, text, m) => {
+  if (k === 'word_list') return closingSpan(text, m.index, '[', ']')
+  if (k === 'pattern' && m[0] === 'new RegExp(') return 'new RegExp' + closingSpan(text, m.index + 'new RegExp'.length, '(', ')')
+  return m[0]
+}
+export const literalMatches = (text) => Object.entries(LIT_RX).flatMap(([k, rx]) => { const t = String(text); return [...t.matchAll(rx)].map((m) => {
+  const v = findingText(k, t, m).replace(/\s+/g, ' ').replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '')
   return [k, rx.flags.includes('i') ? v.toLowerCase() : v]
-}))
+}) })
 
 // A list file of document paths, one per line (the inventory workflow builds it from the admin repository: the on-demand mandate, the on-demand
 // pipeline guide and the lane mailboxes changed in the last 30 days). Fail closed: an empty list or a missing document stops the run.
@@ -152,6 +173,10 @@ export function buildInventory(snap, repo, rules, opts = {}) {
   const namedIn = new Map() // name -> first document naming it
   for (const d of opts.namedDocs || []) for (const m of String(d.text).matchAll(/[a-z][a-z0-9]*(?:[_-][a-z0-9]+)+/g)) if (!namedIn.has(m[0])) namedIn.set(m[0], d.file)
   const namedHit = (r) => r.kind === 'job' ? namedIn.get(r.name) : r.kind === 'edge_function' ? namedIn.get(r.name) : ['function', 'table', 'view'].includes(r.kind) ? namedIn.get(r.name) : undefined
+  // COORD-S1 release 250 §1 (c), QA #2580: a setting is named by its full key, dots included ("toolset.key" or "key"); a part of it names nothing
+  const namedKeys = new Map()
+  for (const d of opts.namedDocs || []) for (const m of String(d.text).matchAll(/[a-z][a-z0-9_]*(?:[.-][a-z0-9_]+)*/g)) if (!namedKeys.has(m[0])) namedKeys.set(m[0], d.file)
+  const namedSetting = (s) => namedKeys.get(`${s.toolset}.${s.key}`) || namedKeys.get(s.key)
 
   for (const f of snap.functions) for (const r of f.refs || []) add(r, `fn:${f.s}.${f.n}`)
   for (const j of snap.jobs) { for (const r of j.refs || []) add(r, `job:${j.n}${j.active ? '' : ' (paused)'}`); if (j.edge_fn) add(`edge:${j.edge_fn}`, `job:${j.n}${j.active ? '' : ' (paused)'}`) }
@@ -331,6 +356,9 @@ export function buildInventory(snap, repo, rules, opts = {}) {
     // ... and anything a deployed CONFIG-SOURCE edge function names stays until that edge is replaced
     if ((r.callers || []).some((c) => c.startsWith('edge:') && (byRef.get(c) || []).some((x) => x.cls === 'CONFIG-SOURCE'))) h.push('config-source-edge-caller')
     if (r.rule === 'named-in-use') h.push('named-in-use')
+    // release 250 §1 (c), QA #2580: a CONFIG-SOURCE object named in the on-demand documents keeps its class (its literals are still reported)
+    // but is held like a named RETIRE object, until a named replacement is registered
+    if (r.cls === 'CONFIG-SOURCE' && !r.reg?.replaced_by) { const doc = namedHit(r); if (doc) { r.namedDoc = doc; h.push('named-in-use') } }
     if (r.cls === 'RETIRE' && r.kept) h.push('kept-caller')
     if (r.cls === 'RETIRE' && (r.callers || []).some((c) => c.startsWith('job:') && !c.endsWith('(paused)') && jobRow.get(c.slice(4))?.cls !== 'RETIRE')) h.push('active-job-caller')
     r.holds = [...new Set(h)].sort()
@@ -341,14 +369,17 @@ export function buildInventory(snap, repo, rules, opts = {}) {
   const clsOfName = (n) => (byRef.get(n) || []).map((x) => x.cls)
   // release 53 §2.3: a hold carries to what names the object; such a row is eligible only when every object it names is
   const heldOf = (names) => [...new Set(names.flatMap((n) => byRef.get(n) || []).filter((x) => !x.eligible).map((x) => x.sig))]
-  const extra = (o) => { const held = heldOf(o.names || []); const holds = held.length ? ['named-object-held'] : []
-    return { lit: [], weak: [], litCounts: {}, callers: [], ui: [], specs: [], ...o, holds, heldNames: held, eligible: o.cls === 'RETIRE' && !held.length } }
+  const extra = (o) => { const held = heldOf(o.names || [])
+    // release 250 §1 (c): a setting named by its full key in the on-demand documents is held, whatever retires around it
+    const holds = [...(held.length ? ['named-object-held'] : []), ...(o.namedDoc && ['RETIRE', 'CONFIG-SOURCE'].includes(o.cls) ? ['named-in-use'] : [])]
+    return { lit: [], weak: [], litCounts: {}, callers: [], ui: [], specs: [], ...o, holds, heldNames: held, eligible: o.cls === 'RETIRE' && !holds.length } }
   for (const s of snap.settings || []) {
     const named = [...new Set([...(s.used_by || '').matchAll(ID)].map((m) => m[0]).filter((n) => known.has(n)))]
     const cs = named.flatMap(clsOfName)
     const retire = cs.length > 0 && cs.every((c) => c === 'RETIRE')
     const sd = dispositions.get(`setting|${s.toolset}.${s.key}`)
-    rows.push(extra({ names: named, kind: 'setting', schema: s.toolset, name: s.key, sig: `${s.toolset}.${s.key}`, key: `setting|${s.toolset}.${s.key}`,
+    const sDoc = namedSetting(s)
+    rows.push(extra({ names: named, namedDoc: sDoc, kind: 'setting', schema: s.toolset, name: s.key, sig: `${s.toolset}.${s.key}`, key: `setting|${s.toolset}.${s.key}`,
       ...(sd ? { cls: sd.class, rule: 'disposition', why: `${sd.reason} [evidence: ${sd.evidence}]`, module: sd.module || 'Platform' }
         : { cls: retire ? 'RETIRE' : 'CORE', rule: retire ? 'used-by-retired' : 'settings', why: retire ? `used only by RETIRE objects (${named.slice(0, 4).join(', ')})` : 'operational setting (G2)', module: 'Platform' }) }))
   }

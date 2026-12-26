@@ -1,4 +1,4 @@
-// Guards: UNTETHER-01 phase 7 literal guard in baseline mode compares finding identities, not counts (COORD-S1 release 246 §1; release 244 §2 (i); SS-Programme-Control P0 HOLD 26 Dec 2026 16:16).
+// Guards: UNTETHER-01 phase 7 literal guard in baseline mode compares finding identities, not counts (COORD-S1 release 246 §1; release 244 §2 (i); SS-Programme-Control P0 HOLD 26 Dec 2026 16:16). Whole word list and whole new RegExp( argument; seven-digit CRICOS codes (COORD-S1 release 250 §1 (a) and (b)).
 // Fixtures on invented files only (no repository read, no database, no live call). Each literal finding has an opaque identity, a digest of
 // file, kind and normalised literal; the runtime guard (literalsAgainst) and baseline-check (baselineOnlyFalls) both fail on any identity
 // the baseline does not hold, whatever the counts do, and a kind's count may still only fall. Three negative fixtures and one control.
@@ -64,4 +64,40 @@ test('identities are opaque digests and no literal value reaches the baseline', 
   // a baseline without identities fails closed
   const { ids, ...noIds } = base.literals
   expect(literalsAgainst(findings(BEFORE), { ...base, literals: noIds }).failures[0]).toMatch(/no finding identities/)
+})
+
+// COORD-S1 release 250 §1 (a) and (b), S1-Acceptance 17:35: the identity covers the whole word list and the whole `new RegExp(` argument,
+// and a seven-digit CRICOS code is a course code. Invented values only.
+const LISTS = [
+  `const words = ['alpha', 'beta', 'gamma', 'delta']`,
+  `const rx = new RegExp('^first[a-z]+$', 'i')`,
+].join('\n')
+
+test('control: an unchanged list and pattern pass both checks', () => {
+  const r = judge(LISTS, LISTS)
+  expect(r.runtime).toEqual([])
+  expect(r.baselineCheck).toEqual([])
+})
+
+for (const [what, after] of [
+  ['changing the third entry of a word list', LISTS.replace("'gamma'", "'omega'")],
+  ['adding a fifth entry to a word list', LISTS.replace("'delta']", "'delta', 'epsilon']")],
+  ['changing the pattern inside new RegExp(', LISTS.replace("'^first[a-z]+$'", "'^second[a-z]+$'")],
+  ['changing the flags argument of new RegExp(', LISTS.replace(", 'i')", ", 'g')")],
+]) {
+  test(`${what} is a new finding although the count is unchanged`, () => {
+    expect(findings(after).areas.edge_functions.files[0].kinds).toEqual(findings(LISTS).areas.edge_functions.files[0].kinds)
+    const r = judge(LISTS, after)
+    expect(r.runtime.filter((x) => / new finding [0-9a-f]{20}$/.test(x))).toHaveLength(1)
+    expect(r.baselineCheck.filter((x) => /^literals: added finding [0-9a-f]{20}$/.test(x))).toHaveLength(1)
+  })
+}
+
+test('a seven-digit CRICOS code is a course code, and a new one is a new finding', () => {
+  const before = `const code = "0000001"`
+  expect(findings(before).areas.edge_functions.files[0].kinds.course_code).toBe(1)
+  const r = judge(before, before.replace('0000001', '0000002'))
+  expect(r.runtime.some((x) => / new finding [0-9a-f]{20}$/.test(x))).toBe(true)
+  // six digits alone, or eight, are not a course code
+  expect(findings(`const a = "000001"; const b = "00000001"`)).toEqual(expect.objectContaining({ total: 0 }))
 })
