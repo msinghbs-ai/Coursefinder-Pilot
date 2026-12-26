@@ -1,0 +1,76 @@
+-- CF-247 s2211 Binding-SharedPageOwnCode (approved by the Platform Admin by name, 26 Dec 2026 about 08:00; COORD-S1 release 263 §2 as corrected by
+-- release 264 §1; order release 282 §3). Generic engine; no university, address, course code, title or pattern in this file.
+-- A course page whose address matches binding.shared_page_patterns was refused as a shared page even when the page is plainly the course's own: its
+-- newest signed read (fields_v1) prints exactly one course code, this course's own, under a heading (h1) equal to its title. Such a page is not a
+-- shared page, whatever the address pattern says. Kept as before:
+--   * a page shared because other courses are bound to it (binding.shared_page_min_other_courses or more) stays shared;
+--   * a page printing two codes stays shared (release 240 §3), even two codes of the same title or two of this course's own registrations;
+--   * a page with no readable heading, or a heading not equal to the course title (security.course_title_key), stays shared;
+--   * every check before the shared-page step (another provider, search or listing address, older handbook year, audience view) still refuses first.
+-- The 45 identity-exception lines already live are not changed (binding.identity_exceptions untouched).
+-- security.course_page_check_v1 is patched in place on its live body (read live 27 Dec 2026, md5 ce873879): one new evidence column (shared_own_code),
+-- one decision line before the shared-page refusal (pass, rule shared_address_own_code), and the column in the answer's checks. Same signature.
+-- Service only, as before. G3 untouched (the check is not a consumer object). Nothing dropped or deleted. No table, job or setting. No temporary objects.
+-- Spend: none.
+-- Replaces: security.course_page_check_v1 body (s2153 form, md5 ce873879; same signature)
+-- Retires: nothing
+-- Guards: tests/uat/cf-247-s2211-binding-shared-page-own-code-contract.spec.mjs; rolled-back database test supabase/tests/s2211_binding_shared_page_own_code.sql
+
+set local lock_timeout = '10s';  -- fixed: lock wait for the new definition
+
+do $pre$
+begin
+  if md5(pg_get_functiondef('security.course_page_check_v1(uuid,text,text,text)'::regprocedure)) <> 'ce873879647961a5005026f9ca369c85' then
+    raise exception 's2211 pre-check: the live course page check is not the body this replaces'; end if;
+end $pre$;
+
+-- The check is patched in place on its live definition (as s2153 did), so the body is not restated here; the md5 pre-check above pins it.
+do $m$
+declare
+  v_def text := pg_get_functiondef('security.course_page_check_v1(uuid,text,text,text)'::regprocedure);
+  v_new text;
+  a1 text := '      (exists (select 1 from s, jsonb_array_elements_text(s.sp) e where t.path ~* e) or sh.n_other >= s.min_other) shared,
+';
+  n1 text := '      -- CF-247 s2211 Binding-SharedPageOwnCode (Platform Admin approval by name, 26 Dec 2026; COORD-S1 release 263 §2 as corrected by release 264 §1):
+      -- a page shared only by its address (binding.shared_page_patterns; fewer other courses bound to it than binding.shared_page_min_other_courses)
+      -- whose newest signed read prints exactly one course code, this course''s own, under a heading (h1) equal to its title (security.course_title_key)
+      -- is not a shared page. A page printing two codes stays shared (release 240 §3), whoever''s they are.
+      (sh.n_other < s.min_other
+       and jsonb_typeof(pp.printed_codes) = ''array''
+       and (select count(distinct lower(btrim(x #>> ''{}''))) from jsonb_array_elements(pp.printed_codes) x
+             where jsonb_typeof(x) = ''string'' and btrim(x #>> ''{}'') <> '''') = 1
+       and not exists (select 1 from jsonb_array_elements(pp.printed_codes) x
+                        where jsonb_typeof(x) is distinct from ''string'' or btrim(x #>> ''{}'') = ''''
+                           or not coalesce(lower(btrim(x #>> ''{}'')) = any (k.own || k.cricos), false))
+       and exists (select 1 from pipeline.coverage_course_pages g
+                    where g.provider_id = t.provider_id and g.read_status = ''read''
+                      and (g.url = p_url or g.candidates->>''final_url'' = p_url
+                           or g.url = any ((select security.course_page_url_variants_v1(co.provider_id, p_url) from catalogue.courses co where co.id = p_course)::text[]))
+                      and nullif(btrim(g.candidates->>''h1''), '''') is not null and security.course_title_key(g.candidates->>''h1'') = t.tk)) shared_own_code,
+';
+  a2 text := '        when ev.shared then array[''refuse'', ''shared_page'',';
+  n2 text := '        -- CF-247 s2211 Binding-SharedPageOwnCode: shared only by its address, yet it prints exactly this course''s own code under a heading equal to its title
+        when ev.shared and ev.shared_own_code then array[''pass'', ''shared_address_own_code'', ''the address looks like a shared page, but the newest signed read prints exactly one course code, this course''''s own, under a heading equal to its title'']
+';
+  a3 text := '''printed_own'', v.printed_own, ''printed_codes''';
+  r3 text := '''printed_own'', v.printed_own, ''shared_own_code'', v.shared_own_code, ''printed_codes''';
+begin
+  if (length(v_def) - length(replace(v_def, a1, ''))) / length(a1) <> 1 or (length(v_def) - length(replace(v_def, a2, ''))) / length(a2) <> 1
+     or (length(v_def) - length(replace(v_def, a3, ''))) / length(a3) <> 1 then
+    raise exception 's2211: an anchor is not found exactly once in the live check'; end if;
+  v_new := replace(replace(replace(v_def, a1, a1 || n1), a2, n2 || a2), a3, r3);
+  execute v_new;
+end $m$;
+
+-- read-back
+do $rb$
+declare d text := pg_get_functiondef('security.course_page_check_v1(uuid,text,text,text)'::regprocedure);
+begin
+  if position('when ev.shared and ev.shared_own_code then array[''pass'', ''shared_address_own_code''' in d) = 0 then
+    raise exception 's2211 read-back: the shared-address own-code pass is missing'; end if;
+  if position('(sh.n_other < s.min_other' in d) = 0 or position('security.course_title_key(g.candidates->>''h1'') = t.tk' in d) = 0 then
+    raise exception 's2211 read-back: the pass is not limited to an address-only shared page with a heading equal to the title'; end if;
+  if position('when ev.shared then array[''refuse'', ''shared_page''' in d) < position('when ev.shared and ev.shared_own_code then' in d) then
+    raise exception 's2211 read-back: the pass does not come before the shared-page refusal'; end if;
+  if position('printed_own_code' in d) = 0 or position('exception_shared_page' in d) = 0 then raise exception 's2211 read-back: an earlier rule was lost'; end if;
+end $rb$;
