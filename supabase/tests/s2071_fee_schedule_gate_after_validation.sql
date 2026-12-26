@@ -2,6 +2,9 @@
 -- and queues only that receipt's course; a cannot_validate outcome opens nothing; a blocked gate stays blocked and nothing is queued; the helper re-reads
 -- the winning row; the validator md5 is unchanged. The source and receipt are fixtures (the source's live gate, opened by COORD at 16:12, is removed
 -- inside this transaction to stand for a first validated receipt). Ends with CF-DBTEST-PASSED.
+-- s2205 part 3: the proof for a source with no gate row runs at the end of the validator run (deferred trigger fee_schedule_gate_after_run); here
+-- each inserted outcome stands for a whole run, as before.
+set constraints pipeline.fee_schedule_gate_after_run immediate;
 do $t$
 declare src uuid := 'bd3ee459-a933-48f9-b5a7-d972c36ff6cf'; rc bigint; crs uuid; n0 int; n1 int; nid bigint;
 begin
