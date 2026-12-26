@@ -70,7 +70,7 @@ test('matrix restore contract (release 262 §2): whole after-row, changed rows r
   expect(mw).toContain("'before', v_before, 'after', v_after,")
   expect(mr).toContain("v_why := 'stale_receipt';")
   expect(mr).toContain("(e.detail->'after' ? 'id' and to_jsonb(er) is distinct from e.detail->'after')")
-  expect(mr).toContain("(to_jsonb(er) - v_cmp) is distinct from (e.detail->'before' - v_cmp)")
+  expect(mr).toContain("(to_jsonb(er) - v_cmp) is distinct from ((e.detail->'before') - v_cmp)")
   expect(mr).toContain("v_cmp text[] := array['status', 'status_reason', 'withdrawal_reason', 'updated_at'];")
   expect(mr).toContain("l.field in ('entry_matrix', 'entry_requirements', 'all')) then\n          v_why := 'locked';")
   expect(mr).toContain("status_reason = e.detail#>>'{before,status_reason}',")

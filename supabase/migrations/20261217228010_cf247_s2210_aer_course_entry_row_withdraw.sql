@@ -451,7 +451,7 @@ begin
         -- s2210 (release 262 §2 (b)): the row must equal the receipt's after-row in every column (source, value, reason); a receipt written before s2210
         -- holds the whole before-row and the after status only: every column but the status, its two reason fields and updated_at must equal the before-row
         elsif (e.detail->'after' ? 'id' and to_jsonb(er) is distinct from e.detail->'after')
-           or (not (e.detail->'after' ? 'id') and (er.status is distinct from v_status or (to_jsonb(er) - v_cmp) is distinct from (e.detail->'before' - v_cmp))) then
+           or (not (e.detail->'after' ? 'id') and (er.status is distinct from v_status or (to_jsonb(er) - v_cmp) is distinct from ((e.detail->'before') - v_cmp))) then
           v_why := 'row_changed_since_withdrawal';
         -- s2210 (release 262 §2 (c)): manual locks as the withdrawal checks them
         elsif exists (select from pipeline.manual_locks l where (l.entity = 'provider' and l.entity_id = er.provider_id or l.entity = 'course' and l.entity_id = er.course_id)
