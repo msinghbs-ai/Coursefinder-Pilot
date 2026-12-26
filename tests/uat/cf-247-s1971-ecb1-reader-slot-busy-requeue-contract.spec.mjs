@@ -29,7 +29,7 @@ test('ECB-1: a slot-busy dispatch goes back to the existing queue as a new job, 
 })
 
 test('ECB-1, the edge function: only a gateway 409 re-queues; only a confirmed re-queue is answered 200; an error, a refusal or the limit keeps a failure status; a failed settlement is a failure', () => {
-  expect(EDGE).toContain('const VERSION = "ondemand-reader-callback-v1.5.5";')  // s1977: v1.5.5 narrows the re-queue to the gateway's SLOT_BUSY (guard: s1977)
+  expect(EDGE).toMatch(/const VERSION = "ondemand-reader-callback-v1\.5\.([5-9]|[1-9]\d+)";/)  // s1977: v1.5.5 narrows the re-queue to the gateway's SLOT_BUSY (guard: s1977)
   expect(EDGE).toContain('if (r.status === 409) {')
   expect(EDGE).toContain('await c.rpc("svc_reader_job_slot_busy_v1", { p_job: g.job_id })')
   expect(EDGE).toContain('if (rq?.ok === true) return j({ ok: false, slot_busy: true, slot_busy_requeued: true, requeued: rq,')

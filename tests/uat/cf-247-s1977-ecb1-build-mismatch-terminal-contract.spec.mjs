@@ -7,7 +7,7 @@ const CB = fs.readFileSync('supabase/functions/ondemand-reader-callback/index.ts
 const FIX = fs.readFileSync('tests/fixtures/s1977/requeue-repin-sql-test.sql', 'utf8')
 
 test('the callback re-queues only SLOT_BUSY; BUILD_MISMATCH and other refusals are terminal, never answered 200', () => {
-  expect(CB).toContain('const VERSION = "ondemand-reader-callback-v1.5.5";')
+  expect(CB).toMatch(/const VERSION = "ondemand-reader-callback-v1\.5\.([5-9]|[1-9]\d+)";/)  // v1.5.5 or later (s2204 stop (b) test mode is v1.5.6)
   expect(CB).toContain('if (r.status === 409 && refusal !== "SLOT_BUSY")')
   expect(CB).toContain('error: refusal === "BUILD_MISMATCH" ? "BUILD_MISMATCH" : "GATEWAY_REFUSED"')
   expect(CB).toMatch(/terminal: true, job_id: g\.job_id, gateway: r\.status, workerVersion: VERSION \}, 409\)/)
