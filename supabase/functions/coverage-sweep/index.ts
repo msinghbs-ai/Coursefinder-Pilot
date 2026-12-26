@@ -4820,8 +4820,7 @@ async function handle(req: Request): Promise<Response> {
             }
             if (!fee) { bump(text ? "held:no_fee_block" : "held:no_stored_copy"); continue }
             // s1575: the course's own code must be among the codes its own page gives (C28 proof, recorded by svc_ondemand_admit_v1)
-            // CF-247 s2211: this fee binding keeps the first code of each label (list: false), as before, until COORD-S1 decides a two-code page here
-            const codes = readCricosCodes(raw, text, nx.mapping, Number(nx.cricos_window) || 400, { list: false });
+            const codes = readCricosCodes(raw, text, nx.mapping, Number(nx.cricos_window) || 400, { list: false });  // CF-247 s2211: first code of each label, as before
             if (!codes.length) { bump("held:no_cricos_on_page"); continue }
             const code = String(it.course_code || "").toUpperCase();
             if (!codes.includes(code)) { bump("held:cricos_differs"); continue }
