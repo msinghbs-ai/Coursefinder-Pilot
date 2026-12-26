@@ -7,7 +7,7 @@ import { dateText, stateShort, money, cityText, awardValue, NOT_RECORDED, NOT_PU
 import { ExtLink } from './ExtLink.jsx'
 import { Caution } from './CourseNotes.jsx'
 import { useCourseNotes } from '../lib/courseNotes.js'
-import { useCourseScholarships, scholarshipStatus, scholarshipsNote, scholarshipYear } from '../lib/courseScholarships.js'
+import { useCourseScholarships, scholarshipStatus, scholarshipsNote, scholarshipYear, scholarshipsForCountry, minimumScore, countryRule, PASSPORT_NOTE } from '../lib/courseScholarships.js'
 import { Pill, Select, MarketOptions, PinCountry, QuickCountries } from './ui.jsx'
 
 // Course details (Courses, Saved courses, Entry Requirements). Since s1222 it opens in the right-hand drawer (DetailDrawer.jsx), and
@@ -105,7 +105,7 @@ function Body({ body, courseId, notes, market, markets, priority, setMarket }) {
         {english.length === 0 ? (outcomesFor(out, 'english').length ? <Outcomes rows={outcomesFor(out, 'english')} /> : <None />) : <ul className="d-list">{english.map((e, n) => <li key={n}><strong>{e.test}</strong>{e.overall && <Pill tone="teal">{e.overall}</Pill>}{e.parts && <div className="muted small">{e.parts}</div>}{e.source && <div className="muted small">{e.source}</div>}</li>)}</ul>}
       </Section>
 
-      <ScholarshipsSection courseId={courseId || body.course_id} />
+      <ScholarshipsSection courseId={courseId || body.course_id} market={market} marketName={marketName} />
 
       <Section title="Career outcomes" note={careerNote(outcomes, body.provider?.name)}>
         {outcomes.length === 0 ? <None /> : <OutcomeList rows={outcomes} />}
@@ -226,29 +226,51 @@ function EntryItem({ e }) {
   )
 }
 
-// s1845 (COORD-20261208-464, D-FB-SCHOL): the provider's published scholarships that fit this course's level and intake (portal_course_scholarships_v1),
-// open now first. Each says its value, eligible intake, closing date and the provider's page; the full list is on the Scholarships screen.
-function ScholarshipsSection({ courseId }) {
-  const s = useCourseScholarships(courseId)
+// s1845 (COORD-20261208-464, D-FB-SCHOL): the provider's published scholarships that fit this course's level and intake, open now first. Each says its
+// value, eligible intake, closing date and the provider's page; the full list is on the Scholarships screen.
+// Portal-StudentCountryScholarships (Platform Admin, 27 Dec 2026 10:17): with the student's country of education chosen (the choice under Academic entry
+// requirements), the list is for that country: each line says its country rule and minimum score, and those for other countries are counted and can be opened.
+function ScholarshipsSection({ courseId, market, marketName }) {
+  const s = useCourseScholarships(courseId, market)
+  const [openOther, setOpenOther] = useState(false)
+  useEffect(() => { setOpenOther(false) }, [courseId, market])
   const r = s.data, items = r?.items || []
+  const c = market && r ? scholarshipsForCountry(r) : null
+  const list = c ? c.list : items
+  const who = marketName || 'the chosen country'
   return (
     <Section title="Scholarships at this university" note={r ? scholarshipsNote(r) : null}>
       {s.loading && <p className="muted small" role="status">Loading scholarships…</p>}
       {s.error && <p className="muted small">Scholarships are not available just now.</p>}
+      {c && items.length > 0 && <p className="small" data-schol-country={market}><strong>For students from {who}.</strong> {PASSPORT_NOTE}</p>}
       {r && items.length === 0 && <None what="No scholarship is recorded for this course's level and intake. Check the provider's scholarships page." />}
-      {items.length > 0 && <ul className="d-list schol-list">{items.map(x => {
-        const [tone, word] = scholarshipStatus(x.status)
-        const closes = dateText(x.application_close_date, x.application_close_precision)
-        const yr = scholarshipYear(x)  // PR-D D2: an earlier year's scholarship carries its year
-        return (
-          <li key={x.id}><strong>{x.name}</strong> <Pill tone={tone}>{word}</Pill>{yr && <> <span title={yr.title} data-schol-year={yr.earlier ? 'earlier' : 'current'}><Pill tone={yr.tone}>{yr.text}</Pill></span></>}
-            <div className="muted small">{[`Value: ${awardValue(x)}`, `Eligible intake: ${x.study_start_label || NOT_RECORDED}`, `Applications close: ${closes || NOT_PUBLISHED}`].join(' · ')}</div>
-            {x.source_url ? <ExtLink className="textlink small" href={x.source_url}>Provider scholarship page</ExtLink> : <span className="muted small">Provider page not recorded</span>}
-          </li>
-        )
-      })}</ul>}
+      {c && items.length > 0 && list.length === 0 && <None what={`No scholarship recorded for this course is open to students from ${who}.`} />}
+      {list.length > 0 && <ul className="d-list schol-list">{list.map(x => <ScholarshipItem key={x.id} x={x} market={market} marketName={who} />)}</ul>}
+      {c && c.otherTotal > 0 && (
+        <div className="schol-other" data-schol-other={c.otherTotal}>
+          <p className="muted small">{c.otherTotal === 1 ? '1 scholarship is left out because it is' : `${c.otherTotal} scholarships are left out because they are`} limited to other countries.</p>
+          {c.other.length > 0 && <button type="button" className="btn" aria-expanded={openOther} onClick={() => setOpenOther(o => !o)}>{openOther ? 'Hide' : 'Show'} {c.other.length === 1 ? 'it' : 'them'}</button>}
+          {openOther && <ul className="d-list schol-list">{c.other.map(x => <ScholarshipItem key={x.id} x={x} market={market} marketName={who} />)}</ul>}
+          {openOther && c.other.length < c.otherTotal && <p className="muted small">Showing {c.other.length} of {c.otherTotal}.</p>}
+        </div>
+      )}
       {r && Number(r.provider_total) > 0 && <p className="small"><a className="textlink" href="#/scholarships">See all scholarships on the Scholarships screen</a></p>}
     </Section>
+  )
+}
+
+function ScholarshipItem({ x, market, marketName }) {
+  const [tone, word] = scholarshipStatus(x.status)
+  const closes = dateText(x.application_close_date, x.application_close_precision)
+  const yr = scholarshipYear(x)  // PR-D D2: an earlier year's scholarship carries its year
+  const rule = market ? countryRule(x, marketName) : null, min = market ? minimumScore(x) : null
+  return (
+    <li data-schol-fit={market ? x.fit : undefined}><div><strong>{x.name}</strong> <Pill tone={tone}>{word}</Pill>{yr && <> <span title={yr.title} data-schol-year={yr.earlier ? 'earlier' : 'current'}><Pill tone={yr.tone}>{yr.text}</Pill></span></>}{rule && <> <Pill tone={rule.tone}>{rule.word}</Pill></>}</div>
+      {rule?.line && <div className="small">{rule.line}</div>}
+      <div className="muted small">{[`Value: ${awardValue(x)}`, `Eligible intake: ${x.study_start_label || NOT_RECORDED}`, `Applications close: ${closes || NOT_PUBLISHED}`, min?.text].filter(Boolean).join(' · ')}</div>
+      {min?.words.length > 0 && <details className="small"><summary>Minimum score in the university’s words</summary>{min.words.map((w, n) => <p key={n} className="muted">{w}</p>)}</details>}
+      {x.source_url ? <ExtLink className="textlink small" href={x.source_url}>Provider scholarship page</ExtLink> : <span className="muted small">Provider page not recorded</span>}
+    </li>
   )
 }
 

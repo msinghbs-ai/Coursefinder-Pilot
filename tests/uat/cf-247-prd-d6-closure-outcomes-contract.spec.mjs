@@ -65,7 +65,7 @@ test('mocked browser: Course details say "2027 fee not yet published" with its s
         { field: 'english', outcome: 'not_on_this_page', label: 'Not on this page', source_url: 'https://example.test/course', recorded_at: '2026-12-08T01:00:00Z' },
         { field: 'duration', outcome: 'not_on_this_page', label: 'Not on this page', source_url: 'https://example.test/course' },
         { field: 'official_url', outcome: 'not_offered', label: null, under_review: true, source_url: 'https://example.test/finder' }] },
-    portal_course_scholarships_v1: { provider_total: 0, total: 0, shown: 0, items: [] },
+    portal_course_scholarships_v2: { provider_total: 0, total: 0, shown: 0, items: [] },
   }, async (base) => {
     await page.goto(`${base}/#/courses?q=nursing`)
     await page.getByRole('button', { name: 'Course details' }).first().click({ timeout: 30_000 })

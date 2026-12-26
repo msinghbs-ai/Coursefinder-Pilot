@@ -37,8 +37,8 @@ test('D-FB-SCHOL: the note counts what fits against all the university publishes
   expect(scholarshipStatus('dates_not_published')).toEqual(['grey', 'Dates not published'])
   const cd = strip('portal/src/components/CourseDetails.jsx')
   expect(cd).toContain('<Section title="Scholarships at this university"')
-  expect(cd).toContain('useCourseScholarships(courseId)')
-  expect(strip('portal/src/lib/courseScholarships.js')).toContain("rpc('portal_course_scholarships_v1', { p_course_id: courseId })")
+  expect(cd).toContain('useCourseScholarships(courseId, market)')
+  expect(strip('portal/src/lib/courseScholarships.js')).toContain("rpc('portal_course_scholarships_v2', { p_course_id: courseId, p_country: country || null })") // Portal-StudentCountryScholarships: v1 with the student's country
 })
 
 test('D-FB-1: a proposal tuition line names the fee year beside the amount', () => {
