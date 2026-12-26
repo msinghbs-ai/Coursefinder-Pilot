@@ -387,6 +387,17 @@ header.cf-layer-header[data-layer-header] button{background:var(--cf-white);colo
   .admit-now-fields td::before,.run-now-fields td::before{content:attr(data-label);color:var(--cf-slate-500);font-size:var(--cf-fs-xs)}
   .admit-now-fields td>*,.run-now-fields td>*{grid-column:2;min-width:0}
 }
+/* UI-Untether-Cleanup: at phone width each scholarship limit is a stacked block, its value and last change labelled and on screen (no sideways scroll) */
+@media (max-width:640px){
+  .sch-limits,.sch-limits tbody,.sch-limits tr,.sch-limits td{display:block;width:100%;min-width:0}
+  .sch-limits thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .sch-limits tbody tr{padding:8px 0;border-bottom:1px solid var(--cf-slate-200)}
+  .sch-limits td{padding:3px 4px;border:0;white-space:normal}
+  .sch-limits td[data-label]{display:grid;grid-template-columns:88px minmax(0,1fr);gap:8px;align-items:center}
+  .sch-limits td[data-label]::before{content:attr(data-label);color:var(--cf-slate-500);font-size:var(--cf-fs-xs)}
+  .sch-limits .sl-val{flex-wrap:wrap}
+  .sch-limits .sl-val input,.sch-limits .sl-val button{min-height:44px}
+}
 .adp-block{border:1px solid var(--cf-slate-200);border-radius:var(--cf-radius-md);background:var(--cf-white);padding:8px 10px}
 .adp-block>summary{cursor:pointer;font-weight:700;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.adp-block>summary small{font-weight:500;color:var(--cf-slate-600)}
 .adp-block[open]>summary{margin-bottom:8px}

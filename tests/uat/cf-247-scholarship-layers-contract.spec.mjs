@@ -70,6 +70,19 @@ test('browser: Scholarship limits on Services & limits shows the five settings s
   await expect.poll(() => page.l3calls.find((x) => x.p_action === 'setting')?.p_args).toEqual({ key: 'discover_limit', value: '4', reason: 'Testing a smaller run' })
 })
 
+test('@responsive Scholarship limits shows each value and last change on a phone without a sideways scroll', async ({ page }) => {
+  await mockAdmin(page)
+  await page.goto(LIMITS)
+  expect(await page.evaluate(() => innerWidth)).toBeLessThanOrEqual(480)
+  const c = page.locator('[data-card="services.scholarship-limits"]')
+  await expect(c.locator('[data-scholarship-limit]')).toHaveCount(5)
+  const m = await c.evaluate((e) => { const w = e.querySelector('.cf-table-wrap'), r = w.getBoundingClientRect(); return { over: w.scrollWidth - w.clientWidth, right: r.right, inputs: [...e.querySelectorAll('[data-scholarship-limit] input')].map((i) => { const b = i.getBoundingClientRect(); return { left: b.left >= r.left, right: b.right <= r.right, tall: b.height >= 44 } }) } })
+  expect(m.over).toBeLessThanOrEqual(1)
+  expect(m.inputs).toEqual(Array(5).fill({ left: true, right: true, tall: true }))
+  await c.locator('[data-scholarship-limit="discover_limit"]').getByRole('textbox').fill('4')
+  await expect(c.locator('[data-scholarship-limit="discover_limit"]').getByRole('button', { name: 'Save' })).toBeInViewport({ ratio: 0 })
+})
+
 test('the scholarship credit notice opens Scholarship limits, where its cap is changed', () => {
   expect(read('src/Toolsets.jsx')).toContain("go('Scholarship limits',LIMITS.page,LIMITS.tab,'services.toolset.firecrawl,services.scholarship-limits','sch-credits')")
   expect(read('src/Toolsets.jsx')).toContain('<ScholarshipLimits onError={onError}/>')
