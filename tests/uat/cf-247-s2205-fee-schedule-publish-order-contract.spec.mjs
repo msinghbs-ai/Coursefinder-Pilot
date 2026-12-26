@@ -73,7 +73,9 @@ test('part 2: basis by family, each row judged by its latest receipt; the trigge
   expect(proof2).toContain("when security.fee_basis_family_v1(f.basis) is distinct from security.fee_basis_family_v1(reg.expected_basis) then 'basis_not_as_registered'")
   expect(proof2).not.toContain('written_before_receipt')
   expect(proof2).toContain("when la.id is not null and la.action <> 'pilot_write_v1' and coalesce(la.after_status, '') <> 'active' then 'latest_receipt_withdrawal'")
-  expect(proof2).toMatch(/where e\.area = 'fees' and e\.detail->>'row_id' = f\.id::text\s+order by e\.id desc limit 1\) la on true/)
+  expect(proof2).toContain("where (e.detail->>'contract' = 'pilot_write_v1' or e.action = 'pilot_write_v1') and e.area = 'fees' and e.detail->>'row_id' = f.id::text")
+  expect(proof2).toContain("and not (coalesce(e.detail->>'contract', '') = 'pilot_write_v1' or e.action = 'pilot_write_v1')")
+  expect(proof2).toMatch(/order by x\.id desc limit 1\) la on true/)
   expect(proof2).toContain("and rc.detail->>'method' = 'schedule_verified' and rc.detail->>'source_id' = p_source::text))")
   for (const why of ['no_receipt', 'receipt_not_this_list', 'changed_after_receipt', 'differs_from_receipt', 'registration_missing', 'year_not_registered',
     'audience_not_international', 'code_not_registered', 'manually_locked', 'not_validated', 'superseded']) expect(proof2).toContain(`'${why}'`)

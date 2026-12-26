@@ -51,6 +51,13 @@ begin
     from jsonb_array_elements_text(coalesce((select s.value from pipeline.platform_toolset_settings s
                                               where s.toolset_key = 'pipeline' and s.key = 'validator_lists.retired_row_statuses'), '[]'::jsonb)) x;
 
+  -- part 2: fees receipts of other contracts (a withdrawal and the like), read once through the area index; pilot_write_v1 receipts through their row index
+  with w as materialized (
+    select distinct on (e.detail->>'row_id') e.detail->>'row_id' row_id, e.id, e.action, e.detail->'after'->>'status' after_status
+      from pipeline.admin_control_events e
+     where e.area = 'fees' and e.detail ? 'row_id'
+       and not (coalesce(e.detail->>'contract', '') = 'pilot_write_v1' or e.action = 'pilot_write_v1')
+     order by e.detail->>'row_id', e.id desc)
   select count(*),
          coalesce(jsonb_agg(jsonb_build_object('fee_id', z.id, 'course_id', z.course_id, 'receipt', z.rid, 'outcome', z.oid, 'passed', z.why is null) order by z.id), '[]'::jsonb),
          coalesce(jsonb_agg(jsonb_build_object('fee_id', z.id, 'course_id', z.course_id, 'receipt', z.rid, 'reason', z.why) order by z.id) filter (where z.why is not null), '[]'::jsonb),
@@ -96,9 +103,13 @@ begin
         left join lateral (select e.id, e.created_at, e.detail from pipeline.admin_control_events e
                             where e.action = 'pilot_write_v1' and e.area = 'fees' and e.detail->>'row_id' = f.id::text
                             order by e.id desc limit 1) rc on true
-        left join lateral (select e.id, e.action, e.detail->'after'->>'status' after_status from pipeline.admin_control_events e
-                            where e.area = 'fees' and e.detail->>'row_id' = f.id::text
-                            order by e.id desc limit 1) la on true
+        left join lateral (select x.id, x.action, x.after_status from (
+                             (select e.id, e.action, e.detail->'after'->>'status' after_status from pipeline.admin_control_events e
+                               where (e.detail->>'contract' = 'pilot_write_v1' or e.action = 'pilot_write_v1') and e.area = 'fees' and e.detail->>'row_id' = f.id::text
+                               order by e.id desc limit 1)
+                             union all
+                             select w.id, w.action, w.after_status from w where w.row_id = f.id::text) x
+                            order by x.id desc limit 1) la on true
         left join lateral (select o.id, o.state, o.reason, o.missing, o.superseded_by_event_id from pipeline.pilot_write_outcomes o
                             where o.receipt_event_id = rc.id order by o.id desc limit 1) lo on true
         left join lateral (select r.state, r.fee_year, r.codes, security.fee_schedule_expected_basis_v1(r) expected_basis, count(*) over () n
