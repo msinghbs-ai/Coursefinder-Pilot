@@ -5,6 +5,7 @@
 // never printed, only kinds, counts and file names.
 import { test, expect } from '@playwright/test'
 import { literalFindings, guardMode } from '../../scripts/untether-guards.mjs'
+import { literalsAgainst, readBaseline } from '../../scripts/untether-guards.mjs'
 import { literalCounts } from '../../scripts/untether-inventory.mjs'
 
 const mode = guardMode()
@@ -28,5 +29,7 @@ test('engine code and migrations: literals found (report now, fail after the cut
   test.info().annotations.push({ type: 'untether-literals', description: `${mode.literals}: ${f.total} literals (${line})` })
   console.log(`Literal guard (${mode.literals}): ${f.total} literals (${line})`)
   if (mode.literals === 'enforce') { expect(mode.literals_migrations_after).toMatch(/^\d{14}$/); expect(f.total).toBe(0) }
+  // release 243 §4: at the cutover, a file with more literals than the recorded baseline, or a new file with any, fails
+  else if (mode.literals === 'baseline') expect(literalsAgainst(f, readBaseline()).failures).toEqual([])
   else expect(mode.literals).toBe('report')
 })
