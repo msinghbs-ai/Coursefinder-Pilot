@@ -10,6 +10,8 @@
 // the governed scholarship prompt the signed job settings carry, accepted only when its SHA-256 matches; deny, zdr and the reservation as above.
 // CF-247 PR I (approved by name 10 Dec 2026 15:27): a third lane, /v1/unifinder-author (unifinder.ts), the same pinned MODEL with the governed UniFinder
 // prompt the signed job settings carry (SHA-256 checked); it returns a proposal only; deny, zdr and the reservation as above.
+// Release 229 §2 (fix inside PR I): that lane runs the governed route's approved cascade, each model its own pinned request (never a "models"
+// array) with its own quote and reservation, moving on only after a 404, 429 or 5xx with no bill; the other lanes keep the one pinned MODEL.
 import { COURSE_FIELDS, COURSE_PROMPT_VERSION } from "./course-fields.ts"
 import { pilotPlan, readProviderQuotes, readCourseFields } from "./engine-pilot.ts"
 import { readScholarshipAward } from "./scholarship-award.ts"  // PR B: the scholarship award lane (model and prompt from the signed job settings)
@@ -18,6 +20,7 @@ import { authorUnifinder } from "./unifinder.ts"  // PR I: the UniFinder authori
 export interface Env {
   OPENROUTER_API_KEY: string
   MODEL: string
+  UNIFINDER_MODELS?: string  // release 229 §2: the UniFinder lane's ordered route models, given by the deploy from security.unifinder_lane_v1() (unifinder.ts)
   PROMPT_SHA256: string
   DAILY_CAP_USD: string
   MAX_TOKENS: string
