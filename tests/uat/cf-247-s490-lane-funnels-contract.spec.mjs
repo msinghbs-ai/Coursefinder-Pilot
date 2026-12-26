@@ -30,16 +30,10 @@ test('the screen never runs the counting SELECTs: a refresh job writes readings,
   expect(C).toMatch(/lane_funnel_eval_v1[\s\S]*?(insert|update|delete)[\s\S]*?raise exception/i)
 })
 
-test('only the existing screens change: no new top-level menu, no new page key, and the audited control is the existing one', () => {
+test('only the existing screens change: no new top-level menu, no new page key, and the retired panel stays gone', () => {
   const nav = fs.readFileSync('src/nav-map.js', 'utf8')
   expect(nav).not.toMatch(/lane-funnels|laneFunnels|lane_funnels/i)
-  const lf = fs.readFileSync('src/LaneFunnels.jsx', 'utf8')
-  expect(lf).toContain("rpc('admin_lane_funnel_v1'")
-  expect(lf).toContain("rpc('admin_automation_control'")
-  expect(lf).toMatch(/window\.prompt/) // a reason is asked for every control
-  expect(lf).not.toMatch(/\.from\(['"]|\.insert\(|\.update\(|\.delete\(/) // the panel reads through the RPC and writes only through the audited control
-  const main = fs.readFileSync('src/mature-main.jsx', 'utf8')
-  expect(main).toMatch(/<Layer23Operations [^>]*\/><LaneFunnels rank=\{rank\} onError=\{err\}\/>/)
+  expect(fs.existsSync('src/LaneFunnels.jsx')).toBe(false) // the panel is retired (UI-Untether-Cleanup, 25 Dec 2026, COORD-S1 release 180 §2); the server read stays
   const ts = fs.readFileSync('src/Toolsets.jsx', 'utf8')
   expect(ts).toMatch(/<FirecrawlAcceptance onError=\{onError\}\/><FirecrawlCredits/)
 })

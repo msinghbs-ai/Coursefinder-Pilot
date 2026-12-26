@@ -45,20 +45,26 @@ test.describe('mocked browser', () => {
     await expect(page.locator('.ui-metric').filter({ hasText: 'Automations' })).toContainText('5 paused')
   })
 
-  test('Open issues: the queue watchdog link reads Queues & yield and opens it', async ({ page }) => {
+  test('Open issues: a link is named from the menu it opens; the retired queue watchdog is only history', async ({ page }) => {
+    // UI-Untether-Cleanup (25 Dec 2026): the Work queues list is retired, so its frozen issue sits under No longer checked, with no link
     await mockAdmin(page, { rank: 6 })
+    const at = platformHealth.generated_at, issue = (x) => ({ area: 'scheduled jobs', detail: {}, severity: 'warning', first_seen: at, last_seen: at, occurrences: 1, acknowledged_at: null, ...x })
     await page.route('https://example.supabase.co/rest/v1/rpc/admin_read', (r) => {
       let b = {}; try { b = r.request().postDataJSON() || {} } catch {}
       if (b.p_operation !== 'platform_health') return r.fallback()
-      return r.fulfill({ json: { ...platformHealth, issues: [{ id: 'q1', area: 'Queues', title: 'Find course pages has not moved for 3 hours', detail: {}, severity: 'warning', check_key: 'queue_watch:course_page_search', last_seen: '2026-11-18T01:00:00Z', first_seen: '2026-11-18T01:00:00Z', occurrences: 1, acknowledged_at: null }] } })
+      return r.fulfill({ json: { ...platformHealth, checks: [{ key: 'cron', area: 'scheduled jobs', label: 'Scheduled jobs', status: 'warning', detail: {}, checked_at: at, cadence_minutes: 10 }],
+        issues: [issue({ id: 'c1', title: 'Scheduled job x failed', check_key: 'cron:failed:x' }), issue({ id: 'q1', title: 'Find course pages: stuck', check_key: 'queue_watch:course_page_search', last_seen: '2020-01-01T00:00:00Z' })] } })
     })
     await page.goto('/#platform-health')
     await page.locator('[data-ph-technical] > summary').click()  // s817: the technical sections sit under Technical details
-    const link = page.locator('[data-issue-fix]').first()
-    await expect(link).toHaveText('Go to Platform health › Queues & yield')
+    await expect(page.locator('[data-ph-attention]')).not.toContainText('Find course pages')
+    await expect(page.locator('[data-issue-fix]')).toHaveCount(1)
+    await expect(page.locator('[data-issue-fix]')).toHaveText('Go to Scheduled jobs')
     await expect(page.getByText('Work queues', { exact: false })).toHaveCount(0)
-    await link.click()
-    await expect(page.locator('[data-queues-yield]')).toBeVisible()
+    await page.locator('[data-ph-stopped] > summary').click()
+    await expect(page.locator('[data-ph-stopped-issue="queue_watch:course_page_search"]')).toContainText('Find course pages: stuck')
+    await page.locator('[data-issue-fix]').click()
+    await expect(page).toHaveURL(/#scheduled-jobs/)
   })
 
   test('Storage & retention: storage now, staging growth, the prune switch and the last staging run lead the tab', async ({ page }) => {

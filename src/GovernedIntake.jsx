@@ -37,7 +37,7 @@ function ReadBack({rb}){
       <li data-dd-gdam-fact="receipts"><strong>Receipts:</strong> {fmtNumber(receipts)} logged: {fmtNumber(native)} from a registered native module, {fmtNumber(Math.max(0,receipts-native))} structured producer submissions.</li>
       <li data-dd-gdam-fact="admitted"><strong>Admitted (an active record exists):</strong> {fmtNumber(admitted)}. Of the receipts with an active record, {fmtNumber(Number(l4.pending||0))} wait for a Layer 4 decision and {fmtNumber(Number(l4.decided||0))} have one.</li>
       <li data-dd-gdam-fact="published"><strong>Published for consumers:</strong> {fmtNumber(published)} of {fmtNumber(receipts)} receipts.</li>
-      <li data-dd-gdam-fact="lineage"><strong>Layer 1 register lineage:</strong> {fmtNumber(Number(lin.current||0))} current and {fmtNumber(Number(lin.superseded||0))} superseded observations; {faults.length?<>faults: {faults.map(([k,v])=>`${k.replaceAll('_',' ')} ${fmtNumber(Number(v))}`).join(', ')}</>:'no faults'}; {fmtNumber(Number(lin.duplicate_current||0))} duplicate current.</li>
+      <li data-dd-gdam-fact="lineage"><strong>Register lineage:</strong> {fmtNumber(Number(lin.current||0))} current and {fmtNumber(Number(lin.superseded||0))} superseded observations; {faults.length?<>faults: {faults.map(([k,v])=>`${k.replaceAll('_',' ')} ${fmtNumber(Number(v))}`).join(', ')}</>:'no faults'}; {fmtNumber(Number(lin.duplicate_current||0))} duplicate current.</li>
     </ul>
     {pairs.length>0&&<table className="cf-table" data-dd-gdam-stages>
       <thead><tr><th>Producer / domain</th>{cols.map(c=><th key={c}>{stageWord(c)}</th>)}</tr></thead>

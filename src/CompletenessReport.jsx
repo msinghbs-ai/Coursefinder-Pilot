@@ -45,13 +45,13 @@ export default function CompletenessReport({rank=0,onError,client=null}){
         <table className="cf-table"><thead><tr><th>Field</th><th className="num">Held</th><th className="num">Of</th><th className="num">Fill</th>{rank>=6&&<th></th>}</tr></thead>
           <tbody>{sel.fields.map(x=><tr key={x.field}><td>{x.label}</td><td className="num">{fmtNumber(x.filled)}</td><td className="num">{fmtNumber(x.total)}</td><td className="num"><Bar v={x.pct}/>{pct(x.pct)}</td>{rank>=6&&<td><Button compact onClick={()=>move(x.field)} data-ccr-move={x.field}>Change category</Button></td>}</tr>)}</tbody></table></div>}
     </section>
-    <section className="cf-card ccr-card" data-ccr-editions><h3>Layer 1 sources: editions, last change and retention</h3>
+    <section className="cf-card ccr-card" data-ccr-editions><h3>Register sources: editions, last change and retention</h3>
       {(d.editions||[]).length?<div className="ccr-scroll"><table className="cf-table"><thead><tr><th>Source</th><th>Country</th><th>Current edition</th><th className="num">Editions kept</th><th>Last checked</th><th className="num">Records before</th><th className="num">Records now</th><th>Change</th><th>Staging kept</th><th>Removed-row hashes kept</th></tr></thead>
         <tbody>{d.editions.map(e=><tr key={e.source_id} data-ccr-source={e.source_id}><td>{e.label}{e.paused&&<> <StatusChip tone="neutral" label="Paused"/></>}</td><td>{e.country_code||'—'}</td><td>{e.current_edition||'—'}</td><td className="num">{fmtNumber(e.editions_kept||0)}</td>
           <td>{e.last_verified_at?fmtDateTime(e.last_verified_at):'Not checked'}</td><td className="num">{e.previous_count==null?'—':fmtNumber(e.previous_count)}</td><td className="num">{e.last_count==null?'—':fmtNumber(e.last_count)}</td>
           <td>{e.variance_percent==null?'—':`${Number(e.variance_percent).toFixed(1)}%`} {e.variance_decision&&e.variance_decision!=='unknown'?<StatusChip tone={e.variance_decision==='block'?'danger':e.variance_decision==='warn'?'warning':'success'} label={words(e.variance_decision)}/>:null}</td>
           <td>{days(e.retention?.staging_keep_days)}{e.retention?.per_source&&<small className="ccr-sub">set for this source</small>}</td><td>{e.retention?.raw_hash_keep_years==null?'—':`${fmtNumber(e.retention.raw_hash_keep_years)} years`}</td></tr>)}</tbody></table></div>
-        :<EmptyInline text="No Layer 1 source is registered."/>}
+        :<EmptyInline text="No register source is set up."/>}
       <p className="sl-sub">Staging kept is the source&rsquo;s own period where one is set (Storage &amp; retention, or the Add source wizard), otherwise the platform period of {d.retention_settings?.staging_keep_days??'—'} days. Nightly pruning is {d.retention_settings?.staging_prune_on?'on':'off: it reports what would go'}. Accepted editions and evidence are never pruned.</p>
     </section>
     <section className="cf-card ccr-card" data-ccr-evidence-items><h3>Evidence captured and Layer 4 review items, by source</h3>

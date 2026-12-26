@@ -5,7 +5,6 @@ import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 const m = fs.readFileSync('supabase/migrations-archive/20261024004000_cf247_r1_backoff_ledger_identity.sql', 'utf8')
 const w = fs.readFileSync('supabase/functions/coverage-sweep/index.ts', 'utf8')
-const q = fs.readFileSync('src/QueueWatch.jsx', 'utf8')
 
 test('Q2: the trial wait is capped by a setting and every paused-prone lane says when work waits (md5-guarded edits, no worker change)', () => {
   expect(m).toMatch(/^-- Replaces: /m); expect(m).toMatch(/^-- Retires: /m); expect(m).not.toMatch(/^\s*(drop|truncate)\b/im)
@@ -39,7 +38,6 @@ test('Q4: why-idle line on every work queue; the Sydney companion data files get
   expect(m).toContain("select pg_temp.edit_n('public.admin_queue_watch(text,jsonb)', 'e2e9b8c9186590363acee4248973bd91', array[")
   expect(m).toContain("'why_idle', security.lane_why_idle_v1(w.key))")
   expect(m).toContain("if n <> 219 then raise exception")
-  expect(q).toContain('{q.why_idle&&<small className="qw-sub" data-why-idle>{q.why_idle}</small>}')
 })
 
 test('apply-time identity check: the common fee write quarantines a fee from a page whose proof the country refuses; manual exempt; floor row untouched', () => {

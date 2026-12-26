@@ -84,7 +84,7 @@ export default function PipelineSettings({rank=0,onError}){
 
     <details className="ps-advanced" data-fold="field-targets-checks" data-field-targets-checks onToggle={e=>{if(e.currentTarget.open)setFieldChecks(true)}}>
       <summary><strong>Field targets and checks</strong> <small>every field's target by country, cross-check differences, and delivery wording</small></summary>
-      {fieldChecks&&<Suspense fallback={<Loading label="Loading every field…"/>}><FieldCoverage part="measures" rank={rank} onError={onError}/></Suspense>}
+      {fieldChecks&&<Suspense fallback={<Loading label="Loading every field…"/>}><FieldCoverage rank={rank} onError={onError}/></Suspense>}
     </details>
 
     <details className="ps-advanced" data-advanced-keys><summary><strong>Advanced System Keys</strong> <small data-advanced-count>{advN==null?'':`(${fmtNumber(advN)})`}</small> <small>every low-level setting, searchable by name or key</small></summary>

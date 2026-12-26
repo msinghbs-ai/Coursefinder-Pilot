@@ -228,11 +228,9 @@ test('pure functions: About link discovery on own hosts, quotes checked against 
   expect(descriptionAnswer({ choices: [{ message: { content: '{"about_page":false,"sentences":[]}' } }] }, 1500)).toEqual({ ok: true, a: { about_page: false, sentences: [] }, cost: 0 })
 })
 
-test('screens: the Inbox shows the description with its quotes; Coverage shows the metrics and the dead-letter retry', () => {
-  const inbox = fs.readFileSync('src/Layer4Inbox.jsx', 'utf8'), cov = fs.readFileSync('src/ui-v1/FieldCoverageView.jsx', 'utf8')
+test('screens: the Inbox shows the description with its quotes; the metrics read answers every figure', () => {
+  const inbox = fs.readFileSync('src/Layer4Inbox.jsx', 'utf8')
   expect(inbox).toContain("{it.kind==='provider_description'&&<div className=\"l4z-desc\" data-l4-description>")
-  expect(cov).toContain("supabase.rpc('admin_provider_descriptions',{p_action:'metrics'")
-  expect(cov).toContain('<ProviderDescriptions country={country} rank={rank} onError={onError}/>')
   const a = fn('public.admin_provider_descriptions')
   for (const k of ['eligible', 'present', 'missing', 'proposed', 'held', 'admitted', 'dead_letter', 'stored_pages_available', 'pages_acquired', 'ai_reads', 'cost_usd',
     'cost_per_admitted_usd', 'rejections', 'layer4_pending', 'last_run', 'backlog', 'by_country', 'providers']) expect(a, k).toContain(`'${k}'`)

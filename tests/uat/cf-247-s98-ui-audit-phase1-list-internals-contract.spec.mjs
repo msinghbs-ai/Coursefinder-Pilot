@@ -9,7 +9,6 @@ const ui = fs.readFileSync('src/mature-main.jsx', 'utf8')
 const pc = fs.readFileSync('src/ProviderContactsWorkspace.jsx', 'utf8')
 const refs = fs.readFileSync('src/ui-v1/ReferenceSourcesView.jsx', 'utf8')
 const health = fs.readFileSync('src/ui-v1/PlatformHealthView.jsx', 'utf8')
-const queues = fs.readFileSync('src/QueueWatch.jsx', 'utf8')
 const autos = fs.readFileSync('src/ui-v1/AutomationsView.jsx', 'utf8')
 // SS-020 follow-up (4 Nov 2026): the Refresh schedules section (ScheduledJobsWorkspace.jsx) is retired; its target-id assertion went with it
 const evidence = fs.readFileSync('src/EvidenceWorkspace.jsx', 'utf8')
@@ -72,8 +71,6 @@ test('Platform health: route fragments become screen-named links, cron text beco
   expect(health).toContain("const PAGE_WORDS={ok:'Every check passed',warning:'Some checks need attention',critical:'Fix the critical checks first'")
   expect(health).toContain('<h2 data-health-heading>{PAGE_WORDS[tone]}</h2>')
   expect(health).not.toContain('<h2>{HEALTH_WORDS[tone]}</h2>')
-  expect(queues).toContain('<ScreenLink href={q.fix_at}/>')
-  expect(queues).not.toContain('Go to the screen')
 })
 
 test('Scheduled jobs: the row shows the label only (slug on hover and in data-job); decision references leave the description; target ids sit on hover', () => {

@@ -189,58 +189,6 @@ test.describe('course descriptions in the Layer 4 Inbox', () => {
     // reading the pack decided nothing
     expect(calls.inbox.filter((c) => c.p_action === 'decide')).toHaveLength(0)
   })
-
-  test('Enrich fields › Course descriptions: the four measures apart, held reasons, claim words and the sample report (read only)', async ({ page }) => {
-    await mockAdmin(page, { rank: 4 })
-    const calls = []
-    await page.route('https://example.supabase.co/rest/v1/rpc/admin_enrich_fields', (route) => route.fulfill({ json: route.request().postDataJSON().p_action === 'fields' ? { fields: [], countries: ['AU'], can_start: false, rules: [] } : route.request().postDataJSON().p_action === 'jobs' ? { jobs: [] } : {} }))
-    await page.route('https://example.supabase.co/rest/v1/rpc/admin_course_description_queue', async (route) => {
-      const b = route.request().postDataJSON(); calls.push(b)
-      const r = b.p_action === 'summary' ? { ...SUMMARY, provider_id: null, pending: 857, proposed_in_layer4: 857, admitted_by_person: 0, published_to_the_website: 0, by_class: { ready: 800, fails_now: 20, page_changed: 37 } }
-        : b.p_action === 'held_reasons' ? { days: 7, readings: 3083, passed_every_check: 1379, held_by_a_check: 1642, by_rule: { length: 478, sentence_count: 361, unsupported_claim: 486 }, claim_words: { students: 483, facilities: 3 }, ai_cost_usd: 3.32, ai_cost_per_passing_reading_usd: 0.0024, reask: { attempted: 0, now_within_limits: 0, still_held: 0 }, reask_max: 0 }
-        : b.p_action === 'claim_words' ? { window_days: 7, note: 'Evaluation only.', words: [{ word: 'students', held: 483, only_this_word: 478, passes_every_other_rule_without_it: 95, next_rule: { length: 300 }, quote_addresses_the_reader: 470, suggested_harmless: [{ text: 'Students learn planning.', quote: 'You learn planning.' }], suggested_claim: [] }] }
-        : { strata: [{ country: 'AU', wanted: 30, eligible: 400, selected: 30, shortfall: 0 }], selected: 50, pending: 50, approved: 0, rejected: 0, rejected_by_class: {}, reviewer_disagreement: { passed_every_check_but_rejected: 0, approved_but_rules_now_fail: 0 }, claim_support: { with_claim_words_in_quote: 2, lowest_sentence_support: 0.62 }, note: 'A measurement only; not an authority to bypass Layer 4.', rows: [] }
-      return route.fulfill({ json: r })
-    })
-    await page.goto('/#data-delivery?fold=course-descriptions') // COORD-S1 release 53 (decision a): the controls of the retired Enrich fields screen are lazy folds on Admission › Data delivery at the same floor
-    const card = page.locator('[data-enrich-descriptions]')
-    await card.locator('.cf-card-toggle').click()
-    const m = card.locator('[data-enrich-cd-measures]')
-    await expect(m).toContainText('857 proposed')
-    await expect(m).toContainText('0 admitted by a person')
-    await expect(m).toContainText('0 published to the website')
-    await expect(m).toContainText('never counted as admitted or published')
-    await expect(card.locator('[data-enrich-cd-classes]')).toContainText('857')
-    await expect(card.locator('[data-enrich-cd-held]')).toContainText('1,379 passed every check (45%)')
-    await expect(card).toContainText('a claim word not in the quote: 486 (students 483, facilities 3)')
-    await card.locator('[data-enrich-cd-words]').click()
-    await expect(card.locator('[data-enrich-cd-wordlist]')).toContainText('students: 483 held, 478 held by this word alone, 95 would pass every other rule without it')
-    await card.locator('[data-enrich-cd-sample]').click()
-    await expect(card.locator('[data-enrich-cd-samplereport]')).toContainText('not an authority to bypass Layer 4')
-    // every call is a read action
-    expect([...new Set(calls.map((c) => c.p_action))].sort()).toEqual(['claim_words', 'held_reasons', 'sample', 'summary'])
-  })
-
-  test('Enrich fields › Course descriptions: machine-admitted descriptions are shown apart and never as a person\'s (F-CDESC)', async ({ page }) => {
-    await mockAdmin(page, { rank: 4 })
-    await page.route('https://example.supabase.co/rest/v1/rpc/admin_enrich_fields', (route) => route.fulfill({ json: route.request().postDataJSON().p_action === 'fields' ? { fields: [], countries: ['AU'], can_start: false, rules: [] } : route.request().postDataJSON().p_action === 'jobs' ? { jobs: [] } : {} }))
-    await page.route('https://example.supabase.co/rest/v1/rpc/admin_course_description_queue', async (route) => {
-      const b = route.request().postDataJSON()
-      const r = b.p_action === 'summary' ? { ...SUMMARY, provider_id: null, pending: 10, proposed_in_layer4: 10, admitted_by_person: 4, admitted_by_machine: 12, published_to_the_website: 16, by_class: { ready: 10 } }
-        : b.p_action === 'held_reasons' ? { days: 7, readings: 0, passed_every_check: 0, held_by_a_check: 0, by_rule: {}, claim_words: {}, reask: {}, reask_max: 0 }
-        : { strata: [], selected: 20, pending: 5, approved: 8, approved_by_machine: 7, rejected: 0, rejected_by_class: {}, approval_share_of_decided: 0.5, reviewer_disagreement: { passed_every_check_but_rejected: 0, approved_but_rules_now_fail: 0 }, claim_support: {}, note: 'x', rows: [] }
-      return route.fulfill({ json: r })
-    })
-    await page.goto('/#data-delivery?fold=course-descriptions') // COORD-S1 release 53 (decision a): the controls of the retired Enrich fields screen are lazy folds on Admission › Data delivery at the same floor
-    const card = page.locator('[data-enrich-descriptions]')
-    await card.locator('.cf-card-toggle').click()
-    const m = card.locator('[data-enrich-cd-measures]')
-    await expect(m).toContainText('4 admitted by a person')
-    await expect(m).toContainText('12 admitted by the machine rule')
-    await expect(m).toContainText('never counted as a person')
-    await card.locator('[data-enrich-cd-sample]').click()
-    await expect(card.locator('[data-enrich-cd-samplereport]')).toContainText('8 approved (not counting 7 approved by the machine rule)')
-  })
 })
 
 test.describe('course descriptions at phone width @responsive', () => {

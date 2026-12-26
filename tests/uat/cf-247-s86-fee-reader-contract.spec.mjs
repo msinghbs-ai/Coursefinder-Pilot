@@ -8,7 +8,6 @@ import fs from 'node:fs'
 const m = fs.readFileSync('supabase/migrations-archive/20261022001000_cf247_fee_reader.sql', 'utf8')
 const w = fs.readFileSync('supabase/functions/coverage-sweep/index.ts', 'utf8')
 const f = fs.readFileSync('supabase/functions/coverage-sweep/fees.ts', 'utf8')
-const ui = fs.readFileSync('src/FeeReader.jsx', 'utf8')
 
 test('country rules are data; rollout scope and thresholds are settings', () => {
   expect(m).toContain('create table if not exists pipeline.fee_country_profiles')
@@ -41,12 +40,6 @@ test('worker: pinned model, quotes and amounts must be on the page, past problem
   expect(f).toContain('Problems with earlier reads of this provider (avoid them)')
   expect(f).toContain('!on.includes(q)')
   expect(f).toContain('strict: true')
-})
-
-test('screen: providers, rows, findings, notes, country rules', () => {
-  expect(ui).toContain("supabase.rpc('admin_fee_reader'")
-  for (const s of ['data-fee-reader', 'data-fee-rows', 'data-fee-findings', 'data-fee-profiles']) expect(ui).toContain(s)
-  expect(ui).not.toMatch(/US\$\s?\d/)
 })
 
 test('a fee page never read is not held by the central-page refresh rule', () => {

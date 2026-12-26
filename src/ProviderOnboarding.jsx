@@ -34,7 +34,7 @@ export const STEP={queued:['Queued','neutral'],website:['Website','info'],course
   enrich:['Filling course fields','info'],scholarship_search:['Finding scholarships','info'],scholarship_admit:['Admitting scholarships','info']}
 // v2.15.258: the seven journey stages (security.provider_onboarding_stage_v1), with what happens in each
 export const JOURNEY=[
-  ['provider_in','Provider in','In the platform: from the Layer 1 register, another database or our search; queued for onboarding.'],
+  ['provider_in','Provider in','In the platform: from a register, another database or our search; queued for onboarding.'],
   ['prepare','Prepare','Website, contacts and central pages found; course pages found and read.'],
   ['create_adapter','Create reader','The pinned AI proposes the settings from sample pages; saved in testing, applied and qualified.'],
   ['admit','Admit','A Platform Admin admits the fields that pass on Reader workbench › Universities (or approves central pages).'],

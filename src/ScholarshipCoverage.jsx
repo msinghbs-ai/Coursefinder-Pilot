@@ -4,13 +4,12 @@
 // Each provider is measured against its own scholarship listing page: what the page lists, which of those we hold and publish,
 // what is missing, and our records the page does not list. Opening a provider shows each listed scholarship beside our record
 // (value, who it is for, linked courses, why it is held) with the actions to publish, hold, confirm international or sign off.
-// Scholarships published automatically are listed at the top for review. Settings and jobs are under "Settings and jobs".
+// Scholarships published automatically are listed at the top for review.
 // Read: admin_scholarship_coverage_read / admin_scholarship_coverage_provider. Write: admin_scholarship_coverage_write.
 import React,{useEffect,useRef,useState}from'react'
 import{CheckCircle2,ExternalLink,Eye,EyeOff,Plus,RefreshCw,Search,ShieldCheck,X}from'lucide-react'
 import{supabase}from'./lib/supabase'
 import{Button,Loading,StatusChip,fmtDateTime,fmtNumber}from'./ui-kit'
-import ScholarshipLayer from'./ScholarshipLayer'
 import{ProviderRuns}from'./ui-v1/ScholarshipJourneyView'
 import{ProviderScholarshipAction,startProviderScans,useCanRunTasks}from'./ScholarshipActions'
 import{plainError}from'./lib/errors'
@@ -76,8 +75,6 @@ export default function ScholarshipCoverage({rank=3,onError,navigate}){
         <Button compact disabled={busy||to>=total} onClick={()=>goPage(pageNo+1)} data-cov-next>Next</Button></div>}
     </section>
     {open&&<ProviderCoverage providerId={open} rank={rank} onClose={()=>setOpen(null)} onError={onError} onChanged={load}/>}
-    {/* SS-020 step 4 (Decision 269, 3 Nov 2026): the "Settings and jobs" fold moved to Layer 2/3 › Scholarships (ScholarshipSettings below) */}
-    <p className="sc-note" data-scholarship-controls-moved>Scholarship settings and jobs are on <a className="cf-link" href="#layer-2-discovery?tab=scholarships">Scholarships › Finding & reading</a>.</p>
   </div>
 }
 
@@ -117,19 +114,9 @@ function AllProviders({query,open,setOpen,onError}){
   </div>
 }
 
-// SS-020 step 4: the scholarship settings and jobs, shown on Layer 2/3 › Scholarships (same controls and role checks as on Coverage before)
-export function ScholarshipSettings({rank,onError}){
-  return <details className="m-panel sc-controls" data-scholarship-controls><summary>Settings and jobs</summary>
-    <p className="sc-sub">Every scholarship job and setting: switch a job on or off, change how many it handles per run. Platform Admin.</p>
-    <SkipRules onError={onError}/>
-    {/* the Layer 2 jobs and settings are already on this tab (Reading scholarships), so only the publishing (Layer 4) controls are added */}
-    <ScholarshipLayer layer={4} rank={rank} onError={onError} only="controls"/>
-  </details>
-}
-
 function AutoPublished({ap,can,onError,onChanged}){
   const items=ap.recent||[],[show,setShow]=useState(false)
-  if(!ap.on&&!items.length)return <p className="sc-note">Automatic publishing is off. Turn it on under Scholarships › Finding & reading › Settings and jobs.</p>
+  if(!ap.on&&!items.length)return <p className="sc-note">Automatic publishing is off. Publish, hold or withdraw each scholarship below.</p>
   return <div className="sc-auto" data-auto-published>
     <div><ShieldCheck size={16}/><span><strong>{fmtNumber(items.length)}</strong> published automatically in the last 3 days{ap.on?'':' (now switched off)'}. Each passed every check; hold any that is wrong.</span>
       {items.length>0&&<Button compact onClick={()=>setShow(s=>!s)}>{show?'Hide':'Review'}</Button>}</div>
@@ -195,27 +182,4 @@ function Records({title,rows,listed=false,can,act,onError,reload}){
         {(s.reasons||[]).some(r=>/international/.test(r))&&listed&&<Button compact onClick={()=>act('confirm_international',{scholarship_id:s.id})} title="Listed on the provider's international scholarships page">International</Button>}
         {s.held?<Button compact onClick={()=>act('release',{scholarship_id:s.id})}>Release</Button>:<HoldButton id={s.id} onError={onError} onDone={reload} compactLabel={s.status==='published'?'Withdraw':'Hold'}/>}
       </>}</td></tr>})}</tbody></table></div></div>
-}
-
-// v2.15.248 (Platform Admin bugs 11/10-5, Fix 3): pages that are never scholarships (short courses, research papers, help pages)
-// are skipped before they are read, by these address rules. A rule never skips an address that mentions a scholarship, bursary,
-// stipend or grant. Platform Admins add rules or switch them off, with a reason; each skipped page shows the rule in its task.
-function SkipRules({onError}){
-  const[d,setD]=useState(null),[busy,setBusy]=useState(false),[pat,setPat]=useState(''),[label,setLabel]=useState('')
-  const call=async(action,args)=>{setBusy(true);try{const{data,error}=await supabase.rpc('admin_scholarship_skip_rules',{p_action:action,p_args:args||{}});if(error)throw error;setD(data);return true}catch(e){onError?.(errText(e));return false}finally{setBusy(false)}}
-  useEffect(()=>{call('read')},[])
-  if(!d)return null
-  const can=Boolean(d.can_manage)&&!busy
-  const ask=q=>{const r=window.prompt(`${q}\n\nReason (kept in the log):`);return r&&r.trim().length>=4?r.trim():null}
-  return <div className="sc-records" data-skip-rules><h3>Pages skipped before reading</h3>
-    <p className="sc-sub">Addresses matching a rule are not read (no credit is spent). A rule never skips an address that mentions a scholarship, bursary, stipend or grant.</p>
-    <div className="cf-table-wrap"><table className="cf-table"><thead><tr><th>Rule</th><th>Address pattern</th><th className="num">Pages skipped</th><th>On</th></tr></thead><tbody>
-      {(d.rules||[]).map(r=><tr key={r.id} data-skip-rule={r.id}><td>{r.label}</td><td><code>{r.pattern}</code></td><td className="num">{fmtNumber(r.skipped)}</td>
-        <td><input type="checkbox" aria-label={`Rule ${r.label} ${r.pattern} on`} checked={r.active} disabled={!can} onChange={()=>{const why=ask(`${r.active?'Switch off':'Switch on'} the rule "${r.label}"?`);if(why)call('set_active',{id:r.id,active:!r.active,reason:why})}}/></td></tr>)}
-    </tbody></table></div>
-    {can&&<form className="sc-add" onSubmit={async e=>{e.preventDefault();const why=ask(`Skip pages whose address matches ${pat}?`);if(why&&await call('add',{pattern:pat.trim(),label:label.trim(),reason:why})){setPat('');setLabel('')}}}>
-      <input className="fv-input" value={label} onChange={e=>setLabel(e.target.value)} placeholder="What these pages are (e.g. Course page)" aria-label="Rule name"/>
-      <input className="fv-input" value={pat} onChange={e=>setPat(e.target.value)} placeholder="Address pattern, e.g. /study/course/" aria-label="Address pattern"/>
-      <Button compact type="submit" disabled={pat.trim().length<3}><Plus size={14}/>Add rule</Button></form>}
-  </div>
 }

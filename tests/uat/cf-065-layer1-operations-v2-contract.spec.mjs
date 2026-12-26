@@ -15,14 +15,14 @@ test.describe('CF-065 Layer 1 operations v2 source contract',()=>{
       fs.readFile('src/ReleaseNotes.jsx','utf8'),
       fs.readFile('src/nav-map.js','utf8'),
     ])
-    expect(layer1).toContain('Layer 1 Operations')
+    expect(layer1).toContain('<h1 id="l1v2-title">Registers</h1>') // UI-Untether-Cleanup (25 Dec 2026): the page is named Registers
     expect(layer1).toContain('Official registers, statistics and rankings by country: health, schedule and the files loaded.')
     expect(layer1).toContain('label="Country"')
     expect(layer1).toContain('label="Dataset"')
     expect(layer1).toContain('label="Status"')
     expect(layer1).toContain('Operational alerts')
     expect(layer1).toContain('export function Layer1SourceSettings()')
-    expect(layer1).toContain('Layer 1 source configuration')
+    expect(layer1).toContain('Register source configuration')
     expect(layer1).toContain('Safe maintenance boundary')
     expect(layer1).toContain('return <><section className="ui-l1s-shell">')
     expect(layer1).toContain('className="ui-l1s-grid"')

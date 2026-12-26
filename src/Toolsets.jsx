@@ -20,6 +20,7 @@ import{RefreshCw,BellRing,Check,ArrowRight}from'lucide-react'
 import{supabase}from'./lib/supabase'
 import{Button,Empty,Loading,fmtDateTime,fmtNumber}from'./ui-kit'
 import FirecrawlWork from'./FirecrawlWork'
+import ScholarshipLimits from'./ScholarshipLimits'
 import FirecrawlCredits from'./FirecrawlCredits'
 import FirecrawlAcceptance from'./FirecrawlAcceptance'
 import FirecrawlFormatProfiles from'./FirecrawlFormatProfiles'
@@ -33,7 +34,7 @@ import{isAiHome}from'./lib/ai-overview'
 
 const errText=e=>plainError(e) // v2.15.341 (UI audit Phase 0): one plain reading, no internals
 const ask=t=>{const r=window.prompt(`${t}\n\nReason (kept in the log):`);return r&&r.trim().length>=4?r.trim():null}
-const LAYER={0:'Platform',1:'Layer 1',2:'Layer 2',3:'AI validation',4:'Layer 4'}
+const LAYER={0:'Platform',1:'Registers',2:'Readers',3:'AI validation',4:'Layer 4'}
 const SEV={high:'danger',warning:'warning',info:'neutral'}
 
 // ---- notices on each layer page -------------------------------------------------------------------------------------
@@ -62,7 +63,7 @@ export function noticePlan(n){
     case'firecrawl:low_balance':return{need:'outside',say:'Top up the Firecrawl account. Work stops by itself at the reserve.',go:go('Firecrawl credits',LIMITS.page,LIMITS.tab,'services.firecrawl-credits','services.firecrawl-credits')}
     case'firecrawl:cap_reached':return key.startsWith('firecrawl:2:course_link_cap')
       ?{need:'optional',say:'Raise the monthly cap if the search should carry on this month. Otherwise it carries on next month.',go:go('Course-page search budget',LIMITS.page,LIMITS.tab,'','search-cap')}
-      :{need:'optional',say:'Raise the scholarship cap if these pages should be read.',go:go('Scholarship credits','layer2','scholarships','','sch-credits')}
+      :{need:'optional',say:'Raise the scholarship cap if these pages should be read.',go:go('Scholarship limits',LIMITS.page,LIMITS.tab,'services.toolset.firecrawl,services.scholarship-limits','sch-credits')}
     case'openrouter:refused':return /:rate$/.test(key)?{need:'info',say:'Nothing to do: the pages are read again by themselves.',go:or}
       :{need:'outside',say:/:key_limit$/.test(key)?'Raise or clear the key’s limit at OpenRouter.':/:credit$/.test(key)?'Top up the OpenRouter balance.':'Check the key on Settings.',go:or}
     case'openrouter:low_balance':return{need:'outside',say:'Top up the OpenRouter account.',go:or}
@@ -168,7 +169,7 @@ export default function Toolsets({onError,only=null}){
       <div className="tn-all" data-toolset-notices>{notices.length?notices.map(x=><Notice key={x.key} n={x} onDone={load}/>):<p className="sl-sub">No notices on any layer.</p>}</div>
     </Card>}
     {/* v2.16.0 (Platform Admin 13 Nov 2026 19:23): the OpenRouter card and every setting whose home is Models & services are on Models & services › AI */}
-    {(d.toolsets||[]).filter(t=>!RETIRED_TOOLSETS.has(t.key)&&t.key!=='openrouter'&&want(t.key)).map(t=><React.Fragment key={t.key}><Toolset t={{...t,settings:(t.settings||[]).filter(x=>!isAiHome(x))}} moved={(t.settings||[]).filter(x=>isAiHome(x)).length} can={can} write={write}/>{t.key==='firecrawl'&&<><FirecrawlAcceptance onError={onError}/><FirecrawlCredits onError={onError}/><FirecrawlWork onError={onError}/><FirecrawlFormatProfiles onError={onError}/></>}</React.Fragment>)}
+    {(d.toolsets||[]).filter(t=>!RETIRED_TOOLSETS.has(t.key)&&t.key!=='openrouter'&&want(t.key)).map(t=><React.Fragment key={t.key}><Toolset t={{...t,settings:(t.settings||[]).filter(x=>!isAiHome(x))}} moved={(t.settings||[]).filter(x=>isAiHome(x)).length} can={can} write={write}/>{t.key==='firecrawl'&&<><FirecrawlAcceptance onError={onError}/><FirecrawlCredits onError={onError}/><ScholarshipLimits onError={onError}/><FirecrawlWork onError={onError}/><FirecrawlFormatProfiles onError={onError}/></>}</React.Fragment>)}
   </div>
 }
 
@@ -177,7 +178,7 @@ function Toolset({t,moved=0,can,write}){
   const sections=SECTION_ORDER.filter(x=>(t.settings||[]).some(s=>(s.section||'Notices')===x))
   return <Card id={`services.toolset.${t.key}`} title={t.label} subtitle={`${(t.layers||[]).map(l=>LAYER[l]).join(', ')}. ${t.help}`} data-toolset={t.key}
     meta={<>{t.enforcement&&<span className={`cf-chip tone-${t.enforcement==='observe'?'warning':'success'}`}>{t.enforcement==='observe'?'Observe only':'Stops at limits'}</span>}{t.plan?.at_reserve&&<span className="cf-chip tone-danger">At its reserve</span>}</>}>
-    {t.key==='firecrawl'&&<p className="tn-jump"><a href="#layer-2-discovery?tab=universities">Firecrawl runs, targets and university readers are on Reader workbench › Universities</a></p>}
+    {t.key==='firecrawl'&&<p className="tn-jump"><a href="#reader-workbench?tab=universities">Firecrawl runs, targets and university readers are on Reader workbench › Universities</a></p>}
     {t.enforcement&&<div className="tn-mode" data-toolset-mode={t.key}>
       <span className={`cf-chip tone-${t.enforcement==='observe'?'warning':'success'}`}>{t.enforcement==='observe'?'Observe only — not stopped by the platform':'Stop at limits'}</span>
       {can&&<Button compact onClick={()=>write('enforcement',{toolset:t.key,enforcement:t.enforcement==='observe'?'stop':'observe'},t.enforcement==='observe'?`Make ${t.label} stop at its spend guards and credit floor?`:`Let ${t.label} run past its spend guards and credit floor (observe only)?`)}>{t.enforcement==='observe'?'Switch to stop at limits':'Switch to observe only'}</Button>}

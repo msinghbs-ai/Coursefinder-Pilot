@@ -123,7 +123,6 @@ test.describe('Autonomous PIM inside Data Delivery', () => {
     await expect(link).toHaveAttribute('href', /#layer-4-review/)
     await expect(pim.locator('[data-pim-link="layer4"]')).toHaveAttribute('href', /#layer-4-review/)
     await expect(pim.locator('[data-pim-link="jobs"]')).toHaveAttribute('href', /#scheduled-jobs/)
-    await expect(pim.locator('[data-pim-link="operations"]')).toHaveAttribute('href', /#data-delivery/) /* UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42) */
   })
 
   test('missing AI spend is Not measured, not $0', async ({ page }) => {

@@ -2,8 +2,6 @@
 // Source contract on the migration, the held scripts, the fixture and its workflow (the database behaviour itself is proved by tests/fixtures/operations-load-speed/run.sh, run in CI by operations-load-speed-test.yml), plus a mocked-browser check of the stale and unknown notes on the lane funnels. The central rules (G2 s32, G3 s57, housekeeping/G1 s42) are not repeated here.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
-import { mockAdmin } from './support/admin-mock.mjs'
-import { mockLaneFunnels, LANES } from './support/lane-funnel-mock.mjs'
 
 const mig = fs.readFileSync('supabase/migrations-archive/20261110020000_cf247_operations_load_speed.sql', 'utf8')
 const rec = fs.readFileSync('supabase/held/operations_load_speed_forward_recovery.sql', 'utf8')
@@ -12,7 +10,6 @@ const run = fs.readFileSync('tests/fixtures/operations-load-speed/run.sh', 'utf8
 const after = fs.readFileSync('tests/fixtures/operations-load-speed/after.sql', 'utf8')
 const idx = fs.readFileSync('tests/fixtures/operations-load-speed/index-benefit.sql', 'utf8')
 const wf = fs.readFileSync('.github/workflows/operations-load-speed-test.yml', 'utf8')
-const ui = fs.readFileSync('src/LaneFunnels.jsx', 'utf8')
 const FUNCTIONS = ['security.lane_funnel_v1(text)', 'security.lane_funnel_refresh_v1(boolean)', 'security.intake_progress_repeats_v1()', 'security.process_results_recovery_v1()', 'public.admin_layer23(text,jsonb)']
 const md5 = /^--   (\S+) ([0-9a-f]{32}) -> ([0-9a-f]{32})$/gm
 const md5Rec = /^-- (\S+) ([0-9a-f]{32}) \(before the migration\) <- ([0-9a-f]{32}) \(after it\)$/gm
@@ -146,80 +143,4 @@ test.describe('Operations load speed: held scripts, fixture and workflow', () =>
     expect(wf).toContain('supabase/held/operations_load_speed_forward_recovery.sql')
   })
 
-  test('the lane funnel screen marks a stale or unknown job history and keeps the data attribute off a current one', () => {
-    expect(ui).toContain('data-lf-job-history')
-    expect(ui).toContain('history_known')
-    expect(ui).toContain('job_history_state')
-    expect(ui).toContain('data-lf-as-at')
-  })
-})
-
-const withHistory = (jh, jobPatch = {}) => {
-  const lanes = JSON.parse(JSON.stringify(LANES))
-  lanes.job_history = jh
-  for (const l of lanes.lanes) for (const j of l.jobs || []) Object.assign(j, { history_known: true }, jobPatch)
-  return lanes
-}
-
-test.describe('Operations load speed: lane funnels screen', () => {
-  const OPERATIONS = '/#layer-2-discovery?tab=operations'
-  const at = (m) => new Date(Date.now() - m * 60000).toISOString()
-
-  test('a current job history shows no note and the job figures as before', async ({ page }) => {
-    await mockAdmin(page); await mockLaneFunnels(page, { lanes: withHistory({ known: true, stale: false, measured_at: at(0.5), age_seconds: 30 }) })
-    await page.goto(OPERATIONS)
-    const root = page.locator('[data-lane-funnels]')
-    await expect(root.locator('[data-lf-lane]')).toHaveCount(3)
-    await expect(root.locator('[data-lf-job-history]')).toHaveCount(0)
-    await root.locator('[data-lf-lane="fee"] summary').click()
-    await expect(root.locator('[data-lf-job="fee-reader"]')).toContainText('12 / 0')
-  })
-
-  test('a stale job history is said to be stale with when it was counted, and a failed recount shows its error', async ({ page }) => {
-    await mockAdmin(page); await mockLaneFunnels(page, { lanes: withHistory({ known: true, stale: true, measured_at: at(12), age_seconds: 720, error: 'canceling statement due to statement timeout' }) })
-    await page.goto(OPERATIONS)
-    const note = page.locator('[data-lane-funnels] [data-lf-job-history]')
-    await expect(note).toHaveAttribute('data-lf-job-history', 'stale')
-    await expect(note).toContainText('is stale')
-    await expect(note).toContainText('12 min ago')
-    await expect(note).toContainText('failed: canceling statement due to statement timeout')
-  })
-
-  test('a running job and the lane job result say as at when the summary was counted', async ({ page }) => {
-    const lanes = withHistory({ known: true, stale: false, measured_at: at(0.5), age_seconds: 30 })
-    lanes.lanes[0].jobs[0].running = true
-    await mockAdmin(page); await mockLaneFunnels(page, { lanes })
-    await page.goto(OPERATIONS)
-    const root = page.locator('[data-lane-funnels]')
-    await root.locator('[data-lf-lane="fee"] summary').click()
-    const row = root.locator('[data-lf-job="fee-reader"]')
-    await expect(row.locator('td[data-label="State"]')).toContainText('Running')
-    await expect(row.locator('[data-lf-as-at]')).toContainText('as at')
-    await expect(root.locator('[data-lf-lane="fee"] [data-lf-three]')).toContainText('as at')
-  })
-
-  test('a lane whose job history is stale says unknown for its job result and its verdict, not a confident value', async ({ page }) => {
-    const lanes = withHistory({ known: true, stale: true, measured_at: at(12), age_seconds: 720 })
-    lanes.lanes[0].job_history_state = 'stale'; lanes.lanes[0].verdict = 'unknown'
-    await mockAdmin(page); await mockLaneFunnels(page, { lanes })
-    await page.goto(OPERATIONS)
-    const fee = page.locator('[data-lane-funnels] [data-lf-lane="fee"]')
-    await expect(fee).toHaveAttribute('data-lf-verdict', 'unknown')
-    await fee.locator('summary').click()
-    await expect(fee.locator('[data-lf-job-result]')).toHaveText('unknown')
-    await expect(fee.locator('[data-lf-three]')).toContainText('stale')
-    await expect(page.locator('[data-lf-lane="aer"] [data-lf-three]')).toHaveCount(0) // a closed lane keeps its body hidden
-  })
-
-  test('an unknown job history says unknown for the running state, last attempt and runs, never 0', async ({ page }) => {
-    await mockAdmin(page); await mockLaneFunnels(page, { lanes: withHistory({ known: false, stale: true, measured_at: null }, { history_known: false, runs: 0, succeeded: 0, failed: 0, last_start: null, last_status: null }) })
-    await page.goto(OPERATIONS)
-    const root = page.locator('[data-lane-funnels]')
-    await expect(root.locator('[data-lf-job-history]')).toHaveAttribute('data-lf-job-history', 'unknown')
-    await root.locator('[data-lf-lane="fee"] summary').click()
-    const row = root.locator('[data-lf-job="fee-reader"]')
-    await expect(row.locator('td[data-label="Runs"]')).toHaveText('unknown')
-    await expect(row.locator('td[data-label="Last attempt"]')).toHaveText('unknown')
-    await expect(row.locator('td[data-label="State"]')).toContainText('Unknown')
-  })
 })

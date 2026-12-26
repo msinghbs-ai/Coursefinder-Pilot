@@ -7,7 +7,7 @@ Every live admin route and top-level tab comes from the menu (`src/nav-map.js`);
 
 **Rule (Platform Admin 16 Nov 2026):** a PR that moves, renames or folds UI controls updates the inline screen help text and regenerates this document in the same release. Every release bump regenerates it with the test register sync, and it is mirrored to `coursefinder-admin` `docs/UI-MAP.md`. Spec `cf-247-s557-ui-map-contract` fails the build when this document and the source disagree. What each screen shows and does, in words, is in the admin `docs/platform/UI-CATALOGUE.md` and the in-app Guides.
 
-**Counts:** 23 pages · 59 tabs (a page without tabs counts as one) · 27 sub-tab or view bars · 235 folds · 46 drawers and dialogs · 13 old addresses.
+**Counts:** 23 pages · 58 tabs (a page without tabs counts as one) · 27 sub-tab or view bars · 223 folds · 46 drawers and dialogs · 13 old addresses.
 
 Roles (rank): 1 Viewer · 2 Counsellor · 3 Curator · 4 Pipeline Operator · 5 PIM Admin · 6 Platform Admin.
 
@@ -180,7 +180,7 @@ Page key `contacts` · opens for Viewer and above · no tabs
 
 ### Scholarships — `#scholarships`
 
-Page key `scholarships` · opens for Viewer and above · 3 tabs
+Page key `scholarships` · opens for Viewer and above · 2 tabs
 
 #### Scholarships › Scholarships — `#scholarships`
 
@@ -232,14 +232,6 @@ Tab key `coverage` · Curator and above
 - **Folds:**
   - Extraction results (fold, `scholarship-extraction`) — mature-main.jsx
   - Instructions to the model (details) — ScholarshipExtraction.jsx
-
-#### Scholarships › Finding & reading — `#scholarships?tab=reading`
-
-Tab key `reading` · Pipeline Operator and above
-
-- **Screen:** `ScholarshipLayer` (ScholarshipLayer.jsx), `ScholarshipSettings` (ScholarshipCoverage.jsx)
-- **Folds:**
-  - Settings and jobs (details) — ScholarshipCoverage.jsx
 
 ### Entry requirements — `#entry-requirements`
 
@@ -379,7 +371,7 @@ Page key `layer1` · opens for Curator and above · no tabs
 
 - **Screen:** `SourcesPage` (mature-main.jsx)
 - **Sub-tabs and view bars:**
-  - Source layer: Registers (Layer 1) · All layers — mature-main.jsx
+  - Source layer: Registers · All sources — mature-main.jsx
 - **Folds:**
   - Last source error (details) — pipeline-ops-entry.jsx
   - Configuration (details) — pipeline-ops-entry.jsx
@@ -511,7 +503,7 @@ Tab key `holds` · Curator and above
 
 Page key `delivery` · opens for Curator and above · no tabs
 
-- **Screen:** `RunNowCard` (RunNow.jsx), `AdmitNowCard` (AdmitNow.jsx), `Layer23Operations` (ui-v1/Layer23OperationsView.jsx), `LaneFunnels` (LaneFunnels.jsx), `IntakeRunValidate` (IntakeRunValidate.jsx), `ProcessResults` (ProcessResults.jsx), `Progress` (Progress.jsx), `DeliveryOperatorFolds` (mature-main.jsx)
+- **Screen:** `RunNowCard` (RunNow.jsx), `AdmitNowCard` (AdmitNow.jsx), `Layer23Operations` (ui-v1/Layer23OperationsView.jsx), `IntakeRunValidate` (IntakeRunValidate.jsx), `ProcessResults` (ProcessResults.jsx), `Progress` (Progress.jsx)
 - **Sub-tabs and view bars:**
   - Progress views: Overview · Journeys — Progress.jsx
 - **Folds:**
@@ -530,19 +522,6 @@ Page key `delivery` · opens for Curator and above · no tabs
   - Runs in this window (details) — AutomationProgress.jsx
   - Intake recovery (details) — ProcessResults.jsx
   - Dates (details) — RuleBRegister.jsx
-  - `summary` (fold, `data`) — mature-main.jsx
-  - Provider descriptions (card, `coverage.provider-descriptions`) — ui-v1/FieldCoverageView.jsx
-  - Stalled fields (card, `coverage.stalled`) — ui-v1/FieldCoverageView.jsx
-  - Fill the gaps (standing queue) (card, `coverage.gap-queue`) — ui-v1/FieldCoverageView.jsx
-  - Every field by country (card, `coverage.fields`) — ui-v1/FieldCoverageView.jsx
-  - Cross-check differences (card, `coverage.crosscheck`) — ui-v1/FieldCoverageView.jsx
-  - Delivery wording (card, `coverage.delivery-wording`) — ui-v1/FieldCoverageView.jsx
-  - Fill course fields tasks (card, `layer2.enrich.tasks`) — EnrichFields.jsx
-  - Coverage and telemetry (card, `layer2.enrich.telemetry`) — EnrichFields.jsx
-  - Fill course fields (card, `layer2.enrich.start`) — EnrichFields.jsx
-  - Course descriptions (card, `layer2.enrich.descriptions`) — EnrichFields.jsx
-  - Field sources (card, `layer2.enrich.sources`) — EnrichFields.jsx
-  - Fee reader (AI) (card, `layer2.enrich.fees`) — FeeReader.jsx
 
 ### Coverage & completeness — `#coverage`
 
@@ -585,6 +564,7 @@ Tab key `checks` · Curator and above
 - **Screen:** `PlatformHealth` (ui-v1/PlatformHealthView.jsx), `ScreenUse` (ScreenUse.jsx)
 - **Folds:**
   - Technical details (details) — ui-v1/PlatformHealthView.jsx
+  - No longer checked (details) — ui-v1/PlatformHealthView.jsx
   - Show as a table (details) — ui-v1/PlatformHealthView.jsx
   - Checks before any screen is retired (details) — ScreenUse.jsx
 
@@ -592,7 +572,7 @@ Tab key `checks` · Curator and above
 
 Tab key `queues` · Curator and above
 
-- **Screen:** `PimBacklink` (PimDelivery.jsx), `PipelineYield` (IntegrationQueue.jsx), `QueueWatch` (QueueWatch.jsx), `BoostQueue` (BoostQueue.jsx)
+- **Screen:** `PimBacklink` (PimDelivery.jsx), `Stats15m` (Stats15m.jsx), `PipelineYield` (IntegrationQueue.jsx), `BoostQueue` (BoostQueue.jsx)
 
 #### Platform health › Integration queue — `#platform-health?tab=integration`
 
@@ -733,6 +713,7 @@ Tab key `services` · Pipeline Operator and above
   - `t.label` (card, `'services.toolset.${t.key}'`) — Toolsets.jsx
   - Firecrawl allowance and spend (card, `services.toolset.firecrawl.acceptance`) — FirecrawlAcceptance.jsx
   - Firecrawl credits by university (card, `services.toolset.firecrawl.credits`) — FirecrawlCredits.jsx
+  - Scholarship limits (card, `services.scholarship-limits`) — ScholarshipLimits.jsx
   - Firecrawl credits (card, `services.firecrawl-credits`) — FirecrawlWork.jsx
   - Report for Firecrawl support (card, `services.firecrawl-report`) — FirecrawlWork.jsx
   - Sites with failed page reads (details) — FirecrawlWork.jsx

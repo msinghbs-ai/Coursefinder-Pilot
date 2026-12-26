@@ -27,10 +27,7 @@ test('no screen starts reader or adapter work: the Adapter builder, the Enrichme
   for (const s of ["p_action:'start'", "p_action:'propose'", "p_action:'add_sample'", "admin_uni_adapter_write',{p_action:'save'", "admin_uni_adapter_control',{p_action:'admit'", '<AdapterEditor ', '<AdapterReview ', 'data-builder-step="4"']) expect(ab, s).not.toContain(s)
   for (const k of ['capture', 'propose', 'save', 'admit']) expect(ab).toContain(`data-builder-retired="${k}"`)
   expect(read('src/mature-main.jsx')).not.toContain('data="builder-step0"')
-  const ep = read('src/EnrichPlan.jsx')
-  for (const s of ["call('run',", "call('retry',", "'Switch automatic on'", 'data-plan-runnow', 'data-plan-retry']) expect(ep, s).not.toContain(s)
-  expect(ep).toContain("call('control',{auto:false,")  // switching automatic plans off stays
-  expect(ep).toContain("call('cancel',{run_id:id")  // cancelling a run stays
+  expect(fs.existsSync('src/EnrichPlan.jsx')).toBe(false) // UI-Untether-Cleanup (25 Dec 2026): the plan screen is retired
   const aer = read('src/AerWorkspace.jsx')
   expect(aer).not.toContain("aer('reread'")
   expect(aer).not.toContain('testid="aer-reread"')

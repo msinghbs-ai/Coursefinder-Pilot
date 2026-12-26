@@ -45,14 +45,13 @@ test('cross-check records differences and never overwrites; a person decides', (
   expect(m).toContain("Consumer API not touched (Decision 266)")
 })
 
-test('Coverage › Attributes shows every field, the queue and the cross-check', () => {
+test('Field targets and checks shows every field and the cross-check', () => {
   expect(ui).toContain("supabase.rpc('admin_field_coverage'")
   expect(ui).toContain('data-field-matrix={level}')
-  expect(ui).toContain('data-gap-queue')
   expect(ui).toContain('data-crosscheck')
   expect(ui).toContain("call('target_set'")
-  expect(ui).toContain("call('queue_set'")
-  expect(ui).toContain("call('run_now')")
+  // UI-Untether-Cleanup (25 Dec 2026): the standing queue and the stalled-field controls are retired with the jobs they drove
+  for (const gone of ['data-gap-queue', 'data-stalled-fields', "call('run_now')", "call('fill_now'", "part==='run'"]) expect(ui, gone).not.toContain(gone)
 })
 
 // v2.15.304 (Platform Admin, 21 Oct 2026 08:42): "go ahead with next step for Field Stalled and action to resolve it. and 10-min check up -
@@ -62,7 +61,6 @@ test('stalled fields: daily history, rules from settings, health check, actions,
   const sops = fs.readFileSync('src/guide/sops.js', 'utf8')
   const guide = fs.readFileSync('src/guide/platformGuide.js', 'utf8')
   const health = fs.readFileSync('src/ui-v1/PlatformHealthView.jsx', 'utf8')
-  const ui2 = fs.readFileSync('src/ui-v1/FieldCoverageView.jsx', 'utf8')
   expect(s).toContain('create table if not exists pipeline.field_coverage_daily')
   for (const k of ['stall.days', 'stall.min_points', 'stall.country_gap_points', 'stall.queue_hours']) expect(s).toContain(`security.pipeline_num_v1('${k}'`)
   expect(s).toContain("if security.platform_health_due_v1('field_stalled',p_force) then")
@@ -71,13 +69,11 @@ test('stalled fields: daily history, rules from settings, health check, actions,
   expect(s).toContain("if v_rank < 6 then raise exception 'Platform Admin role required'")
   expect(s).toMatch(/-- Replaces: /)
   expect(s).toMatch(/-- Retires: /)
-  expect(ui2).toContain("call('stalled',scope)")
-  expect(ui2).toContain('data-stalled-fields')
-  expect(health).toContain("field_stalled:['#data-delivery?fold=fill-gaps','Admission › Data delivery › Fill the gaps and stalled fields']") // COORD-S1 release 53 (decision a): the controls of the retired Enrich fields screen are lazy folds on Admission › Data delivery at the same floor // v2.16.42: Stalled fields left Coverage › Attributes
+  expect(health).toContain("field_stalled:['#data-delivery','Admission › Data delivery › Run now']") // UI-Untether-Cleanup (25 Dec 2026)
   expect(sops).toContain('10-minute field check, 1 of 4.')
   expect(sops).toContain("role: 'Pipeline Operator', do: '10-minute field check.")
   // UI-CoverageCompletenessSimplification (20 Dec 2026): the Coverage page guide no longer describes Attributes; the check itself is in the SOPs
-  expect(sops).toContain('10-minute field check, 2 of 4. Admission › Data delivery › Fill the gaps and stalled fields')
+  expect(sops).toContain('10-minute field check, 2 of 4. Admission › Data delivery › Run now')
 })
 
 // v2.15.305 (Platform Admin, 21 Oct 2026 "Keep two, fix reader"): blended is a mix inside one course; on campus or online is a choice
@@ -98,14 +94,12 @@ test('delivery modes: two meanings, university wording first, cross-check closes
   expect(w).toContain('on_campus_and_online means the page offers a choice of modes')
 })
 
-// COORD-S1 UI-7 item 3 (S3-Build QA-1 #3, 20 Dec 2026): a stalled field opens Fill the gaps with its country and field chosen, from the
-// every-field matrix (card coverage.fields) and from a Platform health field_stalled:<country> issue; any other issue keeps the plain fold link
-test('stalled-field links carry their country and field to Admission › Data delivery › Fill the gaps', async () => {
-  const { hrefFor } = await import('../../src/nav-map.js')
-  expect(hrefFor('delivery', '', { fold: 'fill-gaps', country: 'NZ', field: 'duration' })).toBe('#data-delivery?fold=fill-gaps&country=NZ&field=duration')
+// UI-Untether-Cleanup (25 Dec 2026): a field below its target, and a Platform health field_stalled:<country> issue, open Data delivery, where Run now fills it on demand
+test('stalled-field links open Admission › Data delivery', async () => {
+  const { hrefFor, resolveTarget } = await import('../../src/nav-map.js')
+  expect(hrefFor('delivery')).toBe('#data-delivery')
+  expect(resolveTarget('data-delivery', new URLSearchParams('fold=fill-gaps&country=NZ')).page).toBe('delivery') // an old fold address still opens the page
   const matrix = fs.readFileSync('src/ui-v1/FieldCoverageView.jsx', 'utf8')
-  expect(matrix).toContain("canOpen('delivery',rank)&&<a className=\"ui-link ui-fc-fill\" href={hrefFor('delivery','',{fold:'fill-gaps',country:c,field:f.field})} data-fill-link={`${c}|${f.field}`}>")
-  const health = fs.readFileSync('src/ui-v1/PlatformHealthView.jsx', 'utf8')
-  expect(health).toContain("if(base==='field_stalled'&&cc&&FIX_AT.field_stalled)return[`${FIX_AT.field_stalled[0]}&country=${encodeURIComponent(cc)}`,FIX_AT.field_stalled[1]]")
-  expect(health).toContain('return FIX_AT[k]||FIX_AT[base]||null')
+  expect(matrix).toContain("canOpen('delivery',rank)&&<a className=\"ui-link ui-fc-fill\" href={hrefFor('delivery')} data-fill-link={`${c}|${f.field}`}>Run now</a>")
+  expect(fs.readFileSync('src/ui-v1/PlatformHealthView.jsx', 'utf8')).toContain("export const fixAt=k=>FIX_AT[k]||FIX_AT[String(k||'').split(':')[0]]||null")
 })
