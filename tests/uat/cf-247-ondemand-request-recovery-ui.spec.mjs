@@ -1,13 +1,12 @@
 // Guards: S3-Build QA-1 20 Dec 2026 16:08 ("lost request IDs on first status failure") and 15:09 items 3 and 4, on COORD-S1 releases 62 and 69 §7
 // (Run now) and UI-11 to UI-18 (Admit now): the request the server starts is kept at once, so a failed first status read never loses it or lets a second
 // press start another; the scope stays locked while it is unsettled; the status read alone is retried; a reply for another request is dropped; a
-// count the server does not give is shown as not known, never zero; a course-only Admit now says the fresh read and its fee admission cover the university.
+// count the server does not give is shown as not known, never zero. A whole-university read can serve a chosen-course write.
 // QA-1 17:09 and 18:07 (COORD-S1 UI-20 item 2): a late reply never reopens a settled request; a Universities row keeps its unsettled request through
 // Close; an absent or null held map is not known; the receipt figures follow release 81 (filled plus replaced) with the row's own university.
 // QA-1 22:11 and 23:05: only a request's own settled answer settles it (B polls on until B settles); a start is reserved before it is sent, so a row
 // closed and opened again before the first answer joins that start (one start); a row asks for the fields chosen; a finished result is cleared when the
-// scope changes; the chosen-course wording names, for the ticked fields only, the chosen-course limits (links, the deadline and intake replacement) and the
-// university-wide effects (fees, empty intake fills) (UI-18 §2; release 89 §2, s2096); one course and one receipt are singular, and the
+// scope changes. Release 100 §1 (s2117) limits writes for every selected field to the chosen courses. One course and one receipt are singular, and the
 // receipt figure is never the examined count; a Run now result with receipts shows them, distinct from the no-receipt control.
 // QA-1 21 Dec 2026 00:09 (COORD-S1 UI-22 §1): a panel that joins a reserved request (before its start answers, or after its first status read failed)
 // shows the scope that was submitted (fields or steps, and universities), never the defaults; a change of fields clears a finished result; a new Run
@@ -143,7 +142,7 @@ test('Data delivery › Admit now, rank 4: a failed first status read keeps requ
   expect(starts).toHaveLength(2)
 })
 
-test('Admit now, chosen courses: a finished university result is cleared; links and intake replacement are limited to the chosen courses, fees and empty intake fills reach the university (UI-18 §2)', async ({ page }) => {
+test('Admit now, chosen courses: clear the finished university result and confine all three default writes to the chosen courses', async ({ page }) => {
   await base(page)
   await page.route(`${RPC}admin_basic_admit_now_v1`, r => r.fulfill({ json: { request_id: 'adm-U', state: 'running', refused: [] } }))
   await page.route(`${RPC}admit_now_status_v1`, r => r.fulfill({ json: { found: true, request_id: 'adm-U', state: 'done', universities: [{ provider_id: UNI.id, name: UNI.name, courses: 3, state: 'done', receipts: 0, examined: 3, fees: { read: 3, filled: 0, replaced: 0, unchanged: 3, failed: 0, held: {} } }] } }))
@@ -158,11 +157,12 @@ test('Admit now, chosen courses: a finished university result is cleared; links 
   await expect(card.locator('[data-admit-now-result]')).toHaveCount(0)
   await expect(card.getByRole('button', { name: 'New request' })).toHaveCount(0)
   await expect(card.locator('[data-admit-now-btn]')).toBeDisabled()
-  // G4: wording updated for release 89 §2 (S3-Build QA 21 Dec 06:27): the note is derived from the ticked fields (default: links, fees, intakes), and
-  // names the deadline among the chosen-course limits when it is ticked (cf-247-admit-now-field-deadline-ui covers each field choice)
+  // Guards: release 100 §1 and release 279 §2. Switching scope keeps the wider read separate from the three default writes.
   const words = card.locator('[data-admit-now-course-scope]')
-  await expect(words.locator('[data-admit-now-reach-chosen]')).toHaveText('Limited to the chosen courses: the official link and the replacement of an intake\'s date.')
-  await expect(words.locator('[data-admit-now-reach-university]')).toHaveText('Admitted for every course of each chosen course\'s university, not only the chosen ones: fees and intake dates filled where empty.')
+  await expect(words.locator('[data-admit-now-reach-chosen]')).toHaveText('Limited to the chosen courses: the official link, fees and intakes.')
+  await expect(words.locator('[data-admit-now-reach-university]')).toHaveCount(0)
+  await expect(words.locator('[data-admit-now-reach-read]')).toHaveText("The fresh read in the reader container covers each chosen course's whole university; it writes nothing by itself.")
+  await expect(card.locator('[data-admit-now-writes]')).toHaveText('This request writes the official link, fees and intakes for the chosen courses only; no other field is written.')
   await expect(words).not.toContainText('Links and intakes are written for the chosen courses only')
 })
 
