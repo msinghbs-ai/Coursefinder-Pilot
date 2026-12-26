@@ -108,12 +108,49 @@ const amountLine = (R: FeeRules, line: string) => line.split(" | ").some((c) => 
 const isRow = (R: FeeRules, line: string) => dataLine(R, line) || amountLine(R, line);
 const titleLine = (R: FeeRules, line: string) => !isRow(R, line) && R.tableEnd.some((p) => p.test(line));
 // An HTML capture's heading lines print each table cell on its own line, so a data row's title cell can stand alone there: a heading line that is
-// exactly a cell of one of the document's data rows is that row's text, and its year bounds only that row (release 215 §4 (v), case 9's 38).
+// a cell of one of the document's data rows is that row's text, and its year bounds only that row (release 215 §4 (v), case 9's 38).
+// Untether-Core s2196 (COORD-S1 releases 235 §1 (a) and 237 §2; S3-Build QA HOLD on #2569, 26 Dec 10:18:52): only the line where that row prints the
+// cell. The read rows of one web table are printed in order directly under its header row (htmlRows places them there), so each row's cells are
+// matched there line by line, row after row; a line elsewhere that only repeats a data cell's words (a standalone line naming another audience,
+// between two tables) is read as itself and still bounds. A cell that cannot be matched in place stops the matching for the rest of that table, so
+// its remaining lines are read as themselves (fail closed). A PDF's heading lines are its rows themselves (isRow), so none is matched there.
 const flatCell = (x: string) => x.replace(/\s+/g, " ").trim();
-const rowCellCache = new WeakMap<object, Set<string>>();
-function rowCells(R: FeeRules, P: { rows: string[] }): Set<string> {
-  let s = rowCellCache.get(P);
-  if (!s) { s = new Set(P.rows.filter((r) => isRow(R, r)).flatMap((r) => r.split(" | ").map(flatCell)).filter(Boolean)); rowCellCache.set(P, s); }
+const cellKey = (x: string) => x.replace(/&[a-z#0-9]+;/gi, " ").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const CELL_LINES_MAX = 4;  // fixed: a cell broken over at most four text lines (line breaks inside one cell)
+/** A heading text (one or more lines) is the cell as htmlRows read it: the same words, or the words around a repeated column header, a footnote mark or a sign added to a bare amount. */
+function cellIs(text: string, cell: string, exact: boolean): boolean {
+  const a = cellKey(text), b = cellKey(cell);
+  if (!a || !b) return false;
+  return a === b || (!exact && (a.endsWith(" " + b) || a.startsWith(b + " ") || b.endsWith(" " + a)));
+}
+const cellLineCache = new WeakMap<object, Set<number>>();
+function rowCellLines(R: FeeRules, P: Placement): Set<number> {
+  let s = cellLineCache.get(P);
+  if (s) return s;
+  s = new Set<number>();
+  cellLineCache.set(P, s);
+  const H = P.headings;
+  if (H === P.rows) return s;
+  for (let k = 0; k < P.rows.length;) {
+    const place = P.place(k);
+    let end = k + 1;
+    while (end < P.rows.length && P.place(end) === place) end++;
+    let cur = place, ok = Number.isInteger(place) && place >= 0;
+    for (; k < end; k++) {
+      if (!ok) continue;
+      const hit: number[] = [];
+      for (const c of P.rows[k].split(" | ").map(flatCell).filter((x) => x.length > 2)) {  // fixed: htmlTextLines keeps only lines longer than two characters
+        // the same words on one line or over a few lines; the words around a repeated header, a footnote mark or a sign on one line only
+        let w = 0;
+        for (let n = 1; !w && n <= CELL_LINES_MAX && cur + n <= H.length; n++) if (cellIs(H.slice(cur, cur + n).join(" "), c, true)) w = n;
+        if (!w && cur < H.length && cellIs(H[cur], c, false)) w = 1;
+        if (!w) { ok = false; break; }
+        for (let i = cur; i < cur + w; i++) hit.push(i);
+        cur += w;
+      }
+      if (ok && isRow(R, P.rows[k])) for (const i of hit) s.add(i);
+    }
+  }
   return s;
 }
 
@@ -487,7 +524,7 @@ export function nearestHeading(R: FeeRules, P: Placement, windows: Window[], sc:
     const w = windows.find((x) => i >= x.start && i < x.end && !touchesForeign(x));
     if (w) return { heading: w, reason: "", at: null };
     const line = P.headings[i];
-    if (isRow(R, line) || rowCells(R, P).has(flatCell(line))) continue;  // release 215 §4 (v): a data row's own year never bounds another row
+    if (isRow(R, line) || rowCellLines(R, P).has(i)) continue;  // release 215 §4 (v): a data row's own year never bounds another row (s2196: in place only)
     const b = boundary(R, line, sc);
     // release 215 §4 (ii): the row's own table title, directly above its header block, is no end of that table; with no proven block the walk
     // still stops there (it never reaches the heading of an earlier table), under NO_PROVEN_HEADING. A later table's title still ends the table.
@@ -541,7 +578,9 @@ export function bindRows(R: FeeRules, kept: Row[], P: Placement, sc: Schedule, p
  */
 export function headerAbove(R: FeeRules, rows: string[], line: number): string | null {
   let i = line - 1;
-  while (i >= 0 && dataLine(R, rows[i])) i--;
+  // Untether-Core s2196 (release 235 §1 (b); QA HOLD on #2569, 10:18:52): every data row is passed, an amount-only row too (a code-free row whose cell
+  // is an amount cell), so a bridging row between the header and the course row is never read as the header
+  while (i >= 0 && isRow(R, rows[i])) i--;
   if (i < 0 || !rows[i].includes(" | ")) return null;
   const width = rows[i].split(" | ").length, stack = [rows[i].split(" | ")];
   for (let k = i - 1; k >= 0 && !isRow(R, rows[k]) && !titleLine(R, rows[k]) && rows[k].includes(" | ") && rows[k].split(" | ").length === width; k--) stack.unshift(rows[k].split(" | "));
