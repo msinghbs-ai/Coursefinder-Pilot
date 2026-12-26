@@ -10,7 +10,7 @@ const ALL = Array.from({ length: 16 }, (_, i) => i + 1)
 test('T17: a fee written while publication is unavailable has one record, reaches both consumers once it is back, and its waiting revision is closed', () => {
   const passed = runCase('t17.sql', { set: 'publish', before: [FEE] })
   expect(steps(passed)).toEqual(ALL)
-  expect(passed).toHaveLength(43)
+  expect(passed).toHaveLength(51)
 })
 
 test('T17 (b), condition 4: the batch is a registered setting read through pipeline_num_v1, and the job command is unchanged', () => {

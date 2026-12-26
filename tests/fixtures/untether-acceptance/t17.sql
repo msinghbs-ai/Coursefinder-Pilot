@@ -144,3 +144,36 @@ update search.course_documents set regulatory_tuition_amount = 53000 where cours
 update catalogue.courses set updated_at = clock_timestamp() where id = fx.id('c8');
 select fx.is('T17.16 a registered tuition a consumer shows with another amount closes nothing once read again', fx.run()->'revisions'->>'acknowledged', '0');
 select fx.is('T17.16 it is not_showing, not parked', fx.held('c8'), 'not_showing:headline_fee_not_showing');
+
+-- s2196 (COORD-S1 releases 235 §1 (d) and 237 §2; S3-Build QA HOLD on #2571, 26 Dec 10:18:52): a registered tuition that one consumer shows with
+-- another amount, currency or basis, or leaves out, is not_showing on headline_fee_not_showing: not parked, and its revision is not acknowledged.
+-- Stand-in: the read-back's payload pair (security.c23_course_payloads_v1) is main's own function, wrapped so that one field of one side can be set,
+-- because both consumers read the same document here and only a stand-in can make them differ; everything else is main's own.
+alter function security.c23_course_payloads_v1(text) rename to c23_course_payloads_main;
+create table fx.one_side (code text, side text, field text, val jsonb);
+create function security.c23_course_payloads_v1(p_code text) returns jsonb language plpgsql as $$
+declare v jsonb := security.c23_course_payloads_main(p_code); o record;
+begin
+  for o in select * from fx.one_side where code = p_code loop v := jsonb_set(v, array[o.side, 'item', 'tuition', o.field], o.val); end loop;
+  return v;
+end $$;
+-- the course's registered tuition shown again by both, then (side, field) set to val on one consumer only; the course changed, so its hold is read again
+create function fx.one_sided(k text, s text, f text, val jsonb) returns text language plpgsql as $$
+declare r jsonb;
+begin
+  delete from fx.one_side;
+  update search.course_documents set regulatory_tuition_amount = 52000 where course_id = fx.id(k);
+  if s is not null then insert into fx.one_side select c.course_code, s, f, val from catalogue.courses c where c.id = fx.id(k); end if;
+  update catalogue.courses set updated_at = clock_timestamp() where id = fx.id(k);
+  r := fx.run();  -- its own statement, so the hold it records is read after it
+  return (r->'revisions'->>'acknowledged') || ' ' || fx.held(k);
+end $$;
+select fx.is('T17.16 one-sided control: both consumers show the registered tuition again, so it is parked as registered_fee_only',
+  fx.one_sided('c8', null, null, null), '0 registered_fee_only:consumers_show_the_registered_tuition_only parked');
+select fx.is('T17.16 one-sided: the Website alone shows another amount', fx.one_sided('c8', 'w', 'amount', '53000'), '0 not_showing:headline_fee_not_showing');
+select fx.is('T17.16 one-sided: Zoho alone shows another amount', fx.one_sided('c8', 'z', 'amount', '53000'), '0 not_showing:headline_fee_not_showing');
+select fx.is('T17.16 one-sided: the Website alone shows another currency', fx.one_sided('c8', 'w', 'currency', '"USD"'), '0 not_showing:headline_fee_not_showing');
+select fx.is('T17.16 one-sided: Zoho alone shows another currency', fx.one_sided('c8', 'z', 'currency', '"USD"'), '0 not_showing:headline_fee_not_showing');
+select fx.is('T17.16 one-sided: Zoho alone leaves the currency out', fx.one_sided('c8', 'z', 'currency', 'null'), '0 not_showing:headline_fee_not_showing');
+select fx.is('T17.16 one-sided: the Website alone shows another basis', fx.one_sided('c8', 'w', 'basis', '"annual"'), '0 not_showing:headline_fee_not_showing');
+select fx.is('T17.16 one-sided: Zoho alone shows another basis', fx.one_sided('c8', 'z', 'basis', '"annual"'), '0 not_showing:headline_fee_not_showing');
