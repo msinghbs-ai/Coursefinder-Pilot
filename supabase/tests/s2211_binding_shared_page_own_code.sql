@@ -64,6 +64,7 @@ begin
   end loop;
   if v_pass <> 41 then raise exception 's2211 (A): % of 41 pass; not passing: %', v_pass, v_fail; end if;
   -- (B)
+  v_fail := '';
   for r in select x.code, x.slug from (values
     ('071997F', 'bachelor-of-information-technology-nbit'),
     ('092944A', 'bachelor-of-business-bbns'),
@@ -74,14 +75,17 @@ begin
     select co.id into v_course from catalogue.course_registrations cr join catalogue.courses co on co.id = cr.course_id and co.lifecycle_status = 'active'
      where upper(btrim(cr.registration_code)) = r.code and lower(cr.scheme) = 'cricos' and cr.status = 'active' limit 1;
     v_chk := security.course_page_check_v1(v_course, 'https://www.vu.edu.au/courses/' || r.slug || '/international');
-    if v_chk->>'verdict' = 'refuse' then v_neg_ok := v_neg_ok + 1; else raise exception 's2211 (B): % passed (%)', r.code, v_chk; end if;
+    if v_chk->>'verdict' = 'refuse' then v_neg_ok := v_neg_ok + 1;
+    else v_fail := v_fail || r.code || ':' || coalesce(v_chk->>'rule', '?') || '[' || coalesce(v_chk->'checks'->>'printed_codes', '') || '] '; end if;
   end loop;
   for r in select x.code from (values ('121412G'), ('121414E')) x(code) loop
     select co.id, co.course_url into v_course, v_url from catalogue.course_registrations cr join catalogue.courses co on co.id = cr.course_id and co.lifecycle_status = 'active'
      where upper(btrim(cr.registration_code)) = r.code and lower(cr.scheme) = 'cricos' and cr.status = 'active' limit 1;
     v_chk := security.course_page_check_v1(v_course, rtrim(v_url, '/') || '/international');
-    if v_chk->>'verdict' = 'refuse' then v_neg_ok := v_neg_ok + 1; else raise exception 's2211 (B): % passed (%)', r.code, v_chk; end if;
+    if v_chk->>'verdict' = 'refuse' then v_neg_ok := v_neg_ok + 1;
+    else v_fail := v_fail || r.code || ':' || coalesce(v_chk->>'rule', '?') || '[' || coalesce(v_chk->'checks'->>'printed_codes', '') || '] '; end if;
   end loop;
+  if v_neg_ok <> 8 then raise exception 's2211 (B): % of 8 refused; passed: %', v_neg_ok, btrim(v_fail); end if;
   -- (C)
   select co.id, co.course_url into v_course, v_url from catalogue.course_registrations cr join catalogue.courses co on co.id = cr.course_id and co.lifecycle_status = 'active'
    where upper(btrim(cr.registration_code)) = '115012G' and lower(cr.scheme) = 'cricos' and cr.status = 'active' limit 1;
