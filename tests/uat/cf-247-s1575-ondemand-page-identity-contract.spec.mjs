@@ -38,5 +38,19 @@ test('readCricosCodes: pattern, meta tag and a label with help text between it a
   expect(od.readCricosCodes(raw, text, m, 400)).toEqual(['119111E'])
   expect(od.readCricosCodes('', od.plainText(`<dt>CRICOS code <span>${help}</span></dt><dd>119111E</dd>`), m, 400)).toEqual(['119111E'])
   expect(od.readCricosCodes('', 'CRICOS Provider Code 00125J', m, 400)).toEqual([])
-  expect(od.readCricosCodes('', 'CRICOS code: 012345A, 067890B', m, 400)).toEqual(['012345A'])
+  // Release 240 §3 (Binding-SharedPageOwnCode): a second code under this label keeps the page shared.
+  expect(od.readCricosCodes('', 'CRICOS code: 012345A, 067890B', m, 400)).toEqual(['012345A', '067890B'])
+})
+
+test('a single CRICOS label preserves every listed course code in fields_v1 without absorbing unrelated numbers', async () => {
+  const od = await import(pathToFileURL('supabase/functions/coverage-sweep/ondemand.ts').href)
+  for (const separator of [', ', ' and ', '\n']) {
+    const line = 'CRICOS: 012345A' + separator + '067890B'
+    const fields = od.readFields(line, {}, 2027, null, line)
+    expect.soft(fields.cricos, line).toBe('012345A')
+    expect.soft(fields.cricos_codes, line).toEqual(['012345A', '067890B'])
+  }
+  const list = 'CRICOS Code: 0123456, 0123457, 0123456. CRICOS Provider Code 0012345'
+  expect(od.readCricosCodes('', list, {})).toEqual(['0123456', '0123457'])
+  expect(od.readCricosCodes('', 'CRICOS: 012345A. Telephone 1234567', {})).toEqual(['012345A'])
 })
