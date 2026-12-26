@@ -8,7 +8,7 @@ const fn = ETL.slice(ETL.indexOf('export function documentAudienceLine'), ETL.in
 
 test('s2005: own-audience heading first; the document line only as fallback, carried in the context', () => {
   expect(fn).toContain('const own = heading(true);\n  if (own) return own;')
-  expect(fn).toContain('const audienceLine = documentAudienceLine(rows, documentAudience);')
+  expect(fn).toContain('const audienceLine = documentAudienceLine(rows, documentAudience) ?? companionLine;')  // s2208: a checked companion line only where the document prints none
   expect(fn).toContain('return `${audienceLine}\\n${table}`;')
   expect(fn).toContain('(!needAudience || /\\binternational\\b/i.test(candidate)) && /\\b(tuition|fees?)\\b/i.test(candidate) && period.test(candidate)')
   expect(fn).toContain('yearsShown.includes(year) && yearsShown.every((shown) => shown === year)')

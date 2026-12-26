@@ -13,7 +13,7 @@ import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Fi
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.33";  // CF-247 s2202 FeeSchedule-RegistrationState (COORD-S1 release 257 §2): a dry run that read the address (direct or Firecrawl) stores the exact bytes it read as evidence (the capture path, svc_fee_schedule_capture_v1, once per sha-256; own site and robots.txt checked) and records that evidence id. CF-247 s2201 FeeSchedule-RegistrationState: mode dry_run records its result (svc_fee_schedule_dry_run_record_v1). CF-247 s2173 (COORD-S1 release 163 §2 and §4): a currency sign printed as its own cell is read with the amount beside it (currency-cells.ts); an apply whose bytes equal a readable stored copy of the registered address cites that copy and stores none (svc_fee_schedule_same_copy_v1). CF-247 s2061 Engine-FeeScheduleSplitBlock: a list whose year and international audience are printed once for the document (its title and audience lines) and whose courses are code-opened blocks with one configured fee line each is read through fees.schedule_block_* (split-block.ts). CF-247 s2042 Engine-FieldScopedFingerprint: the digest of the fee-schedule Acceptance Rules (fees.schedule_*, fees.period_patterns) is taken when the rules are read, carried on every verified row and compared by the verified apply, which holds the list if the rules changed since the read and writes the digest on each receipt. CF-247 s2031 Engine-FeeSchedulePreviewOverlay: mode preview_overlay reads the stored copy with request-scoped candidate rules and an optional candidate registration, writes nothing, and returns the rolled-back simulation of the existing proof path. CF-247 s2021 Engine-FeeScheduleFirstYearPeriod: a printed period outside the built-in units (first_year) is read through fees.period_patterns. CF-247 s2020: row provenance checks structural lines only, not other data rows. CF-247 s2017: a data row naming another audience or year holds its codes; the amount header is proved in the proven table only. CF-247 s2013: listed-code schedules read only the proven table block; literal code occurrences; heading windows never span data. CF-247 s2012: contiguous heading block; typed row provenance for scoped registrations. CF-247 s2010: a code-only multi-code cell is one row per code; a code printed elsewhere or a mixed cell is held. CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes
+const VERSION = "fee-schedule-etl-v0.9.36";  // CF-247 s2202 FeeSchedule-RegistrationState (COORD-S1 release 257 §2): a dry run that read the address (direct or Firecrawl) stores the exact bytes it read as evidence (the capture path, svc_fee_schedule_capture_v1, once per sha-256; own site and robots.txt checked) and records that evidence id. CF-247 s2201 FeeSchedule-RegistrationState: mode dry_run records its result (svc_fee_schedule_dry_run_record_v1). CF-247 s2173 (COORD-S1 release 163 §2 and §4): a currency sign printed as its own cell is read with the amount beside it (currency-cells.ts); an apply whose bytes equal a readable stored copy of the registered address cites that copy and stores none (svc_fee_schedule_same_copy_v1). CF-247 s2061 Engine-FeeScheduleSplitBlock: a list whose year and international audience are printed once for the document (its title and audience lines) and whose courses are code-opened blocks with one configured fee line each is read through fees.schedule_block_* (split-block.ts). CF-247 s2042 Engine-FieldScopedFingerprint: the digest of the fee-schedule Acceptance Rules (fees.schedule_*, fees.period_patterns) is taken when the rules are read, carried on every verified row and compared by the verified apply, which holds the list if the rules changed since the read and writes the digest on each receipt. CF-247 s2031 Engine-FeeSchedulePreviewOverlay: mode preview_overlay reads the stored copy with request-scoped candidate rules and an optional candidate registration, writes nothing, and returns the rolled-back simulation of the existing proof path. CF-247 s2021 Engine-FeeScheduleFirstYearPeriod: a printed period outside the built-in units (first_year) is read through fees.period_patterns. CF-247 s2020: row provenance checks structural lines only, not other data rows. CF-247 s2017: a data row naming another audience or year holds its codes; the amount header is proved in the proven table only. CF-247 s2013: listed-code schedules read only the proven table block; literal code occurrences; heading windows never span data. CF-247 s2012: contiguous heading block; typed row provenance for scoped registrations. CF-247 s2010: a code-only multi-code cell is one row per code; a code printed elsewhere or a mixed cell is held. CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes CF-247 s2207 FeeSchedule-RepeatedHeading (COORD-S1 release 261 §1): a table heading printed again word for word, with only clean data rows between the prints, carries the same table on (scheduleTableScope, tableBlockProvenance); any other text between them refuses as before; each listed code is counted across the joined blocks. CF-247 s2208 FeeSchedule-AudienceCompanion (COORD-S1 release 261 §2): a list that proves no audience itself may be proved by its registration's one companion copy of the university's own page (svc_fee_schedule_audience_companion_v1), its verbatim line checked against that stored copy (audienceCompanionCheck); the audience only. Release 271 §4: a year or the fee word joined by an underscore ("Fees_2027") is read as printed (the heading, block, scope and companion checks); a file name or an address in a companion line is never audience proof.
 // was v0.9.17 (v7.2 close item 3): a declared amount column header printed on the stored document goes with each row
 // was v0.9.16 (PR-B B1): hosts, English tables, amount cells, range and excluded titles are data, not code
 // v0.9.15 (header): s1801: route order from the reader rule fees.schedule_routes; s1819: Firecrawl runs wherever the order puts it; PR-A A5: fees kept as printed
@@ -102,13 +102,16 @@ export function schedulePeriodRx(unit: string, periodPatterns: Record<string, Re
     : null;
 }
 export function retainedScheduleYearContext(rows: string[], schedule: Pick<Schedule, "fee_year" | "fee_period">, documentAudience: RegExp[] = [],
-                                            otherAudience: RegExp[] = [], periodPatterns: Record<string, RegExp[]> = {}, preferHeader?: string): string | null {
+                                            otherAudience: RegExp[] = [], periodPatterns: Record<string, RegExp[]> = {}, preferHeader?: string,
+                                            companionLine: string | null = null): string | null {
   const year = String(schedule.fee_year);
   if (!/^\d{4}$/.test(year)) return null;
   const unit = schedule.fee_period || "year";
   const period = schedulePeriodRx(unit, periodPatterns);
   if (!period) return null;
-  const years = /\b20[0-9]{2}\b/g;
+  // CF-247 release 271 §4: a year or the fee word joined to the text beside it by an underscore ("Fees_2027") is read as printed; a letter or a digit
+  // still joins (no year is read inside a longer word or number). The same form is used by the block, scope and companion checks.
+  const years = /(?<![0-9A-Za-z])20[0-9]{2}(?![0-9A-Za-z])/g;  // release 271 §4
   let headingStart = -1;  // CF-247 s2012: where the chosen heading starts, for the contiguous block check
   // CF-247 s2021: when the registration declares its amount header, the table whose own header lines print it is chosen among qualifying headings
   // (per-table proof); with none printing it the first qualifying heading is kept, as before, and the amount header proof then fails for it
@@ -126,7 +129,8 @@ export function retainedScheduleYearContext(rows: string[], schedule: Pick<Sched
     for (let start = 0; start < rows.length; start++) {
       // A short, contiguous heading may wrap in a PDF. Keep the exact displayed lines for the receipt.
       for (let width = 1; width <= 3 && start + width <= rows.length; width++) {
-        const candidate = rows.slice(start, start + width).join("\n").trim();
+        const displayed = rows.slice(start, start + width).join("\n").trim();  // the exact displayed lines, kept for the receipt
+        const candidate = displayed.split("_").join(" ");  // release 271 §4: an underscore joins nothing ("Fees_2027" reads as "Fees 2027")
         if (candidate.length > 400) break;
         const yearsShown: readonly string[] = candidate.match(years) ?? [];
         // CF-247 s2013: a heading window never spans a data row (a course code or an amount)
@@ -134,7 +138,7 @@ export function retainedScheduleYearContext(rows: string[], schedule: Pick<Sched
         if (otherAudience.some((p) => p.test(candidate))) continue;  // CF-247 s2007: a heading naming another audience is never this table's proof
         if (yearsShown.includes(year) && yearsShown.every((shown) => shown === year) &&
           (!needAudience || /\binternational\b/i.test(candidate)) && /\b(tuition|fees?)\b/i.test(candidate) && period.test(candidate)) {
-          if (pick(start, candidate)) return candidate;
+          if (pick(start, displayed)) return displayed;
           break;
         }
       }
@@ -147,7 +151,9 @@ export function retainedScheduleYearContext(rows: string[], schedule: Pick<Sched
   // CF-247 s2021: with a declared amount header, the headings of its own table are tried first in the same order; then, as before, any heading
   const own = heading(true);
   if (own) return own;
-  const audienceLine = documentAudienceLine(rows, documentAudience);
+  // CF-247 s2208 FeeSchedule-AudienceCompanion: only when the list proves no audience itself, the registration's companion line, already checked
+  // against its own stored copy (audienceCompanionCheck), stands where the document's audience line would
+  const audienceLine = documentAudienceLine(rows, documentAudience) ?? companionLine;
   const audienceOk = !!audienceLine && !(audienceLine.match(years) ?? []).some((shown) => shown !== year);  // CF-247 s2007
   let table = audienceOk ? heading(false) : null;
   if (!table && prefer) {  // no table prints the declared header: the first qualifying heading, as before s2021 (its amount header proof then fails)
@@ -163,6 +169,37 @@ export function retainedScheduleYearContext(rows: string[], schedule: Pick<Sched
   const above = rows.slice(Math.max(0, headingStart - 2), Math.max(0, headingStart)).join("\n");
   if (otherAudience.some((p) => p.test(above)) || (above.match(years) ?? []).some((shown) => shown !== year)) return null;
   return `${audienceLine}\n${table}`;
+}
+
+// CF-247 s2208 FeeSchedule-AudienceCompanion (COORD-S1 release 261 §2): a registration may name one stored copy of the university's own page that
+// proves who pays for the list, with its verbatim line. It proves the audience only. It counts only when the line is on that stored copy (its text, not
+// the registration's word), names the international audience under the university's own audience rules (fees.schedule_document_audience_patterns, none
+// of fees.schedule_other_audience_patterns) with no other year, the page links this list or prints its exact title and year, and the list itself names
+// no other audience. The own-site check and the copy's bytes are checked by the caller. Each failure has its own reason.
+export function audienceCompanionCheck(p: { quote: string; companionLines: string[]; companionHtml: string; listUrl: string; listTitle: string; feeYear: number;
+    listLines: string[]; documentAudience: RegExp[]; otherAudience: RegExp[] }): { ok: boolean; line: string | null; reason?: string } {
+  const flat = (x: string) => String(x || "").replace(/\s+/g, " ").trim();
+  const quote = flat(p.quote), year = String(p.feeYear);
+  if (!quote) return { ok: false, line: null, reason: "AUDIENCE_COMPANION_NO_LINE" };
+  // release 271 §4: a file name or an address is never audience proof: the audience words must stand in the line with every address and file name removed
+  const fileOrAddress = /\b(?:https?:\/\/|www\.)\S+|\S+\.(?:pdf|docx?|xlsx?|html?|aspx?|php)\b/gi;
+  const prose = flat(quote.replace(fileOrAddress, " "));
+  if (!p.companionLines.some((l) => flat(l).includes(quote))) return { ok: false, line: null, reason: "AUDIENCE_COMPANION_LINE_NOT_ON_COPY" };
+  if (!p.documentAudience.length || !p.documentAudience.some((r) => r.test(prose)) || p.otherAudience.some((r) => r.test(quote))) {
+    return { ok: false, line: null, reason: "AUDIENCE_COMPANION_LINE_NOT_THE_AUDIENCE" };
+  }
+  if ((quote.match(/(?<![0-9A-Za-z])20[0-9]{2}(?![0-9A-Za-z])/g) ?? []).some((y) => y !== year)) return { ok: false, line: null, reason: "AUDIENCE_COMPANION_LINE_OTHER_YEAR" };
+  const norm = (u: string) => { try { const x = new URL(u.replace(/&amp;/g, "&")); return (x.host + x.pathname).replace(/\/+$/, "").toLowerCase() + x.search } catch { return "" } };
+  let base: URL | null = null;
+  try { base = new URL(p.listUrl) } catch { base = null }
+  const want = norm(p.listUrl);
+  const links = [...String(p.companionHtml || "").matchAll(/href\s*=\s*["']([^"']+)["']/gi)].map((m) => { try { return norm(new URL(m[1].replace(/&amp;/g, "&"), base ?? undefined).toString()) } catch { return "" } });
+  const linked = !!want && links.includes(want);
+  const title = flat(p.listTitle);
+  const named = title.length >= 8 && p.companionLines.some((l) => flat(l).includes(title) && (flat(l).match(/(?<![0-9A-Za-z])20[0-9]{2}(?![0-9A-Za-z])/g) ?? []).includes(year));  // fixed: a title shorter than a heading proves nothing
+  if (!linked && !named) return { ok: false, line: null, reason: "AUDIENCE_COMPANION_DOES_NOT_NAME_THE_LIST" };
+  if (p.listLines.some((l) => p.otherAudience.some((r) => r.test(l)))) return { ok: false, line: null, reason: "AUDIENCE_COMPANION_LIST_NAMES_OTHER_AUDIENCE" };
+  return { ok: true, line: quote };
 }
 
 // PR-B B1 (CF-247, COORD-20261209-020): the English language tables a university publishes are rows of pipeline.english_table_registrations,
@@ -315,6 +352,16 @@ function parseRows(rows: string[], rules: ReadRules) {
   if (conflict.size) held.push({ codes: [...conflict], reason: "MULTI_CODE_PRINTED_ELSEWHERE" });
   return { rows: out.filter((r) => !conflict.has(r.course_cricos)), rejected, held };
 }
+// CF-247 s2207 FeeSchedule-RepeatedHeading (COORD-S1 release 261 §1): a heading printed again word for word is the same table carried on (a page
+// break) only when every line between two prints is a data line that names no other audience or year. Any other text between them (another audience,
+// year, period or table, or anything else) refuses the read as before. Answers the later prints (each `width` lines), or null when they cannot join.
+export function repeatedHeadingJoin(rows: string[], hits: number[], width: number, isData: (line: string) => boolean, bad: (line: string) => boolean): number[] | null {
+  for (let k = 0; k + 1 < hits.length; k++) {
+    if (hits[k + 1] < hits[k] + width) return null;  // overlapping prints are no repetition
+    if (!rows.slice(hits[k] + width, hits[k + 1]).every((line) => isData(line) && !bad(line))) return null;
+  }
+  return hits.slice(1);
+}
 // CF-247 s2012 Engine-FeeScheduleScopedQualification (Platform Admin approval by name, 18 Dec 2026 09:00): typed row provenance. Every row read must sit
 // in the contiguous block of the one heading that proved the year: the heading is printed exactly once, each row follows it, and no line in between
 // names another audience (fees.schedule_other_audience_patterns) or prints another year. Anything else fails closed.
@@ -322,16 +369,23 @@ export function tableBlockProvenance(rows: string[], yearContext: string | null,
     { ok: boolean; table: string | null; reason?: string } {
   if (!yearContext) return { ok: false, table: null, reason: "YEAR_CONTEXT_MISSING" };
   const lines = yearContext.split("\n");
-  const year = String(feeYear), years = /\b20[0-9]{2}\b/g;
+  const year = String(feeYear), years = /(?<![0-9A-Za-z])20[0-9]{2}(?![0-9A-Za-z])/g;  // release 271 §4
+  const dataRow = (line: string) => /\b\d{6}[0-9A-Z]\b|\$\s?\d/.test(line);
+  const badLine = (line: string) => otherAudience.some((p) => p.test(line)) || (line.match(years) ?? []).some((shown) => shown !== year);
   // the table heading is the last one to three lines of the proof (an audience line may come first)
-  let at = -1, width = 0;
+  let at = -1, width = 0, repeats: number[] = [];
   for (let w = Math.min(3, lines.length); w >= 1 && at < 0; w--) {
     const want = lines.slice(lines.length - w).join("\n").trim();
     const hits: number[] = [];
     for (let i = 0; i + w <= rows.length; i++) if (rows.slice(i, i + w).join("\n").trim() === want) hits.push(i);
-    if (hits.length > 1) return { ok: false, table: want, reason: "TABLE_HEADING_NOT_UNIQUE" };
+    if (hits.length > 1) {  // CF-247 s2207: printed again with only clean data rows between is the same table; anything else as before
+      const joined = repeatedHeadingJoin(rows, hits, w, dataRow, badLine);
+      if (!joined) return { ok: false, table: want, reason: "TABLE_HEADING_NOT_UNIQUE" };
+      at = hits[0]; width = w; repeats = joined;
+    }
     if (hits.length === 1) { at = hits[0]; width = w; }
   }
+  const reprint = (i: number) => repeats.some((h) => i >= h && i < h + width);
   if (at < 0) return { ok: false, table: null, reason: "TABLE_HEADING_NOT_FOUND" };
   const table = rows.slice(at, at + width).join("\n").trim();
   for (const raw of rowRaws) {
@@ -341,7 +395,7 @@ export function tableBlockProvenance(rows: string[], yearContext: string | null,
     if (idx[0] < at + width) return { ok: false, table, reason: "ROW_BEFORE_HEADING" };
     // CF-247 s2020 (PC-ACCEPT-1116): the boundary is checked on the structural lines between the heading and the row; other data rows (a code or an
     // amount, held or not by the selection) are never read as headings
-    const between = rows.slice(at + width, idx[0]).filter((line) => !/\b\d{6}[0-9A-Z]\b|\$\s?\d/.test(line)).join("\n");
+    const between = rows.slice(at + width, idx[0]).filter((line, k) => !reprint(at + width + k) && !dataRow(line)).join("\n");
     if (otherAudience.some((p) => p.test(between))) return { ok: false, table, reason: "OTHER_AUDIENCE_IN_BLOCK" };
     if ((between.match(years) ?? []).some((shown) => shown !== year)) return { ok: false, table, reason: "OTHER_YEAR_IN_BLOCK" };
   }
@@ -360,17 +414,21 @@ export function scheduleTableScope(rows: string[], yearContext: string | null, s
   const fail = (hold: string) => ({ hold, rows: [] as string[], excluded: [] as string[] });
   if (!yearContext || !sc.codes?.length) return fail("scope");
   const lines = yearContext.split("\n"), year = String(sc.fee_year);
-  let at = -1, width = 0;
+  const otherYear = (t: string) => (t.match(/(?<![0-9A-Za-z])20[0-9]{2}(?![0-9A-Za-z])/g) ?? []).some((y) => y !== year);  // release 271 §4
+  const bad = (t: string) => otherAudience.some((p) => p.test(t)) || otherYear(t);
+  let at = -1, width = 0, repeats: number[] = [];
   for (let w = Math.min(3, lines.length); w >= 1 && at < 0; w--) {
     const want = lines.slice(lines.length - w).join("\n").trim();
     const hits: number[] = [];
     for (let i = 0; i + w <= rows.length; i++) if (rows.slice(i, i + w).join("\n").trim() === want) hits.push(i);
-    if (hits.length > 1) return fail("heading_not_unique");
+    if (hits.length > 1) {  // CF-247 s2207: the same table carried on under its heading printed again; anything else between is refused as before
+      const joined = repeatedHeadingJoin(rows, hits, w, (t) => SCOPE_DATA.test(t), bad);
+      if (!joined) return fail("heading_not_unique");
+      at = hits[0]; width = w; repeats = joined;
+    }
     if (hits.length === 1) { at = hits[0]; width = w; }
   }
   if (at < 0) return fail("heading_not_found");
-  const otherYear = (t: string) => (t.match(/\b20[0-9]{2}\b/g) ?? []).some((y) => y !== year);
-  const bad = (t: string) => otherAudience.some((p) => p.test(t)) || otherYear(t);
   const first = rows.findIndex((r, i) => i >= at + width && SCOPE_DATA.test(r));
   if (first < 0) return fail("no_rows");
   const header = rows.slice(at, first);
@@ -379,9 +437,13 @@ export function scheduleTableScope(rows: string[], yearContext: string | null, s
   if ((header.join("\n").match(SCOPE_UNIT) ?? []).some((u) => unit(u) !== (sc.fee_period || "year"))) return fail("period");
   let end = first;
   // CF-247 s2021: another heading of the same form (fee year, tuition or fee, and the registration's period wording) opens the next table
-  const sameForm = (t: string) => !!period && period.test(t) && /\b(?:tuition|fees?)\b/i.test(t) && (t.match(/\b20[0-9]{2}\b/g) ?? []).includes(year);
-  while (end < rows.length && (SCOPE_DATA.test(rows[end]) || !(SCOPE_NEXT.test(rows[end]) || bad(rows[end]) || sameForm(rows[end])))) end++;
-  const block = rows.slice(at, end);
+  const sameForm = (t: string) => !!period && period.test(t) && /\b(?:tuition|fees?)\b/i.test(t.split("_").join(" ")) && (t.match(/(?<![0-9A-Za-z])20[0-9]{2}(?![0-9A-Za-z])/g) ?? []).includes(year);  // release 271 §4
+  while (end < rows.length) {
+    if (repeats.includes(end)) { end += width; continue; }  // CF-247 s2207: the heading printed again inside the joined table
+    if (SCOPE_DATA.test(rows[end]) || !(SCOPE_NEXT.test(rows[end]) || bad(rows[end]) || sameForm(rows[end]))) { end++; continue; }
+    break;
+  }
+  const block = rows.slice(at, end);  // each listed code is still counted across the joined blocks: printed more than once, it is held
   const counts = new Map<string, number>();
   for (const line of block) for (const c of line.match(ANY_CODE) ?? []) counts.set(c, (counts.get(c) ?? 0) + 1);
   // CF-247 s2017 (PC-ACCEPT-1016): a data row that itself names another audience or another year contradicts the table; its codes are held
@@ -635,7 +697,45 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       let parsedAll = split ? scheduleRules({ rows: split.rows, rejected: split.rejected, held: split.held }, sc) : scheduleRules(parseRows(pageRows, readRules), sc);
       const headingRows = isHtml ? htmlTextLines(new TextDecoder().decode(b))
         : isMd ? new TextDecoder().decode(b).split(/\r?\n/) : pageRows;
-      const yearContext = split ? split.context : retainedOnly ? retainedScheduleYearContext(headingRows, sc, readRules.docAudience || [], readRules.otherAudience || [], readRules.periodPatterns || {}, sc.amountHeader) : null;  // s2000; s2021
+      // CF-247 s2208 FeeSchedule-AudienceCompanion: a list that proves no audience itself may be proved by its registration's companion copy
+      let companion: { evidence_id: string; outcome: string } | null = null, companionLine: string | null = null;
+      if (!split && retainedOnly && !retainedScheduleYearContext(headingRows, sc, readRules.docAudience || [], readRules.otherAudience || [], readRules.periodPatterns || {}, sc.amountHeader)) {
+        const { data: comp, error: compErr } = await c.rpc("svc_fee_schedule_audience_companion_v1", { p_schedule: t(body.schedule), p_fee_year: sc.fee_year });
+        if (compErr) throw Error("audience companion: " + compErr.message);
+        if (comp?.evidence_id) {
+          let outcome = "";
+          let su2: URL | null = null;
+          try { su2 = new URL(String(comp.source_url)) } catch { su2 = null }
+          if (comp.held !== true) outcome = "AUDIENCE_COMPANION_COPY_NOT_HELD";
+          else if (comp.own_site !== true || !su2 || !(await ownSite(c, sc.provider_cricos, su2))) outcome = "AUDIENCE_COMPANION_NOT_OWN_SITE";
+          let html = "";
+          if (!outcome) {
+            const dl = await c.storage.from("evidence").download(String(comp.storage_path));
+            if (dl.error || !dl.data) outcome = "AUDIENCE_COMPANION_COPY_UNREADABLE";
+            else {
+              const stored = new Uint8Array(await dl.data.arrayBuffer());
+              const bytes = String(comp.storage_path).toLowerCase().endsWith(".gz") ? new Uint8Array(await new Response(new Blob([stored]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()) : stored;
+              const hex = async (x: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", x))].map((y) => y.toString(16).padStart(2, "0")).join("");
+              const want = String(comp.content_hash || "");
+              if (want !== await hex(stored) && want !== await hex(bytes)) outcome = "AUDIENCE_COMPANION_COPY_CHANGED";
+              else html = new TextDecoder().decode(bytes);
+            }
+          }
+          if (!outcome) {
+            const check = audienceCompanionCheck({ quote: String(comp.quote || ""), companionLines: htmlTextLines(html), companionHtml: html, listUrl: sc.url,
+              listTitle: sc.label, feeYear: sc.fee_year, listLines: [...headingRows, ...pageRows], documentAudience: readRules.docAudience || [],
+              otherAudience: readRules.otherAudience || [] });
+            if (!check.ok) outcome = check.reason || "AUDIENCE_COMPANION_REFUSED";
+            else {
+              companionLine = check.line;
+              outcome = retainedScheduleYearContext(headingRows, sc, readRules.docAudience || [], readRules.otherAudience || [], readRules.periodPatterns || {}, sc.amountHeader, companionLine)
+                ? "proved_audience" : "AUDIENCE_COMPANION_NO_TABLE_HEADING";
+            }
+          }
+          companion = { evidence_id: String(comp.evidence_id), outcome };
+        }
+      }
+      const yearContext = split ? split.context : retainedOnly ? retainedScheduleYearContext(headingRows, sc, readRules.docAudience || [], readRules.otherAudience || [], readRules.periodPatterns || {}, sc.amountHeader, companionLine) : null;  // s2000; s2021; s2208
       // CF-247 s2013: a listed-code schedule read from its stored copy reads only the proven table block (one PDF row stream; other forms are held)
       let scopeHeader: string[] | null = null;  // CF-247 s2017: the proven table's own header lines (the amount header is proved there only)
       if (!split && retainedOnly && sc.codes?.length && yearContext) {  // CF-247 s2061: a split-block list is scoped by its own blocks
@@ -653,7 +753,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       }
       const amountHeader = sc.amountHeader ? scheduleHeaderPrinted(scopeHeader ?? [...headingRows, ...pageRows], sc.amountHeader) : null;  // v7.2 close item 3; s2017: the proven table only
       if (retainedOnly && !yearContext) {
-        return j({ ok: false, mode, reason: "FEE_SCHEDULE_YEAR_OR_AUDIENCE_UNPROVED",
+        return j({ ok: false, mode, reason: "FEE_SCHEDULE_YEAR_OR_AUDIENCE_UNPROVED", ...(companion ? { audience_companion: companion } : {}),
           schedule: t(body.schedule), sha256: capture?.content_hash, workerVersion: VERSION }, 422);
       }
       // v0.9.0: an optional list of course codes limits the rows to those checked one by one (the rest are parked, not applied)
@@ -678,7 +778,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
             : prov ? { ...row, table_block: prov.table, table_block_proved: true } : row)),
         });
         if (error) throw Error(error.message);
-        return j({ ok: registration?.registered === true, mode, registration,
+        return j({ ok: registration?.registered === true, mode, registration, ...(companion ? { audience_companion: companion } : {}),
           schedule: t(body.schedule), sha256: capture.content_hash, year_context: yearContext, workerVersion: VERSION }, registration?.registered ? 200 : 409);
       }
       const { data: preview, error } = await c.rpc("svc_fee_schedule_preview", { p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year,
