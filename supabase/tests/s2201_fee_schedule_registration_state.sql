@@ -19,8 +19,18 @@ begin
   select * into r1 from pipeline.fee_schedule_registrations where state = 'held' and cardinality(codes) >= 2 order by schedule_key limit 1;
   select * into r2 from pipeline.fee_schedule_registrations where state = 'held' and schedule_key <> r1.schedule_key order by schedule_key limit 1;
   if r1.schedule_key is null or r2.schedule_key is null then raise exception 's2201: two held registrations are needed to test with'; end if;
-  select e.content_hash into v_sha from pipeline.evidence_artifacts e where e.source_url = r1.url and e.storage_path is not null and e.content_hash ~ '^[0-9a-f]{64}$'
-   order by coalesce(e.captured_at, e.created_at) desc, e.created_at desc limit 1;
+  -- s2202 (release 257 §2): the state route compares the newest stored copy in the registered format, so the test stores one (an invented sha-256,
+  -- through the capture path, rolled back) as the newest copy; for an HTML list the newest copy that is not a PDF is used
+  if r1.format = 'html' then
+    select e.content_hash into v_sha from pipeline.evidence_artifacts e where e.source_url = r1.url and e.storage_path is not null and e.content_hash ~ '^[0-9a-f]{64}$'
+       and coalesce(e.mime_type, '') <> 'application/pdf'
+     order by coalesce(e.captured_at, e.created_at) desc, e.created_at desc limit 1;
+  else
+    v_sha := repeat('5d', 32);
+    v_res := public.svc_fee_schedule_capture_v1(r1.provider_cricos, r1.fee_year,
+               'layer2/AU/fee-schedules/' || upper(r1.provider_cricos) || '/' || r1.fee_year::text || '/' || v_sha || '.pdf', r1.url, v_sha, r1.schedule_key, 1, 'application/pdf');
+    update pipeline.evidence_artifacts set captured_at = now() + interval '1 second' where id = (v_res->>'evidence_id')::uuid;
+  end if;
   if v_sha is null then raise exception 's2201: the registration to test with has no stored copy'; end if;
   select distinct r.provider_id into v_prov from catalogue.provider_registrations r
    where lower(r.registration_scheme) = 'cricos' and upper(btrim(r.registration_code)) = r1.provider_cricos limit 1;

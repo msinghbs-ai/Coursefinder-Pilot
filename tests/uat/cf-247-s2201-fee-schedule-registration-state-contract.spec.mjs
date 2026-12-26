@@ -47,7 +47,7 @@ test('it changes only the registration state, logs before, after, reason and rev
 })
 
 test('fee-schedule-etl mode dry_run records its result through the public entry, and the version moves', () => {
-  expect(edge).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.32";\s+\/\/ CF-247 s2201/)
+  expect(edge).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.(3[2-9]|[4-9][0-9])";[^\n]*CF-247 s2201 FeeSchedule-RegistrationState/)  // s2202: v0.9.33 keeps the s2201 record
   expect(edge).toContain('await c.rpc("svc_fee_schedule_dry_run_record_v1", { p_schedule: t(body.schedule),')
   expect(edge).toContain('p_codes: only ? [...only].sort() : null')
   expect(edge).toContain('dry_run_record: dryRunErr ? { recorded: false, error: dryRunErr.message } : dryRunRecord,')
