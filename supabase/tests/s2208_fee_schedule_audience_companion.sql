@@ -15,9 +15,9 @@ begin
   if exists (select 1 from pipeline.fee_schedule_registrations where audience_companion is not null) then raise exception 's2208 (D): a companion is already set'; end if;
 
   for c in select rg.schedule_key, rg.fee_year, rg.url, rg.provider_cricos from pipeline.fee_schedule_registrations rg
-             where rg.state = 'active' and rg.url ~ '^https://[^/]+/' order by rg.schedule_key loop
+             where rg.state = 'active' and rg.url ~ '^[a-z]+://[^/]+/' order by rg.schedule_key loop
     select e.id into c_ev from pipeline.evidence_artifacts e
-     where lower(e.source_url) like lower(substring(c.url from '^https://[^/]+/')) || '%' and e.source_url is distinct from c.url
+     where lower(e.source_url) like lower(substring(c.url from '^[a-z]+://[^/]+/')) || '%' and e.source_url is distinct from c.url
        and e.valid_to is null and coalesce(e.storage_path, '') <> '' and e.content_hash ~ '^[0-9a-f]{64}$'
      order by e.id limit 1;
     if c_ev is not null and public.svc_provider_url_own_v1(c.provider_cricos, (select e.source_url from pipeline.evidence_artifacts e where e.id = c_ev)) then
