@@ -423,7 +423,7 @@ declare
   v_reason text := btrim(coalesce(p_reason, ''));
   v_actor text := btrim(coalesce(p_actor, ''));
   v_ids bigint[]; v_id bigint; e pipeline.admin_control_events; er catalogue.provider_entry_matrix; v_row uuid; v_course uuid; v_provider uuid; v_status text;
-  v_back text; v_why text; v_event bigint; v_after jsonb; v_cmp text[] := array['status', 'status_reason', 'withdrawal_reason', 'updated_at'];
+  v_back text; v_why text; v_event bigint; v_after jsonb;
   v_res jsonb := '[]'::jsonb; v_courses uuid[] := '{}'; v_providers uuid[] := '{}'; v_pub jsonb := '{}'::jsonb; v_queued integer;
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' and coalesce(security.current_role_rank(), 0) < 6 then  -- fixed: role rule
@@ -451,7 +451,8 @@ begin
         -- s2210 (release 262 §2 (b)): the row must equal the receipt's after-row in every column (source, value, reason); a receipt written before s2210
         -- holds the whole before-row and the after status only: every column but the status, its two reason fields and updated_at must equal the before-row
         elsif (e.detail->'after' ? 'id' and to_jsonb(er) is distinct from e.detail->'after')
-           or (not (e.detail->'after' ? 'id') and (er.status is distinct from v_status or (to_jsonb(er) - v_cmp) is distinct from ((e.detail->'before') - v_cmp))) then
+           or (not (e.detail->'after' ? 'id') and (er.status is distinct from v_status or (to_jsonb(er) - 'status' - 'status_reason' - 'withdrawal_reason' - 'updated_at')
+                                                  is distinct from ((e.detail->'before') - 'status' - 'status_reason' - 'withdrawal_reason' - 'updated_at'))) then
           v_why := 'row_changed_since_withdrawal';
         -- s2210 (release 262 §2 (c)): manual locks as the withdrawal checks them
         elsif exists (select from pipeline.manual_locks l where (l.entity = 'provider' and l.entity_id = er.provider_id or l.entity = 'course' and l.entity_id = er.course_id)
@@ -549,9 +550,12 @@ declare k text := pg_get_functiondef('security.entry_row_keep_last_v1()'::regpro
         r text := pg_get_functiondef('security.entry_matrix_row_restore_v1(bigint[],text,text)'::regprocedure);
         f text;
 begin
-  foreach f in array array['security.course_entry_row_withdraw_v1(uuid[],text,text,uuid,text)', 'security.course_entry_row_restore_v1(bigint[],text,text)',
-                           'security.course_english_row_withdraw_v1(uuid[],text,text,uuid,text)', 'security.course_english_row_restore_v1(bigint[],text,text)'] loop
-    if to_regprocedure(f) is null then raise exception 's2210 read-back: % is missing', f; end if;
+  -- each new route present and closed to anon and authenticated
+  if to_regprocedure('security.course_entry_row_withdraw_v1(uuid[],text,text,uuid,text)') is null or to_regprocedure('security.course_entry_row_restore_v1(bigint[],text,text)') is null
+     or to_regprocedure('security.course_english_row_withdraw_v1(uuid[],text,text,uuid,text)') is null or to_regprocedure('security.course_english_row_restore_v1(bigint[],text,text)') is null then
+    raise exception 's2210 read-back: a route is missing'; end if;
+  for f in select p.oid::regprocedure::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'security' and p.proname ~ '^course_(entry|english)_row_(withdraw|restore)_v1$' loop
     if has_function_privilege('anon', f, 'execute') or has_function_privilege('authenticated', f, 'execute') then raise exception 's2210 read-back: % is open', f; end if;
   end loop;
   if position('''actor'', ''engine''), null);' in k) = 0 or position('''by'', ''s1953 Engine-EntryRowPersistence''), ''engine'');' in k) > 0 then
