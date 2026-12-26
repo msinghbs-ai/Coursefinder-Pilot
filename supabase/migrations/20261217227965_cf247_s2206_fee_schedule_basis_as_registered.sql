@@ -418,14 +418,13 @@ begin
     end if;
     v_note := 'Decision 162 provider fee schedule ' || reg.schedule_key || '; ' || replace(v_exp, '_', ' ') || ' fee for one full-time year';
     update catalogue.course_fees set basis = v_exp, notes = v_note, updated_at = now() where id = f.id;
-    insert into pipeline.admin_control_events (area, action, target, detail, actor)
+    insert into pipeline.admin_control_events (area, action, target, detail)
     values ('fees', 'pilot_write_v1', f.id::text,
             (rc.detail - 'after' - 'before') || jsonb_build_object(
               'write', 'basis_as_registered', 'corrects_event', rc.id, 'by', 'CF-247 s2206 FeeSchedule-BasisAsRegistered',
               'reason', left(p_reason, 500), 'actor', v_actor,
               'before', jsonb_build_object('basis', f.basis, 'notes', f.notes),
-              'after', (rc.detail->'after') || jsonb_build_object('basis', v_exp)),
-            v_actor)
+              'after', (rc.detail->'after') || jsonb_build_object('basis', v_exp)))
     returning id into v_new;
     v_courses := v_courses || f.course_id; v_done := v_done + 1;
     v_out := v_out || jsonb_build_object('fee_id', v_id, 'course_id', f.course_id, 'from', f.basis, 'to', v_exp, 'receipt', v_new, 'corrects', rc.id,
