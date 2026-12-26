@@ -32,6 +32,6 @@ test('this repository: edge functions outside the kept classes (report now, fail
 
 test('the live check runs the guard on the live snapshot in the hand-started inventory workflow', () => {
   const wf = fs.readFileSync('.github/workflows/untether-inventory.yml', 'utf8')
-  expect(wf).toContain('node scripts/untether-guards.mjs allowlist --snapshot "$RUNNER_TEMP/snapshot.json" --deployed "$RUNNER_TEMP/deployed.json" | tee -a "$GITHUB_STEP_SUMMARY"')
+  expect(wf).toContain('node scripts/untether-guards.mjs allowlist --snapshot "$RUNNER_TEMP/snapshot.json" --deployed "$RUNNER_TEMP/deployed.json" --named "$RUNNER_TEMP/named.txt" | tee -a "$GITHUB_STEP_SUMMARY"')
   expect(wf).not.toMatch(/^\s*(schedule|push|pull_request):/m)
 })

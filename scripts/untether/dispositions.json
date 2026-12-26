@@ -1040,6 +1040,526 @@
       "module": "UniWrite",
       "reason": "scholarship award details for the v3 scholarship item and the admin page",
       "evidence": "run 50942201836 (full closure, 22 Dec 12:11): 4 callers, e.g. fn:public.website_v3_scholarship_item; fn:security.admin_scholarships_page; fn:security.scholarship_detail_extend_v1; fn:security.scholarship_readmit_blocker_v1; holds kept: none"
+    },
+    {
+      "kind": "function",
+      "object": "public.ondemand_api_v1(text,text,jsonb)",
+      "class": "CORE",
+      "module": "UniAdmit/UniGovern",
+      "reason": "on-demand API and admission (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); called by hand through ondemand_api_v1 by lane sessions (MANDATE-ONDEMAND-V743.md, ONDEMAND-PIPELINE-V743.md); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.ondemand_api_v1(text,text,jsonb)",
+      "class": "CORE",
+      "module": "UniAdmit/UniGovern",
+      "reason": "on-demand API and admission (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); called by hand through ondemand_api_v1 by lane sessions (MANDATE-ONDEMAND-V743.md, ONDEMAND-PIPELINE-V743.md); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.ondemand_api_key_issue_v1(text,uuid)",
+      "class": "CORE",
+      "module": "UniAdmit/UniGovern",
+      "reason": "on-demand API and admission (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); called by hand through ondemand_api_v1 by lane sessions (MANDATE-ONDEMAND-V743.md, ONDEMAND-PIPELINE-V743.md); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "public.svc_basic_admit_now_v1(text,jsonb)",
+      "class": "CORE",
+      "module": "UniAdmit/UniGovern",
+      "reason": "on-demand API and admission (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); called by hand through ondemand_api_v1 by lane sessions (MANDATE-ONDEMAND-V743.md, ONDEMAND-PIPELINE-V743.md); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.declared_view_prepare_v1(text,integer,jsonb)",
+      "class": "CORE",
+      "module": "UniScout",
+      "reason": "on-demand capture and binding (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); capture and GOLD2 binding routes the lanes call on demand (ONDEMAND-PIPELINE-V743.md; lane mailboxes); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.declared_view_capture_v1(uuid,uuid,text,integer,text)",
+      "class": "CORE",
+      "module": "UniScout",
+      "reason": "on-demand capture and binding (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); capture and GOLD2 binding routes the lanes call on demand (ONDEMAND-PIPELINE-V743.md; lane mailboxes); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.declared_view_capture_due_v1(uuid,text,integer)",
+      "class": "CORE",
+      "module": "UniScout",
+      "reason": "on-demand capture and binding (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); capture and GOLD2 binding routes the lanes call on demand (ONDEMAND-PIPELINE-V743.md; lane mailboxes); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.declared_view_url_v1(uuid,text,integer)",
+      "class": "CORE",
+      "module": "UniScout",
+      "reason": "on-demand capture and binding (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); capture and GOLD2 binding routes the lanes call on demand (ONDEMAND-PIPELINE-V743.md; lane mailboxes); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.first_party_sitemap_v1(uuid,text,text,text)",
+      "class": "CORE",
+      "module": "UniScout",
+      "reason": "on-demand capture and binding (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); capture and GOLD2 binding routes the lanes call on demand (ONDEMAND-PIPELINE-V743.md; lane mailboxes); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_page_bind_copy_v1(uuid,uuid,text,text)",
+      "class": "CORE",
+      "module": "UniScout",
+      "reason": "on-demand capture and binding (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); capture and GOLD2 binding routes the lanes call on demand (ONDEMAND-PIPELINE-V743.md; lane mailboxes); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_page_rebind_v1(uuid,text,text,text)",
+      "class": "CORE",
+      "module": "UniScout",
+      "reason": "on-demand capture and binding (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); capture and GOLD2 binding routes the lanes call on demand (ONDEMAND-PIPELINE-V743.md; lane mailboxes); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_page_rebind_v2(uuid,text,text,text)",
+      "class": "CORE",
+      "module": "UniScout",
+      "reason": "on-demand capture and binding (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); capture and GOLD2 binding routes the lanes call on demand (ONDEMAND-PIPELINE-V743.md; lane mailboxes); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_page_refind_v1(uuid,text,boolean,text)",
+      "class": "CORE",
+      "module": "UniScout",
+      "reason": "on-demand capture and binding (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); capture and GOLD2 binding routes the lanes call on demand (ONDEMAND-PIPELINE-V743.md; lane mailboxes); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_page_refind_report_v1(uuid)",
+      "class": "CORE",
+      "module": "UniScout",
+      "reason": "on-demand capture and binding (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); capture and GOLD2 binding routes the lanes call on demand (ONDEMAND-PIPELINE-V743.md; lane mailboxes); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.unifinder_run_v1()",
+      "class": "CORE",
+      "module": "UniFinder",
+      "reason": "on-demand readers and UniFinder (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); rule drafts, qualification and the validated cascade the lanes run on demand; unifinder_run_v1 is CORE (release 243 §2 changes release 205 §1 and §5); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.unifinder_candidates_v1(integer)",
+      "class": "CORE",
+      "module": "UniFinder",
+      "reason": "on-demand readers and UniFinder (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); rule drafts, qualification and the validated cascade the lanes run on demand; unifinder_run_v1 is CORE (release 243 §2 changes release 205 §1 and §5); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.unifinder_prompt_set_v1(text,text)",
+      "class": "CORE",
+      "module": "UniFinder",
+      "reason": "on-demand readers and UniFinder (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); rule drafts, qualification and the validated cascade the lanes run on demand; unifinder_run_v1 is CORE (release 243 §2 changes release 205 §1 and §5); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.reader_rule_draft_save_v1(text,uuid,text,text,text,jsonb,text,text)",
+      "class": "CORE",
+      "module": "UniFinder",
+      "reason": "on-demand readers and UniFinder (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); rule drafts, qualification and the validated cascade the lanes run on demand; unifinder_run_v1 is CORE (release 243 §2 changes release 205 §1 and §5); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.reader_rule_draft_review_v1(bigint,text,text,text,jsonb)",
+      "class": "CORE",
+      "module": "UniFinder",
+      "reason": "on-demand readers and UniFinder (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); rule drafts, qualification and the validated cascade the lanes run on demand; unifinder_run_v1 is CORE (release 243 §2 changes release 205 §1 and §5); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.reader_rule_draft_activate_v1(bigint,text,text)",
+      "class": "CORE",
+      "module": "UniFinder",
+      "reason": "on-demand readers and UniFinder (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); rule drafts, qualification and the validated cascade the lanes run on demand; unifinder_run_v1 is CORE (release 243 §2 changes release 205 §1 and §5); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "public.admin_reader_rule_drafts_v1(text,jsonb)",
+      "class": "CORE",
+      "module": "UniFinder",
+      "reason": "on-demand readers and UniFinder (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); rule drafts, qualification and the validated cascade the lanes run on demand; unifinder_run_v1 is CORE (release 243 §2 changes release 205 §1 and §5); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.aer_table_mapping_save_v1(uuid,uuid,text,jsonb,text,text)",
+      "class": "CORE",
+      "module": "UniFinder",
+      "reason": "on-demand readers and UniFinder (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); rule drafts, qualification and the validated cascade the lanes run on demand; unifinder_run_v1 is CORE (release 243 §2 changes release 205 §1 and §5); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.uni_adapter_mapping_retire_v1(uuid,integer,text)",
+      "class": "CORE",
+      "module": "UniFinder",
+      "reason": "on-demand readers and UniFinder (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); rule drafts, qualification and the validated cascade the lanes run on demand; unifinder_run_v1 is CORE (release 243 §2 changes release 205 §1 and §5); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.mapping_qualify_case_set_v1(uuid,integer,text,uuid,jsonb,boolean,text)",
+      "class": "CORE",
+      "module": "UniFinder",
+      "reason": "on-demand readers and UniFinder (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); rule drafts, qualification and the validated cascade the lanes run on demand; unifinder_run_v1 is CORE (release 243 §2 changes release 205 §1 and §5); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.mapping_case_verdict_v1(uuid,integer,text,uuid,uuid)",
+      "class": "CORE",
+      "module": "UniFinder",
+      "reason": "on-demand readers and UniFinder (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); rule drafts, qualification and the validated cascade the lanes run on demand; unifinder_run_v1 is CORE (release 243 §2 changes release 205 §1 and §5); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.ai_route_v1(text)",
+      "class": "CORE",
+      "module": "UniFinder",
+      "reason": "on-demand readers and UniFinder (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); rule drafts, qualification and the validated cascade the lanes run on demand; unifinder_run_v1 is CORE (release 243 §2 changes release 205 §1 and §5); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.fee_schedule_register_v1(uuid,text,integer,text,text,text,text,text,text)",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "on-demand fees, calendars and entry (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); governed writers for on-demand fee, calendar, intake and AER work; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "pipeline.svc_pilot_submit_nonce(text,jsonb)",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "on-demand fees, calendars and entry (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); governed writers for on-demand fee, calendar, intake and AER work; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.calendar_decision_record_v1(uuid,integer,text,jsonb,text,text)",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "on-demand fees, calendars and entry (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); governed writers for on-demand fee, calendar, intake and AER work; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.calendar_decision_record_evidence_v1(uuid,integer,text,jsonb,text,text,uuid)",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "on-demand fees, calendars and entry (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); governed writers for on-demand fee, calendar, intake and AER work; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.reader_job_admit_fees_governed_v1(uuid,text)",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "on-demand fees, calendars and entry (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); governed writers for on-demand fee, calendar, intake and AER work; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.reader_job_admit_intakes_governed_v1(uuid,text)",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "on-demand fees, calendars and entry (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); governed writers for on-demand fee, calendar, intake and AER work; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.aer_container_submit_v1(uuid[],text,text)",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "on-demand fees, calendars and entry (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); governed writers for on-demand fee, calendar, intake and AER work; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.aer_decision_adapter_v1(uuid)",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "on-demand fees, calendars and entry (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); governed writers for on-demand fee, calendar, intake and AER work; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.aer_decision_adapter_run_v1(integer)",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "on-demand fees, calendars and entry (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); governed writers for on-demand fee, calendar, intake and AER work; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.aer_decision_adapter_caller_v1()",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "on-demand fees, calendars and entry (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); governed writers for on-demand fee, calendar, intake and AER work; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.value_withdraw_v1(text,uuid[],text,text,text,uuid)",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "on-demand corrections and undo (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); governed correction and undo routes (receipts) the lanes call on demand; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.value_restore_v1(bigint[],text,text)",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "on-demand corrections and undo (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); governed correction and undo routes (receipts) the lanes call on demand; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.intake_withdraw_by_read_v1(uuid,text,text)",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "on-demand corrections and undo (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); governed correction and undo routes (receipts) the lanes call on demand; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.d74_receipt_withdraw_v1(bigint[],text,text)",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "on-demand corrections and undo (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); governed correction and undo routes (receipts) the lanes call on demand; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.intake_undated_retire_v1(integer,boolean,text)",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "on-demand corrections and undo (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); governed correction and undo routes (receipts) the lanes call on demand; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_previous_year_supersede_v1(uuid[])",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "on-demand corrections and undo (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); governed correction and undo routes (receipts) the lanes call on demand; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_fact_correct_v1(text,uuid,jsonb,uuid,text,text,text,text)",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "on-demand corrections and undo (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); governed correction and undo routes (receipts) the lanes call on demand; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_fact_correct_reverse_v1(bigint,text)",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "on-demand corrections and undo (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); governed correction and undo routes (receipts) the lanes call on demand; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_offering_hold_v1(uuid[],jsonb,text,text)",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "on-demand corrections and undo (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); governed correction and undo routes (receipts) the lanes call on demand; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_held_v1(uuid)",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "on-demand corrections and undo (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); governed correction and undo routes (receipts) the lanes call on demand; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_archive_service_v1(uuid[],text,text,boolean,text)",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "on-demand corrections and undo (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); governed correction and undo routes (receipts) the lanes call on demand; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_restore_service_v1(uuid[],text,text)",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "on-demand corrections and undo (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); governed correction and undo routes (receipts) the lanes call on demand; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.aer_matrix_machine_withdraw_v1(uuid,text)",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "on-demand corrections and undo (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); governed correction and undo routes (receipts) the lanes call on demand; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.golden_specimen_refresh_v1(uuid,uuid,text,text)",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "on-demand corrections and undo (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); governed correction and undo routes (receipts) the lanes call on demand; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.golden_specimen_recheck_held_v1(uuid,text,text,text)",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "on-demand corrections and undo (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); governed correction and undo routes (receipts) the lanes call on demand; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.gap_closure_summary_v1(uuid)",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "on-demand measuring (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); gap and coverage measures the lanes read on demand; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_coverage_build_v1()",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "on-demand measuring (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); gap and coverage measures the lanes read on demand; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.field_absence_classify_v1(bigint)",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "on-demand measuring (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); gap and coverage measures the lanes read on demand; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.read_needed_v1(uuid,text)",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "on-demand measuring (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); gap and coverage measures the lanes read on demand; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "function",
+      "object": "security.read_due_v1(uuid,uuid,text,text)",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "on-demand measuring (keep list)",
+      "evidence": "live pg_proc 26 Dec 2026 15:40 AEDT (signature exact); gap and coverage measures the lanes read on demand; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "edge_function",
+      "object": "ondemand-run",
+      "class": "CORE",
+      "module": "UniAdmit/UniGovern",
+      "reason": "on-demand tool (keep list)",
+      "evidence": "the on-demand API's run route; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "edge_function",
+      "object": "ondemand-crawl",
+      "class": "CORE",
+      "module": "UniScout",
+      "reason": "on-demand tool (keep list)",
+      "evidence": "the on-demand capture route; still the only route (release 243 §5); its literal kinds stay a gate B item; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "edge_function",
+      "object": "ondemand-reader-callback",
+      "class": "CORE",
+      "module": "UniRead",
+      "reason": "on-demand tool (keep list)",
+      "evidence": "the reader container's callback; redeploy from main after the cutover (release 238 §2); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "edge_function",
+      "object": "fee-schedule-etl",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "on-demand tool (keep list)",
+      "evidence": "kept until its replacement has filled a university on demand (keep list); its literal kinds stay a gate B item; CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "setting",
+      "object": "pipeline.unifinder.calls_per_university",
+      "class": "CORE",
+      "module": "UniFinder",
+      "reason": "UniFinder setting (keep list)",
+      "evidence": "live pipeline.platform_toolset_settings 26 Dec 2026 15:40 AEDT (toolset pipeline); read by security.unifinder_run_v1(); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "setting",
+      "object": "pipeline.unifinder.daily_cap_usd",
+      "class": "CORE",
+      "module": "UniFinder",
+      "reason": "UniFinder setting (keep list)",
+      "evidence": "live pipeline.platform_toolset_settings 26 Dec 2026 15:40 AEDT (toolset pipeline); read by security.unifinder_run_v1(); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "setting",
+      "object": "pipeline.unifinder.retry_hours",
+      "class": "CORE",
+      "module": "UniFinder",
+      "reason": "UniFinder setting (keep list)",
+      "evidence": "live pipeline.platform_toolset_settings 26 Dec 2026 15:40 AEDT (toolset pipeline); read by security.unifinder_candidates_v1(integer); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "setting",
+      "object": "pipeline.unifinder.sample_pages",
+      "class": "CORE",
+      "module": "UniFinder",
+      "reason": "UniFinder setting (keep list)",
+      "evidence": "live pipeline.platform_toolset_settings 26 Dec 2026 15:40 AEDT (toolset pipeline); read by security.unifinder_run_v1(); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
+    },
+    {
+      "kind": "setting",
+      "object": "pipeline.unifinder.universities_per_run",
+      "class": "CORE",
+      "module": "UniFinder",
+      "reason": "UniFinder setting (keep list)",
+      "evidence": "live pipeline.platform_toolset_settings 26 Dec 2026 15:40 AEDT (toolset pipeline); read by security.unifinder_run_v1(); CUTOVER-READINESS.md keep list (COORD-S1 release 243 §2, 26 Dec 2026 15:02); Platform Admin 20 Dec 15:03 (on demand is a permanent tool apart from the engine, releases 77 and 80) and 20 Dec 19:44 (on demand, not schedules)"
     }
   ]
 }

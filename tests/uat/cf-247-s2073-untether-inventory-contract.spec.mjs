@@ -5,7 +5,7 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
-import { buildInventory, loadRules, readSnapshot, csvText, compareCsv, markdown, CLASSES, normSig } from '../../scripts/untether-inventory.mjs'
+import { buildInventory, loadRules, readSnapshot, readNamed, csvText, compareCsv, markdown, CLASSES, normSig } from '../../scripts/untether-inventory.mjs'
 
 const snap = readSnapshot('tests/fixtures/untether/snapshot.sample.json')
 const rules = loadRules()
@@ -246,3 +246,44 @@ test('a chain is its named roots and what they call (call graph, not names); its
   expect(rules.chains.map((c) => c.id)).toEqual(['fees'])
 })
 
+
+// COORD-S1 release 243 §2 (Untether-Cutover): the on-demand keep list is CORE, and an object named in the on-demand documents or a lane
+// mailbox of the last 30 days is never RETIRE without a named replacement.
+test('an object named in the on-demand documents is never RETIRE without a named replacement; ordinary words name nothing', () => {
+  const plain = build()
+  expect(cls(plain, 'security.nobody_calls_me_v1()')).toBe('RETIRE')
+  const namedDocs = [{ file: 'S1-BUILD-TO-COORD-S1.md', text: 'lanes call `nobody_calls_me_v1` by hand; courses and campuses are words' }]
+  const rows = buildInventory(snap, repo, buildRules, { screens, namedDocs })
+  const r = rows.find((x) => x.sig === 'security.nobody_calls_me_v1()')
+  expect(r.cls).toBe('UNPLACED'); expect(r.rule).toBe('named-in-use'); expect(r.holds).toContain('named-in-use'); expect(r.why).toContain('S1-BUILD-TO-COORD-S1.md')
+  // a register replacement is a named replacement: that object stays RETIRE even when a document names it
+  const s = fresh(); const reg = (s.register || []).find((x) => x.status === 'retiring')
+  if (reg) {
+    reg.replaced_by = 'security.new_route_v1'
+    const rr = buildInventory(s, repo, buildRules, { screens, namedDocs: [{ file: 'm.md', text: reg.n }] }).find((x) => x.reg === reg || x.reg?.n === reg.n)
+    if (rr) expect(rr.cls).toBe('RETIRE')
+  }
+  // only identifier-shaped words count, so a document full of English changes nothing
+  const words = buildInventory(snap, repo, buildRules, { screens, namedDocs: [{ file: 'w.md', text: 'every course and campus and provider' }] })
+  expect(csvText(words)).toBe(csvText(plain))
+  expect(markdown(rows, snap, rules, { rulesMd5: 'x', genMd5: 'y' })).toContain('## 6.2a Named in on-demand documents and lane mailboxes (1)')
+})
+
+test('the keep list is CORE with evidence, settings honour a disposition, and the live run reads the named documents fail closed', () => {
+  const d = loadRules().dispositions
+  const core = new Set(d.filter((x) => x.class === 'CORE').map((x) => x.object.replace(/\(.*$/, '')))
+  for (const n of ['security.ondemand_api_v1', 'public.ondemand_api_v1', 'security.ondemand_api_key_issue_v1', 'public.svc_basic_admit_now_v1', 'ondemand-run',
+    'ondemand-crawl', 'ondemand-reader-callback', 'fee-schedule-etl', 'security.course_page_rebind_v2', 'security.unifinder_run_v1', 'security.gap_closure_summary_v1',
+    'security.value_withdraw_v1', 'security.aer_container_submit_v1', 'pipeline.svc_pilot_submit_nonce', 'pipeline.unifinder.daily_cap_usd']) expect(core, n).toContain(n)
+  const keys = d.map((x) => `${x.kind}|${x.object}`)
+  expect(new Set(keys).size).toBe(keys.length)
+  const settingRules = { ...buildRules, dispositions: [{ kind: 'setting', object: 'pipeline.batch.l3', class: 'CORE', module: 'Platform', reason: 'kept', evidence: 'test' }] }
+  expect(cls(buildInventory(snap, repo, settingRules, { screens }), 'pipeline.batch.l3')).toBe('CORE')
+  const wf = fs.readFileSync('.github/workflows/untether-inventory.yml', 'utf8')
+  expect(wf).toContain('--named "$RUNNER_TEMP/named.txt" --commit "$GITHUB_SHA" --out out')
+  expect(wf).toContain('--named "$RUNNER_TEMP/named.txt" --check')
+  expect(wf).toMatch(/MANDATE-ONDEMAND-V743\.md ONDEMAND-PIPELINE-V743\.md; do grep -q .*fail closed/)
+  expect(wf).toContain("git log --since='30 days ago' --name-only --format= -- ':(glob)**/mailbox/*.md'")
+  const empty = `${test.info().outputDir}/empty-named.txt`; fs.mkdirSync(test.info().outputDir, { recursive: true }); fs.writeFileSync(empty, '\n')
+  expect(() => readNamed(empty)).toThrow(/fail closed/)
+})

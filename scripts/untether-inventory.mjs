@@ -10,7 +10,9 @@
 //
 // Usage:
 //   node scripts/untether-inventory.mjs --sql                                   print the snapshot SQL
-//   node scripts/untether-inventory.mjs --snapshot s.json [--deployed d.json] [--commit sha] --out <dir>
+//   node scripts/untether-inventory.mjs --snapshot s.json [--deployed d.json] [--named list.txt] [--commit sha] --out <dir>
+//                                                                               --named: document paths (on-demand mandate, pipeline guide, lane
+//                                                                               mailboxes of the last 30 days); what they name is never RETIRE
 //                                                                               write INVENTORY.md and INVENTORY.csv
 //   node scripts/untether-inventory.mjs --snapshot s.json ... --check <INVENTORY.csv>
 //                                                                               exit 1 when any object or class differs (volatile columns ignored)
@@ -115,6 +117,14 @@ const LIT_RX = {
 }
 export const literalCounts = (text) => Object.fromEntries(Object.entries(LIT_RX).map(([k, rx]) => [k, (String(text).match(rx) || []).length]).filter(([, n]) => n > 0))
 
+// A list file of document paths, one per line (the inventory workflow builds it from the admin repository: the on-demand mandate, the on-demand
+// pipeline guide and the lane mailboxes changed in the last 30 days). Fail closed: an empty list or a missing document stops the run.
+export function readNamed(listFile) {
+  const files = fs.readFileSync(listFile, 'utf8').split('\n').map((x) => x.trim()).filter(Boolean)
+  if (!files.length) throw new Error('the named-document list is empty (fail closed)')
+  return files.map((f) => ({ file: path.basename(f).replace(/^named-/, ''), text: fs.readFileSync(f, 'utf8') }))
+}
+
 export function buildInventory(snap, repo, rules, opts = {}) {
   const fnNames = new Set(snap.functions.map((f) => f.n))
   const relNames = new Set(snap.relations.map((r) => r.n))
@@ -129,6 +139,12 @@ export function buildInventory(snap, repo, rules, opts = {}) {
   const consumer = new Set((snap.consumer || []).map((c) => normSig(c.n)))
   const dispositions = new Map((rules.dispositions || []).map((d) => [`${d.kind}|${normSig(d.object)}`, d]))
   const takenAt = snap.taken_at ? new Date(snap.taken_at) : new Date()
+  // COORD-S1 release 243 §2: an object named in the on-demand mandate, the on-demand pipeline guide or a lane mailbox of the last 30 days is
+  // never RETIRE without a named replacement (component register replaced_by). Lane sessions call these routes by hand, so "no static caller"
+  // is not evidence for them. Only identifier-shaped words count (an underscore or a hyphen), so ordinary English words name nothing.
+  const namedIn = new Map() // name -> first document naming it
+  for (const d of opts.namedDocs || []) for (const m of String(d.text).matchAll(/[a-z][a-z0-9]*(?:[_-][a-z0-9]+)+/g)) if (!namedIn.has(m[0])) namedIn.set(m[0], d.file)
+  const namedHit = (r) => r.kind === 'job' ? namedIn.get(r.name) : r.kind === 'edge_function' ? namedIn.get(r.name) : ['function', 'table', 'view'].includes(r.kind) ? namedIn.get(r.name) : undefined
 
   for (const f of snap.functions) for (const r of f.refs || []) add(r, `fn:${f.s}.${f.n}`)
   for (const j of snap.jobs) { for (const r of j.refs || []) add(r, `job:${j.n}${j.active ? '' : ' (paused)'}`); if (j.edge_fn) add(`edge:${j.edge_fn}`, `job:${j.n}${j.active ? '' : ' (paused)'}`) }
@@ -277,9 +293,17 @@ export function buildInventory(snap, repo, rules, opts = {}) {
     if (!pick) return ['RETIRE', paused ? 'paused-legacy' : 'calls-retired', `${paused ? 'paused; ' : ''}calls only RETIRE objects`]
     return [pick === 'CONSUMER' ? 'CORE' : pick, paused ? 'paused-proposed' : 'calls', `${paused ? 'paused; proposed by what it calls: ' : 'calls '}${pick}`]
   }
+  const classifyNamed = (r) => {
+    const out = classify(r)
+    if (out[0] !== 'RETIRE' || r.reg?.replaced_by) return out
+    const doc = namedHit(r)
+    if (!doc) return out
+    r.namedDoc = doc
+    return ['UNPLACED', 'named-in-use', `named in ${doc}; never RETIRE without a named replacement (release 243 §2); would be RETIRE (${out[1]}): ${out[2]}`]
+  }
   for (let pass = 0; pass < 20; pass++) {
     let changed = 0
-    for (const r of rows) { const [c, rule, why] = classify(r); if (c !== r.cls) changed++; const d = dispositions.get(r.key); Object.assign(r, { cls: c, rule, why, module: d?.module || (c === 'CORE' && rule === 'module' ? why : mod(r.name)) }) }
+    for (const r of rows) { const [c, rule, why] = classifyNamed(r); if (c !== r.cls) changed++; const d = dispositions.get(r.key); Object.assign(r, { cls: c, rule, why, module: d?.module || (c === 'CORE' && rule === 'module' ? why : mod(r.name)) }) }
     if (!changed && pass > 0) break
   }
 
@@ -299,6 +323,7 @@ export function buildInventory(snap, repo, rules, opts = {}) {
     if (['function', 'table', 'view', 'edge_function'].includes(r.kind) && !r.g3 && !(r.callers || []).length && !(r.ui || []).length && !r.last) h.push('no-static-caller')
     // ... and anything a deployed CONFIG-SOURCE edge function names stays until that edge is replaced
     if ((r.callers || []).some((c) => c.startsWith('edge:') && (byRef.get(c) || []).some((x) => x.cls === 'CONFIG-SOURCE'))) h.push('config-source-edge-caller')
+    if (r.rule === 'named-in-use') h.push('named-in-use')
     if (r.cls === 'RETIRE' && r.kept) h.push('kept-caller')
     if (r.cls === 'RETIRE' && (r.callers || []).some((c) => c.startsWith('job:') && !c.endsWith('(paused)') && jobRow.get(c.slice(4))?.cls !== 'RETIRE')) h.push('active-job-caller')
     r.holds = [...new Set(h)].sort()
@@ -315,8 +340,10 @@ export function buildInventory(snap, repo, rules, opts = {}) {
     const named = [...new Set([...(s.used_by || '').matchAll(ID)].map((m) => m[0]).filter((n) => known.has(n)))]
     const cs = named.flatMap(clsOfName)
     const retire = cs.length > 0 && cs.every((c) => c === 'RETIRE')
+    const sd = dispositions.get(`setting|${s.toolset}.${s.key}`)
     rows.push(extra({ names: named, kind: 'setting', schema: s.toolset, name: s.key, sig: `${s.toolset}.${s.key}`, key: `setting|${s.toolset}.${s.key}`,
-      cls: retire ? 'RETIRE' : 'CORE', rule: retire ? 'used-by-retired' : 'settings', why: retire ? `used only by RETIRE objects (${named.slice(0, 4).join(', ')})` : 'operational setting (G2)', module: 'Platform' }))
+      ...(sd ? { cls: sd.class, rule: 'disposition', why: `${sd.reason} [evidence: ${sd.evidence}]`, module: sd.module || 'Platform' }
+        : { cls: retire ? 'RETIRE' : 'CORE', rule: retire ? 'used-by-retired' : 'settings', why: retire ? `used only by RETIRE objects (${named.slice(0, 4).join(', ')})` : 'operational setting (G2)', module: 'Platform' }) }))
   }
   for (const p of opts.screens || []) {
     const retire = rules.screens_retire.pages.includes(p.page) || rules.screens_retire.tabs.includes(p.key)
@@ -474,6 +501,9 @@ export function markdown(rows, snap, rules, meta) {
   L.push('', `## 6.2 Reviewed dispositions (${disp.length})`, '', 'From `scripts/untether/dispositions.json` (rules file `dispositions`): one decision per object, each with its live evidence. COORD-S1 and SS-Programme-Control review them at gate A.', '', '| Kind | Object | Class | Module | Evidence |', '|---|---|---|---|---|')
   for (const r of disp) L.push(`| ${r.kind} | \`${r.sig}\` | ${r.cls} | ${r.module || ''} | ${String(r.why).replace(/\|/g, '/')} |`)
   const unr = rows.filter((r) => r.kind === 'unresolved_rpc')
+  const nmd = rows.filter((r) => r.rule === 'named-in-use')
+  L.push('', `## 6.2a Named in on-demand documents and lane mailboxes (${nmd.length})`, '', 'Release 243 §2: these would be RETIRE by the rules above, but an on-demand document or a lane mailbox of the last 30 days names them, and the component register names no replacement. They are UNPLACED until gate A places them.', '', '| Kind | Object | Named in |', '|---|---|---|')
+  for (const r of nmd) L.push(`| ${r.kind} | \`${r.sig}\` | ${r.namedDoc} |`)
   L.push('', `## 6.3 Unresolved RPC references (${unr.length})`, '', 'Code calls these by name, but the snapshot has no function of that name: removed, renamed, or created outside the scanned schemas. Each needs a disposition.', '', '| RPC | Called from |', '|---|---|')
   for (const r of unr) L.push(`| \`${r.sig}\` | ${r.ui.slice(0, 4).join(', ')}${r.ui.length > 4 ? ', …' : ''} |`)
   const g3p = rows.filter((r) => r.g3p)
@@ -509,7 +539,7 @@ async function main(argv) {
   const a = {}; for (let i = 0; i < argv.length; i++) { const k = argv[i]; if (k.startsWith('--')) a[k.slice(2)] = argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[++i] : true }
   const sqlFile = path.join(ROOT, 'scripts/untether/snapshot.sql')
   if (a.sql) { process.stdout.write(fs.readFileSync(sqlFile, 'utf8')); return 0 }
-  if (!a.snapshot) { console.error('usage: --sql | --snapshot <file> [--deployed <file>] [--commit <sha>] (--out <dir> | --check <csv>)'); return 2 }
+  if (!a.snapshot) { console.error('usage: --sql | --snapshot <file> [--deployed <file>] [--named <list>] [--commit <sha>] (--out <dir> | --check <csv>)'); return 2 }
   const rules = loadRules(a.rules || undefined)
   const snap = readSnapshot(a.snapshot)
   let deployed = []
@@ -518,7 +548,8 @@ async function main(argv) {
     if (!Array.isArray(list) || !list.length) throw new Error('the deployed edge function list is empty or unreadable (fail closed)')
     deployed = list.map((f) => f.slug || f.name).filter(Boolean)
   }
-  const rows = buildInventory(snap, readRepo({ rules }), rules, { deployed, screens: await screensFromNav() })
+  const namedDocs = a.named ? readNamed(a.named) : []
+  const rows = buildInventory(snap, readRepo({ rules }), rules, { deployed, namedDocs, screens: await screensFromNav() })
   const md5 = (f) => crypto.createHash('md5').update(fs.readFileSync(f)).digest('hex')
   const dfile = path.join(ROOT, 'scripts/untether/dispositions.json')
   const meta = { commit: a.commit || '', rulesMd5: md5(path.join(ROOT, 'scripts/untether/classes.json')), dispMd5: fs.existsSync(dfile) ? md5(dfile) : '', genMd5: md5(new URL(import.meta.url)) }

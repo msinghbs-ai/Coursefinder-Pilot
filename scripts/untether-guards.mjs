@@ -13,12 +13,12 @@
 //
 // Literal VALUES are never printed, only kinds, counts and file names: the output goes to public repositories and run summaries.
 //
-// Usage: node scripts/untether-guards.mjs allowlist [--snapshot s.json] [--deployed d.json] [--json]
+// Usage: node scripts/untether-guards.mjs allowlist [--snapshot s.json] [--deployed d.json] [--named list.txt] [--json]
 //        node scripts/untether-guards.mjs literals [--json]
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { buildInventory, loadRules, readRepo, readSnapshot, literalCounts } from './untether-inventory.mjs'
+import { buildInventory, loadRules, readRepo, readSnapshot, readNamed, literalCounts } from './untether-inventory.mjs'
 
 const ROOT = process.cwd()
 export const KEPT = ['CORE', 'CONSUMER', 'ADMIN-READ', 'REGISTER']
@@ -33,10 +33,10 @@ export function guardMode(file = path.join(ROOT, 'scripts/untether/guard-mode.js
 const EMPTY_SNAPSHOT = { functions: [], relations: [], jobs: [], triggers: [], view_refs: [], rollup_targets: [], admission_rules: [], register: [], settings: [], consumer: [{}] }
 
 // The allow-list guard: objects of the guarded kinds whose class is not a kept class.
-export function allowlistFindings({ snap = null, repo = null, rules = null, deployed = [] } = {}) {
+export function allowlistFindings({ snap = null, repo = null, rules = null, deployed = [], namedDocs = [] } = {}) {
   // Without a snapshot the live chain roots name nothing, so the repository-only build leaves the chains out (as the inventory spec does).
   const r = rules || (snap ? loadRules() : { ...loadRules(), chains: [] })
-  const rows = buildInventory(snap || EMPTY_SNAPSHOT, repo || readRepo({ rules: r }), r, { screens: [], deployed })
+  const rows = buildInventory(snap || EMPTY_SNAPSHOT, repo || readRepo({ rules: r }), r, { screens: [], deployed, namedDocs })
   const kinds = snap ? GUARDED_KINDS : ['edge_function']
   const judged = rows.filter((x) => kinds.includes(x.kind))
   const outside = judged.filter((x) => !KEPT.includes(x.cls))
@@ -108,7 +108,7 @@ export async function main(argv) {
       if (!Array.isArray(list) || !list.length) throw new Error('the deployed edge function list is empty or unreadable (fail closed)')
       deployed = list.map((f) => f.slug || f.name).filter(Boolean)
     }
-    const f = allowlistFindings({ snap, deployed })
+    const f = allowlistFindings({ snap, deployed, namedDocs: a.named ? readNamed(a.named) : [] })
     print('allowlist', mode.allowlist, f, a.json)
     return mode.allowlist === 'enforce' && f.outside > 0 ? 1 : 0
   }
