@@ -38,7 +38,7 @@ test('the switch is fenced, compare-and-set, G3-safe and records the prior state
   expect(sw).not.toMatch(/active := true/)
 })
 
-const row = (o) => ({ kind: 'function', object: 'security.x_v1()', class: 'RETIRE', rule: 'unused', holds: '', register_status: '', callers: '0', last_call: '', ...o })
+const row = (o) => ({ kind: 'function', object: 'security.x_v1()', class: 'RETIRE', rule: 'unused', holds: '', register_status: '', callers: '0', ui_refs: '0', code_callers: '0', last_call: '', ...o })
 
 test('the manifest marks RETIRE and CONFIG-SOURCE only, never what is kept, used, held, G3, on-demand or a kept overload', () => {
   const rows = [
@@ -56,13 +56,17 @@ test('the manifest marks RETIRE and CONFIG-SOURCE only, never what is kept, used
     row({ kind: 'job', object: 'legacy-on', class: 'RETIRE', holds: 'active-job' }),
     row({ kind: 'job', object: 'core-on', class: 'CORE', holds: 'active-job' }),
     row({ kind: 'spec', object: 'tests/uat/x.spec.mjs' }),
+    // release 250 §2: a code caller holds; a CONFIG-SOURCE the app calls is still used
+    row({ object: 'security.app_called_v1()', holds: 'code-caller', code_callers: '1' }),
+    row({ kind: 'edge_function', object: 'app-only-edge', class: 'CONFIG-SOURCE', rule: 'literals', ui_refs: '2', code_callers: '2' }),
   ]
   const m = buildManifest(rows, '1')
   const names = m.retiring.map((x) => `${x.kind}|${x.name}`)
   expect(names).toEqual(['edge_function|unused-loader', 'function|security.gone_v1', 'job|legacy-on', 'setting|batch.gone'])
   expect(m.jobs_off).toEqual([{ name: 'legacy-on', expect_active: true }])
   for (const x of m.retiring) expect(x.replaced_by).toBeTruthy()
-  expect(m.summary.kept['CONFIG-SOURCE still called (only route; release 243 §5)']).toBe(1)
+  expect(m.summary.kept['CONFIG-SOURCE still called (only route; release 243 §5)']).toBe(2)
+  expect(m.summary.kept['hold code-caller']).toBe(1)
   expect(m.summary.kept['an overload of the name is kept']).toBe(1)
   expect(m.summary.kept['already retiring or retired']).toBe(1)
 })

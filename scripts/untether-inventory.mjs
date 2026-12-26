@@ -83,7 +83,13 @@ export function readRepo(opts = {}) {
   const specFiles = filesOf(['tests'], (p) => /\.spec\.(mjs|js|ts)$/.test(p))
   const edgeFiles = Object.fromEntries(edges.map((e) => [e, filesOf([`supabase/functions/${e}`], (p) => /\.(ts|js)$/.test(p))]))
   const shared = filesOf(['supabase/functions/_shared'], (p) => /\.(ts|js)$/.test(p))
-  return { edges, srcFiles: srcFiles.map((f) => ({ file: rel(f), text: read(f) })), guideFiles: guideFiles.map((f) => ({ file: rel(f), text: read(f) })),
+  // COORD-S1 release 250 §2: the code callers of the same head (Workers and workflows; the UI roots above). Fail closed on an empty read.
+  const workerFiles = filesOf(['cloudflare'], (p) => /\.(m?js|ts)$/.test(p) && !/\/node_modules\//.test(p))
+  const workflowFiles = filesOf(['.github/workflows'], (p) => /\.ya?ml$/.test(p))
+  if (opts.codeCallers !== false) for (const [what, list] of [['UI roots', srcFiles], ['Workers (cloudflare/)', workerFiles], ['workflows (.github/workflows/)', workflowFiles]])
+    if (!list.length) throw new Error(`the code-caller read of ${what} is empty (fail closed; COORD-S1 release 250 §2)`)
+  return { edges, srcFiles: srcFiles.map((f) => ({ file: rel(f), text: read(f) })),
+    workerFiles: workerFiles.map((f) => ({ file: rel(f), text: read(f) })), workflowFiles: workflowFiles.map((f) => ({ file: rel(f), text: read(f) })), guideFiles: guideFiles.map((f) => ({ file: rel(f), text: read(f) })),
     specFiles: specFiles.map((f) => ({ file: rel(f), text: read(f) })),
     edgeText: Object.fromEntries(edges.map((e) => [e, edgeFiles[e].map(read).join('\n')])), sharedText: shared.map(read).join('\n') }
 }
@@ -191,6 +197,12 @@ export function buildInventory(snap, repo, rules, opts = {}) {
     for (const n of tokens(text, ID, known)) addTo(ui, n, file)
     for (const e of tokens(text, EDGE_ID, edgeSet)) addTo(ui, `edge:${e}`, file)
     for (const n of rpcNames(text)) if (!fnNames.has(n)) addTo(unresolved, n, file)
+  }
+  // COORD-S1 release 250 §2: a Worker or a workflow calling an object by name is a code caller, as a screen is
+  const codeRefs = new Map()
+  for (const { file, text } of [...(repo.srcFiles || []), ...(repo.workerFiles || []), ...(repo.workflowFiles || [])]) {
+    for (const n of tokens(text, ID, known)) addTo(codeRefs, n, file)
+    for (const e of tokens(text, EDGE_ID, edgeSet)) addTo(codeRefs, `edge:${e}`, file)
   }
   for (const e of repo.edges) {
     const text = repo.edgeText[e] || ''
@@ -364,6 +376,21 @@ export function buildInventory(snap, repo, rules, opts = {}) {
     r.holds = [...new Set(h)].sort()
     r.eligible = r.cls === 'RETIRE' && r.holds.length === 0
   }
+  // COORD-S1 release 250 §2: anything called from a UI root, a Worker, a workflow or another live edge function is never marked retiring,
+  // unless that caller retires in the same release. Code files do not retire through the manifest, so a code caller always holds; an edge
+  // function caller holds unless its own row would be marked (RETIRE or CONFIG-SOURCE, with no blocking hold). Repeated until nothing changes.
+  const CC_BLOCK = ['code-caller', 'config-source-edge-caller', 'g3-dependency', 'named-object-held', 'named-in-use', 'kept-caller', 'active-job-caller', 'f7']
+  const edgeRetires = (e) => (byRef.get(`edge:${e}`) || []).every((x) => ['RETIRE', 'CONFIG-SOURCE'].includes(x.cls) && !x.holds.some((hh) => CC_BLOCK.includes(hh)) && !(x.ui || []).length)
+  for (const r of rows) { r.codeCallers = r.refName ? [...(codeRefs.get(r.refName) || [])].sort() : [] }
+  for (let pass = 0; pass < 20; pass++) {
+    let changed = 0
+    for (const r of rows) {
+      if (!['function', 'table', 'view', 'edge_function', 'job'].includes(r.kind) || r.holds.includes('code-caller')) continue
+      const viaEdge = (r.callers || []).filter((c) => c.startsWith('edge:')).map((c) => c.slice(5)).filter((e) => e !== r.name && !edgeRetires(e))
+      if (r.codeCallers.length || viaEdge.length) { r.holds = [...r.holds, 'code-caller'].sort(); r.eligible = false; changed++ }
+    }
+    if (!changed) break
+  }
 
   // Settings, screens, specs and guides take their class from what they name.
   const clsOfName = (n) => (byRef.get(n) || []).map((x) => x.cls)
@@ -434,8 +461,9 @@ export function buildInventory(snap, repo, rules, opts = {}) {
   return rows
 }
 
-const CSV_COLS = ['kind', 'schema', 'object', 'chain', 'class', 'module', 'rule', 'reason', 'holds', 'retire_eligible', 'literal_kinds', 'review_literals', 'callers', 'callers_md5', 'caller_sample', 'schedules_or_calls', 'ui_refs', 'spec_refs', 'g3', 'in_repo', 'deployed', 'register_status', 'last_call', 'decision']
-const VOLATILE = new Set(['callers', 'caller_sample', 'ui_refs', 'spec_refs', 'last_call', 'review_literals', 'reason'])
+// code_callers (release 250 §2): UI, Worker and workflow files that name the object; its presence marks an inventory generated after that rule
+const CSV_COLS = ['kind', 'schema', 'object', 'chain', 'class', 'module', 'rule', 'reason', 'holds', 'retire_eligible', 'literal_kinds', 'review_literals', 'callers', 'callers_md5', 'caller_sample', 'schedules_or_calls', 'ui_refs', 'spec_refs', 'g3', 'in_repo', 'deployed', 'register_status', 'last_call', 'decision', 'code_callers']
+const VOLATILE = new Set(['callers', 'caller_sample', 'ui_refs', 'spec_refs', 'last_call', 'review_literals', 'reason', 'code_callers'])
 const q = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
 export function toCsvRows(rows) {
   return rows.map((r) => ({
@@ -446,7 +474,7 @@ export function toCsvRows(rows) {
     schedules_or_calls: r.kind === 'job' ? `${r.job.schedule}${r.job.active ? '' : ' paused'} -> ${(r.calls || []).slice(0, 4).join('; ')}` : r.callers.filter((c) => c.startsWith('job:')).join('; '),
     ui_refs: r.ui.length, spec_refs: r.specs.length, g3: r.g3 ? 'yes' : (r.g3p ? 'pattern only' : ''),
     in_repo: r.kind === 'edge_function' ? (r.inRepo ? 'yes' : 'no') : '', deployed: r.kind === 'edge_function' ? (r.deployed ? 'yes' : 'no') : '', register_status: r.reg ? `${r.reg.status}${r.reg.retire_after ? ` (${String(r.reg.retire_after).slice(0, 10)})` : ''}` : '',
-    last_call: r.last || '', decision: r.decision || '',
+    last_call: r.last || '', decision: r.decision || '', code_callers: (r.codeCallers || []).length,
   }))
 }
 export function csvText(rows) { const rs = toCsvRows(rows); return [CSV_COLS.join(','), ...rs.map((r) => CSV_COLS.map((c) => q(r[c])).join(','))].join('\n') + '\n' }
