@@ -18,7 +18,7 @@
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
 declare k pipeline.reader_rule_keys%rowtype; v_refused boolean := false; d text; m jsonb;
-        cand record; c uuid; p uuid; ev uuid; rv text; jb uuid; o jsonb; e jsonb; sd date; cs text; w jsonb; r jsonb; ids uuid[]; row_id uuid; n int;
+        cand record; c uuid; p uuid; ev uuid; rv text; jb uuid; o jsonb; e jsonb; sd date; cs text; w jsonb; r jsonb; ids uuid[]; row_id uuid; v_rc int;
         held text[]; v_cases text := '';
 begin
   select * into k from pipeline.reader_rule_keys where field = 'fees' and rule_key = 'schedule_not_fee_year_patterns';
@@ -116,8 +116,8 @@ begin
         if cardinality(ids) <> 1 then raise exception 's2196 (5) iv_true: % active rows, not one: %', cardinality(ids), left(r::text, 600); end if;
         select i.id into row_id from catalogue.course_intakes i where i.id = ids[1] and i.start_date = sd;
         if row_id is null then raise exception 's2196 (5) iv_true: the row is not the signed date %', sd; end if;
-        select count(*) into n from pipeline.admin_control_events a where a.area = 'intakes' and a.action = 'admit_now_intake_insert' and a.target = row_id::text;
-        if n <> 1 then raise exception 's2196 (5) iv_true: % governed receipts for the row, not one', n; end if;
+        select count(*) into v_rc from pipeline.admin_control_events a where a.area = 'intakes' and a.action = 'admit_now_intake_insert' and a.target = row_id::text;
+        if v_rc <> 1 then raise exception 's2196 (5) iv_true: % governed receipts for the row, not one', v_rc; end if;
       end if;
       v_cases := v_cases || cs || ' ';
       raise exception 's2196-undo';

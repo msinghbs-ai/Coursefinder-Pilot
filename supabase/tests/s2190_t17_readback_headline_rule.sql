@@ -6,7 +6,9 @@
 --       basis; no_headline_served only where active fee rows exist and neither payload shows a headline;
 --   (4) the queue run parks the two new classes (the parked list in security.search_refresh_requested_v1 names them).
 --   s2196 (COORD-S1 releases 235 §1 (d) and 237 §2; S3-Build QA HOLD on #2571, 26 Dec 10:18:52): (3) compares the source, amount, currency and
---   basis on each payload against the registered row, null-safe (is distinct from), so a one-sided difference on either consumer fails it.
+--   basis on each payload against the registered row, null-safe (is distinct from), so a one-sided difference on either consumer fails it. Since
+--   s2190 went live the headline holds are parked under its own classes, so the courses read are every hold on the headline fee: reason
+--   headline_fee_not_showing, consumers_show_the_registered_tuition_only (registered_fee_only) or active_fees_but_no_headline_served.
 -- The answer lists each course's code (read from the database) with its old and new class and reason. Ends with CF-DBTEST-PASSED; everything is
 -- rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
@@ -16,7 +18,8 @@ begin
   if position('''registered_fee_only'', ''no_headline_served''' in pg_get_functiondef('security.search_refresh_requested_v1()'::regprocedure)) = 0 then
     raise exception 's2190: the queue run does not park the new classes'; end if;
   for r in select distinct h.course_id, c.course_code, h.class, h.reason from pipeline.refresh_revision_holds h join catalogue.courses c on c.id = h.course_id
-            where h.reason = 'headline_fee_not_showing' order by c.course_code loop
+            where h.reason in ('headline_fee_not_showing', 'consumers_show_the_registered_tuition_only', 'active_fees_but_no_headline_served')
+            order by c.course_code loop
     v := security.refresh_revision_readback_v1(r.course_id);
     v_n := v_n + 1;
     v_by := jsonb_set(v_by, array[coalesce(v->>'class', 'null')], to_jsonb(coalesce((v_by->>(v->>'class'))::int, 0) + 1));
@@ -43,6 +46,6 @@ begin
     end if;
     v_out := v_out || r.course_code || ' ' || r.class || ':' || r.reason || ' -> ' || (v->>'class') || ':' || coalesce(v->>'reason', '') || '; ';
   end loop;
-  if v_n = 0 then raise exception 's2190: no course is held as headline_fee_not_showing, nothing to prove'; end if;
+  if v_n = 0 then raise exception 's2190: no course is held on the headline fee, nothing to prove'; end if;
   raise exception 'CF-DBTEST-PASSED s2190 courses % by class % :: %', v_n, v_by, v_out;
 end $t$;
