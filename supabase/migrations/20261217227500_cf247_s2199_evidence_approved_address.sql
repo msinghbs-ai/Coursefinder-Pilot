@@ -115,10 +115,6 @@ begin
   if length(btrim(coalesce(p_reason, ''))) < 10 then raise exception 'INVALID_INPUT: give a reason of at least 10 characters' using errcode = '22023'; end if;
   v_host := regexp_replace(substring(v_addr from '^https://([^/?#:]+)'), '^www\.', '');
   v_ehost := regexp_replace(substring(v_embed from '^https://([^/?#:]+)'), '^www\.', '');
-  -- the linking line names the approved address's host (the database cannot read the stored copy; the line is the setter's statement)
-  if position(v_host in lower(p_embedding_line)) = 0 then
-    raise exception 'INVALID_INPUT: the linking line does not name the approved address''s host %', v_host using errcode = '22023';
-  end if;
   -- an address on the provider's own hosts needs no exception
   if exists (select 1 from unnest(security.provider_hosts_v1(p_provider)) h where h <> '' and (v_host = h or v_host like '%.' || h)) then
     raise exception 'INVALID_INPUT: % is on the provider''s own hosts; no exception is needed', v_host using errcode = '22023';
@@ -132,6 +128,10 @@ begin
                   where e.id = p_embedding_evidence and security.evidence_address_norm_v1(e.source_url) = v_embed
                     and (e.entity_id = p_provider or e.metadata->>'provider_id' = p_provider::text)) then
     raise exception 'INVALID_INPUT: the stored copy % is not the provider''s copy of the embedding page', p_embedding_evidence using errcode = '22023';
+  end if;
+  -- the linking line names the approved address's host (the database cannot read the stored copy; the line is the setter's statement)
+  if position(v_host in lower(p_embedding_line)) = 0 then
+    raise exception 'INVALID_INPUT: the linking line does not name the approved address''s host %', v_host using errcode = '22023';
   end if;
   if exists (select 1 from pipeline.evidence_approved_addresses a where a.provider_id = p_provider and a.address = v_addr and a.state = 'approved') then
     raise exception 'INVALID_INPUT: this address is already approved for the provider' using errcode = '22023';
