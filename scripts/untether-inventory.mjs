@@ -116,6 +116,13 @@ const LIT_RX = {
   date: /['"]20[0-9]{2}-[01][0-9]-[0-3][0-9]/g,
 }
 export const literalCounts = (text) => Object.fromEntries(Object.entries(LIT_RX).map(([k, rx]) => [k, (String(text).match(rx) || []).length]).filter(([, n]) => n > 0))
+// Each literal found, as [kind, normalised literal] (COORD-S1 release 246 §1: the guard compares findings, not counts). The literal is
+// lower-cased for the case-insensitive kinds and stripped of the quote, bracket or boundary characters the kind's pattern takes with it.
+// Callers keep only a digest of it; the value itself is never written to a record or a log.
+export const literalMatches = (text) => Object.entries(LIT_RX).flatMap(([k, rx]) => [...String(text).matchAll(rx)].map((m) => {
+  const v = m[0].replace(/\s+/g, ' ').replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '')
+  return [k, rx.flags.includes('i') ? v.toLowerCase() : v]
+}))
 
 // A list file of document paths, one per line (the inventory workflow builds it from the admin repository: the on-demand mandate, the on-demand
 // pipeline guide and the lane mailboxes changed in the last 30 days). Fail closed: an empty list or a missing document stops the run.
