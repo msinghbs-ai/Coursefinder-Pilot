@@ -1,0 +1,122 @@
+country_code,institution,course_id,course_title,field,closed_because,first_seen,closed_on,provider_id
+AU,Deakin University (Deakin),005b5de0-74b7-4ccf-af1c-f33dbacb5535,Bachelor of Environmental Science (Honours),intake_dates,Admitted,2026-12-16,2026-12-26,c5c5d225-3d4c-4e41-8275-78eddd261073
+AU,"Chopperline Flight Training, Coastline Flight Training, Airways Aviation",024f2cc1-cb91-4b38-a6f6-976b252de210,Diploma of Aviation (Flight Instructor),campus_locality,Admitted,2026-12-20,2026-12-26,7bba4668-db34-4c87-b1a7-c48ae55e4549
+AU,"Chopperline Flight Training, Coastline Flight Training, Airways Aviation",024f2cc1-cb91-4b38-a6f6-976b252de210,Diploma of Aviation (Flight Instructor),destination_city_stats,Admitted,2026-12-20,2026-12-26,7bba4668-db34-4c87-b1a7-c48ae55e4549
+AU,Envirotech Education,0652056d-b837-4060-8310-9f97cc392b49,Diploma of Marine Habitat Conservation and Restoration,campus_locality,Admitted,2026-12-25,2026-12-26,6c79c82b-5cde-49b7-9998-13af66d28b47
+AU,Envirotech Education,0652056d-b837-4060-8310-9f97cc392b49,Diploma of Marine Habitat Conservation and Restoration,destination_city_stats,Admitted,2026-12-25,2026-12-26,6c79c82b-5cde-49b7-9998-13af66d28b47
+,,065e0388-53a7-4d92-8a21-493ecfc460b0,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+AU,Deakin University (Deakin),0aec834a-0069-42ec-aae7-141a267babe0,Master of Teaching (Secondary),intake_dates,Admitted,2026-12-16,2026-12-26,c5c5d225-3d4c-4e41-8275-78eddd261073
+,,0b684ecc-3b07-4efe-9602-82b94e2f463d,,aer_academic,Course no longer active,2026-12-16,2026-12-26,
+,,0b684ecc-3b07-4efe-9602-82b94e2f463d,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+,,0b684ecc-3b07-4efe-9602-82b94e2f463d,,description,Course no longer active,2026-12-16,2026-12-26,
+,,0b684ecc-3b07-4efe-9602-82b94e2f463d,,intake_dates,Course no longer active,2026-12-16,2026-12-26,
+AU,Australian Airline Pilot Academy,0d5017cc-a213-4337-b45c-44501a034967,Diploma of Aviation (Instrument Rating),campus_locality,Admitted,2026-12-25,2026-12-26,70606c7e-7bc6-4305-a8dd-05dde4438852
+AU,Australian Airline Pilot Academy,0d5017cc-a213-4337-b45c-44501a034967,Diploma of Aviation (Instrument Rating),destination_city_stats,Admitted,2026-12-25,2026-12-26,70606c7e-7bc6-4305-a8dd-05dde4438852
+AU,Central Queensland University,10134ec6-2f3b-4cca-9812-06c804b2d30c,Bachelor of Music (Specialisation),campus_locality,Admitted,2026-12-25,2026-12-26,f02d9d9b-0eb2-4f0e-8215-27a36ae63aa6
+AU,Central Queensland University,10134ec6-2f3b-4cca-9812-06c804b2d30c,Bachelor of Music (Specialisation),destination_city_stats,Admitted,2026-12-25,2026-12-26,f02d9d9b-0eb2-4f0e-8215-27a36ae63aa6
+AU,Deakin University (Deakin),193747ff-d474-4b09-816c-223fe7b0deb3,Bachelor of Nutrition Science (Honours),intake_dates,Admitted,2026-12-16,2026-12-26,c5c5d225-3d4c-4e41-8275-78eddd261073
+AU,Deakin University (Deakin),1a38a282-fe27-4726-a995-fb3e3c9830a5,Bachelor of Health and Medical Science (Honours),intake_dates,Admitted,2026-12-16,2026-12-26,c5c5d225-3d4c-4e41-8275-78eddd261073
+,,1a3a4506-87db-4c91-a55f-473e534c62a7,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+AU,University of Wollongong,22cb95ac-37fb-4b8d-a862-45cb42bf6e95,Doctor of Philosophy,intake_dates,Admitted,2026-12-16,2026-12-26,62e61a02-9fcb-4c5e-bb11-1c43bed6eee6
+,,2447b3b3-a2a9-4c6e-9459-a6fa1d672c10,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+AU,University of Wollongong,2d6cb167-da80-40ff-8717-5e0026d2c6bf,Doctor of Philosophy,intake_dates,Admitted,2026-12-16,2026-12-26,62e61a02-9fcb-4c5e-bb11-1c43bed6eee6
+AU,University of Wollongong,3100c159-86ad-4a3f-b8a4-fe5285f35333,Doctor of Philosophy,intake_dates,Admitted,2026-12-16,2026-12-26,62e61a02-9fcb-4c5e-bb11-1c43bed6eee6
+AU,Charles Sturt University,3a92d4e9-c3b6-4fcd-8a9a-05df1a789456,Bachelor of Agriculture,intake_dates,Admitted,2026-12-16,2026-12-26,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+AU,Charles Sturt University,3ed3e8ac-958a-4b0b-a4ef-440d465c1ff9,Master of Theology,campus_locality,Admitted,2026-12-23,2026-12-26,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+AU,Charles Sturt University,3ed3e8ac-958a-4b0b-a4ef-440d465c1ff9,Master of Theology,destination_city_stats,Admitted,2026-12-23,2026-12-26,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+AU,Central Queensland University,4f59e699-674f-4602-9272-baa1a9a294ce,Master of Clinical Chiropractic,campus_locality,Admitted,2026-12-25,2026-12-26,f02d9d9b-0eb2-4f0e-8215-27a36ae63aa6
+AU,Central Queensland University,4f59e699-674f-4602-9272-baa1a9a294ce,Master of Clinical Chiropractic,destination_city_stats,Admitted,2026-12-25,2026-12-26,f02d9d9b-0eb2-4f0e-8215-27a36ae63aa6
+AU,University of Wollongong,54ee1bb7-3a89-4fff-a43b-17b465693716,Doctor of Philosophy,intake_dates,Admitted,2026-12-16,2026-12-26,62e61a02-9fcb-4c5e-bb11-1c43bed6eee6
+,,55f6feff-f0a3-4e4d-b8e3-63b5d09f6308,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+,,55f6feff-f0a3-4e4d-b8e3-63b5d09f6308,,intake_dates,Course no longer active,2026-12-16,2026-12-26,
+AU,TAFE International Western Australia,567aaa93-d592-41b0-a306-e866d584871e,Certificate IV in Community Services,campus_locality,Admitted,2026-12-25,2026-12-26,7339c659-60a6-4839-ba65-e1f5b926bdf8
+AU,TAFE International Western Australia,567aaa93-d592-41b0-a306-e866d584871e,Certificate IV in Community Services,destination_city_stats,Admitted,2026-12-25,2026-12-26,7339c659-60a6-4839-ba65-e1f5b926bdf8
+AU,Charles Sturt University,66789013-0048-41de-831e-e735ef6fdd43,Bachelor of Theology,campus_locality,Admitted,2026-12-25,2026-12-26,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+AU,Charles Sturt University,66789013-0048-41de-831e-e735ef6fdd43,Bachelor of Theology,destination_city_stats,Admitted,2026-12-25,2026-12-26,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+AU,Aeropower Pty Ltd,66ec7cc0-7744-4342-aa48-eec83585d2b1,Diploma of Aviation (Commercial Pilot Licence - Helicopter),campus_locality,Admitted,2026-12-25,2026-12-26,1210e7bc-431b-446d-80d1-7cfda60f10eb
+AU,Aeropower Pty Ltd,66ec7cc0-7744-4342-aa48-eec83585d2b1,Diploma of Aviation (Commercial Pilot Licence - Helicopter),destination_city_stats,Admitted,2026-12-25,2026-12-26,1210e7bc-431b-446d-80d1-7cfda60f10eb
+,,72396c6f-417a-44cd-9bba-7715138ea167,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+,,72396c6f-417a-44cd-9bba-7715138ea167,,intake_dates,Course no longer active,2026-12-16,2026-12-26,
+,,72641cf1-a19e-4b98-b914-30a7844ea492,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+,,72641cf1-a19e-4b98-b914-30a7844ea492,,campus_locality,Course no longer active,2026-12-16,2026-12-26,
+,,72641cf1-a19e-4b98-b914-30a7844ea492,,destination_city_stats,Course no longer active,2026-12-16,2026-12-26,
+AU,University of the Sunshine Coast,757cffbd-3b5b-4043-b649-6c72c04d713b,Master of Social Work (Qualifying),intake_dates,Admitted,2026-12-16,2026-12-26,42ea5eb7-d243-4e4d-a780-22858a090377
+,,770e9256-0e86-4b0b-a480-7b12c07900e0,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+,,770e9256-0e86-4b0b-a480-7b12c07900e0,,intake_dates,Course no longer active,2026-12-16,2026-12-26,
+,,79dec1a0-3602-45db-af7d-2f39de43be92,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+,,79dec1a0-3602-45db-af7d-2f39de43be92,,intake_dates,Course no longer active,2026-12-16,2026-12-26,
+AU,University of Wollongong,7b74ee69-756d-40a4-8436-7d504a76d925,Doctor of Philosophy,intake_dates,Admitted,2026-12-16,2026-12-26,62e61a02-9fcb-4c5e-bb11-1c43bed6eee6
+,,81d50f29-0c70-44ac-af9b-5ff58115b8e3,,aer_academic,Course no longer active,2026-12-16,2026-12-26,
+,,81d50f29-0c70-44ac-af9b-5ff58115b8e3,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+,,81d50f29-0c70-44ac-af9b-5ff58115b8e3,,description,Course no longer active,2026-12-16,2026-12-26,
+,,81d50f29-0c70-44ac-af9b-5ff58115b8e3,,intake_dates,Course no longer active,2026-12-16,2026-12-26,
+,,82622c1c-6f29-4556-af0a-f917b79bcf35,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+,,82622c1c-6f29-4556-af0a-f917b79bcf35,,intake_dates,Course no longer active,2026-12-16,2026-12-26,
+,,833777c4-a277-4f46-a2f7-99e295fb2bfe,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+,,833777c4-a277-4f46-a2f7-99e295fb2bfe,,intake_dates,Course no longer active,2026-12-16,2026-12-26,
+AU,"Catholic Schools Office, Maitland-Newcastle Diocese",88b0c63b-29d4-4131-b02a-8d03c998724b,Primary (Kindergarten to Year 6),campus_locality,Admitted,2026-12-25,2026-12-26,a934380c-43d9-4c13-86fd-94112460e4e2
+AU,"Catholic Schools Office, Maitland-Newcastle Diocese",88b0c63b-29d4-4131-b02a-8d03c998724b,Primary (Kindergarten to Year 6),destination_city_stats,Admitted,2026-12-25,2026-12-26,a934380c-43d9-4c13-86fd-94112460e4e2
+,,8b0ce2b9-caff-4bb2-bc01-36777839896a,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+,,8b0ce2b9-caff-4bb2-bc01-36777839896a,,campus_locality,Course no longer active,2026-12-16,2026-12-26,
+,,8b0ce2b9-caff-4bb2-bc01-36777839896a,,destination_city_stats,Course no longer active,2026-12-16,2026-12-26,
+,,8b0ce2b9-caff-4bb2-bc01-36777839896a,,intake_dates,Course no longer active,2026-12-16,2026-12-26,
+AU,Envirotech Education,8baca594-6a7e-441a-89cd-f059beed53f9,Diploma of Event Management,campus_locality,Admitted,2026-12-25,2026-12-26,6c79c82b-5cde-49b7-9998-13af66d28b47
+AU,Envirotech Education,8baca594-6a7e-441a-89cd-f059beed53f9,Diploma of Event Management,destination_city_stats,Admitted,2026-12-25,2026-12-26,6c79c82b-5cde-49b7-9998-13af66d28b47
+AU,Southern Cross Education Institute (Higher Education) Pty Ltd,8d9605f9-c433-422c-9b23-5e47ce4f073a,Master of Social Work (Qualifying),campus_locality,Admitted,2026-12-24,2026-12-26,94089ade-6430-40dc-b91f-bee30d9aec6e
+AU,Southern Cross Education Institute (Higher Education) Pty Ltd,8d9605f9-c433-422c-9b23-5e47ce4f073a,Master of Social Work (Qualifying),destination_city_stats,Admitted,2026-12-24,2026-12-26,94089ade-6430-40dc-b91f-bee30d9aec6e
+,,9085d47d-0789-4064-8abf-f609839101c9,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+,,9085d47d-0789-4064-8abf-f609839101c9,,intake_dates,Course no longer active,2026-12-16,2026-12-26,
+,,9195cab8-4a73-4159-8503-78fbc4ef043b,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+,,9195cab8-4a73-4159-8503-78fbc4ef043b,,campus_locality,Course no longer active,2026-12-16,2026-12-26,
+,,9195cab8-4a73-4159-8503-78fbc4ef043b,,description,Course no longer active,2026-12-16,2026-12-26,
+,,9195cab8-4a73-4159-8503-78fbc4ef043b,,destination_city_stats,Course no longer active,2026-12-16,2026-12-26,
+,,9195cab8-4a73-4159-8503-78fbc4ef043b,,intake_dates,Course no longer active,2026-12-16,2026-12-26,
+AU,Charles Sturt University,936817c9-2867-4ca3-928a-d7084141dfcd,Doctor of Veterinary Studies,intake_dates,Admitted,2026-12-16,2026-12-26,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+AU,University of Wollongong,95fc1a5d-8f13-4387-89c1-04cb0f897fb0,Bachelor of Laws,intake_dates,Admitted,2026-12-16,2026-12-26,62e61a02-9fcb-4c5e-bb11-1c43bed6eee6
+AU,Griffith University,97079e64-df8c-4e72-8e7a-1959dae546eb,Bachelor of Laws (Honours),intake_dates,Admitted,2026-12-16,2026-12-26,36086f5e-9fe0-4878-aa40-1897a7d8cb24
+,,9f9ba9eb-e5d8-4c13-97b9-dc0c25dce349,,aer_academic,Course no longer active,2026-12-16,2026-12-26,
+,,9f9ba9eb-e5d8-4c13-97b9-dc0c25dce349,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+,,9f9ba9eb-e5d8-4c13-97b9-dc0c25dce349,,intake_dates,Course no longer active,2026-12-16,2026-12-26,
+AU,YWAM Training,b00a923d-40b4-4650-88b9-3d21a8ad209f,Certificate IV in Christian Missions,campus_locality,Admitted,2026-12-25,2026-12-26,cf710937-88ca-4568-bb54-c09c90966cb4
+AU,YWAM Training,b00a923d-40b4-4650-88b9-3d21a8ad209f,Certificate IV in Christian Missions,destination_city_stats,Admitted,2026-12-25,2026-12-26,cf710937-88ca-4568-bb54-c09c90966cb4
+,,b471b037-6010-496b-971f-539067e4781a,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+,,b471b037-6010-496b-971f-539067e4781a,,campus_locality,Course no longer active,2026-12-16,2026-12-26,
+,,b471b037-6010-496b-971f-539067e4781a,,description,Course no longer active,2026-12-16,2026-12-26,
+,,b471b037-6010-496b-971f-539067e4781a,,destination_city_stats,Course no longer active,2026-12-16,2026-12-26,
+,,b77192e8-2708-4cf5-9333-a4afc6c14e10,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+,,b77192e8-2708-4cf5-9333-a4afc6c14e10,,intake_dates,Course no longer active,2026-12-16,2026-12-26,
+AU,University of Wollongong,b7b69aa7-f881-41ce-9932-0fa071b59cd2,Doctor of Philosophy,intake_dates,Admitted,2026-12-16,2026-12-26,62e61a02-9fcb-4c5e-bb11-1c43bed6eee6
+,,bd1ed420-4bf3-4f8a-b8a8-cd5d674c01a0,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+,,bd1ed420-4bf3-4f8a-b8a8-cd5d674c01a0,,intake_dates,Course no longer active,2026-12-16,2026-12-26,
+AU,TAFE Queensland,bf5a5470-abb8-4760-b61c-25f163403b0e,Certificate III in Carpentry,campus_locality,Admitted,2026-12-25,2026-12-26,bf68c5a3-77c4-4ab8-8c84-6d99e435b1f5
+AU,TAFE Queensland,bf5a5470-abb8-4760-b61c-25f163403b0e,Certificate III in Carpentry,destination_city_stats,Admitted,2026-12-25,2026-12-26,bf68c5a3-77c4-4ab8-8c84-6d99e435b1f5
+,,c686e383-c847-4fd2-bdb3-a4f46b1e07ef,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+,,c686e383-c847-4fd2-bdb3-a4f46b1e07ef,,campus_locality,Course no longer active,2026-12-16,2026-12-26,
+,,c686e383-c847-4fd2-bdb3-a4f46b1e07ef,,destination_city_stats,Course no longer active,2026-12-16,2026-12-26,
+AU,University of Southern Queensland,cfbc3a39-25c7-4510-8877-d96d8fec42aa,Bachelor of Design and Interactive Technologies,intake_dates,Admitted,2026-12-16,2026-12-26,551383f9-7732-4588-a843-dd2b97c13f6f
+AU,University of Southern Queensland,cfbc3a39-25c7-4510-8877-d96d8fec42aa,Bachelor of Design and Interactive Technologies,official_url,Admitted,2026-12-16,2026-12-26,551383f9-7732-4588-a843-dd2b97c13f6f
+,,e1e103d3-f1b8-4a4b-aa48-2dae1689dae3,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+,,e1e103d3-f1b8-4a4b-aa48-2dae1689dae3,,description,Course no longer active,2026-12-16,2026-12-26,
+,,e1e103d3-f1b8-4a4b-aa48-2dae1689dae3,,intake_dates,Course no longer active,2026-12-16,2026-12-26,
+AU,University of Wollongong,e473d535-aed8-4032-8d95-c63ea834bd69,Doctor of Philosophy,intake_dates,Admitted,2026-12-16,2026-12-26,62e61a02-9fcb-4c5e-bb11-1c43bed6eee6
+,,ea616fde-49f8-4c8c-91dc-c899bd97aafd,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+,,ea616fde-49f8-4c8c-91dc-c899bd97aafd,,description,Course no longer active,2026-12-16,2026-12-26,
+,,ea616fde-49f8-4c8c-91dc-c899bd97aafd,,intake_dates,Course no longer active,2026-12-16,2026-12-26,
+,,ee5b6925-a6a8-48b8-afa4-f4cc641cdde4,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+,,ee5b6925-a6a8-48b8-afa4-f4cc641cdde4,,intake_dates,Course no longer active,2026-12-16,2026-12-26,
+AU,PLC Armidale,efd53e4a-b43c-4240-9d02-7c75c6b2a2e1,Functional English Language Learning Focus (38-40 weeks),campus_locality,Admitted,2026-12-25,2026-12-26,a000d6f8-6081-4b3d-b1ad-c3dc23fdf76a
+AU,PLC Armidale,efd53e4a-b43c-4240-9d02-7c75c6b2a2e1,Functional English Language Learning Focus (38-40 weeks),destination_city_stats,Admitted,2026-12-25,2026-12-26,a000d6f8-6081-4b3d-b1ad-c3dc23fdf76a
+AU,Charles Sturt University,f3bd81aa-a802-4a8a-93db-3df9a8c0d60b,Bachelor of Environmental Science and Management,intake_dates,Admitted,2026-12-16,2026-12-26,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+,,f62750d2-22f2-41cf-b884-8133feb15813,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+,,f62750d2-22f2-41cf-b884-8133feb15813,,intake_dates,Course no longer active,2026-12-16,2026-12-26,
+,,f944304e-3a8b-46f7-acb3-c77f561323dc,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+,,f944304e-3a8b-46f7-acb3-c77f561323dc,,intake_dates,Course no longer active,2026-12-16,2026-12-26,
+AU,Alana Kaye College,f992862c-6416-409b-aff4-4f2c377ac55d,Certificate III in Early Childhood Education and Care,campus_locality,Admitted,2026-12-25,2026-12-26,a53a8a6f-1951-4dbc-9411-461d277401c5
+AU,Alana Kaye College,f992862c-6416-409b-aff4-4f2c377ac55d,Certificate III in Early Childhood Education and Care,destination_city_stats,Admitted,2026-12-25,2026-12-26,a53a8a6f-1951-4dbc-9411-461d277401c5
+,,fbb8f862-aca0-42c1-9cb0-219cc6315f61,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+,,fbb8f862-aca0-42c1-9cb0-219cc6315f61,,intake_dates,Course no longer active,2026-12-16,2026-12-26,
+,,fbb8f862-aca0-42c1-9cb0-219cc6315f61,,scholarships,Course no longer active,2026-12-16,2026-12-26,
+,,fbc69022-8d71-409e-9c69-1523b8331af2,,aer_academic,Course no longer active,2026-12-16,2026-12-26,
+,,fbc69022-8d71-409e-9c69-1523b8331af2,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+,,ffb02464-e7a9-41f7-ada7-d063d671ecd6,,application_deadlines,Course no longer active,2026-12-16,2026-12-26,
+,,ffb02464-e7a9-41f7-ada7-d063d671ecd6,,intake_dates,Course no longer active,2026-12-16,2026-12-26,
