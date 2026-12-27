@@ -40,3 +40,20 @@ test('readCricosCodes: pattern, meta tag and a label with help text between it a
   expect(od.readCricosCodes('', 'CRICOS Provider Code 00125J', m, 400)).toEqual([])
   expect(od.readCricosCodes('', 'CRICOS code: 012345A, 067890B', m, 400)).toEqual(['012345A'])
 })
+
+// CF-247 s2211 Binding-SharedPageOwnCode (release 288 §1, QA-Untether-Tests): the label window's every code-shaped token is kept beside the codes, whatever
+// stands between them; cricos and cricos_codes read as before
+test('a single CRICOS label keeps every code-shaped token of its window in fields_v1 cricos_label_list; cricos and cricos_codes unchanged', async () => {
+  const od = await import(pathToFileURL('supabase/functions/coverage-sweep/ondemand.ts').href)
+  for (const separator of [', ', ' and ', '\n', ' | ', ' / ', ' & ', '; ', ' or ', ' - ', ' ', ' (', ',\n']) {
+    const line = 'CRICOS: 012345A' + separator + '067890B'
+    const fields = od.readFields(line, {}, 2027, null, line)
+    expect.soft(fields.cricos, line).toBe('012345A')
+    expect.soft(fields.cricos_codes, line).toEqual(['012345A'])
+    expect.soft(fields.cricos_label_list, line).toEqual(['012345A', '067890B'])
+  }
+  const one = 'CRICOS: 012345A,\nDuration 3 years'
+  expect(od.readFields(one, {}, 2027, null, one).cricos_label_list).toEqual(['012345A'])
+  expect(od.readCricosCodes('', 'CRICOS Code: 0123456, 0123457, 0123456', {}, 400, { every: true })).toEqual(['0123456', '0123457'])
+  expect(od.readCricosCodes('', 'CRICOS Provider Code 0012345', {}, 400, { every: true })).toEqual([])
+})

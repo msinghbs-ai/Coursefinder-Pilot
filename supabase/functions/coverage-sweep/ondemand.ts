@@ -249,7 +249,11 @@ export function readCricos(text: string, m: Mapping): string | null {
 // (<meta name="cricos" content="…">, read from the stored markup), and any code within `window` characters after a CRICOS label in the page's
 // text (help text or an icon can sit between the label and the code). A page that lists several codes gives them all; the caller proves identity
 // only when the course's own code is among them.
-export function readCricosCodes(raw: string, text: string, m: Mapping, window = 400): string[] {
+// CF-247 s2211 Binding-SharedPageOwnCode (release 288 §1): with `every`, a label's window gives every token of the course-code shape in it, whatever
+// stands between them (a comma, a bar, a slash, "or", a bracket, a line break), so a window that holds a second code is never read as one code. The
+// shape is the mapping's identity key identity.cricos_code_forms (reader rule all.cricos_code_patterns); no join word or new pattern is in code.
+// Without `every` the reading is exactly as before (the first code of each label).
+export function readCricosCodes(raw: string, text: string, m: Mapping, window = 400, opts: { every?: boolean } = {}): string[] {
   const out: string[] = []
   const add = (s: string | undefined | null) => { const c = String(s || "").toUpperCase(); if (c && isCricosCode(c, m) && !out.includes(c)) out.push(c) }
   const alt = cricosAlternation(m)
@@ -261,8 +265,11 @@ export function readCricosCodes(raw: string, text: string, m: Mapping, window = 
   const w = Math.max(40, Math.min(2000, Math.floor(window) || 400))
   for (const lb of text.matchAll(/CRICOS(?! ?provider)/gi)) {
     const span = text.slice(lb.index! + lb[0].length, lb.index! + lb[0].length + w)
-    const hit = new RegExp("(?<![0-9A-Za-z])(" + alt + ")(?![0-9A-Za-z])").exec(span)
+    const re = new RegExp("(?<![0-9A-Za-z])(" + alt + ")(?![0-9A-Za-z])")
+    const hit = re.exec(span)
     if (hit) add(hit[1])
+    // CF-247 s2211 (release 288 §1): with `every`, the same expression is applied again after each code it found, to the end of the window
+    if (opts.every) for (let at = hit ? hit.index + hit[0].length : span.length, h = re.exec(span.slice(at)); h; at += h.index + h[0].length, h = re.exec(span.slice(at))) add(h[1])
   }
   return out
 }
@@ -706,6 +713,9 @@ export function readFields(text: string, m: Mapping & { url_pattern?: string }, 
     fee_period: feePeriod,
     cricos: readCricosCodes(raw, text, m)[0] ?? null,  // s1576: the same identity read as the engine (pattern, meta tag, label window)
     cricos_codes: readCricosCodes(raw, text, m),
+    // CF-247 s2211 (release 288 §1): every code-shaped token in each CRICOS label's window (with the codes above); the shared-address own-code check
+    // counts only this list, and only when it holds exactly one code
+    cricos_label_list: readCricosCodes(raw, text, m, undefined, { every: true }),
     intakes: intakes.rows.map((x) => ({ period: x.period, campus: x.campus, date: x.date, year: x.year, kind: x.kind, quote: x.quote,
       ...(x.year_basis ? { year_basis: x.year_basis, year_quote: x.year_quote, calendar_scope: x.calendar_scope } : {}) })),
     intake_status: intakes.status,
