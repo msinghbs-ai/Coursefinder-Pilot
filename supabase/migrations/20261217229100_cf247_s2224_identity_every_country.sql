@@ -19,7 +19,7 @@
 --     security.reader_job_admit_fees_v1, so no route of these keeps a CRICOS-only join (RULE 0 §7). Five small readers of configuration take
 --     their place: security.course_register_schemes_v1 (the provider country's active course_registration schemes), read_register_code_v1 (a
 --     reading's printed code under the key "<scheme>"), read_register_code_list_v1 ("<scheme>_codes"), read_prints_register_code_v1, and
---     course_register_scheme_v1 (the scheme of the course's own active registration equal to its code; replaces the CRICOS-form test
+--     course_register_scheme_v1 (the scheme of the course's own registration equal to its code; replaces the CRICOS-form test
 --     security.cricos_code_ok_v1 in the two binding writers). With one scheme each reads exactly what the CRICOS literal read, so Australia is
 --     unchanged (shown in the rolled-back test, not assumed). The D74 page proofs' provider gate becomes "the provider country has an active
 --     course register scheme" (configuration) instead of the literal country; d74_intake_proofs_v1 passes the printed code the same way.
@@ -127,10 +127,11 @@ $function$;
 create or replace function security.course_register_scheme_v1(p_course uuid, p_code text)
 returns text language sql stable security definer set search_path to ''
 as $function$
-  -- CF-247 s2224 stage 2: the scheme (of the course's provider country) under which the course holds an active registration whose code is
-  -- p_code; null when none. Replaces the CRICOS-form test (security.cricos_code_ok_v1) where a writer asks "is the course's own code a register code".
+  -- CF-247 s2224 stage 2: the scheme (of the course's provider country) under which the course holds a registration whose code is p_code;
+  -- null when none. Replaces the CRICOS-form test (security.cricos_code_ok_v1) where a writer asks "is the course's own code a register code".
+  -- The registration's own state is not read, as the form test did not read it (an inactive course keeps its inactive registration).
   select lower(cr.scheme) from catalogue.courses c join catalogue.course_registrations cr on cr.course_id = c.id
-   where c.id = p_course and coalesce(btrim(p_code), '') <> '' and cr.status = 'active'
+   where c.id = p_course and coalesce(btrim(p_code), '') <> ''
      and lower(cr.scheme) = any (security.course_register_schemes_v1(c.provider_id))
      and upper(btrim(cr.registration_code)) = upper(btrim(p_code))
    order by 1 limit 1
@@ -140,7 +141,7 @@ comment on function security.course_register_schemes_v1(uuid) is 'CF-247 s2224 I
 comment on function security.read_register_code_v1(uuid, jsonb) is 'CF-247 s2224 Identity-EveryCountry stage 2: a reading''s printed register code under the key of the provider country''s scheme.';
 comment on function security.read_register_code_list_v1(uuid, jsonb) is 'CF-247 s2224 Identity-EveryCountry stage 2: a reading''s printed register code list ("<scheme>_codes") for the provider country''s schemes.';
 comment on function security.read_prints_register_code_v1(uuid, jsonb, text) is 'CF-247 s2224 Identity-EveryCountry stage 2: whether a reading prints a code as a register code of the provider country''s schemes.';
-comment on function security.course_register_scheme_v1(uuid, text) is 'CF-247 s2224 Identity-EveryCountry stage 2: the scheme of the course''s own active registration equal to a code (replaces the CRICOS-form test in the binding writers).';
+comment on function security.course_register_scheme_v1(uuid, text) is 'CF-247 s2224 Identity-EveryCountry stage 2: the scheme of the course''s own registration equal to a code (replaces the CRICOS-form test in the binding writers).';
 
 create or replace function security.course_identity_v2(p_provider uuid, p_evidence uuid)
 returns table(course_id uuid, basis text, step integer, scheme text)
@@ -430,7 +431,7 @@ begin
                                    'module', v_mod, 'version', v_ver, 'view', v_kind, 'address', v_addr);
     -- identity (GOLD2) on the copy
     v_code := upper(nullif(btrim(c.course_code), ''));
-    -- CF-247 s2224 stage 2: the course's own code is a register code when the course holds it as an active registration of its country's scheme
+    -- CF-247 s2224 stage 2: the course's own code is a register code when the course holds it as a registration of its country's scheme
     v_scheme := security.course_register_scheme_v1(c.id, v_code);
     if v_code is not null and v_scheme is not null and security.read_prints_register_code_v1(c.provider_id, o, v_code) then
       v_basis := v_scheme || '_code'; v_step := 1;
@@ -1139,7 +1140,7 @@ insert into pipeline.component_register (kind, name, layer, area, purpose, statu
   ('function', 'security.read_prints_register_code_v1', 'L2 check', 'Identity',
    'Whether a reading prints a code as a register code of the provider country''s schemes (s2224 stage 2)', 'active', '{}'::text[], 's2224', 'Identity-EveryCountry, COORD-S1 release 343 §5'),
   ('function', 'security.course_register_scheme_v1', 'L2 check', 'Identity',
-   'The scheme of a course''s own active registration equal to a code (s2224 stage 2)', 'active', '{}'::text[], 's2224', 'Identity-EveryCountry, COORD-S1 release 343 §5')
+   'The scheme of a course''s own registration equal to a code (s2224 stage 2)', 'active', '{}'::text[], 's2224', 'Identity-EveryCountry, COORD-S1 release 343 §5')
 on conflict do nothing;
 
 update pipeline.component_register
