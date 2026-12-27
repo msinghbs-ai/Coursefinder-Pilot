@@ -1,6 +1,7 @@
-// Guards: CF-247 s2207 FeeSchedule-RepeatedHeading (COORD-S1 release 261 §1, release 274 §2; name approved by COORD-S1 under the Platform Admin's 26 Dec 2026 item 2 delegation): in fee-schedule-etl a fee table's heading printed again word for word carries the same table on only when every line between the prints is a data line naming no other audience or year; any other text between them refuses the read as before; each listed code is counted across the joined blocks (printed twice, it is held). The container's C1 operation still reads repeated headings the old way until the reader cutover (release 247 §3). No university value in code (RULE 0 §5 and §7). QA's cases are in cf-247-ondemand-fee-repeated-heading.spec.mjs.
+// Guards: CF-247 s2207 FeeSchedule-RepeatedHeading (COORD-S1 release 261 §1, release 274 §2, release 288 §3 (i) page furniture and (ii) the companion the reader checked; name approved by COORD-S1 under the Platform Admin's 26 Dec 2026 item 2 delegation): in fee-schedule-etl a fee table's heading printed again word for word carries the same table on only when every line between the prints is a data line naming no other audience or year; any other text between them refuses the read as before; each listed code is counted across the joined blocks (printed twice, it is held). The container's C1 operation still reads repeated headings the old way until the reader cutover (release 247 §3). No university value in code (RULE 0 §5 and §7). QA's cases are in cf-247-ondemand-fee-repeated-heading.spec.mjs.
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
+import { transformSync } from 'esbuild'
 import { loadOps, EQUIVALENCE_RULES, FEES_SCOPED_CODE_PATTERNS } from '../../cloudflare/reader-burst/test/c1/fee-compare.mjs'
 
 const EDGE = fs.readFileSync('supabase/functions/fee-schedule-etl/index.ts', 'utf8')
@@ -17,7 +18,8 @@ const sc = { codes: ['012345A', '067890B'], fee_year: 2027, fee_period: 'semeste
 test('fee-schedule-etl: one join rule, used by both scope functions before they refuse', () => {
   const e = fnBody(EDGE, 'repeatedHeadingJoin')
   expect(e).toContain('if (hits[k + 1] < hits[k] + width) return null;')
-  expect(e).toContain('if (!rows.slice(hits[k] + width, hits[k + 1]).every((line) => isData(line) && !bad(line))) return null;')
+  expect(e).toContain('if (!rows.slice(hits[k] + width, hits[k + 1]).every((line) => (isData(line) || furniture(line)) && !bad(line))) return null;')
+  expect(e).toContain('furniture: (line: string) => boolean = () => false')  // release 288 section 3 (i): no furniture, the join as before
   expect(e).not.toMatch(/\b\d{6}[A-Z]\b|https?:\/\/|domestic|international/i)
   const st = fnBody(EDGE, 'scheduleTableScope'), tb = fnBody(EDGE, 'tableBlockProvenance')
   expect(st).toMatch(/if \(hits\.length > 1\) \{[^\n]*\n\s+const joined = repeatedHeadingJoin\(rows, hits, w, [^\n]+\n\s+if \(!joined\) return fail\("heading_not_unique"\);/)
@@ -47,4 +49,76 @@ test('svc_fee_schedule_apply_verified_v1: an underscore separates words in the y
   expect(body).toContain("position('w.year_context=p_year_context' in a) = 0")  // the stored year context and its comparison are unchanged
   expect(EDGE).toContain('const candidate = displayed.split("_").join(" ");')  // the reader's own reading, which the database now matches
   expect(fs.readFileSync('supabase/tests/s2205_fee_schedule_publish_order.sql', 'utf8')).toContain('s2205 (U)')
+})
+
+// COORD-S1 release 288 section 3 (i): page furniture. A non-data line recurring on every page of the same PDF (provider name, provider code line,
+// "page n of m", digits read as one shape) is skipped between two prints of one heading; found by recurrence only, never by a word in code.
+function section(start, end) {
+  const i = EDGE.indexOf(start), j = EDGE.indexOf(end, i)
+  if (i < 0 || j <= i) throw new Error('Cannot locate fee reader section ' + start)
+  return EDGE.slice(i, j).replace(/export function/g, 'function')
+}
+const R = new Function(transformSync(
+  section('export function documentAudienceLine', '// PR-B B1 (CF-247, COORD-20261209-020): the English language tables') +
+  section('const CODE_CELL', 'const j = (b: unknown'), { loader: 'ts' }
+).code + '\nreturn { retainedScheduleYearContext, schedulePeriodRx, scheduleTableScope, tableBlockProvenance, parseRows, scheduleRules, pageFurniture, SCOPE_DATA }')()
+const other = [/\bdomestic\b/i]
+const rules = { cells: [/^\$\d{1,3}(,\d{3})+$/], range: [1000, 100000], exclude: [] }
+const foot = (n) => ['Example Institute of Learning', 'Provider Code 00000X', `Example list Page ${n} of 2`]
+function readPages(pages) {
+  const lines = pages.flatMap((p) => p.rows)
+  const furniture = R.pageFurniture(pages, (l) => R.SCOPE_DATA.test(l))
+  const context = R.retainedScheduleYearContext(lines, sc, [], other)
+  const scope = R.scheduleTableScope(lines, context, sc, other, R.schedulePeriodRx(sc.fee_period), furniture)
+  const rows = scope.hold ? [] : R.scheduleRules(R.parseRows(scope.rows, rules), sc).rows.filter((r) => sc.codes.includes(r.course_cricos) && !scope.excluded.includes(r.course_cricos))
+  const proof = R.tableBlockProvenance(lines, context, rows.map((r) => r.raw), sc.fee_year, other, furniture)
+  const plain = R.scheduleTableScope(lines, context, sc, other, R.schedulePeriodRx(sc.fee_period))  // no furniture: exactly as before
+  return { scope, proof, plain, rows: rows.map((r) => [r.course_cricos, r.amount]) }
+}
+
+test('release 288 §3 (i): a footer between two prints of one heading is page furniture and the table joins; without pages it refuses as before', () => {
+  const { scope, proof, plain, rows } = readPages([{ rows: [heading, a, ...foot(1)] }, { rows: [heading, b, ...foot(2)] }])
+  expect(scope.hold).toBeNull()
+  expect(rows).toEqual([['012345A', 13000], ['067890B', 14000]])
+  expect(proof).toMatchObject({ ok: true, table: heading })
+  expect(plain.hold).toBe('heading_not_unique')
+  // one page only: nothing is furniture
+  const one = R.pageFurniture([{ rows: [heading, a, ...foot(1), heading, b] }], (l) => R.SCOPE_DATA.test(l))
+  expect(one(foot(1)[0])).toBe(false)
+})
+
+test('release 288 §3 (i): a line printed on one page only, or furniture naming another audience or year, still refuses the join', () => {
+  const once = readPages([{ rows: [heading, a, ...foot(1), 'Notes for this page only'] }, { rows: [heading, b, ...foot(2)] }])
+  expect(once.scope.hold).toBe('heading_not_unique')
+  for (const f of ['Domestic students office', 'Updated 2026']) {
+    const r = readPages([{ rows: [heading, a, f, ...foot(1)] }, { rows: [heading, b, f, ...foot(2)] }])
+    expect(r.scope.hold, f).toBe('heading_not_unique')
+  }
+})
+
+test('release 288 §3 (i): a data row repeated on every page is never furniture and still counts as a row', () => {
+  const pages = [{ rows: [heading, a, ...foot(1)] }, { rows: [heading, a, b, ...foot(2)] }]
+  const furniture = R.pageFurniture(pages, (l) => R.SCOPE_DATA.test(l))
+  expect(furniture(a)).toBe(false)
+  expect(furniture(foot(1)[2])).toBe(true)  // "Page 1 of 2" and "Page 2 of 2" are one shape
+  const { scope, rows } = readPages(pages)
+  expect(scope.hold).toBeNull()
+  expect(scope.excluded).toContain('012345A')  // printed twice across the joined blocks: held
+  expect(rows).toEqual([['067890B', 14000]])
+  expect(fnBody(EDGE, 'pageFurniture')).not.toMatch(/\b\d{6}[A-Z]\b|https?:\/\/|domestic|international|cricos|footer/i)
+  expect(EDGE).toContain('const furniture = headingRows === pageRows && d.pages.length > 1 ? pageFurniture(d.pages, (l) => SCOPE_DATA.test(l)) : undefined;')
+})
+
+// COORD-S1 release 288 section 3 (ii): the apply cites the companion copy the reader checked (id and hash on every verified row), never a fresh lookup
+test('release 288 §3 (ii): verified rows carry the checked companion, and the apply cites it (migration 20261217228060)', () => {
+  expect(EDGE).toContain('.map((x) => companionLine && companion?.outcome === "proved_audience" ? { ...x, companion_evidence_id: companion.evidence_id, companion_sha256: companion.sha256 ?? null } : x)')
+  expect(EDGE).toContain('...(outcome === "proved_audience" ? { sha256: String(comp.content_hash || "") } : {})')
+  const sql = fs.readFileSync('supabase/migrations/20261217228060_cf247_s2208_fee_schedule_companion_from_reading.sql', 'utf8')
+  expect(sql).toContain("'41171f1aa3fd206de2f7438c9684c20e'")
+  expect(sql).toContain("into v_companion from pipeline.evidence_artifacts e where e.id = v_comp_id::uuid and e.valid_to is null;")
+  for (const reason of ['AUDIENCE_COMPANION_NOT_FROM_READING', 'AUDIENCE_COMPANION_CHANGED_SINCE_READ', 'AUDIENCE_COMPANION_COPY_CHANGED']) expect(sql).toContain(reason)
+  expect(sql).toContain("position('e.id = (reg.audience_companion->>''evidence_id'')::uuid' in a) > 0 then raise exception")
+  expect(sql).toContain("'1c92e4add6b3bc266114261881856a20'")  // the validator is unchanged
+  expect(sql.replace(/^--.*$/gm, '')).not.toMatch(/\b\d{6}[A-Z]\b|https?:\/\/|\b20[0-9]{2}\b/)
+  expect(fs.readFileSync('supabase/tests/s2208_fee_schedule_companion_from_reading.sql', 'utf8')).toContain('CF-DBTEST-PASSED s2208 companion from reading')
 })
