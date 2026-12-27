@@ -30,11 +30,11 @@ test('fields-v1 reads the CRICOS code as the engine does, from the page markup t
   expect(S).toContain('...readFields(text, j.mapping || {}, year, j.url || null, page)')
 })
 
-// Guards: s2211 Binding-SharedPageOwnCode, releases 240 §3 and 285 §1. Exercise the container's
-// plainText -> readFields path. A line break inside a cell is different from the next cell.
-test('fields-v1 preserves a wrapped course code list without collecting unrelated numbers', async () => {
+// Guards: s2211 Binding-SharedPageOwnCode, releases 288 §1 and 292 §2.
+// Run the container's text preparation before reading the visible label windows.
+test('fields-v1 keeps wrapped codes in the label list and preserves the original identity fields', async () => {
   const od = await import(pathToFileURL('supabase/functions/coverage-sweep/ondemand.ts').href)
-  const read = raw => od.readFields(od.plainText(raw), {}, 2027, null, raw)
+  const read = (raw, mapping = {}) => od.readFields(od.plainText(raw), mapping, 2027, null, raw)
   for (const raw of [
     'CRICOS: 012345A,<br>067890B',
     'CRICOS: 012345A\r\n067890B',
@@ -42,7 +42,8 @@ test('fields-v1 preserves a wrapped course code list without collecting unrelate
     '<table><tr><td>CRICOS: 012345A<br>067890B</td></tr></table>',
   ]) {
     const fields = read(raw)
-    expect.soft(fields.cricos_codes, raw).toEqual(['012345A', '067890B'])
+    expect.soft(fields.cricos_label_list, raw).toEqual(['012345A', '067890B'])
+    expect.soft(fields.cricos_codes, raw).toEqual(['012345A'])
     expect.soft(fields.cricos, raw).toBe('012345A')
   }
   for (const raw of [
@@ -51,5 +52,23 @@ test('fields-v1 preserves a wrapped course code list without collecting unrelate
     'CRICOS: 012345A,<br>Telephone 1234567',
   ]) {
     expect.soft(read(raw).cricos_codes, raw).toEqual(['012345A'])
+  }
+})
+
+test('a mapping or metadata code cannot supply a missing CRICOS label or change its printed code', async () => {
+  const od = await import(pathToFileURL('supabase/functions/coverage-sweep/ondemand.ts').href)
+  for (const [source, mapping] of [
+    ['<meta name="cricos" content="012345A">', {}],
+    ['Registration: 012345A', { patterns: { cricos: 'Registration: ([0-9]{6}[A-Z])' } }],
+  ]) {
+    const read = raw => od.readFields(od.plainText(raw), mapping, 2027, null, raw)
+    const unlabelled = read(source + '<p>Course overview</p>')
+    expect.soft(unlabelled.cricos, source).toBe('012345A')
+    expect.soft(unlabelled.cricos_codes, source).toEqual(['012345A'])
+    expect.soft(unlabelled.cricos_label_list, source).toEqual([])
+
+    const labelled = read(source + '<p>CRICOS: 067890B</p>')
+    expect.soft(labelled.cricos_codes, source).toEqual(['012345A', '067890B'])
+    expect.soft(labelled.cricos_label_list, source).toEqual(['067890B'])
   }
 })
