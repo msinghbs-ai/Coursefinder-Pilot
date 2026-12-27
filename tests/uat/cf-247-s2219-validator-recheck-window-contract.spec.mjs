@@ -6,6 +6,7 @@ import fs from 'node:fs'
 const sql = fs.readFileSync('supabase/migrations/20261217228170_cf247_s2219_validator_recheck_window.sql', 'utf8')
 const body = sql.replace(/^\s*--.*$/gm, '')
 const fn = sql.slice(sql.indexOf('CREATE OR REPLACE FUNCTION security.pilot_write_validator_run_v1'), sql.lastIndexOf('$function$'))
+const outside = body.slice(0, body.indexOf('CREATE OR REPLACE FUNCTION')) + body.slice(body.lastIndexOf('$function$'))
 const dbt = fs.readFileSync('supabase/tests/s2219_validator_recheck_window.sql', 'utf8')
 
 test('housekeeping header, pre-check of the s1742 body, post checks; nothing dropped or temporary; G3 untouched', () => {
@@ -13,7 +14,9 @@ test('housekeeping header, pre-check of the s1742 body, post checks; nothing dro
   expect(sql).toMatch(/^-- Retires: nothing$/m)
   expect(body).toMatch(/do \$guard\$[\s\S]*d6fece1a2fde7f6951c2d79e1a6ec7c1[\s\S]*pilot_write_validator_md5_v1[\s\S]*d74_build_key_v1[\s\S]*end \$guard\$/)
   expect(body).toMatch(/do \$post\$[\s\S]*the recheck window read is not in place[\s\S]*the validator qualified set moved[\s\S]*the current qualification no longer counts[\s\S]*the tick moved[\s\S]*the view moved[\s\S]*the D74 build key moved[\s\S]*end \$post\$/)
-  expect(body).not.toMatch(/\bdelete\s+from\b|\bdrop\s+(function|table|view|trigger|column|constraint|index)\b|\btruncate\b|create\s+temp|insert\s+into/i)
+  // the function keeps its own run-record and outcome inserts; nothing else is written outside it but the setting's used_by line
+  expect(outside).not.toMatch(/\bdelete\s+from\b|\bdrop\s+(function|table|view|trigger|column|constraint|index)\b|\btruncate\b|create\s+temp|insert\s+into/i)
+  expect(fn).not.toMatch(/\bdelete\s+from\b|\bdrop\s|\btruncate\b|create\s+temp/i)
   expect(body).not.toMatch(/website_v2_|website_edge_|website_api_v2_|zoho_edge_|svc_website_settings_v1|\bapi\./)
   expect(body.match(/create\s+or\s+replace\s+function/gi)).toHaveLength(1)
   expect(body).not.toMatch(/(pilot_write_validate_v1|pilot_write_validate_batch_v1|pilot_write_receipt_target_v1|fee_plausibility_row_v1|pilot_write_recover_v1|pilot_write_validator_md5_v1)\s*\([^)]*\)\s*(returns|set\b)/i)
