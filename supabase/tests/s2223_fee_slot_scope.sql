@@ -85,7 +85,7 @@ begin
   rg2 := public.svc_fee_schedule_apply(ev.provider_cricos, l.fee_year, ev.storage_path, ev.source_url, ev.content_hash, ev.schedule_key,
            jsonb_build_array(jsonb_build_object('course_cricos', v_cricos, 'title', '', 'amount', d17.amount)));
   select status into v_st from catalogue.course_fees where id = v_l;
-  if v_st is distinct from 'active' or (rg2->>'superseded_older')::int is distinct from 0 then
+  if (rg2->>'applied')::int is distinct from 1 or v_st is distinct from 'active' or (rg2->>'superseded_older')::int is distinct from 0 then
     raise exception 's2223 (G2): % (other audience row %)', left(rg2::text, 700), v_st; end if;
   out := out || jsonb_build_object('G2', jsonb_build_object('applied', rg2->'applied', 'superseded_older', rg2->'superseded_older', 'other_audience_row', v_st));
 
