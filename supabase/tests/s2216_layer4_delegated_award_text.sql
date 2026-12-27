@@ -22,7 +22,7 @@ begin
   select regexp_replace(r.output ->> 'text', '\s+', ' ', 'g') into v_page from pipeline.reader_job_results r join pipeline.evidence_artifacts e on e.id = r.evidence_id
    where r.evidence_id = v_ev and r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 = e.content_hash order by r.recorded_at desc limit 1;
   v_quote := substring(v_page from '(?i)(up to [0-9]+% off tuition fees)');
-  v_quote2 := substring(v_page from '(?i)([0-9]+%, [0-9]+% or [0-9]+% [^.]{8,60})');
+  v_quote2 := btrim(substring(v_page from '(?i)([0-9]+%, [0-9]+% or [0-9]+% [^.]{8,60})'));
   if v_quote is null or v_quote2 is null then raise exception 's2216 fixture: the stored copy does not print the expected passages'; end if;
   select m.course_id into v_course from scholarship.course_mappings m join catalogue.courses c on c.id = m.course_id and c.lifecycle_status = 'active'
    where m.scholarship_id = v_s and m.mapping_state = 'mapped' and not exists (select 1 from scholarship.course_tier_assignments a where a.mapping_id = m.id)
