@@ -1,9 +1,9 @@
-// Guards: CF-247 s2212 Layer4-DelegatedDecision, scholarships part (COORD-S1 release 289 §1 and §3, release 263 §1; name approved by COORD-S1 under the Platform Admin's 26 Dec 2026 22:44 delegation): COORD-S1's delegated scholarship decisions (scope, country limit, rate by course) are stored as "COORD-S1 (delegated)", never as the Platform Admin, with a rule number, a stored copy and a verbatim quote checked on it, one receipt and one reverse each, behind a switch and a per-call limit; an award with several stored rates and none assigned to a course gives no saving. No university value in code (RULE 0 §5 and §7).
+// Guards: CF-247 s2212 Layer4-DelegatedDecision, scholarships part (COORD-S1 release 289 §1 and §3, release 263 §1, release 293 §2 (a) to (c); name approved by COORD-S1 under the Platform Admin's 26 Dec 2026 22:44 delegation): COORD-S1's delegated scholarship decisions (scope, country limit, rate by course) are stored as "COORD-S1 (delegated)", never as the Platform Admin, with a rule number, a stored copy and a verbatim quote checked on it, one receipt and one reverse each, behind a switch and a per-call limit; an award with several stored rates and none assigned to a course gives no saving. No university value in code (RULE 0 §5 and §7).
 // Source contract on the migration (no database). The rolled-back database proof is supabase/tests/s2212_layer4_delegated_scholarship_decisions.sql.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
-const sql = fs.readFileSync('supabase/migrations/20261217228080_cf247_s2212_layer4_delegated_scholarship_decisions.sql', 'utf8')
+const sql = fs.readFileSync('supabase/migrations/20261217228100_cf247_s2212_layer4_delegated_scholarship_decisions.sql', 'utf8')
 const body = sql.replace(/^--.*$/gm, '')
 const dbt = fs.readFileSync('supabase/tests/s2212_layer4_delegated_scholarship_decisions.sql', 'utf8')
 const fn = (name) => { const i = body.indexOf(`create or replace function ${name}(`); expect(i).toBeGreaterThan(-1); return body.slice(i, body.indexOf('$function$;', i)) }
@@ -65,8 +65,27 @@ test('no saving from an award with several stored rates and none assigned to the
 })
 
 test('rolled-back database test: release 289 §3 cases, each decided and reversed, refusals named, rolled back', () => {
-  for (const k of ['s2212 (A)', 's2212 (B)', 's2212 (C)', 's2212 (D)', 's2212 (E)', 's2212 (F)', 's2212 (G)', 'CF-DBTEST-PASSED s2212']) expect(dbt).toContain(k)
+  for (const k of ['s2212 (A)', 's2212 (B)', 's2212 (C)', 's2212 (D)', 's2212 (E)', 's2212 (F)', 's2212 (G)', 's2212 (H)', 'CF-DBTEST-PASSED s2212']) expect(dbt).toContain(k)
   for (const c of ['891d08f5', '22ccd6a7', '836e047f', '44cef6c2', '17d4b481', '7b233667']) expect(dbt).toContain(c)
   expect(dbt).toContain('All new international students in the Bachelor of Nursing will receive a standard 20% scholarship for their first year')
   expect(dbt).not.toMatch(/create\s+temp/i)
+})
+
+// COORD-S1 release 293 §2 (S1-Acceptance 12:34): three refusals before the pull request opens; no country, title or rate in code
+test('release 293 §2: a country the quote does not print, a longer title of another course, and several stored rates are each refused by name', () => {
+  expect(decide).toContain("raise exception 'REFUSED: QUOTE_DOES_NOT_NAME_COUNTRY %', v_missing")
+  expect(decide).toContain("from ref.nationality_terms t, regexp_split_to_table(coalesce(t.names, '') || '|' || coalesce(t.demonyms, ''), '\\|') term")
+  expect(decide.indexOf('QUOTE_DOES_NOT_NAME_COUNTRY')).toBeLessThan(decide.indexOf('update scholarship.scholarships x set nationalities = v_codes'))
+  expect(decide).toContain("raise exception 'REFUSED: QUOTE_NAMES_A_LONGER_TITLE")
+  expect(decide).toContain("if not v_bycode and exists (select 1 from catalogue.courses o")
+  expect(decide).toContain("where o.provider_id = s.provider_id and o.id <> v_course and o.lifecycle_status = 'active'")
+  expect(decide).toContain("raise exception 'REFUSED: QUOTE_PRINTS_SEVERAL_RATES")
+  expect(decide).toContain('if v_rates > 1 then')
+  expect(decide.indexOf('QUOTE_PRINTS_SEVERAL_RATES')).toBeLessThan(decide.indexOf('insert into scholarship.course_tier_assignments'))
+  expect(decide.indexOf('QUOTE_NAMES_A_LONGER_TITLE')).toBeLessThan(decide.indexOf('insert into scholarship.course_tier_assignments'))
+  // the corrected (E): the countries are those the quote prints; unprinted ones refused by name; the old first-60-characters quote refused
+  expect(dbt).toContain("'Singapore Thailand Vietnam', 'i'")
+  expect(dbt).toContain("not like '%QUOTE_DOES_NOT_NAME_COUNTRY IN%'")
+  expect(dbt).toContain("not like '%QUOTE_DOES_NOT_NAME_COUNTRY IN, NP%'")
+  for (const k of ['QUOTE_NAMES_A_LONGER_TITLE', 'QUOTE_PRINTS_SEVERAL_RATES', 'own code']) expect(dbt).toContain(k)
 })

@@ -7,10 +7,11 @@
 --       scope          all, filter or none, recorded in pipeline.scholarship_scope_decisions (decided_by null, never the Platform Admin's id) with the
 --                      reason and the evidence, then the existing apply (security.scholarship_scope_apply_v1), exactly as the screen does;
 --       country_limit  the scholarship's countries (scholarship.scholarships.nationalities, codes of ref.nationality_terms), only with a verbatim quote
---                      found on the named stored copy; the field is then held by a lock with no person (set_by null) so the nationality reader does not
+--                      found on the named stored copy that prints every country by a name or term held for its code (release 293 §2 (a)); the field is then held by a lock with no person (set_by null) so the nationality reader does not
 --                      overwrite it; a lock set by a person refuses the item;
 --       course_tier    one of the award's own stored tiers (scholarship.award_tiers, a percentage tier) assigned to one mapped course, only with that
---                      course's quote: the quote names the course (its exact title or its CRICOS code) and prints the tier's rate; then the course's
+--                      course's quote: the quote names the course (its exact title or its CRICOS code; not a longer title of another course of
+--                      the university, release 293 §2 (b)) and prints the tier's rate and no other stored rate of the award (release 293 §2 (c)); then the course's
 --                      saving is worked out again (scholarship.refresh_course_financial_calculation).
 --     Contract for every kind: the actor is stored as "COORD-S1 (delegated)" with the delegation named by the caller, never as the Platform Admin; a rule
 --     number 1 to 5, a stored evidence copy (open, with its file and sha-256, on the university's own site) and a reason on every item; a quote is checked
@@ -91,7 +92,7 @@ declare
   it jsonb; s scholarship.scholarships; v_out jsonb := '[]'::jsonb; v_provider uuid; v_rule int; v_ev uuid; v_quote text; v_problem text;
   v_before jsonb; v_after jsonb; v_res jsonb; v_receipt bigint; v_dec text; v_filter jsonb; v_codes text[]; v_lock pipeline.manual_locks;
   v_course uuid; v_tier scholarship.award_tiers; v_map scholarship.course_mappings; v_title text; v_code text; v_pct text; v_at int; v_n int;
-  v_done int := 0; v_refused int := 0;
+  v_done int := 0; v_refused int := 0; v_missing text; v_bycode boolean; v_rates int;
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
   if security.pipeline_num_v1('layer4.delegated_decision_on', 1) < 1 then raise exception 'DELEGATED_ROUTE_OFF: the delegated decision route is switched off' using errcode = '22023'; end if;
@@ -151,6 +152,13 @@ begin
         if exists (select 1 from pipeline.manual_locks l where l.entity = 'scholarship' and l.entity_id = s.id and l.field = 'all') then
           raise exception 'REFUSED: MANUAL_LOCK (the scholarship is held by a person)' using errcode = '22023'; end if;
         v_codes := (select array_agg(distinct upper(btrim(c)) order by upper(btrim(c))) from jsonb_array_elements_text(it->'countries') c);
+        -- release 293 §2 (a): the quote prints every country being recorded, by a name or term already held for its code (ref.nationality_terms
+        -- names or demonyms, whole words); the item is refused naming each country it does not print
+        select string_agg(u.c, ', ' order by u.c) into v_missing from unnest(v_codes) u(c)
+         where not exists (select 1 from ref.nationality_terms t, regexp_split_to_table(coalesce(t.names, '') || '|' || coalesce(t.demonyms, ''), '\|') term
+                            where t.code = u.c and btrim(term) <> ''
+                              and lower(v_quote) ~ ('(^|[^[:alnum:]])' || regexp_replace(lower(btrim(term)), '([.^$*+?()\[\]{}|\\-])', '\\\1', 'g') || '($|[^[:alnum:]])'));
+        if v_missing is not null then raise exception 'REFUSED: QUOTE_DOES_NOT_NAME_COUNTRY %', v_missing using errcode = '22023'; end if;
         v_before := jsonb_build_object('nationalities', to_jsonb(s.nationalities), 'lock', case when v_lock.entity is null then null else to_jsonb(v_lock) end);
         perform set_config('cf.manual_edit', 'on', true);  -- the field's own delegated lock (no person) is replaced, as the decision intends
         update scholarship.scholarships x set nationalities = v_codes, updated_at = now() where x.id = s.id;
@@ -175,13 +183,31 @@ begin
         select lower(btrim(regexp_replace(c.canonical_title, '\s+', ' ', 'g'))) into v_title from catalogue.courses c where c.id = v_course;
         v_at := position(v_title in lower(v_quote));
         -- fixed: a title shorter than 8 characters names no course
-        if not ((length(coalesce(v_title, '')) >= 8 and v_at > 0 and substr(lower(v_quote), v_at + length(v_title), 1) !~ '[[:alnum:]]')
-                or exists (select 1 from catalogue.course_registrations cr where cr.course_id = v_course and lower(cr.scheme) = 'cricos'
-                            and v_quote ~ ('(^|[^0-9A-Za-z])' || upper(btrim(cr.registration_code)) || '($|[^0-9A-Za-z])'))) then
+        v_bycode := exists (select 1 from catalogue.course_registrations cr where cr.course_id = v_course and lower(cr.scheme) = 'cricos'
+                             and v_quote ~ ('(^|[^0-9A-Za-z])' || upper(btrim(cr.registration_code)) || '($|[^0-9A-Za-z])'));
+        if not ((length(coalesce(v_title, '')) >= 8 and v_at > 0 and substr(lower(v_quote), v_at + length(v_title), 1) !~ '[[:alnum:]]') or v_bycode) then
           raise exception 'REFUSED: QUOTE_DOES_NOT_NAME_THE_COURSE' using errcode = '22023'; end if;
+        -- release 293 §2 (b): a longer title is not the shorter one. When another active course of the same university has a title that contains this
+        -- one and the quote prints that longer title, the item is refused; a CRICOS code of this course in the quote still settles it
+        if not v_bycode and exists (select 1 from catalogue.courses o
+                                      where o.provider_id = s.provider_id and o.id <> v_course and o.lifecycle_status = 'active'
+                                        and length(lower(btrim(regexp_replace(o.canonical_title, '\s+', ' ', 'g')))) > length(v_title)
+                                        and position(v_title in lower(btrim(regexp_replace(o.canonical_title, '\s+', ' ', 'g')))) > 0
+                                        and position(lower(btrim(regexp_replace(o.canonical_title, '\s+', ' ', 'g'))) in lower(v_quote)) > 0) then
+          raise exception 'REFUSED: QUOTE_NAMES_A_LONGER_TITLE (another course of the university whose title contains this one)' using errcode = '22023'; end if;
         v_pct := trim_scale(v_tier.percentage)::text;
         if v_quote !~* ('(^|[^0-9.])' || replace(v_pct, '.', '\.') || '(\.0+)?\s*(%|per\s*cent)') then
           raise exception 'REFUSED: QUOTE_DOES_NOT_PRINT_THE_RATE' using errcode = '22023'; end if;
+        -- release 293 §2 (c): a quote that prints more than one of the award's stored rates (percentages, or amounts with or without thousands
+        -- separators) is refused: it does not say which rate is this course's
+        select count(distinct coalesce(trim_scale(t.percentage)::text || '%', trim_scale(t.amount)::text)) into v_rates
+          from scholarship.award_tiers t
+         where t.scholarship_id = s.id
+           and ((t.percentage is not null and v_quote ~* ('(^|[^0-9.])' || replace(trim_scale(t.percentage)::text, '.', '\.') || '(\.0+)?\s*(%|per\s*cent)'))
+             or (t.percentage is null and t.amount is not null
+                 and regexp_replace(regexp_replace(v_quote, '([0-9]),([0-9]{3})', '\1\2', 'g'), '([0-9]),([0-9]{3})', '\1\2', 'g')
+                     ~ ('(^|[^0-9.])' || replace(trim_scale(t.amount)::text, '.', '\.') || '(\.0+)?($|[^0-9])')));
+        if v_rates > 1 then raise exception 'REFUSED: QUOTE_PRINTS_SEVERAL_RATES (% of the award''s stored rates)', v_rates using errcode = '22023'; end if;
         if exists (select 1 from pipeline.manual_locks l where (l.entity = 'scholarship' and l.entity_id = s.id and l.field in ('tiers', 'all'))
                      or (l.entity = 'course' and l.entity_id = v_course and l.field in ('scholarships', 'all'))) then
           raise exception 'REFUSED: MANUAL_LOCK (the award''s rates or the course are held by a person)' using errcode = '22023'; end if;

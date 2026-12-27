@@ -8,8 +8,13 @@
 --   (C) scope none, 22ccd6a7: decided as "COORD-S1 (delegated)", decided_by null; the sweep mappings go, the page-named ones stay; reversed, every
 --       mapping is back and no decision row is left;
 --   (D) scope filter, 836e047f (one page-named course): decided; reversed, the mappings are back;
---   (E) country_limit, 44cef6c2: countries set with a quote on its own copy, held by a lock with no person; reversed, the countries and the lock are
---       as before; a second reverse is refused (ALREADY_REVERSED);
+--   (E) country_limit, 44cef6c2: countries set with the quote on its own copy that prints them (its country list: Singapore, Thailand, Vietnam),
+--       held by a lock with no person; reversed, the countries and the lock are as before; a second reverse is refused (ALREADY_REVERSED);
+--       release 293 §2 (a): the same quote with India added is refused, naming IN (QUOTE_DOES_NOT_NAME_COUNTRY); the old test's first 60 characters of
+--       the page are refused too;
+--   (H) release 293 §2 (b) and (c), on 891d08f5 with sentences added to its copy's reading inside this transaction: a quote printing the longer title
+--       "Bachelor of Nursing (Pre-Registration)" does not pass for "Bachelor of Nursing" (QUOTE_NAMES_A_LONGER_TITLE), unless it prints the course's own
+--       CRICOS code; a quote printing two of the award's stored rates is refused (QUOTE_PRINTS_SEVERAL_RATES);
 --   (F) 17d4b481: a country limit without a quote is refused; scope none is decided;
 --   (G) a person's lock refuses the item; a call naming two universities is refused; more items than layer4.delegated_decision_max are refused;
 --       the switch at 0 refuses the route.
@@ -21,7 +26,7 @@ declare
   s_rate uuid; s_none uuid; s_filter uuid; s_country uuid; s_osh uuid; s_offshore uuid;
   t20 uuid; t30 uuid; c_nurs uuid; c_pre uuid; m_nurs uuid; ev_rate uuid; fee numeric;
   q_rate constant text := 'All new international students in the Bachelor of Nursing will receive a standard 20% scholarship for their first year';
-  r jsonb; rc bigint; n0 int; n1 int; nat0 text[]; q text; ev uuid; v_out text := '';
+  r jsonb; rc bigint; n0 int; n1 int; nat0 text[]; q text; ev uuid; v_out text := ''; q60 text; c_code text; pt tid;
 begin
   select id into s_rate from scholarship.scholarships where id::text like '891d08f5%';
   select id into s_none from scholarship.scholarships where id::text like '22ccd6a7%';
@@ -105,12 +110,20 @@ begin
 
   -- (E)
   select nationalities into nat0 from scholarship.scholarships where id = s_country;
-  select e.id, left(btrim(regexp_replace(rr.output->>'text', '\s+', ' ', 'g')), 60) into ev, q from scholarship.scholarships s join pipeline.evidence_artifacts e on e.id = s.evidence_id
+  select e.id, (regexp_match(regexp_replace(rr.output->>'text', '\s+', ' ', 'g'), 'Singapore Thailand Vietnam', 'i'))[1], left(btrim(regexp_replace(rr.output->>'text', '\s+', ' ', 'g')), 60)
+    into ev, q, q60 from scholarship.scholarships s join pipeline.evidence_artifacts e on e.id = s.evidence_id
     join pipeline.reader_job_results rr on rr.evidence_id = e.id and rr.route = 'page_text_v1' and rr.status = 'ok' and rr.evidence_sha256 = e.content_hash
    where s.id = s_country order by rr.recorded_at desc limit 1;
-  r := security.delegated_scholarship_decide_v1('country_limit', jsonb_build_array(jsonb_build_object('scholarship_id', s_country, 'countries', jsonb_build_array('np', 'IN'),
+  if q is null then raise exception 's2212 fixture: the country list of 44cef6c2 is not as read on 27 Dec'; end if;
+  r := security.delegated_scholarship_decide_v1('country_limit', jsonb_build_array(
+         jsonb_build_object('scholarship_id', s_country, 'countries', jsonb_build_array('in', 'SG'), 'rule', 4, 'evidence_id', ev, 'quote', q),
+         jsonb_build_object('scholarship_id', s_country, 'countries', jsonb_build_array('NP', 'IN'), 'rule', 4, 'evidence_id', ev, 'quote', q60)), 's2212 test: countries not printed', dg);
+  if (r->>'decided')::int <> 0 or (r->>'refused')::int <> 2 or r#>>'{items,0,reason}' not like '%QUOTE_DOES_NOT_NAME_COUNTRY IN%'
+     or r#>>'{items,1,reason}' not like '%QUOTE_DOES_NOT_NAME_COUNTRY IN, NP%' then raise exception 's2212 (E) countries not printed: %', r; end if;
+  if (select nationalities from scholarship.scholarships where id = s_country) is distinct from nat0 then raise exception 's2212 (E): a refused item wrote'; end if;
+  r := security.delegated_scholarship_decide_v1('country_limit', jsonb_build_array(jsonb_build_object('scholarship_id', s_country, 'countries', jsonb_build_array('vn', 'SG', 'TH'),
          'rule', 4, 'evidence_id', ev, 'quote', q)), 's2212 test: countries', dg);
-  if (r->>'decided')::int <> 1 or (select nationalities from scholarship.scholarships where id = s_country) <> array['IN', 'NP']
+  if (r->>'decided')::int <> 1 or (select nationalities from scholarship.scholarships where id = s_country) <> array['SG', 'TH', 'VN']
      or not exists (select 1 from pipeline.manual_locks l where l.entity = 'scholarship' and l.entity_id = s_country and l.field = 'nationalities' and l.set_by is null) then
     raise exception 's2212 (E): %', r; end if;
   rc := (r#>>'{items,0,receipt}')::bigint;
@@ -123,7 +136,31 @@ begin
     raise exception 's2212 (E): a second reverse was not refused';
   exception when sqlstate '22023' then if sqlerrm not like '%ALREADY_REVERSED%' then raise; end if;
   end;
-  v_out := v_out || 'E countries set and reversed, second reverse refused; ';
+  v_out := v_out || 'E unprinted countries refused (IN; IN, NP), printed countries set and reversed, second reverse refused; ';
+
+  -- (H) release 293 §2 (b) and (c): two sentences added to the rate copy's reading, inside this transaction only
+  select rr.ctid into pt from pipeline.reader_job_results rr join pipeline.evidence_artifacts e on e.id = rr.evidence_id
+   where rr.evidence_id = ev_rate and rr.route = 'page_text_v1' and rr.status = 'ok' and rr.evidence_sha256 = e.content_hash order by rr.recorded_at desc limit 1;
+  select upper(btrim(cr.registration_code)) into c_code from catalogue.course_registrations cr where cr.course_id = c_nurs and lower(cr.scheme) = 'cricos' limit 1;
+  update pipeline.reader_job_results set output = jsonb_set(output, '{text}', to_jsonb((output->>'text') ||
+           ' Students in the Bachelor of Nursing (Pre-Registration) receive a standard 20% scholarship.' ||
+           ' Students in the Bachelor of Nursing (Pre-Registration) course ' || coalesce(c_code, 'none') || ' receive a standard 20% scholarship.' ||
+           ' Students in the Bachelor of Nursing receive a 20% or 30% scholarship.')) where ctid = pt;
+  r := security.delegated_scholarship_decide_v1('course_tier', jsonb_build_array(
+         jsonb_build_object('scholarship_id', s_rate, 'course_id', c_nurs, 'tier_id', t20, 'rule', 2, 'evidence_id', ev_rate,
+                            'quote', 'Students in the Bachelor of Nursing (Pre-Registration) receive a standard 20% scholarship.'),
+         jsonb_build_object('scholarship_id', s_rate, 'course_id', c_nurs, 'tier_id', t20, 'rule', 2, 'evidence_id', ev_rate,
+                            'quote', 'Students in the Bachelor of Nursing receive a 20% or 30% scholarship.')), 's2212 test: longer title, several rates', dg);
+  if (r->>'decided')::int <> 0 or (r->>'refused')::int <> 2 or r#>>'{items,0,reason}' not like '%QUOTE_NAMES_A_LONGER_TITLE%'
+     or r#>>'{items,1,reason}' not like '%QUOTE_PRINTS_SEVERAL_RATES%' then raise exception 's2212 (H): %', r; end if;
+  if exists (select 1 from scholarship.course_tier_assignments a where a.scholarship_id = s_rate) then raise exception 's2212 (H): a refused item wrote'; end if;
+  if c_code is not null then  -- the course's own CRICOS code in the quote settles it
+    r := security.delegated_scholarship_decide_v1('course_tier', jsonb_build_array(jsonb_build_object('scholarship_id', s_rate, 'course_id', c_nurs, 'tier_id', t20, 'rule', 2,
+           'evidence_id', ev_rate, 'quote', 'Students in the Bachelor of Nursing (Pre-Registration) course ' || c_code || ' receive a standard 20% scholarship.')), 's2212 test: code settles', dg);
+    if (r->>'decided')::int <> 1 then raise exception 's2212 (H) code settles: %', r; end if;
+    r := security.delegated_scholarship_reverse_v1((r#>>'{items,0,receipt}')::bigint, 's2212 test reverse', dg);
+  end if;
+  v_out := v_out || 'H longer title refused, several rates refused, own code ' || case when c_code is null then 'not held' else 'settles (decided, reversed)' end || '; ';
 
   -- (F)
   select e.id into ev from scholarship.scholarships s join pipeline.evidence_artifacts e on e.id = s.evidence_id where s.id = s_osh;
