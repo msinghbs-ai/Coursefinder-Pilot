@@ -160,3 +160,36 @@ test('part 4: a withdrawal by contract (a setting) leaves the cohort; any other 
   expect(body4).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b\d{6}[A-Z]\b|https?:\/\/[a-z0-9-]+\./i)  // RULE 0 section 5
   for (const k of ['s2205 (N)', 's2205 (O)', 's2205 (P)', 'held_row_unverified', 'fees.cohort_withdrawal_actions']) expect(dbt).toContain(k)
 })
+
+// Part 5 (COORD-S1 release 286 section 1): every row the list wrote stays in the cohort; a retired row whose latest receipt is its own write blocks, named;
+// a row superseded by a governed supersession route (a setting) leaves the cohort the same way a withdrawal does. With s2207's underscore (section 2).
+const sql5 = fs.readFileSync('supabase/migrations/20261217228050_cf247_s2205_fee_schedule_publish_order_part5.sql', 'utf8')
+const body5 = sql5.replace(/^--.*$/gm, '')
+const proof5 = body5.slice(body5.indexOf('create or replace function security.fee_schedule_prepublication_proof_v1('), body5.indexOf('$function$;', body5.indexOf('create or replace function security.fee_schedule_prepublication_proof_v1(')))
+
+test('part 5: a retired list row on its own write blocks as held_row_<status>_own_write; a governed supersession (a setting) leaves the cohort, named; housekeeping', () => {
+  expect(sql5).toMatch(/^-- Replaces: security\.fee_schedule_prepublication_proof_v1 body \(part 4, md5 5f8d3112; same signature\); public\.svc_fee_schedule_apply_verified_v1 body \(s2208, md5 6cb8cb79; same signature\)$/m)
+  expect(sql5).toMatch(/^-- Retires: nothing$/m)
+  expect(body5).toMatch(/do \$pre\$[\s\S]*5f8d31125aea1b96ac2540c815f2ec8e[\s\S]*6cb8cb79695133271ba7404f05896320[\s\S]*end \$pre\$/)
+  expect(body5).toMatch(/do \$rb\$[\s\S]*1c92e4add6b3bc266114261881856a20[\s\S]*s2205 part 5 read-back/)
+  expect(body5).toContain("values ('pipeline', 'fees.cohort_supersession_actions', ")
+  expect(body5).toContain("'list', '[\"course_fee_year_relabel\", \"fee_slot_replace\"]'::jsonb, null, null, 'actions', 1119,")
+  expect(proof5).toContain("v_sup_actions := coalesce(security.pipeline_list_v1('fees.cohort_supersession_actions', '[]'::jsonb), '{}'::text[]);")
+  expect(proof5).toContain("where e.area = 'fees' and e.action = any (v_sup_actions)) x")
+  expect(proof5).toContain("then e.detail->'superseded_row_ids' else '[]'::jsonb end) k(row_id)")
+  expect(proof5).toContain("when sp.id is not null and sp.id >= coalesce(la.id, 0) and f.status = 'superseded' then 'superseded_not_shown'")
+  expect(proof5).toContain("when f.status = any (v_retired) then 'held_row_' || f.status || '_own_write'")
+  expect(proof5).toContain("or (rc.detail->>'method' = 'schedule_verified' and rc.detail->>'source_id' = p_source::text))")
+  expect(proof5).not.toContain("or (la.action <> 'pilot_write_v1' and coalesce(la.after_status, '') <> 'active'")  // (a): no longer dropped before the CASE
+  // part 4 is kept: a withdrawal by contract, then held_row_<status>, before the own-write branch
+  expect(proof5).toContain("when la.id is not null and la.action <> 'pilot_write_v1' and la.action = any (v_wd_actions)")
+  expect(proof5.indexOf("then 'superseded_not_shown'")).toBeLessThan(proof5.indexOf("then 'withdrawn_not_shown'"))
+  expect(proof5.indexOf("and f.status <> 'active' then 'held_row_' || f.status")).toBeLessThan(proof5.indexOf("'_own_write'"))
+  expect(proof5).toContain("filter (where coalesce(z.why, '') not in ('withdrawn_not_shown', 'superseded_not_shown'))")
+  expect((proof5.match(/'superseded_not_shown', v_sup/g) || []).length).toBe(6)  // every answer and record names the rows that left
+  expect(body5).not.toMatch(/create or replace function security\.(fee_schedule_gate_on_validation_tg_v1|fee_schedule_gate_after_run_tg_v1|fee_schedule_search_gate_open_v1|pilot_write_valid)/)
+  expect(body5).not.toMatch(/\bdelete\s+from\b|\bdrop\s+(function|table|trigger)\b|\btruncate\b|create\s+temp/i)
+  expect(body5).not.toMatch(/website_v2_|website_edge_|website_api_v2_|zoho_edge_|svc_website_settings_v1|\bapi\./)
+  expect(body5).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b\d{6}[A-Z]\b|https?:\/\/[a-z0-9-]+\.|\b20[0-9]{2}\b/i)  // RULE 0 section 5
+  for (const k of ['s2205 (Q)', 's2205 (R)', 's2205 (S)', 's2205 (U)', 'held_row_inactive_own_write', 'held_row_superseded_own_write', 'superseded_not_shown', 'fees.cohort_supersession_actions']) expect(dbt).toContain(k)
+})

@@ -32,3 +32,19 @@ test('the container C1 operation is unchanged until the reader cutover: it still
   expect(O.fee.tableScope(R, [heading, a, b], heading, sc).hold).toBeNull()
   expect(O.fee.tableScope(R, [heading, a, heading, b], heading, sc).hold).toBe('heading_not_unique')
 })
+
+// COORD-S1 release 286 section 2: the database's year-context test in svc_fee_schedule_apply_verified_v1 reads an underscore as a word separator, as
+// fee-schedule-etl does (release 271 section 4), so a heading the reader accepts ("Fees_<year>") is not refused as D-4. No heading text in code.
+test('svc_fee_schedule_apply_verified_v1: an underscore separates words in the year-context test (migration 20261217228050), the stored context unchanged', () => {
+  const sql = fs.readFileSync('supabase/migrations/20261217228050_cf247_s2205_fee_schedule_publish_order_part5.sql', 'utf8')
+  const body = sql.replace(/^--.*$/gm, '')
+  const us = body.slice(body.indexOf('do $us$'), body.indexOf('end $us$;'))
+  expect(us).toContain("o text := $o$    or not (p_year_context ~* '\\minternational\\M' and p_year_context ~* '\\m(tuition|fees?)\\M'")
+  expect(us).toContain("n text := $n$    or not (replace(p_year_context,'_',' ') ~* '\\minternational\\M' and replace(p_year_context,'_',' ') ~* '\\m(tuition|fees?)\\M'")
+  expect(us).toContain("and replace(p_year_context,'_',' ') ~ ('\\m'||p_fee_year||'\\M'))$n$;")
+  expect(us).toContain("if (length(d) - length(replace(d, o, ''))) / length(o) <> 1 then raise exception")
+  expect(us).toContain('execute replace(d, o, n);')
+  expect(body).toContain("position('w.year_context=p_year_context' in a) = 0")  // the stored year context and its comparison are unchanged
+  expect(EDGE).toContain('const candidate = displayed.split("_").join(" ");')  // the reader's own reading, which the database now matches
+  expect(fs.readFileSync('supabase/tests/s2205_fee_schedule_publish_order.sql', 'utf8')).toContain('s2205 (U)')
+})
