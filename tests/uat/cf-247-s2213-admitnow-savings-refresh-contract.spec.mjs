@@ -75,7 +75,7 @@ test('the rolled-back database proof covers release 294 §4 and 296 §1 and keep
   expect(dbt).toMatch(/^-- Guards: CF-247 s2213 AdmitNow-SavingsRefresh/)
   for (const c of ['(A) withdrawn', '(B) replaced by one yearly fee', '(C) a session (or other non-yearly) fee only', '(D) several rates, none assigned', '(E) an unverified yearly fee only',
     '(F) never had a yearly fee', '(G) a verified date only', '(H) switch off', '(I) the service route']) expect(dbt).toContain(`-- ${c}`)
-  expect(dbt).toContain("raise notice 'CF-DBTEST-PASSED s2213: %', v_out;")
+  expect(dbt).toContain("raise exception 'CF-DBTEST-PASSED s2213: %', v_out;")
   expect(dbt).toContain("(o->>'saving_per_year')::numeric = old_a")
   expect(dbt).toContain("(o->>'saving_per_year')::numeric = round(amt_b * pct_b / 100.0, 2)")
   expect(dbt).not.toMatch(/create\s+(temp|temporary|unlogged)|pg_temp|\bcommit\s*;|^\s*rollback\s*;/im)
