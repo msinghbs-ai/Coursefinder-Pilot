@@ -6,7 +6,8 @@
 --   (1) scheme from ref.registration_schemes: a register-code match in a country other than the one v1 joined
 --   (2) shared register code: v1 none, v2 own_code or exact_title among the sharing courses
 --   (3) A14: v1 exact_title, v2 none, and the provider's register_code_absent_patterns match (no value is set: expected 0)
---   (4) own code narrowed: v1 own_code, v2 none (or exact_title)
+--   (4) own code narrowed: v1 own_code, v2 none (or exact_title, possibly of another course) where v1's code is not an identifier of a printed,
+--       non-register scheme (a web page id such as a printed = false scheme, or a register code the read did not label)
 --   (5) title comparison ("&"/"and", breadcrumb): v1 none, v2 exact_title, the keys equal only under the new form
 -- Also: every caller moved (none still calls v1); the rule key is registered with no value. Ends with CF-DBTEST-PASSED and the counts.
 -- Everything is rolled back (scripts/ci/db-test.sh). No temporary objects. Read only apart from the migration under test.
@@ -41,8 +42,12 @@ begin
       why := 'same';
     elsif a is not null and b is not null and a->0->>'c' = b->0->>'c' then
       why := 'UNTRACED';  -- same course on another basis: none of the five explains it
-    elsif a->0->>'b' = 'own_code' and (b is null or b->0->>'b' = 'exact_title') then
-      why := '(4)';
+    elsif a->0->>'b' = 'own_code' and (b is null or b->0->>'b' = 'exact_title')
+          and not exists (select 1 from catalogue.courses c join catalogue.course_identifiers ci on ci.course_id = c.id
+                           join ref.course_code_schemes cs on cs.scheme = ci.scheme and cs.printed
+                          where c.id = (a->0->>'c')::uuid and upper(btrim(ci.identifier)) = upper(btrim(c.course_code))
+                            and not exists (select 1 from ref.registration_schemes rs where rs.kind = 'course_registration' and lower(rs.scheme) = lower(ci.scheme))) then
+      why := '(4)';  -- v1's own code was not an identifier of a printed own-code scheme (a page id, or a register code the read did not label)
     elsif a is null and b->0->>'st' = '1' then
       why := '(1)'; v_new1 := array_append(v_new1, b->0->>'b');  -- checked after the loop: v1 never matched this basis anywhere in the sample
     elsif a is null and b->0->>'b' in ('own_code', 'exact_title') then
