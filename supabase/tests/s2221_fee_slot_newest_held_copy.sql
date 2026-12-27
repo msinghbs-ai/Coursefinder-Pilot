@@ -9,8 +9,10 @@
 --       of 26 Dec: the active row cites another address, so s2184 does not compare.
 --   (N) a truly newer page still replaces: L active; the 17 Dec copy read with another amount (its amount plus one) is admitted.
 --   (W) a withdrawn newer row does not block: L active, D2 and D17 withdrawn (inactive); the 2 Nov page read again is admitted.
---   (E) equal amounts stay unchanged: rows as live (D17 active); the 28 Sep list read again with the same amount answers unchanged; the 2 Nov
---       page read again is still unchanged / newer_copy_kept (s2184 first, unchanged).
+--   (E) equal amounts stay unchanged: rows as live (D17 active); the 28 Sep list read again with the same amount answers unchanged. The 2 Nov
+--       page read again is held (held:newer_copy_held): D17's copy is stored under the page address with a trailing slash, P11's without, so
+--       s2184's exact-address test does not see it and, without s2221, this read would replace the live value. With D2 active (the same
+--       address as P11, exactly), the same read is unchanged / newer_copy_kept: s2184 still answers first.
 --   (D) the page and the list disagree with neither newest: L active; D2 and D17 hold the 2 Nov amount; the 2 Nov page read again is held
 --       (held:page_and_list_disagree), L stays.
 --   (F) the fee-list writer: no 2027 fee active; public.svc_fee_schedule_apply for the list copy with the 2 Nov amount skips the row
@@ -25,7 +27,7 @@ declare
   v_d2 uuid := 'e1c071aa-e569-4185-9cbc-d297bb083b0a'; v_d17 uuid := '7d2d7c04-6169-472d-aa08-1a1ced52cad6';
   l catalogue.course_fees; p11 catalogue.course_fees; d2 catalogue.course_fees; d17 catalogue.course_fees;
   v_all uuid[]; v_course uuid; n_other0 bigint; n_other1 bigint; r1 jsonb; r2 jsonb; rn jsonb; rw jsonb; re1 jsonb; re2 jsonb; rd jsonb; rf1 jsonb; rf2 jsonb;
-  v_amt numeric; v_act uuid; v_cricos text; v_prov text; ev record; fd text; out jsonb := '{}'::jsonb;
+  re3 jsonb; v_amt numeric; v_act uuid; v_cricos text; v_prov text; ev record; fd text; out jsonb := '{}'::jsonb;
 begin
   select * into l from catalogue.course_fees where id = v_l;  select * into p11 from catalogue.course_fees where id = v_p11;
   select * into d2 from catalogue.course_fees where id = v_d2; select * into d17 from catalogue.course_fees where id = v_d17;
@@ -86,13 +88,21 @@ begin
           'fee_type', p11.fee_type, 'amount', p11.amount, 'period', 'year', 'currency_code', p11.currency_code, 'source_id', p11.source_id,
           'source_fee_key', p11.source_fee_key, 'evidence_id', p11.evidence_id)), null, 'reader_job:s2221-db-test');
   select id, amount into v_act, v_amt from catalogue.course_fees where course_id = v_course and fee_year = l.fee_year and status = 'active' and fee_type = l.fee_type;
-  if l.amount <> d17.amount or re1->'counts' <> '{"unchanged": 1}'::jsonb or re2->'counts' <> '{"unchanged:newer_copy_kept": 1}'::jsonb
-     or v_act <> v_d17 or v_amt <> d17.amount then
+  if l.amount <> d17.amount or re1->'counts' <> '{"unchanged": 1}'::jsonb or re2->'counts' <> '{"held:newer_copy_held": 1}'::jsonb
+     or re2->'rows'->0->'newest'->>'evidence_id' <> d17.evidence_id::text or v_act <> v_d17 or v_amt <> d17.amount then
     raise exception 's2221 (E): % / % (active %, amount %)', re1->'counts', re2->'counts', v_act, v_amt; end if;
-  out := out || jsonb_build_object('E', jsonb_build_object('list_again', re1->'counts', 'old_page_again', re2->'counts'));
+  update catalogue.course_fees set status = 'superseded' where id = v_d17;
+  update catalogue.course_fees set status = 'active' where id = v_d2;
+  re3 := security.native_fee_admit_v1(jsonb_build_array(jsonb_build_object('course_id', v_course, 'fee_year', p11.fee_year, 'audience', p11.audience,
+          'fee_type', p11.fee_type, 'amount', p11.amount, 'period', 'year', 'currency_code', p11.currency_code, 'source_id', p11.source_id,
+          'source_fee_key', p11.source_fee_key, 'evidence_id', p11.evidence_id)), null, 'reader_job:s2221-db-test');
+  select id, amount into v_act, v_amt from catalogue.course_fees where course_id = v_course and fee_year = l.fee_year and status = 'active' and fee_type = l.fee_type;
+  if re3->'counts' <> '{"unchanged:newer_copy_kept": 1}'::jsonb or v_act <> v_d2 or v_amt <> d2.amount then
+    raise exception 's2221 (E) same address: % (active %, amount %)', re3->'counts', v_act, v_amt; end if;
+  out := out || jsonb_build_object('E', jsonb_build_object('list_again', re1->'counts', 'old_page_again_slash', re2->'counts', 'old_page_again_same_address', re3->'counts'));
 
   -- (D) the page and the list disagree, neither newest (L active; D2 and D17 hold the 2 Nov amount)
-  update catalogue.course_fees set status = 'superseded' where id = v_d17;
+  update catalogue.course_fees set status = 'superseded' where id in (v_d2, v_d17);
   update catalogue.course_fees set amount = p11.amount where id in (v_d2, v_d17);
   update catalogue.course_fees set status = 'active' where id = v_l;
   if (select count(*) from catalogue.course_fees where id in (v_d2, v_d17) and amount = p11.amount and status = 'superseded') <> 2 then raise exception 's2221 (D) setup'; end if;

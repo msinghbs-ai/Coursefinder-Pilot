@@ -36,7 +36,7 @@ test('the shared test: newest held copy of any state but withdrawn or never veri
   expect(shared).toContain("if n.fee_id is not null and n.at_ > m.at_ and not coalesce(n.same_value, false) then")
   expect(shared).toContain("'reason', 'newer_copy_held'")
   expect(shared).toContain("'reason', 'page_and_list_disagree'")
-  expect(shared).toContain("and split_part(e.source_url, '#', 1) is distinct from m.url")
+  expect(shared).toContain("and rtrim(split_part(e.source_url, '#', 1), '/') is distinct from m.url")
   expect(shared).toContain("and x.evidence_id <> m.id and coalesce(e.captured_at, e.created_at) >= m.at_) then")
   // both copies are named
   for (const k of ["'incoming', jsonb_build_object('evidence_id', m.id", "'newest', jsonb_build_object('fee_id', n.fee_id", "'active', jsonb_build_object('fee_id', a.fee_id"])

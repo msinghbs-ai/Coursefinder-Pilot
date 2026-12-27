@@ -1,7 +1,7 @@
 -- CF-247 s2221 FeeSlot-NewestHeldCopy: an older page copy never replaces or fills a fee slot over a newer copy held for that slot (COORD-S1
 -- release 269 §1 to §3, name approved by COORD-S1 as a general engine fix, 27 Dec 2026 01:01 AEDT, under the Platform Admin's 24 Dec 11:28 direction).
 -- General writing engine; no catalogue value (no university, address, code, amount or date); no setting, job or schedule.
---   * What happened (release 269 §1 and §2). Admit now 892f99d5 (job 418ea600) wrote 9 Swinburne fees from page copies of 2 November and
+--   * What happened (release 269 §1 and §2). Admit now 892f99d5 (job 418ea600) wrote 9 fees of one university from page copies of 2 November and
 --     superseded the fee-list rows; the page copies of 2 and 3 December, held as superseded rows of the same slots, printed the higher fee.
 --     s2184 (T12) compares the incoming copy with the active row's copy of the same address only: the active row cited the list copy of
 --     28 September (another address), so the 2 November page looked newer and the December evidence was never compared.
@@ -11,8 +11,11 @@
 --       (1) The incoming copy is older than the newest held copy, and no row of that newest copy holds the incoming value (amount and basis
 --           family): answer held / newer_copy_held, naming both copies (evidence, capture time, address, amount, basis; the newest's row and state).
 --       (2) Otherwise, when the slot's active value differs from the incoming one and rests on another document (another address, fragment
---           ignored: the course's own page against the university's fee list, or the reverse), and the incoming copy is not newer than every
+--           and a trailing slash ignored: the course's own page against the university's fee list, or the reverse), and the incoming copy is
+--           not newer than every
 --           other held copy: answer held / page_and_list_disagree, naming both. A copy newer than every held copy still replaces.
+--       Test (1) compares copies of the slot whatever their address, so it also holds an older copy of the same page stored under the address
+--       with or without a trailing slash, which s2184's exact-address test does not see (release 269 §1 slot: 17 Dec copy with a slash, 2 Nov without).
 --       Else null: the writer judges the row as before. No evidence, a missing copy or a missing amount: null (judged as before).
 --   * security.native_fee_admit_v1 (the writer of d74, every reader job owner, :page and :sched rows, and Admit now): after the existing
 --     newer_value_kept and newer_copy_kept tests, a row with evidence is put to the shared test. A hold writes nothing and is counted
@@ -58,11 +61,11 @@ as $fn$
 declare m record; n record; a record;
 begin
   if p_course is null or p_year is null or p_evidence is null or p_amount is null then return null; end if;
-  select e.id, coalesce(e.captured_at, e.created_at) at_, split_part(e.source_url, '#', 1) url into m
+  select e.id, coalesce(e.captured_at, e.created_at) at_, rtrim(split_part(e.source_url, '#', 1), '/') url into m
     from pipeline.evidence_artifacts e where e.id = p_evidence;
   if m.id is null then return null; end if;
   -- (1) the newest copy held for the slot, any row state but withdrawn or never verified; of that copy's rows, one with the incoming value first
-  select x.id fee_id, x.status, x.amount, x.basis, x.evidence_id, coalesce(e.captured_at, e.created_at) at_, split_part(e.source_url, '#', 1) url,
+  select x.id fee_id, x.status, x.amount, x.basis, x.evidence_id, coalesce(e.captured_at, e.created_at) at_, rtrim(split_part(e.source_url, '#', 1), '/') url,
          (x.amount = p_amount and security.fee_basis_family_v1(x.basis) is not distinct from security.fee_basis_family_v1(p_basis)) same_value
     into n
     from catalogue.course_fees x join pipeline.evidence_artifacts e on e.id = x.evidence_id
@@ -79,12 +82,12 @@ begin
                                    'amount', n.amount, 'basis', n.basis));
   end if;
   -- (2) the active value rests on another document and disagrees; the incoming copy is not newer than every other held copy: hold, do not replace
-  select x.id fee_id, x.amount, x.basis, x.evidence_id, coalesce(e.captured_at, e.created_at) at_, split_part(e.source_url, '#', 1) url into a
+  select x.id fee_id, x.amount, x.basis, x.evidence_id, coalesce(e.captured_at, e.created_at) at_, rtrim(split_part(e.source_url, '#', 1), '/') url into a
     from catalogue.course_fees x left join pipeline.evidence_artifacts e on e.id = x.evidence_id
    where x.course_id = p_course and x.fee_year = p_year and x.audience = coalesce(p_audience, 'international')
      and x.fee_type = coalesce(p_fee_type, 'provider_current_tuition') and x.status = 'active'
      and (x.amount is distinct from p_amount or security.fee_basis_family_v1(x.basis) is distinct from security.fee_basis_family_v1(p_basis))
-     and split_part(e.source_url, '#', 1) is distinct from m.url
+     and rtrim(split_part(e.source_url, '#', 1), '/') is distinct from m.url
    order by coalesce(e.captured_at, e.created_at) desc nulls last, x.id
    limit 1;
   if a.fee_id is not null and exists (
