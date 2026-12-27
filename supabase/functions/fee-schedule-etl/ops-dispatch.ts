@@ -66,7 +66,7 @@ export function mapAnswer(a: any): { ok: true; rows: MappedRow[]; rejected: stri
     amount_header: typeof res.amount_header === "string" ? res.amount_header : null };
 }
 
-export type Dispatch = { route: "old"; why: string } | { route: "core"; mapped: Extract<ReturnType<typeof mapAnswer>, { ok: true }>; build: string; request_id: string }
+export type Dispatch = { route: "old"; why: string } | { route: "core"; mapped: Extract<ReturnType<typeof mapAnswer>, { ok: true }>; build: string; request_id: string; rule_digest: string }
   | { route: "core"; refused: string; build?: string | null };
 // deno-lint-ignore no-explicit-any
 type Rpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: any; error: { message: string } | null }>;
@@ -128,5 +128,5 @@ export async function feeDispatch(p: { rpc: Rpc; schedule: string; reg: Reg; pro
     result: { route: FEE_OP, request_id: rid, slot, build: typeof answer?.build === "string" ? answer.build : null, verdict: verdict ?? "ok",
       rows: mapped && mapped.ok ? mapped.rows.length : 0 } }, p_by: p.by }).catch(() => null);
   if (verdict || !mapped || !mapped.ok) return { route: "core", refused: verdict ?? "FEE_OPERATION_NO_RESULT", build };
-  return { route: "core", mapped, build, request_id: rid };
+  return { route: "core", mapped, build, request_id: rid, rule_digest };  // release 332 §2: the rule digest the answer was read under rides to the receipt
 }

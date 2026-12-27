@@ -1,4 +1,4 @@
-// Guards: CF-247 s2197 Untether-Cutover step 2 (fee) dispatcher (COORD-S1 releases 320 §2 (a) to (c), 321 §2, 324 §2 (b)): a stored-copy read of a registered fee list goes to the container's fee_schedule_block only on a core pointer proved on the same copy, registration, rule set and confirmed reader build; the signed answer is checked and mapped one to one; anything else is today's parser or a typed refusal that writes nothing; the caller's verifier (moved from ondemand-reader-callback) gives the container contract's verdict, and the stop (b) test mode is removed (release 260 §1, last condition); the 23 rule-key names are registered rows (release 330 §1 (ii))
+// Guards: CF-247 s2197 Untether-Cutover step 2 (fee) dispatcher (COORD-S1 releases 320 §2 (a) to (c), 321 §2, 324 §2 (b)): a stored-copy read of a registered fee list goes to the container's fee_schedule_block only on a core pointer proved on the same copy, registration, rule set and confirmed reader build; the signed answer is checked and mapped one to one; anything else is today's parser or a typed refusal that writes nothing; the caller's verifier (moved from ondemand-reader-callback) gives the container contract's verdict, and the stop (b) test mode is removed (release 260 §1, last condition); the 23 rule-key names are registered rows (release 330 §1 (ii)); every verified apply receipt names the read that wrote it: route, operation, build, rule digest and stored copy (release 332 §2)
 import fs from 'node:fs'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -109,6 +109,8 @@ test('a core pointer on its proof: the signed answer is checked and its rows map
   const record = h.calls.find((c) => c[0] === 'svc_cloudflare_reader_v1' && c[1].p_action === 'record')
   expect(JSON.stringify(record)).not.toContain(SIGN_KEY)
   expect(record[1].p_args.result).toMatchObject({ route: 'fee_schedule_block', build: BUILD, verdict: 'ok', rows: 1 })
+  // release 332 §2: the rule digest the answer was read under comes back with it, for the apply receipt
+  expect(d.rule_digest).toMatch(/^[0-9a-f]{64}$/)
 })
 
 test('an answer from another build, a broken signature, a refusal or a closed gate refuses the list', async () => {
@@ -121,7 +123,7 @@ test('an answer from another build, a broken signature, a refusal or a closed ga
 })
 
 test('the fee function dispatches only a stored-copy dry run or apply; a refused core read writes nothing; old is today\'s parser unchanged', () => {
-  expect(W).toContain('import { feeDispatch, type Dispatch } from "./ops-dispatch.ts";')
+  expect(W).toContain('import { feeDispatch, FEE_OP, FEE_OP_VERSION, type Dispatch } from "./ops-dispatch.ts";')
   expect(W).toContain('let dispatch: Dispatch = { route: "old", why: "NOT_A_STORED_COPY_READ" };')
   expect(W).toContain('if (retainedOnly && capture && !overlayMode && (mode === "dry_run" || mode === "apply") && reg[t(body.schedule)]) {')
   const refused = W.indexOf('reason: "FEE_OPERATION_REFUSED"'), apply = W.indexOf('svc_fee_schedule_apply_verified_v1'), preview = W.indexOf('c.rpc("svc_fee_schedule_preview"')
@@ -185,4 +187,27 @@ test('the stop (b) test mode is gone: no ops_probe action, no probe file, and th
   expect(fs.readFileSync(DIR + 'ops-dispatch.ts', 'utf8')).toContain('from "./ops-verify.ts";')
   for (const f of fs.readdirSync('supabase/functions', { recursive: true }).filter((x) => /\.(ts|js|mjs)$/.test(String(x))))
     expect(fs.readFileSync(`supabase/functions/${f}`, 'utf8')).not.toContain('ondemand-reader-callback/ops-verify')
+})
+
+// COORD-S1 release 332 §2: each apply leaves a receipt naming the operation, build, rule digest and stored copy, so the rollback and the audit can
+// tell which build wrote a value.
+test('every verified apply row names its read, and the verified apply keeps it on each receipt or refuses the list', () => {
+  // the edge function: one read for every verified row, core with the operation, build, its rule digest and request; old with the worker build
+  expect(W).toMatch(/rules_digest: rulesDigest\?\.digest \?\? null \}\)\)  \/\/ CF-247 s2042\n\s+\.map\(\(x\) => \(\{ \.\.\.x, read_route: receiptRead\(rulesDigest\?\.digest \?\? null\) \}\)\)/)
+  expect(W).toMatch(/route: "core", operation: FEE_OP, op_version: FEE_OP_VERSION, build: core\.build, rule_digest: core\.rule_digest, request_id: core\.request_id, evidence_id: capture\.evidence_id, sha256: capture\.content_hash/)
+  expect(W).toMatch(/route: "old", operation: "fee-schedule-etl", build: VERSION, rule_digest: rulesDigestOld, why: [^,]+, evidence_id: capture\.evidence_id, sha256: capture\.content_hash/)
+  expect(D).toMatch(/return \{ route: "core", mapped, build, request_id: rid, rule_digest \}/)
+  // the database: replaced only from the exact live definition, then one read for all rows, complete, naming the copy the apply cites
+  const tail = fs.readFileSync('supabase/migrations/20261217229010_cf247_s2197_apply_receipt_read.sql', 'utf8').split('COORD-S1 release 332 §2 (inside step 1')[1]
+  expect(tail).toBeTruthy()
+  expect(tail).toMatch(/if md5\(pg_get_functiondef\('public\.svc_fee_schedule_apply_verified_v1\(text,integer,text,uuid,text,text,jsonb\)'::regprocedure\)\) <> '[0-9a-f]{32}' then\s+raise exception/)
+  expect(tail).toMatch(/having count\(distinct x->'read_route'\) = 1 and count\(x->'read_route'\) = count\(\*\)/)
+  for (const k of ['operation', 'build', 'rule_digest']) expect(tail).toContain(`coalesce(btrim(v_read->>'${k}'),'') = ''`)
+  expect(tail).toContain(`(v_read->>'evidence_id') is distinct from p_evidence_id::text or lower(v_read->>'sha256') is distinct from lower(p_sha256)`)
+  expect(tail).toContain(`'reason','FEE_READ_ROUTE_INCOMPLETE'`)
+  // both receipts the apply writes keep it: the new value and the evidence refresh
+  expect(tail).toContain(`'rules_digest', v_rules_digest, 'read', v_read,`)
+  expect(tail).toContain(`'rules_digest',v_rules_digest,'read',v_read,`)  // the rolled-back test of the read check (R1 to R7)
+  const t = fs.readFileSync('supabase/tests/s2197_untether_cutover_receipt_read.sql', 'utf8')
+  for (const m of ['(R1)', '(R2)', '(R3)', '(R4)', '(R5)', '(R6)', '(R7)', "'FEE_READ_ROUTE_INCOMPLETE'", 'CF-DBTEST-PASSED s2197 receipt read']) expect(t).toContain(m)
 })
