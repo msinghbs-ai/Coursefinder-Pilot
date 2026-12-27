@@ -21,6 +21,7 @@ import{supabase}from'./lib/supabase'
 import{Button,Empty,Loading,fmtDateTime,fmtNumber}from'./ui-kit'
 import FirecrawlWork from'./FirecrawlWork'
 import ScholarshipLimits from'./ScholarshipLimits'
+import ScholarshipSkipRules from'./ScholarshipSkipRules'
 import FirecrawlCredits from'./FirecrawlCredits'
 import FirecrawlAcceptance from'./FirecrawlAcceptance'
 import FirecrawlFormatProfiles from'./FirecrawlFormatProfiles'
@@ -169,7 +170,7 @@ export default function Toolsets({onError,only=null}){
       <div className="tn-all" data-toolset-notices>{notices.length?notices.map(x=><Notice key={x.key} n={x} onDone={load}/>):<p className="sl-sub">No notices on any layer.</p>}</div>
     </Card>}
     {/* v2.16.0 (Platform Admin 13 Nov 2026 19:23): the OpenRouter card and every setting whose home is Models & services are on Models & services › AI */}
-    {(d.toolsets||[]).filter(t=>!RETIRED_TOOLSETS.has(t.key)&&t.key!=='openrouter'&&want(t.key)).map(t=><React.Fragment key={t.key}><Toolset t={{...t,settings:(t.settings||[]).filter(x=>!isAiHome(x))}} moved={(t.settings||[]).filter(x=>isAiHome(x)).length} can={can} write={write}/>{t.key==='firecrawl'&&<><FirecrawlAcceptance onError={onError}/><FirecrawlCredits onError={onError}/><ScholarshipLimits onError={onError}/><FirecrawlWork onError={onError}/><FirecrawlFormatProfiles onError={onError}/></>}</React.Fragment>)}
+    {(d.toolsets||[]).filter(t=>!RETIRED_TOOLSETS.has(t.key)&&t.key!=='openrouter'&&want(t.key)).map(t=><React.Fragment key={t.key}><Toolset t={{...t,settings:(t.settings||[]).filter(x=>!isAiHome(x))}} moved={(t.settings||[]).filter(x=>isAiHome(x)).length} can={can} write={write}/>{t.key==='firecrawl'&&<><FirecrawlAcceptance onError={onError}/><FirecrawlCredits onError={onError}/><ScholarshipLimits onError={onError}/><ScholarshipSkipRules onError={onError}/><FirecrawlWork onError={onError}/><FirecrawlFormatProfiles onError={onError}/></>}</React.Fragment>)}
   </div>
 }
 

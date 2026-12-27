@@ -397,6 +397,11 @@ header.cf-layer-header[data-layer-header] button{background:var(--cf-white);colo
   .sch-limits td[data-label]::before{content:attr(data-label);color:var(--cf-slate-500);font-size:var(--cf-fs-xs)}
   .sch-limits .sl-val{flex-wrap:wrap}
   .sch-limits .sl-val input,.sch-limits .sl-val button{min-height:44px}
+  .sch-limits td.num{text-align:left}
+  .sch-limits .sch-pattern{overflow-wrap:anywhere}
+  .sch-limits .sch-switch{display:inline-flex;align-items:center;min-width:44px;min-height:44px}
+  .sch-skip-add input{min-width:100%;min-height:44px}
+  .sch-skip-add button{min-height:44px}
 }
 .adp-block{border:1px solid var(--cf-slate-200);border-radius:var(--cf-radius-md);background:var(--cf-white);padding:8px 10px}
 .adp-block>summary{cursor:pointer;font-weight:700;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.adp-block>summary small{font-weight:500;color:var(--cf-slate-600)}
