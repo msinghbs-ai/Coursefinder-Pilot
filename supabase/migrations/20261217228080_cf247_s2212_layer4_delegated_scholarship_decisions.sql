@@ -174,7 +174,8 @@ begin
         -- the quote names this course (its exact title, not inside a longer word, or one of its CRICOS codes) and prints this tier's rate
         select lower(btrim(regexp_replace(c.canonical_title, '\s+', ' ', 'g'))) into v_title from catalogue.courses c where c.id = v_course;
         v_at := position(v_title in lower(v_quote));
-        if not ((length(coalesce(v_title, '')) >= 8 and v_at > 0  -- fixed: a title shorter than a few words names no course and substr(lower(v_quote), v_at + length(v_title), 1) !~ '[[:alnum:]]')
+        -- fixed: a title shorter than 8 characters names no course
+        if not ((length(coalesce(v_title, '')) >= 8 and v_at > 0 and substr(lower(v_quote), v_at + length(v_title), 1) !~ '[[:alnum:]]')
                 or exists (select 1 from catalogue.course_registrations cr where cr.course_id = v_course and lower(cr.scheme) = 'cricos'
                             and v_quote ~ ('(^|[^0-9A-Za-z])' || upper(btrim(cr.registration_code)) || '($|[^0-9A-Za-z])'))) then
           raise exception 'REFUSED: QUOTE_DOES_NOT_NAME_THE_COURSE' using errcode = '22023'; end if;
