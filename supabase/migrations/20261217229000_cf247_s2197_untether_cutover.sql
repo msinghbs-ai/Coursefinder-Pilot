@@ -26,6 +26,10 @@
 --     is refused). Each rollback undoes its own step only, latest first.
 --   * The rollback cannot be refused by register or job rows: restoring the read pointers is its own first step and depends on no other row; a
 --     job or register row changed since the switch is then skipped and listed in the rollback receipt, never raised.
+--     A register row counts as unchanged only when it is exactly the row the switch left (status, replaced_by, retire_after and note, recorded
+--     by the switch as `after`; release 324 §2 (d)).
+--   * COORD-S1 release 327 §6 (a): security.carry_forward_module_decision_v1 loses its default public execute right (it writes nothing; its one
+--     caller is a security definer function). Rights only; its body is unchanged.
 -- Replaces: nothing
 -- Retires: nothing
 -- Consumer API: untouched (G3). The switch refuses any object in pipeline.consumer_api_baseline.
@@ -104,7 +108,7 @@ declare
   v_id bigint; v_md5 text; v_days int; v_job record; v_item jsonb; v_row pipeline.component_register%rowtype; v_found boolean;
   v_prior_jobs jsonb := '[]'::jsonb; v_prior_reg jsonb := '[]'::jsonb; v_cron_before int; v_cron_after int;
   v_off int := 0; v_marked int := 0; v_already int := 0; v_tag text; v_on bigint; v_ptr pipeline.untether_read_pointers%rowtype;
-  v_prior_ptr jsonb := '[]'::jsonb; v_ptrs int := 0;
+  v_prior_ptr jsonb := '[]'::jsonb; v_ptrs int := 0; v_after jsonb;
 begin
   if coalesce(btrim(p_reason), '') = '' or coalesce(btrim(p_by), '') = '' then raise exception 'INVALID_INPUT: reason and actor are required'; end if;
   if jsonb_typeof(p_manifest -> 'jobs_off') is distinct from 'array' or jsonb_typeof(p_manifest -> 'retiring') is distinct from 'array' then
@@ -225,13 +229,16 @@ begin
     select * into v_row from pipeline.component_register where kind = v_item ->> 'kind' and name = v_item ->> 'name';
     v_found := found;
     if v_found and v_row.status in ('retiring', 'retired') then v_already := v_already + 1; continue; end if;
-    v_prior_reg := v_prior_reg || jsonb_build_object('kind', v_item ->> 'kind', 'name', v_item ->> 'name',
-      'row', case when v_found then jsonb_build_object('status', v_row.status, 'replaced_by', v_row.replaced_by, 'retire_after', v_row.retire_after, 'note', v_row.note) end);
     insert into pipeline.component_register as r (kind, name, layer, purpose, status, replaced_by, retire_after, note, updated_at)
     values (v_item ->> 'kind', v_item ->> 'name', 'Platform', 'registered at the Untether cutover', 'retiring', v_item ->> 'replaced_by',
             current_date + v_days, v_tag, now())
     on conflict (kind, name) do update set status = 'retiring', replaced_by = excluded.replaced_by, retire_after = excluded.retire_after,
-      note = btrim(coalesce(r.note, '') || ' ' || v_tag), updated_at = now();
+      note = btrim(coalesce(r.note, '') || ' ' || v_tag), updated_at = now()
+    returning jsonb_build_object('status', r.status, 'replaced_by', r.replaced_by, 'retire_after', r.retire_after, 'note', r.note) into v_after;
+    -- the row before the switch (null when the object was not registered) and, release 324 §2 (d), the row exactly as the switch left it
+    v_prior_reg := v_prior_reg || jsonb_build_object('kind', v_item ->> 'kind', 'name', v_item ->> 'name',
+      'row', case when v_found then jsonb_build_object('status', v_row.status, 'replaced_by', v_row.replaced_by, 'retire_after', v_row.retire_after, 'note', v_row.note) end,
+      'after', v_after);
     v_marked := v_marked + 1;
   end loop;
 
@@ -255,7 +262,7 @@ as $function$
 declare
   v_run pipeline.untether_cutovers%rowtype; v_item jsonb; v_job record; v_row pipeline.component_register%rowtype; v_tag text;
   v_jobs int := 0; v_restored int := 0; v_unregistered int := 0; v_ptrs int := 0; v_id bigint; v_receipts jsonb; v_skipped jsonb := '[]'::jsonb;
-  v_order jsonb := '[]'::jsonb;
+  v_order jsonb := '[]'::jsonb; v_found boolean;
 begin
   if coalesce(btrim(p_reason), '') = '' or coalesce(btrim(p_by), '') = '' then raise exception 'INVALID_INPUT: reason and actor are required'; end if;
   lock table pipeline.untether_cutovers in exclusive mode;
@@ -299,12 +306,17 @@ begin
     if (v_item ->> 'active')::boolean then perform cron.alter_job(v_job.jobid, active := true); v_jobs := v_jobs + 1; end if;
   end loop;
 
-  -- step 3: register rows back where they are still as the switch left them; one changed since is skipped and listed, never raised
+  -- step 3: register rows back where they are still exactly as the switch left them (release 324 §2 (d): status, replaced_by, retire_after and
+  -- note all equal to the row the switch recorded); one changed since (a later retire_after, another replaced_by, words added to the note, a
+  -- deleted row) is skipped and listed, never overwritten or raised
   for v_item in select e.v from jsonb_array_elements(coalesce(v_run.prior -> 'register', '[]'::jsonb)) with ordinality e(v, ord) order by e.ord desc loop
     select * into v_row from pipeline.component_register where kind = v_item ->> 'kind' and name = v_item ->> 'name';
-    if not found or v_row.status <> 'retiring' or position(v_tag in coalesce(v_row.note, '')) = 0 then
+    v_found := found;
+    if not v_found or jsonb_typeof(v_item -> 'after') is distinct from 'object'
+       or jsonb_build_object('status', v_row.status, 'replaced_by', v_row.replaced_by, 'retire_after', v_row.retire_after, 'note', v_row.note)
+          is distinct from v_item -> 'after' then
       v_skipped := v_skipped || jsonb_build_object('kind', v_item ->> 'kind', 'name', v_item ->> 'name', 'why', 'register row changed since the switch',
-        'now', case when found then jsonb_build_object('status', v_row.status, 'note', v_row.note) end);
+        'now', case when v_found then jsonb_build_object('status', v_row.status, 'replaced_by', v_row.replaced_by, 'retire_after', v_row.retire_after, 'note', v_row.note) end);
       continue;
     end if;
     if v_item -> 'row' is null or jsonb_typeof(v_item -> 'row') = 'null' then
@@ -353,3 +365,7 @@ as $function$
 $function$;
 revoke all on function security.untether_cutover_state_v1() from public, anon, authenticated;
 grant execute on function security.untether_cutover_state_v1() to service_role;
+
+-- ---- release 327 §6 (a): a right the function should not have -------------------------------------------------------------------------
+revoke all on function security.carry_forward_module_decision_v1(text[], integer, integer, jsonb) from public, anon, authenticated;
+grant execute on function security.carry_forward_module_decision_v1(text[], integer, integer, jsonb) to service_role;

@@ -116,7 +116,7 @@ test('step 2 (releases 258 §1 (a), 320 §2, 321 §2 and §5): the pointer start
   expect(t).not.toMatch(/create\s+temp/i); expect(t).not.toMatch(/^\s*(begin|commit|rollback)\s*;/im)
 })
 
-test('release 324 §2: a pair named twice is refused whole and rollbacks run in reverse; core only on what was proved; real compare-and-set', () => {
+test('release 324 §2 (a) to (d) and 327 §6 (a): a pair named twice is refused whole and rollbacks run in reverse; core only on what was proved; real compare-and-set; register rows restored only as left', () => {
   const sw = sql.slice(sql.indexOf('function security.untether_cutover_switch_v1'), sql.indexOf('function security.untether_cutover_rollback_v1'))
   const rb = sql.slice(sql.indexOf('function security.untether_cutover_rollback_v1'), sql.indexOf('function security.untether_cutover_state_v1'))
   // (a) duplicates refused before the switch row is written; every rollback loop runs latest written first
@@ -135,12 +135,21 @@ test('release 324 §2: a pair named twice is refused whole and rollbacks run in 
   const cas = sw.indexOf('UNTETHER_CUTOVER_CAS: pointer'); expect(cas).toBeGreaterThan(-1); expect(cas).toBeLessThan(ins)
   expect(sw.indexOf('UNTETHER_CUTOVER_CAS: job % is not in the state the manifest expects; nothing was written')).toBeLessThan(ins)
   expect(sw).not.toMatch(/coalesce\(\(v_item ->> 'expect_active'\)::boolean, v_job\.active\)/)
+  // (d) release 327 §6 (b): the switch records each register row as it left it; the rollback restores only a row still exactly that, else skips and lists it
+  expect(sw).toContain("returning jsonb_build_object('status', r.status, 'replaced_by', r.replaced_by, 'retire_after', r.retire_after, 'note', r.note) into v_after;")
+  expect(sw).toContain("'after', v_after);")
+  expect(rb).toContain("jsonb_build_object('status', v_row.status, 'replaced_by', v_row.replaced_by, 'retire_after', v_row.retire_after, 'note', v_row.note)\n          is distinct from v_item -> 'after' then")
+  expect(rb).not.toMatch(/position\(v_tag in/)
+  // release 327 §6 (a): the default public execute right is taken from carry_forward_module_decision_v1 (rights only)
+  expect(sql).toContain('revoke all on function security.carry_forward_module_decision_v1(text[], integer, integer, jsonb) from public, anon, authenticated;')
+  expect(sql).not.toMatch(/create\s+or\s+replace\s+function\s+security\.carry_forward_module_decision_v1/i)
   // each fix has its own rolled-back test
-  for (const [f, marks] of [['s2197_untether_cutover_fix_a_duplicates.sql', ['(D1)', '(D2)', '(D3)', '(O)', "'UNTETHER_CUTOVER_DUPLICATE%'", 'pointer_restore_order', 'CF-DBTEST-PASSED s2197 fix (a)']],
+  for (const [f, marks] of [['s2197_untether_cutover_fix_d_register.sql', ['(E1)', '(E2)', "'register row changed since the switch'", 'CF-DBTEST-PASSED s2197 fix (d)']],
+['s2197_untether_cutover_fix_a_duplicates.sql', ['(D1)', '(D2)', '(D3)', '(O)', "'UNTETHER_CUTOVER_DUPLICATE%'", 'pointer_restore_order', 'CF-DBTEST-PASSED s2197 fix (a)']],
                             ['s2197_untether_cutover_fix_b_proof.sql', ['(B0)', '(B1)', '(B2)', '(B3)', 'check_violation', 'CF-DBTEST-PASSED s2197 fix (b)']],
                             ['s2197_untether_cutover_fix_c_cas.sql', ['(C1)', '(C2)', '(C3)', "'UNTETHER_CUTOVER_CAS: pointer%'", 'CF-DBTEST-PASSED s2197 fix (c)']]]) {
     const t = fs.readFileSync(`supabase/tests/${f}`, 'utf8')
-    expect(t).toMatch(/^-- Guards: UNTETHER-01 phase 5 \(Untether-Cutover step 2, s2197; COORD-S1 releases? [^)]*324 §2 \([abc]\)/)
+    expect(t).toMatch(/^-- Guards: UNTETHER-01 phase 5 \(Untether-Cutover step 2, s2197; COORD-S1 releases? [^)]*324 §2 \([a-d]\)/)
     for (const k of marks) expect(t).toContain(k)
     expect(t).not.toMatch(/create\s+temp/i); expect(t).not.toMatch(/^\s*(begin|commit|rollback)\s*;/im)
   }
