@@ -1068,7 +1068,8 @@ begin
       join catalogue.courses c on c.id = g.course_id
      where r.job_id = p_job and r.status = 'ok' and r.output->'fee' is not null and jsonb_typeof(r.output->'fee') = 'object'
        and security.d74_job_mapping_active_v1(c.provider_id, p_job, 'fees')  -- CF-247 s2182 T09: read with the fees settings version that is active
-       and upper(security.read_register_code_v1(c.provider_id, r.output)) = upper(c.course_code) and  -- CF-247 s2224 stage 2: the provider country's scheme (r.output->'fee'->>'year') ~ '^[0-9]{4}$'
+       -- CF-247 s2224 stage 2: the printed code of the provider country's scheme (was the CRICOS key)
+       and upper(security.read_register_code_v1(c.provider_id, r.output)) = upper(c.course_code) and (r.output->'fee'->>'year') ~ '^[0-9]{4}$'
        -- CF-247 s2183 T10: a reading whose year or amount has not the form D74 accepts is left out and listed (malformed_readings), never corrected
        and (r.output->'fee'->>'amount' is null or r.output->'fee'->>'amount' ~ '^[0-9]{1,9}([.][0-9]{1,2})?$')
        and (jsonb_typeof(p_fence->'scope_courses') is distinct from 'array' or p_fence->'scope_courses' ? g.course_id::text)  -- CF-247 s2117: the write scope
