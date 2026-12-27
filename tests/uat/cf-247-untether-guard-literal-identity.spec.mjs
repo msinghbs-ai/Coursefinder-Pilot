@@ -1,8 +1,9 @@
-// Guards: UNTETHER-01 phase 7 literal guard in baseline mode compares finding identities, not counts (COORD-S1 release 246 §1; release 244 §2 (i); SS-Programme-Control P0 HOLD 26 Dec 2026 16:16). Whole word list and whole new RegExp( argument; seven-digit CRICOS codes (COORD-S1 release 250 §1 (a) and (b)). A finding joins the baseline only as a complete reviewed entry (COORD-S1 releases 329 §1 and 330 §1 (i)).
-// Fixtures on invented files only (no repository read, no database, no live call). Each literal finding has an opaque identity, a digest of
+// Guards: UNTETHER-01 phase 7 literal guard in baseline mode compares finding identities, not counts (COORD-S1 release 246 §1; release 244 §2 (i); SS-Programme-Control P0 HOLD 26 Dec 2026 16:16). Whole word list and whole new RegExp( argument; seven-digit CRICOS codes (COORD-S1 release 250 §1 (a) and (b)). A finding joins the baseline only as a complete reviewed entry (COORD-S1 releases 329 §1 and 330 §1 (i)); the repository baseline's reviewed list is exactly one entry (release 332 §3).
+// Fixtures on invented files only (no database, no live call); the one repository read is the baseline's reviewed list (release 332 §3). Each literal finding has an opaque identity, a digest of
 // file, kind and normalised literal; the runtime guard (literalsAgainst) and baseline-check (baselineOnlyFalls) both fail on any identity
 // the baseline does not hold, whatever the counts do, and a kind's count may still only fall. Three negative fixtures and one control.
 import { test, expect } from '@playwright/test'
+import fs from 'node:fs'
 import { literalFindingsFromTexts, literalsAgainst, baselineOnlyFalls, recordBaseline, literalIdentity, reviewedAdditions } from '../../scripts/untether-guards.mjs'
 
 const FILE = 'supabase/functions/invented-fixture/index.ts'
@@ -152,4 +153,14 @@ test('a re-recorded baseline keeps a reviewed entry while its finding is there, 
   expect(kept.literals.reviewed).toEqual([entry()])
   const gone = recordBaseline({ repository: EMPTY_SCOPE, literals: findings(LISTS), reviewed: [entry()] })
   expect(gone.literals.reviewed).toBeUndefined()
+})
+
+// COORD-S1 release 332 §3: the reviewed list is held to exactly the one entry S1-Acceptance reviews on #2579, so a second entry needs a
+// visible change to this spec, never only approval text written into the baseline by the same pull request.
+const REVIEWED_EXACT = [{ file: 'supabase/functions/fee-schedule-etl/ops-dispatch.ts', kind: 'word_list', id: '7c59198d7da994b09535' }]
+test('the repository baseline holds exactly the one reviewed entry this spec names', () => {
+  const b = JSON.parse(fs.readFileSync(new URL('../../scripts/untether/guard-baseline.json', import.meta.url), 'utf8'))
+  const got = (b.literals?.reviewed || []).map(({ file, kind, id }) => ({ file, kind, id }))
+  expect(got).toEqual(REVIEWED_EXACT)
+  for (const r of b.literals.reviewed) for (const k of ['reason', 'approved']) expect(typeof r[k] === 'string' && r[k].trim().length > 0).toBe(true)
 })
