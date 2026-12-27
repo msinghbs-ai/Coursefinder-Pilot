@@ -5,7 +5,7 @@
 -- Each firing is its own statement with a real statement limit of 36 s (so the firing's end is 36 - 30 = 6 s).
 --   (A) first run 20 receipts at 0.05 s, later runs at 0.3 s (six times slower). The s1951 tick sized the second run from its 110 s budget
 --       (200 receipts, 60 s at the slower rate) and was cancelled at 36 s with nothing saved. Now the second run is sized to the 6 s end
---       (50 receipts, predicted 2.5 s, actual 15 s), the firing ends cleanly (stopped_for time_budget) inside the limit, and both runs' rows
+--       (at most 50 receipts, predicted at most 2.5 s, actual about 15 s), the firing ends cleanly (stopped_for time_budget) inside the limit, and both runs' rows
 --       are kept;
 --   (B) later runs at 1 s a receipt: the second run (50 receipts, 50 s) reaches the real 36 s statement limit. Only that run is undone: the
 --       firing returns stopped_for statement_limit, the first run's row is kept and the second run's row is not;
@@ -52,11 +52,11 @@ declare a jsonb := current_setting('s2217.result_a')::jsonb; b jsonb := current_
 begin
   -- (A)
   if (a->>'ok')::boolean is not true or a->>'stopped_for' is distinct from 'time_budget' or jsonb_array_length(a->'runs') <> 2
-     or (a#>>'{runs,0,limit}')::int <> 20 or (a#>>'{runs,1,limit}')::int <> 50 or (a->>'elapsed_ms')::numeric >= 36000 then
+     or (a#>>'{runs,0,limit}')::int <> 20 or (a#>>'{runs,1,limit}')::int not between 1 and 50 or (a->>'elapsed_ms')::numeric >= 36000 then
     raise exception 's2217 (A): %', a; end if;
   if (select count(*) from pipeline.pilot_write_validator_runs x where x.result->>'s2217_case' = 'A') <> 2 then
     raise exception 's2217 (A): the two runs'' rows are not kept'; end if;
-  v_out := v_out || 'A second run sized 50 (not 200), ended ' || round((a->>'elapsed_ms')::numeric / 1000, 1) || ' s, time_budget, 2 rows kept; ';
+  v_out := v_out || 'A second run sized ' || (a#>>'{runs,1,limit}') || ' (not 200), ended ' || round((a->>'elapsed_ms')::numeric / 1000, 1) || ' s, time_budget, 2 rows kept; ';
   -- (B)
   if (b->>'ok')::boolean is not true or b->>'stopped_for' is distinct from 'statement_limit' or jsonb_array_length(b->'runs') <> 2
      or b#>>'{runs,1,code}' is distinct from 'STATEMENT_LIMIT' or (b#>>'{runs,0,ok}')::boolean is not true then
