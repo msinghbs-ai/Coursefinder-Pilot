@@ -1,4 +1,4 @@
-// Guards: CF-247 s2211 Binding-SharedPageOwnCode (approved by the Platform Admin by name, 26 Dec 2026; COORD-S1 release 263 §2 as corrected by release 264 §1, with release 240 §3, release 285 §1 and release 288 §1): the reader keeps every code-shaped token of a CRICOS label's window (cricos_label_list); only such a reading counts, and the heading comes from the same signed copy as the codes; a course page shared only by its address (binding.shared_page_patterns) whose newest signed read prints exactly one course code, this course's own, under a heading equal to its title, is not a shared page; a page printing two codes, a page other courses are bound to, or a page without such a heading stays shared; checks before the shared step still refuse first; the identity exceptions are not changed.
+// Guards: CF-247 s2211 Binding-SharedPageOwnCode (approved by the Platform Admin by name, 26 Dec 2026; COORD-S1 release 263 §2 as corrected by release 264 §1, with release 240 §3, release 285 §1, release 288 §1 and release 292 §2 and §3): the reader keeps every code-shaped token of a CRICOS label's window (cricos_label_list); only such a reading counts, and the heading comes from the same signed copy as the codes; a course page shared only by its address (binding.shared_page_patterns) whose newest signed read prints exactly one course code, this course's own, under a heading equal to its title, is not a shared page; a page printing two codes, a page other courses are bound to, or a page without such a heading stays shared; checks before the shared step still refuse first; the identity exceptions are not changed. Release 292: the label list holds only tokens inside CRICOS label windows (no window, no list); a signed heading naming another title keeps the page shared (the page row is read only when the signed copy has no level-1 heading); the on-demand fee binding binds a fee only when every label window holds exactly the course's own code.
 // Source contract on the migration (no database). The rolled-back database proof is supabase/tests/s2211_binding_shared_page_own_code.sql.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
@@ -59,11 +59,11 @@ test('rolled-back database test: release 264 §1 and 285 §1 cases, today and af
   expect(dbt).toContain('if v_cur is distinct from r.before then')
   expect(dbt).not.toMatch(/\bdelete\s+from\b|\binsert\s+into\b|create\s+temp/i)
   const upd = [...dbt.matchAll(/\bupdate\s+([a-z_]+\.[a-z_]+)\s+set\b/gi)].map((m) => m[1])
-  expect(upd).toEqual(['pipeline.reader_job_results'])
+  expect([...new Set(upd)]).toEqual(['pipeline.reader_job_results'])  // release 292 §2 (H), (I) touch the same table only
   expect(dbt).toContain("set output = output || jsonb_build_object('cricos_label_list', r.after) where ctid = v_ctid;")
 })
 
-test('reader (release 288 §1): one code per label window or not one code, whatever stands between; the shape from identity.cricos_code_forms; cricos, cricos_codes and the fee binding as before', async () => {
+test('reader (release 288 §1): one code per label window or not one code, whatever stands between; the shape from identity.cricos_code_forms; cricos and cricos_codes as before', async () => {
   const { pathToFileURL } = await import('node:url')
   const od = await import(pathToFileURL('supabase/functions/coverage-sweep/ondemand.ts').href)
   const every = (t, m = {}) => od.readCricosCodes('', t, m, 400, { every: true })
@@ -84,5 +84,52 @@ test('reader (release 288 §1): one code per label window or not one code, whate
   const src = fs.readFileSync('supabase/functions/coverage-sweep/ondemand.ts', 'utf8')
   expect(src).not.toContain('LIST_JOIN')
   const idx = fs.readFileSync('supabase/functions/coverage-sweep/index.ts', 'utf8')
-  expect(idx).toContain('const codes = readCricosCodes(raw, text, nx.mapping, Number(nx.cricos_window) || 400);')  // release 288 §2 (a): the fee binding's first-code read
+  expect(idx).toContain('const codes = readCricosCodes(raw, text, nx.mapping, Number(nx.cricos_window) || 400);')  // the first-code read stays the first test
+})
+
+// COORD-S1 release 292 §2 (HOLDs SS-Programme-Control 12:16, S1-Acceptance 12:34) and §3 (the one-code test on the on-demand fee binding)
+test('release 292 §2: the label list comes only from CRICOS label windows: meta tag only or mapping pattern only gives no list; pipe pair two; labelled singleton one', async () => {
+  const { pathToFileURL } = await import('node:url')
+  const od = await import(pathToFileURL('supabase/functions/coverage-sweep/ondemand.ts').href)
+  const meta = '<html><head><meta name="cricos" content="012345A"></head><body><h1>Example Course</h1><p>Course code ABC1</p></body></html>'
+  expect(od.readCricosCodes(meta, 'Example Course Course code ABC1', {}, 400, { every: true })).toEqual([])
+  expect(od.readCricosCodes(meta, 'Example Course Course code ABC1', {})).toEqual(['012345A'])  // cricos and cricos_codes as before
+  const m = { patterns: { cricos: 'Registration number:?\\s*([0-9]{6}[0-9A-Z])' } }
+  expect(od.readCricosCodes('', 'Registration number: 067890B', m, 400, { every: true })).toEqual([])
+  expect(od.readCricosCodes('', 'Registration number: 067890B', m)).toEqual(['067890B'])
+  expect(od.readCricosCodes('', 'CRICOS 121414E | 121416C', {}, 400, { every: true })).toEqual(['121414E', '121416C'])
+  expect(od.readCricosCodes(meta, 'CRICOS code: 067890B', {}, 400, { every: true })).toEqual(['067890B'])  // the meta tag's code is not added
+  const f = od.readFields('Example Course', {}, 2027, null, meta)
+  expect(f.cricos_label_list ?? []).toEqual([])
+})
+
+test('release 292 §2: migration 20261217228090 — a signed heading decides; the page row only when the signed copy has no level-1 heading', () => {
+  const fx = fs.readFileSync('supabase/migrations/20261217228090_cf247_s2211_shared_page_signed_heading_decides.sql', 'utf8')
+  const fb = fx.replace(/^--.*$/gm, '')
+  expect(fx).toMatch(/^-- Replaces: security\.course_page_check_v1 body \(s2211 form, md5 bdc70d39; same signature\)$/m)
+  expect(fx).toMatch(/^-- Retires: nothing$/m)
+  expect(fb).toMatch(/do \$pre\$[\s\S]*bdc70d398a94207a569c8e47f2b0baab[\s\S]*end \$pre\$/)
+  expect(fb).toContain("raise exception 's2211 fix: an anchor is not found exactly once in the live check'; end if;")
+  expect(fb).toContain('execute replace(replace(v_def, a1, n1), a2, n2);')
+  const n1 = unq(fb.slice(fb.indexOf('n1 text := '), fb.indexOf('a2 text := ')))
+  expect(n1).toContain('or (not exists (select 1')
+  expect(n1).toContain("where ptx.evidence_id = pp.printed_evidence and ptx.route = 'page_text_v1' and ptx.status = 'ok'")
+  expect(n1).toContain("where hd->>'level' = '1' and nullif(btrim(hd->>'text'), '') is not null)")
+  expect(n1).toContain('and exists (select 1 from pipeline.coverage_course_pages g')
+  expect(unq(fb)).toContain("security.course_title_key(g.candidates->>'h1') = t.tk)))) shared_own_code,")
+  expect(fb).toMatch(/do \$rb\$[\s\S]*s2211 fix read-back[\s\S]*end \$rb\$/)
+  expect(fb).not.toMatch(/\bdelete\s+from\b|\bdrop\s+(function|table|trigger|column)\b|\btruncate\b|create\s+temp|identity_exceptions/i)
+  expect(fb).not.toMatch(/website_v2_|website_edge_|website_api_v2_|zoho_edge_|svc_website_settings_v1|\bapi\./)
+  expect(fb).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b\d{6}[A-Z]\b|https?:\/\/[a-z0-9-]+\./i)  // RULE 0 §5
+  for (const k of ['(H)', '(I)', "jsonb_set(output, '{headings}', '[]'::jsonb)", 'Another Course Entirely']) expect(dbt).toContain(k)
+})
+
+test('release 292 §3: the on-demand fee binding binds a fee only when every label window holds exactly the course\'s own code; several codes or no label hold', () => {
+  const idx = fs.readFileSync('supabase/functions/coverage-sweep/index.ts', 'utf8')
+  const at = idx.indexOf('if (!codes.includes(code)) { bump("held:cricos_differs"); continue }')
+  const seg = idx.slice(at, at + 900)
+  expect(seg).toContain('const labelled = readCricosCodes(raw, text, nx.mapping, Number(nx.cricos_window) || 400, { every: true });')
+  expect(seg).toContain('if (!labelled.length) { bump("held:no_cricos_label"); continue }')
+  expect(seg).toContain('if (labelled.length !== 1 || labelled[0] !== code) { bump("held:several_codes_on_page"); continue }')
+  expect(idx.indexOf('held:several_codes_on_page')).toBeLessThan(idx.indexOf('rows.push({ course_id: it.course_id, fee_year: Number(nx.fee_year)'))
 })

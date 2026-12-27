@@ -12,11 +12,15 @@
 --   (B) the six Victoria pages that print a second code, 121412G (its page prints 121415D too) and 121414E (no read copy): refused;
 --   (C) 115012G, the seven older passes, UQ's four and Adelaide's twelve: reported on their side (release 264 §1);
 --   (E) binding.identity_exceptions unchanged.
+--   Release 292 §2 (migration 20261217228090), on every A41 page that passes in (A):
+--   (H) its signed copy's newest page_text_v1 read is given a level-1 heading naming another title: refused (a coverage row never outvotes it);
+--   (I) the same read with no level-1 heading: the page row decides (pass exactly where a page row of that copy prints a heading equal to the title).
 -- Ends with CF-DBTEST-PASSED and the outcomes. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
 declare r record; v_chk jsonb; v_course uuid; v_ctid tid; v_cur jsonb; v_ex_before text;
         v_today int := 0; v_pass int := 0; v_fail text := ''; v_neg int := 0; v_rep text := ''; v_proxy text := '';
+        v_ev uuid; v_pt tid; v_h int := 0; v_i int := 0; v_nopt int := 0; v_row boolean; v_tk text;
 begin
   v_ex_before := md5(coalesce(security.toolset_setting('pipeline', 'binding.identity_exceptions'), '[]'::jsonb)::text);
   for r in
@@ -117,6 +121,25 @@ begin
     v_chk := security.course_page_check_v1(r.cid, r.url);
     if r.grp = 'A41' then
       if v_chk->>'verdict' = 'pass' and v_chk->>'rule' = 'shared_address_own_code' then v_pass := v_pass + 1;
+        -- (H) and (I), release 292 §2: the signed heading decides; the page row only where the signed read has no level-1 heading
+        select rr.evidence_id into v_ev from pipeline.reader_job_results rr where rr.ctid = v_ctid;
+        select ptx.ctid into v_pt from pipeline.reader_job_results ptx join pipeline.evidence_artifacts pe on pe.id = ptx.evidence_id
+         where ptx.evidence_id = v_ev and ptx.route = 'page_text_v1' and ptx.status = 'ok' and ptx.evidence_sha256 = pe.content_hash
+           and jsonb_typeof(ptx.output -> 'headings') = 'array' order by ptx.recorded_at desc limit 1;
+        if v_pt is null then v_nopt := v_nopt + 1;
+        else
+          update pipeline.reader_job_results set output = jsonb_set(output, '{headings}', '[{"level": "1", "text": "Another Course Entirely"}]'::jsonb) where ctid = v_pt;
+          v_chk := security.course_page_check_v1(r.cid, r.url);
+          if v_chk->>'verdict' = 'refuse' and v_chk->>'rule' = 'shared_page' then v_h := v_h + 1;
+          else v_fail := v_fail || r.code || ':H:' || coalesce(v_chk->>'rule', '?') || ' '; end if;
+          update pipeline.reader_job_results set output = jsonb_set(output, '{headings}', '[]'::jsonb) where ctid = v_pt;
+          select security.course_title_key(co.canonical_title) into v_tk from catalogue.courses co where co.id = r.cid;
+          v_row := exists (select 1 from pipeline.coverage_course_pages g where g.provider_id = r.pid and g.read_status = 'read' and g.evidence_id = v_ev
+                            and nullif(btrim(g.candidates->>'h1'), '') is not null and security.course_title_key(g.candidates->>'h1') = v_tk);
+          v_chk := security.course_page_check_v1(r.cid, r.url);
+          if (v_chk->>'rule' = 'shared_address_own_code') = v_row then v_i := v_i + 1;
+          else v_fail := v_fail || r.code || ':I:' || coalesce(v_chk->>'rule', '?') || '/row=' || v_row::text || ' '; end if;
+        end if;
       else v_fail := v_fail || r.code || ':' || coalesce(v_chk->>'rule', '?') || ' '; end if;
     elsif r.grp in ('B6', 'B2') then
       if v_chk->>'verdict' = 'refuse' then v_neg := v_neg + 1;
@@ -130,8 +153,9 @@ begin
   if v_proxy <> '' then raise exception 's2211: a newer reading than the 27 Dec re-read for: %', btrim(v_proxy); end if;
   if v_today <> 0 then raise exception 's2211 (0): % cases pass before any reading lists every code', v_today; end if;
   if v_pass <> 41 then raise exception 's2211 (A): % of 41 pass; not passing or wrong: %', v_pass, btrim(v_fail); end if;
-  if v_neg <> 8 or v_fail <> '' then raise exception 's2211 (B): % of 8 refused; wrong: %', v_neg, btrim(v_fail); end if;
+  if v_neg <> 8 or v_fail <> '' then raise exception 's2211 (B)/(H)/(I): % of 8 refused; wrong: %', v_neg, btrim(v_fail); end if;
+  if v_h + v_nopt <> 41 or v_i <> v_h then raise exception 's2211 (H)/(I): H % I % no signed text read %', v_h, v_i, v_nopt; end if;
   -- (E)
   if md5(coalesce(security.toolset_setting('pipeline', 'binding.identity_exceptions'), '[]'::jsonb)::text) <> v_ex_before then raise exception 's2211 (E): the exceptions changed'; end if;
-  raise exception 'CF-DBTEST-PASSED s2211: (0) none pass today; (A) 41 of 41 pass; (B) 8 of 8 refused; (C) %', v_rep;
+  raise exception 'CF-DBTEST-PASSED s2211: (0) none pass today; (A) 41 of 41 pass; (B) 8 of 8 refused; (H) % of % with a signed text read refused under another signed heading; (I) % follow the page row with no signed heading (% have no signed text read); (C) %', v_h, 41 - v_nopt, v_i, v_nopt, v_rep;
 end $t$;

@@ -252,15 +252,19 @@ export function readCricos(text: string, m: Mapping): string | null {
 // CF-247 s2211 Binding-SharedPageOwnCode (release 288 §1): with `every`, a label's window gives every token of the course-code shape in it, whatever
 // stands between them (a comma, a bar, a slash, "or", a bracket, a line break), so a window that holds a second code is never read as one code. The
 // shape is the mapping's identity key identity.cricos_code_forms (reader rule all.cricos_code_patterns); no join word or new pattern is in code.
-// Without `every` the reading is exactly as before (the first code of each label).
+// Without `every` the reading is exactly as before (the first code of each label). Release 292 section 2: with `every` only label windows count.
 export function readCricosCodes(raw: string, text: string, m: Mapping, window = 400, opts: { every?: boolean } = {}): string[] {
   const out: string[] = []
   const add = (s: string | undefined | null) => { const c = String(s || "").toUpperCase(); if (c && isCricosCode(c, m) && !out.includes(c)) out.push(c) }
   const alt = cricosAlternation(m)
-  add(readCricos(text, m))
-  for (const mt of raw.matchAll(/<meta\b[^>]*>/gi)) {
-    const tag = mt[0]
-    if (/\b(name|property)\s*=\s*["'][^"']*cricos[^"']*["']/i.test(tag)) add((new RegExp("\\bcontent\\s*=\\s*[\"']\\s*(" + alt + ")\\s*[\"']", "i").exec(tag) || [])[1])
+  // CF-247 s2211 release 292 section 2: with `every` the list holds only tokens found inside CRICOS label windows; the mapping pattern and the meta
+  // tag never seed it, so a page with no label window gives no list
+  if (!opts.every) {
+    add(readCricos(text, m))
+    for (const mt of raw.matchAll(/<meta\b[^>]*>/gi)) {
+      const tag = mt[0]
+      if (/\b(name|property)\s*=\s*["'][^"']*cricos[^"']*["']/i.test(tag)) add((new RegExp("\\bcontent\\s*=\\s*[\"']\\s*(" + alt + ")\\s*[\"']", "i").exec(tag) || [])[1])
+    }
   }
   const w = Math.max(40, Math.min(2000, Math.floor(window) || 400))
   for (const lb of text.matchAll(/CRICOS(?! ?provider)/gi)) {

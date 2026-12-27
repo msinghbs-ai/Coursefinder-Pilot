@@ -111,7 +111,8 @@ const VERSION = "coverage-sweep-v0.5.6"; // extractor version (unchanged by v0.6
 // v0.38.1 (22 Oct 2026, NZ course list pages): a page the AI page match chose from the university's own site addresses (its course list or
 // site map) is listed on the university's own site, so it may be read through the scraper when the direct read is blocked (Otago, Lincoln, AUT).
 const FC_TRUSTED_BASIS = ["cricos_search", "cricos_code", "cricos_code_on_page", "nzqa_code", "adapter_code", "title_match", "cms_path_public", "manual", "firecrawl_upgrade", "ai_match", "programme_list"]; // v0.45.0: a page bound by its NZ or CA code is as trusted as one bound by a CRICOS code
-const WORKER = "coverage-sweep-worker-v1.0.95"; // v1.0.95 (22 Dec 2026, CF-247 s2150, S1-Build; COORD-S1 release 126 third addendum): openrouter_balance records the balance from the key's own limit_remaining (GET /api/v1/key); /api/v1/credits only with a management key (it answers a normal key with 403).
+const WORKER = "coverage-sweep-worker-v1.0.96"; // v1.0.96 (27 Dec 2026, CF-247 s2211, S1-Build; COORD-S1 release 292 §2 and §3): cricos_label_list holds only tokens inside CRICOS label windows (no meta tag or mapping-pattern seed); the on-demand fee binding binds a fee only when every label window holds exactly the course's own code (held:no_cricos_label, held:several_codes_on_page).
+// const WORKER = "coverage-sweep-worker-v1.0.95"; // v1.0.95 (22 Dec 2026, CF-247 s2150, S1-Build; COORD-S1 release 126 third addendum): openrouter_balance records the balance from the key's own limit_remaining (GET /api/v1/key); /api/v1/credits only with a management key (it answers a normal key with 403).
 // const WORKER = "coverage-sweep-worker-v1.0.94"; // v1.0.94 (3 Dec 2026, CF-247 s1588, S1-Build; consolidated handover 21:10): ondemand.ts D11 (page-stated year for session and month intakes), D13 (fee year from the page), html_scope (international fee block by markup) and period_by_label (the fee label decides the period); the engine fee read honours html_scope and period_by_label.
 // const WORKER = "coverage-sweep-worker-v1.0.93"; // v1.0.93 (3 Dec 2026, CF-247 s1581, S1-Build; SS-Pilot finding 17:55): ondemand.ts prepareText (text-prep-v2) is the one text preparation for the edge engine and the reader container: a table row is one line, its cells joined by single spaces; readFields says why nothing was read (fee_status, intake_status) and reads intake patterns by kind (dated, row, named).
 // const WORKER = "coverage-sweep-worker-v1.0.92"; // v1.0.92 (3 Dec 2026, CF-247 s1575, S1-Build; Murdoch trial finding): ondemand_engine fetches only bound pages that match the mapping's url_pattern (others are held as url_outside_mapping, no spend), reads every CRICOS code a page gives for itself (mapping pattern, cricos meta tag, a code within ondemand.cricos_window_chars after a CRICOS label) and sends the course's own code, page address and stored copy with each row so svc_ondemand_admit_v1 records the page identity read C28 accepts.
@@ -4824,6 +4825,12 @@ async function handle(req: Request): Promise<Response> {
             if (!codes.length) { bump("held:no_cricos_on_page"); continue }
             const code = String(it.course_code || "").toUpperCase();
             if (!codes.includes(code)) { bump("held:cricos_differs"); continue }
+            // CF-247 s2211 release 292 section 3: one-code test. A fee is bound only when every CRICOS label window on the page holds exactly one
+            // code-shaped token, this course's own (the same list as cricos_label_list). A page with several codes, or no label window, waits for the
+            // list route: a gap is better than a fee bound to another course.
+            const labelled = readCricosCodes(raw, text, nx.mapping, Number(nx.cricos_window) || 400, { every: true });
+            if (!labelled.length) { bump("held:no_cricos_label"); continue }
+            if (labelled.length !== 1 || labelled[0] !== code) { bump("held:several_codes_on_page"); continue }
             // s1588 (SS-Pilot B3): a mapping with period_by_label takes the period from the fee's own label; no matching label holds the fee
             const lp = nx.mapping?.fee?.period_by_label?.length ? periodByLabel(fee.text || "", fee.index ?? 0, String(fee.quote || "").length, nx.mapping) : null;
             if (nx.mapping?.fee?.period_by_label?.length && !lp) { bump("held:no_period"); continue }
