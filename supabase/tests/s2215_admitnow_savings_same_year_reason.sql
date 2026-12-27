@@ -7,7 +7,7 @@
 --       the fee seen recorded; never fee_basis_not_yearly;
 --   (B) a live session fee is written beside it (through the fee-change trigger): the same-year reason still, never fee_basis_not_yearly;
 --   (C) s2213's basis case is kept: a session (non-yearly) fee only gives not_applicable, fee_basis_not_yearly, the basis named;
---   (D) a same-year live yearly fee still gives a calculated saving;
+--   (D) a live yearly fee of the award's year (or any year, for an award that states none) still gives a calculated saving;
 --   (E) through the fee-change trigger: on (A)'s course, a live yearly fee for the award's year is written; in the same statement the saving is
 --       the award's percentage of that fee.
 -- Ends with CF-DBTEST-PASSED and the outcomes. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects created by this file.
@@ -81,8 +81,8 @@ begin
 
   -- (D) a same-year live yearly fee still calculates
   select b.mapping_id into m_d from scholarship.course_financial_calculations b
-    join scholarship.scholarships s on s.id = b.scholarship_id and s.academic_year is not null
-    join catalogue.course_fees f on f.id = b.course_fee_id and f.status = 'active' and f.fee_year = s.academic_year
+    join scholarship.scholarships s on s.id = b.scholarship_id
+    join catalogue.course_fees f on f.id = b.course_fee_id and f.status = 'active' and (s.academic_year is null or f.fee_year = s.academic_year)
     join scholarship.course_mappings m on m.id = b.mapping_id and m.mapping_state = 'mapped'
    where b.calculation_status = 'calculated' and b.fee_basis = 'annual' and b.course_id <> c_a
      and not exists (select 1 from scholarship.award_tiers x where x.scholarship_id = s.id)
@@ -90,11 +90,11 @@ begin
                        and f2.fee_type = 'provider_current_tuition' and coalesce(f2.status, 'active') = 'active' and f2.amount > 0
                        and f2.fee_year is not distinct from f.fee_year and f2.amount <> f.amount)
    order by b.mapping_id limit 1;
-  if m_d is null then raise exception 's2215 fixture: no calculated same-year saving'; end if;
+  if m_d is null then raise exception 's2215 fixture: no calculated saving on a live yearly fee'; end if;
   fc := scholarship.refresh_course_financial_calculation(m_d);
   if fc.calculation_status <> 'calculated' or fc.scholarship_saving_amount is null then
     raise exception 's2215 (D): % %', fc.calculation_status, fc.calculation_reason; end if;
-  v_out := v_out || 'D same year: calculated; ';
+  v_out := v_out || 'D yearly fee of the award''s year: calculated; ';
 
   -- (E) the trigger: a live yearly fee for the award's year is written on (A)'s course; the saving follows in the same statement
   f_new := gen_random_uuid();
