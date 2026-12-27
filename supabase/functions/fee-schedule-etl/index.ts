@@ -461,8 +461,7 @@ const SCOPE_UNIT = /\bper\s+(?:semester|trimester|term|session|year|annum|eftsl)
 // Release 292 section 1: a line that opens another table (the SCOPE_NEXT shape, or a period heading: a printed unit or the registration's period
 // wording) is never page furniture, however often it recurs; recurrence never overrides a table, audience, year or period boundary.
 export function opensTable(period: RegExp | null): (line: string) => boolean {
-  const unit = new RegExp(SCOPE_UNIT.source, "i");
-  return (line: string) => SCOPE_NEXT.test(line) || unit.test(line) || (!!period && period.test(line));
+  return (line: string) => SCOPE_NEXT.test(line) || !!line.match(SCOPE_UNIT) || (!!period && period.test(line));  // match() resets the global expression
 }
 export function scheduleTableScope(rows: string[], yearContext: string | null, sc: { codes?: string[]; fee_year: number; fee_period?: string },
                                    otherAudience: RegExp[] = [], period: RegExp | null = null, furniture: Furniture = () => false): { hold: string | null; rows: string[]; excluded: string[]; contradicted?: string[]; header?: string[]; table?: string } {
