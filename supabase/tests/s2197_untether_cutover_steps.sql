@@ -13,26 +13,29 @@ set local statement_timeout = '110s';  -- fixed: below the Management API's answ
 do $t$
 declare
   d1 text := repeat('a', 64); d2 text := repeat('b', 64); d3 text := repeat('c', 64);
+  g text := 's2197-test-registration'; v text := 's2197-test-rule-set-1'; b1 text := 's2197-test-reader-build-1';
   ma jsonb; mb jsonb; ra jsonb; rb jsonb; bb jsonb; ba jsonb; s0 jsonb; s1 jsonb; s2 jsonb; s3 jsonb; v_reg_n int; out jsonb := '{}'::jsonb;
 begin
   s0 := security.untether_cutover_state_v1();
   if (s0 -> 'live_switches') is distinct from '[]'::jsonb then raise exception 's2197 steps setup: a switch is live (%)', s0 -> 'live_switches'; end if;
   -- (P)
   if (select count(*) from pipeline.untether_read_pointers) <> 0 then raise exception 's2197 (P): the pointer table is not empty'; end if;
-  if security.untether_read_route_v1('s2197-test-op', 's2197-test-kind', 'k1', d1) is distinct from 'old' then raise exception 's2197 (P): an unknown pair is not old'; end if;
+  if security.untether_read_route_v1('s2197-test-op', 's2197-test-kind', 'k1', d1, g, v, b1) is distinct from 'old' then raise exception 's2197 (P): an unknown pair is not old'; end if;
 
   ma := jsonb_build_object('inventory_run', 's2197-steps', 'code_caller_rule', 'code-caller-v2', 'jobs_off', '[]'::jsonb,
           'retiring', jsonb_build_array(jsonb_build_object('kind', 'function', 'name', 's2197_test.step_a_object', 'replaced_by', 's2197 rehearsal')),
           'pointers', jsonb_build_array(jsonb_build_object('operation', 's2197-test-op', 'subject_kind', 's2197-test-kind', 'subject_key', 'k1',
-                                                           'route', 'core', 'copy_digest', d1, 'proof', jsonb_build_object('test', true))));
+                                                           'route', 'core', 'copy_digest', d1, 'registration', g, 'rule_set_version', v,
+                                                           'reader_build', b1, 'expect', null, 'proof', jsonb_build_object('test', true))));
   mb := jsonb_build_object('inventory_run', 's2197-steps', 'code_caller_rule', 'code-caller-v2', 'jobs_off', '[]'::jsonb, 'retiring', '[]'::jsonb,
           'pointers', jsonb_build_array(jsonb_build_object('operation', 's2197-test-op', 'subject_kind', 's2197-test-kind', 'subject_key', 'k2',
-                                                           'route', 'core', 'copy_digest', d2)));
+                                                           'route', 'core', 'copy_digest', d2, 'registration', g, 'rule_set_version', v,
+                                                           'reader_build', b1, 'expect', null)));
   -- (S) step A, then step B on top
   ra := security.untether_cutover_switch_v1(ma, 's2197 steps: step A (rolled back)', 'S1-Build');
-  if security.untether_read_route_v1('s2197-test-op', 's2197-test-kind', 'k1', d1) is distinct from 'core'
-     or security.untether_read_route_v1('s2197-test-op', 's2197-test-kind', 'k1', d3) is distinct from 'old'
-     or security.untether_read_route_v1('s2197-test-op', 's2197-test-kind', 'k1', null) is distinct from 'old' then
+  if security.untether_read_route_v1('s2197-test-op', 's2197-test-kind', 'k1', d1, g, v, b1) is distinct from 'core'
+     or security.untether_read_route_v1('s2197-test-op', 's2197-test-kind', 'k1', d3, g, v, b1) is distinct from 'old'
+     or security.untether_read_route_v1('s2197-test-op', 's2197-test-kind', 'k1', null, g, v, b1) is distinct from 'old' then
     raise exception 's2197 (P): the route does not follow the pointer and its copy'; end if;
   begin
     perform security.untether_cutover_switch_v1(ma, 's2197 steps: A twice', 'S1-Build');
@@ -54,8 +57,8 @@ begin
   -- (R2) roll B back: B only
   bb := security.untether_cutover_rollback_v1((rb ->> 'cutover')::bigint, 's2197 steps: roll back B (rolled back)', 'S1-Build');
   s2 := security.untether_cutover_state_v1();
-  if security.untether_read_route_v1('s2197-test-op', 's2197-test-kind', 'k2', d2) is distinct from 'old'
-     or security.untether_read_route_v1('s2197-test-op', 's2197-test-kind', 'k1', d1) is distinct from 'core'
+  if security.untether_read_route_v1('s2197-test-op', 's2197-test-kind', 'k2', d2, g, v, b1) is distinct from 'old'
+     or security.untether_read_route_v1('s2197-test-op', 's2197-test-kind', 'k1', d1, g, v, b1) is distinct from 'core'
      or (select status from pipeline.component_register where kind = 'function' and name = 's2197_test.step_a_object') is distinct from 'retiring'
      or (s2 -> 'live_switches') is distinct from jsonb_build_array((ra ->> 'cutover')::bigint)
      or (bb ->> 'pointers_restored')::int is distinct from 1 or jsonb_array_length(bb -> 'skipped') is distinct from 0 then
@@ -68,7 +71,7 @@ begin
   ba := security.untether_cutover_rollback_v1((ra ->> 'cutover')::bigint, 's2197 steps: roll back A (rolled back)', 'S1-Build');
   s3 := security.untether_cutover_state_v1();
   select count(*) into v_reg_n from pipeline.component_register where kind = 'function' and name = 's2197_test.step_a_object' and status = 'active';
-  if security.untether_read_route_v1('s2197-test-op', 's2197-test-kind', 'k1', d1) is distinct from 'old'
+  if security.untether_read_route_v1('s2197-test-op', 's2197-test-kind', 'k1', d1, g, v, b1) is distinct from 'old'
      or (ba ->> 'pointers_restored')::int is distinct from 1 or jsonb_array_length(ba -> 'skipped') is distinct from 1
      or ba -> 'skipped' -> 0 ->> 'name' is distinct from 's2197_test.step_a_object' or ba -> 'skipped' -> 0 ->> 'why' is distinct from 'register row changed since the switch'
      or v_reg_n is distinct from 1 or (s3 -> 'live_switches') is distinct from '[]'::jsonb

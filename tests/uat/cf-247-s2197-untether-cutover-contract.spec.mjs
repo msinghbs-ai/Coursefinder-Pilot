@@ -20,7 +20,7 @@ test('the migration creates the routes only: nothing switched, nothing dropped, 
   expect(literalCounts(body)).toEqual({})
   expect(sql).toMatch(/comment on table pipeline\.untether_read_pointers is/)
   for (const f of ['security.untether_cutover_switch_v1(jsonb, text, text)', 'security.untether_cutover_rollback_v1(bigint, text, text)', 'security.untether_cutover_state_v1()',
-                   'security.untether_read_route_v1(text, text, text, text)']) {
+                   'security.untether_read_route_v1(text, text, text, text, text, text, text)']) {
     expect(sql).toContain(`revoke all on function ${f} from public, anon, authenticated;`)
     expect(sql).toContain(`grant execute on function ${f} to service_role;`)
   }
@@ -92,9 +92,11 @@ test('step 2 (releases 258 §1 (a), 320 §2, 321 §2 and §5): the pointer start
   const outside = body.replace(/\$function\$[\s\S]*?\$function\$/g, '')
   expect(outside).not.toMatch(/insert\s+into\s+pipeline\.untether_read_pointers/i)
   expect(sql).not.toMatch(/fee_schedule_block|'(?:table|accordion|pdf_cell_grid|labelled_value|band_ladder)'/)
-  // the route: core only on the copy the pair was proved on
+  // the route: core only on all four things the pair was proved on (release 324 §2 (b))
   const route = sql.slice(sql.indexOf('function security.untether_read_route_v1'), sql.indexOf('revoke all on function security.untether_read_route_v1'))
-  expect(route).toContain("p.route = 'core' and p.copy_digest is not distinct from lower(p_copy_digest) and p_copy_digest is not null), 'old')")
+  for (const k of ["p_copy_digest is not null and p.copy_digest = lower(p_copy_digest)", 'p_registration is not null and p.registration = p_registration',
+                   'p_rule_set_version is not null and p.rule_set_version = p_rule_set_version', "p_reader_build is not null and p.reader_build = p_reader_build), 'old')"])
+    expect(route).toContain(k)
   // the switch stands a later step on the earlier ones; only the same manifest is refused while live
   const sw = sql.slice(sql.indexOf('function security.untether_cutover_switch_v1'), sql.indexOf('function security.untether_cutover_rollback_v1'))
   expect(sw).not.toMatch(/a switch is already live/)
@@ -112,4 +114,34 @@ test('step 2 (releases 258 §1 (a), 320 §2, 321 §2 and §5): the pointer start
   for (const k of ['(P)', '(S)', '(R2)', '(R1)', "'UNTETHER_CUTOVER_FENCE: a later step%'", "'register row changed since the switch'", 'CF-DBTEST-PASSED s2197 steps'])
     expect(t).toContain(k)
   expect(t).not.toMatch(/create\s+temp/i); expect(t).not.toMatch(/^\s*(begin|commit|rollback)\s*;/im)
+})
+
+test('release 324 §2: a pair named twice is refused whole and rollbacks run in reverse; core only on what was proved; real compare-and-set', () => {
+  const sw = sql.slice(sql.indexOf('function security.untether_cutover_switch_v1'), sql.indexOf('function security.untether_cutover_rollback_v1'))
+  const rb = sql.slice(sql.indexOf('function security.untether_cutover_rollback_v1'), sql.indexOf('function security.untether_cutover_state_v1'))
+  // (a) duplicates refused before the switch row is written; every rollback loop runs latest written first
+  const dup = sw.indexOf('UNTETHER_CUTOVER_DUPLICATE'); const ins = sw.indexOf('insert into pipeline.untether_cutovers')
+  expect(dup).toBeGreaterThan(-1); expect(dup).toBeLessThan(ins)
+  for (const k of ["v_run.prior -> 'pointers'", "v_run.prior -> 'jobs'", "v_run.prior -> 'register'"])
+    expect(rb).toContain(`jsonb_array_elements(coalesce(${k}, '[]'::jsonb)) with ordinality e(v, ord) order by e.ord desc loop`)
+  expect(rb).toContain("'pointer_restore_order', v_order")
+  // (b) the table and the switch hold all four proof values on a core row; the rollback restores them
+  for (const k of ['registration   text', 'rule_set_version text', 'reader_build   text']) expect(sql).toContain(k)
+  expect(sw).toContain("registration = excluded.registration, rule_set_version = excluded.rule_set_version, reader_build = excluded.reader_build")
+  expect(rb).toContain("registration = v_item -> 'row' ->> 'registration', rule_set_version = v_item -> 'row' ->> 'rule_set_version'")
+  // (c) every pointer names its expected state; all pointers and jobs are compared before the switch row is written
+  expect(sw).toContain("every pointer names the state it expects")
+  expect(sw).toContain("every job names the state it expects (name and expect_active)")
+  const cas = sw.indexOf('UNTETHER_CUTOVER_CAS: pointer'); expect(cas).toBeGreaterThan(-1); expect(cas).toBeLessThan(ins)
+  expect(sw.indexOf('UNTETHER_CUTOVER_CAS: job % is not in the state the manifest expects; nothing was written')).toBeLessThan(ins)
+  expect(sw).not.toMatch(/coalesce\(\(v_item ->> 'expect_active'\)::boolean, v_job\.active\)/)
+  // each fix has its own rolled-back test
+  for (const [f, marks] of [['s2197_untether_cutover_fix_a_duplicates.sql', ['(D1)', '(D2)', '(D3)', '(O)', "'UNTETHER_CUTOVER_DUPLICATE%'", 'pointer_restore_order', 'CF-DBTEST-PASSED s2197 fix (a)']],
+                            ['s2197_untether_cutover_fix_b_proof.sql', ['(B0)', '(B1)', '(B2)', '(B3)', 'check_violation', 'CF-DBTEST-PASSED s2197 fix (b)']],
+                            ['s2197_untether_cutover_fix_c_cas.sql', ['(C1)', '(C2)', '(C3)', "'UNTETHER_CUTOVER_CAS: pointer%'", 'CF-DBTEST-PASSED s2197 fix (c)']]]) {
+    const t = fs.readFileSync(`supabase/tests/${f}`, 'utf8')
+    expect(t).toMatch(/^-- Guards: UNTETHER-01 phase 5 \(Untether-Cutover step 2, s2197; COORD-S1 releases? [^)]*324 §2 \([abc]\)/)
+    for (const k of marks) expect(t).toContain(k)
+    expect(t).not.toMatch(/create\s+temp/i); expect(t).not.toMatch(/^\s*(begin|commit|rollback)\s*;/im)
+  }
 })

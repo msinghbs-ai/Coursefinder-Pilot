@@ -1,7 +1,8 @@
 -- CF-247 s2197 Untether-Cutover (UNTETHER-01 §6, approved by name by the Platform Admin 19 Dec 2026 20:15; phase 5 switch and phase 7 guards;
 -- COORD-S1 release 243 §1). Generic platform machinery only: no country, university, address, course code, amount, date or object list.
 --   The switch is one fenced, compare-and-set activation of a manifest built from the reviewed inventory (scripts/untether/cutover-manifest.mjs):
---   it switches off the non-core scheduled jobs the manifest names (each must still be in the state the manifest expects), and marks the RETIRE
+--   it switches off the non-core scheduled jobs the manifest names (each, and each read pointer, must still be in the state the manifest
+--   expects, or nothing is written), and marks the RETIRE
 --   and CONFIG-SOURCE objects it names `retiring` in pipeline.component_register (replaced_by, retire_after = hygiene.retire_after_days). Every
 --   prior state is recorded first, in pipeline.untether_cutovers. One switch runs at a time; steps stack (321 §5).
 --   The rollback returns every job and register row to its recorded prior state, but only where the current state is still what the switch
@@ -12,9 +13,15 @@
 --   This migration switches nothing on by itself: it only creates the routes. The switch is called by S1-Build, once per cutover step.
 --   Step 2 and later (COORD-S1 releases 320 §2, 321 §2 and §5; 258 §1 (a)):
 --   * The read pointer (pipeline.untether_read_pointers): which reader answers one (operation, subject) pair: 'old' (today's reader) or 'core'
---     (the reader container's operation). A pair with no row, or whose stored copy is not the copy the pointer was proved on, is 'old'
---     (security.untether_read_route_v1). Rows are written only by the switch from its manifest (`pointers`), never by this migration: the table
---     starts empty, so every pair is 'old'. No operation, university, list or count is named here.
+--     (the reader container's operation). A pair with no row, or read with any of the four things it was proved on changed (the stored copy's
+--     SHA-256, the registration, the rule-set version, the reader build), is 'old' (security.untether_read_route_v1; release 324 §2 (b)).
+--     Rows are written only by the switch from its manifest (`pointers`), never by this migration: the table starts empty, so every pair is
+--     'old'. No operation, university, list or count is named here.
+--   * Real compare-and-set (release 324 §2 (c)): each pointer in the manifest names the state it expects (no row, or the row's route and its
+--     four proof values), as each job names expect_active. The whole manifest is compared before anything is written; one difference refuses
+--     the whole switch, and nothing is overwritten.
+--   * A manifest that names the same pair, job or register object twice is refused as a whole before any write; each rollback restores in
+--     reverse order of writing (release 324 §2 (a)).
 --   * Steps stack: a later switch stands on the earlier ones still live (one switch runs at a time, under the table lock; the same manifest twice
 --     is refused). Each rollback undoes its own step only, latest first.
 --   * The rollback cannot be refused by register or job rows: restoring the read pointers is its own first step and depends on no other row; a
@@ -48,33 +55,48 @@ create table if not exists pipeline.untether_read_pointers (
   subject_key    text not null,
   route          text not null default 'old' check (route in ('old', 'core')),
   copy_digest    text,
+  registration   text,
+  rule_set_version text,
+  reader_build   text,
   proof          jsonb not null default '{}'::jsonb,
   set_by_cutover bigint references pipeline.untether_cutovers(id),
   updated_at     timestamptz not null default now(),
   primary key (operation, subject_kind, subject_key),
-  check (route = 'old' or copy_digest ~ '^[0-9a-f]{64}$')
+  -- COORD-S1 release 324 §2 (b): a core row names all four things it was proved on
+  check (route = 'old' or (copy_digest ~ '^[0-9a-f]{64}$' and coalesce(btrim(registration), '') <> '' and coalesce(btrim(rule_set_version), '') <> ''
+                           and coalesce(btrim(reader_build), '') <> ''))
 );
-comment on table pipeline.untether_read_pointers is 'CF-247 s2197 Untether-Cutover step 2 (COORD-S1 releases 320 §2 (a), 321 §2): the dispatch pointer. One row a (reader operation, subject kind, subject key) pair: route old (today''s reader) or core (the reader container operation), with the SHA-256 of the stored copy the pair was proved on. A pair with no row, or read from another copy, is old (security.untether_read_route_v1). Written only by security.untether_cutover_switch_v1 from its manifest and restored first by security.untether_cutover_rollback_v1; no name is written in code.';
+comment on table pipeline.untether_read_pointers is 'CF-247 s2197 Untether-Cutover step 2 (COORD-S1 releases 320 §2 (a), 321 §2, 324 §2 (b)): the dispatch pointer. One row a (reader operation, subject kind, subject key) pair: route old (today''s reader) or core (the reader container operation), with the four things the pair was proved on: the SHA-256 of the stored copy, the registration, the rule-set version and the reader build. A pair with no row, or read with any of the four changed, is old (security.untether_read_route_v1). Written only by security.untether_cutover_switch_v1 from its manifest (compare-and-set against the state the manifest expects) and restored first by security.untether_cutover_rollback_v1; no name is written in code.';
 alter table pipeline.untether_read_pointers enable row level security;
 revoke all on table pipeline.untether_read_pointers from public, anon, authenticated;
 
-create or replace function security.untether_read_route_v1(p_operation text, p_subject_kind text, p_subject_key text, p_copy_digest text)
+create or replace function security.untether_read_route_v1(p_operation text, p_subject_kind text, p_subject_key text, p_copy_digest text,
+                                                           p_registration text, p_rule_set_version text, p_reader_build text)
 returns text language sql stable security definer set search_path to ''
 as $function$
-  -- 'core' only for a pair switched to core and read from the very copy it was proved on (release 321 §2: a new copy falls back to old)
+  -- 'core' only for a pair switched to core and read with all four things it was proved on: the stored copy, the registration, the rule-set
+  -- version and the reader build (releases 321 §2 and 324 §2 (b)); any of them changed, or not given, falls back to old
   select coalesce((select 'core' from pipeline.untether_read_pointers p
-                    where p.operation = p_operation and p.subject_kind = p_subject_kind and p.subject_key = p_subject_key
-                      and p.route = 'core' and p.copy_digest is not distinct from lower(p_copy_digest) and p_copy_digest is not null), 'old');
+                    where p.operation = p_operation and p.subject_kind = p_subject_kind and p.subject_key = p_subject_key and p.route = 'core'
+                      and p_copy_digest is not null and p.copy_digest = lower(p_copy_digest)
+                      and p_registration is not null and p.registration = p_registration
+                      and p_rule_set_version is not null and p.rule_set_version = p_rule_set_version
+                      and p_reader_build is not null and p.reader_build = p_reader_build), 'old');
 $function$;
-revoke all on function security.untether_read_route_v1(text, text, text, text) from public, anon, authenticated;
-grant execute on function security.untether_read_route_v1(text, text, text, text) to service_role;
-comment on function security.untether_read_route_v1(text, text, text, text) is 'CF-247 s2197 Untether-Cutover step 2 (COORD-S1 release 321 §2): the dispatcher''s route for one pair: core only when the pointer says core and the stored copy digest is the one it was proved on; otherwise old (today''s reader).';
+revoke all on function security.untether_read_route_v1(text, text, text, text, text, text, text) from public, anon, authenticated;
+grant execute on function security.untether_read_route_v1(text, text, text, text, text, text, text) to service_role;
+comment on function security.untether_read_route_v1(text, text, text, text, text, text, text) is 'CF-247 s2197 Untether-Cutover step 2 (COORD-S1 releases 321 §2, 324 §2 (b)): the dispatcher''s route for one pair: core only when the pointer says core and the stored copy digest, the registration, the rule-set version and the reader build all match what it was proved on; otherwise old (today''s reader).';
 
 -- ---- the switch -------------------------------------------------------------------------------------------------------------------------
 -- p_manifest: { "inventory_run": text, "code_caller_rule": "code-caller-v2", "jobs_off": [{"name": text, "expect_active": bool}],
 --               "retiring": [{"kind": text, "name": text, "replaced_by": text}],
---               "pointers": [{"operation": text, "subject_kind": text, "subject_key": text, "route": "old"|"core", "copy_digest": text, "proof": {}}] }
---   pointers is optional (empty: no pointer changes). Each pointer row is compare-and-set against no row or its current state.
+--               "pointers": [{"operation": text, "subject_kind": text, "subject_key": text, "route": "old"|"core", "copy_digest": text,
+--                             "registration": text, "rule_set_version": text, "reader_build": text, "proof": {},
+--                             "expect": null | {"route": text, "copy_digest": text, "registration": text, "rule_set_version": text, "reader_build": text}}] }
+--   pointers is optional (empty: no pointer changes). Real compare-and-set (COORD-S1 release 324 §2 (c)): every pointer names the state it
+--   expects (expect null: no row for the pair), as every job names expect_active; the whole manifest is checked before anything is written,
+--   and if any pointer or job differs from what the manifest expects, the whole switch is refused and nothing is overwritten.
+--   A manifest that names the same pointer pair, job or register object twice is refused as a whole before any write (324 §2 (a)).
 create or replace function security.untether_cutover_switch_v1(p_manifest jsonb, p_reason text, p_by text)
 returns jsonb language plpgsql volatile security definer set search_path to ''
 as $function$
@@ -97,6 +119,30 @@ begin
   if p_manifest ? 'pointers' and jsonb_typeof(p_manifest -> 'pointers') is distinct from 'array' then
     raise exception 'INVALID_INPUT: pointers must be an array';
   end if;
+  -- the shape of every pointer, before anything is read or written (release 324 §2 (b) and (c))
+  for v_item in select * from jsonb_array_elements(coalesce(p_manifest -> 'pointers', '[]'::jsonb)) loop
+    if jsonb_typeof(v_item) is distinct from 'object' or coalesce(v_item ->> 'operation', '') = '' or coalesce(v_item ->> 'subject_kind', '') = ''
+       or coalesce(v_item ->> 'subject_key', '') = '' or coalesce(v_item ->> 'route', '') not in ('old', 'core')
+       or (v_item ->> 'route' = 'core' and (coalesce(v_item ->> 'copy_digest', '') !~ '^[0-9a-f]{64}$' or coalesce(btrim(v_item ->> 'registration'), '') = ''
+                                            or coalesce(btrim(v_item ->> 'rule_set_version'), '') = '' or coalesce(btrim(v_item ->> 'reader_build'), '') = '')) then
+      raise exception 'INVALID_INPUT: every pointer needs operation, subject_kind, subject_key, a route old or core, and for core the copy digest, registration, rule-set version and reader build it was proved on';
+    end if;
+    if not (v_item ? 'expect') or jsonb_typeof(v_item -> 'expect') not in ('null', 'object') then
+      raise exception 'INVALID_INPUT: every pointer names the state it expects (expect: null for no row, or the row''s route, copy_digest, registration, rule_set_version and reader_build)';
+    end if;
+  end loop;
+  for v_item in select * from jsonb_array_elements(p_manifest -> 'jobs_off') loop
+    if coalesce(v_item ->> 'name', '') = '' or jsonb_typeof(v_item -> 'expect_active') is distinct from 'boolean' then
+      raise exception 'INVALID_INPUT: every job names the state it expects (name and expect_active)';
+    end if;
+  end loop;
+  -- release 324 §2 (a): a manifest that names the same pair, job or register object twice is refused as a whole, before any write
+  if (select count(*) <> count(distinct (e ->> 'operation', e ->> 'subject_kind', e ->> 'subject_key'))
+        from jsonb_array_elements(coalesce(p_manifest -> 'pointers', '[]'::jsonb)) e)
+     or (select count(*) <> count(distinct e ->> 'name') from jsonb_array_elements(p_manifest -> 'jobs_off') e)
+     or (select count(*) <> count(distinct (e ->> 'kind', e ->> 'name')) from jsonb_array_elements(p_manifest -> 'retiring') e) then
+    raise exception 'UNTETHER_CUTOVER_DUPLICATE: the manifest names the same pointer pair, job or register object twice; nothing was written';
+  end if;
   -- the fence (COORD-S1 release 321 §5): one switch runs at a time (the lock); a later step stands on the earlier steps still live; the same
   -- manifest is never switched twice while live
   lock table pipeline.untether_cutovers in exclusive mode;
@@ -109,6 +155,30 @@ begin
              on b.kind = e ->> 'kind' and (b.name = e ->> 'name' or split_part(b.name, '(', 1) = e ->> 'name')) then
     raise exception 'UNTETHER_CUTOVER_G3: the manifest names a consumer API object (G3)';
   end if;
+  -- release 324 §2 (c): real compare-and-set. Every pointer and every job is compared with the state the manifest expects, under a row lock,
+  -- before anything is written; one difference refuses the whole switch and nothing is overwritten
+  for v_item in select * from jsonb_array_elements(coalesce(p_manifest -> 'pointers', '[]'::jsonb)) loop
+    select * into v_ptr from pipeline.untether_read_pointers
+     where operation = v_item ->> 'operation' and subject_kind = v_item ->> 'subject_kind' and subject_key = v_item ->> 'subject_key' for update;
+    v_found := found;
+    if (jsonb_typeof(v_item -> 'expect') = 'null' and v_found)
+       or (jsonb_typeof(v_item -> 'expect') = 'object' and (not v_found
+           or jsonb_build_object('route', v_ptr.route, 'copy_digest', v_ptr.copy_digest, 'registration', v_ptr.registration,
+                                 'rule_set_version', v_ptr.rule_set_version, 'reader_build', v_ptr.reader_build)
+              is distinct from jsonb_build_object('route', v_item -> 'expect' ->> 'route', 'copy_digest', v_item -> 'expect' ->> 'copy_digest',
+                                 'registration', v_item -> 'expect' ->> 'registration', 'rule_set_version', v_item -> 'expect' ->> 'rule_set_version',
+                                 'reader_build', v_item -> 'expect' ->> 'reader_build'))) then
+      raise exception 'UNTETHER_CUTOVER_CAS: pointer %/%/% is not in the state the manifest expects; nothing was written',
+        v_item ->> 'operation', v_item ->> 'subject_kind', v_item ->> 'subject_key';
+    end if;
+  end loop;
+  for v_item in select * from jsonb_array_elements(p_manifest -> 'jobs_off') loop
+    select jobid, jobname, active into v_job from cron.job where jobname = v_item ->> 'name';
+    if not found then raise exception 'UNTETHER_CUTOVER_CAS: job % does not exist; nothing was written', v_item ->> 'name'; end if;
+    if v_job.active is distinct from (v_item ->> 'expect_active')::boolean then
+      raise exception 'UNTETHER_CUTOVER_CAS: job % is not in the state the manifest expects; nothing was written', v_item ->> 'name';
+    end if;
+  end loop;
   v_md5 := md5(p_manifest::text);
   v_days := security.pipeline_num_v1('hygiene.retire_after_days', 14)::int;
   select count(*) into v_cron_before from cron.job where active;
@@ -116,31 +186,31 @@ begin
   values ('switch', v_md5, p_manifest ->> 'inventory_run', p_reason, p_by, v_on) returning id into v_id;
   v_tag := format('[untether-cutover %s]', v_id);
 
-  -- read pointers (release 321 §2): compare-and-set against the current row (or none), prior recorded, then set
+  -- read pointers (releases 321 §2, 324 §2): every pair was compared with its expected state above (row locked); the prior row is recorded in
+  -- the order written, then set with the four things it was proved on
   for v_item in select * from jsonb_array_elements(coalesce(p_manifest -> 'pointers', '[]'::jsonb)) loop
-    if coalesce(v_item ->> 'operation', '') = '' or coalesce(v_item ->> 'subject_kind', '') = '' or coalesce(v_item ->> 'subject_key', '') = ''
-       or coalesce(v_item ->> 'route', '') not in ('old', 'core') or (v_item ->> 'route' = 'core' and coalesce(v_item ->> 'copy_digest', '') !~ '^[0-9a-f]{64}$') then
-      raise exception 'INVALID_INPUT: every pointer needs operation, subject_kind, subject_key, a route old or core, and for core the copy digest';
-    end if;
     select * into v_ptr from pipeline.untether_read_pointers
      where operation = v_item ->> 'operation' and subject_kind = v_item ->> 'subject_kind' and subject_key = v_item ->> 'subject_key' for update;
     v_found := found;
     v_prior_ptr := v_prior_ptr || jsonb_build_object('operation', v_item ->> 'operation', 'subject_kind', v_item ->> 'subject_kind',
       'subject_key', v_item ->> 'subject_key', 'row', case when v_found then jsonb_build_object('route', v_ptr.route, 'copy_digest', v_ptr.copy_digest,
+      'registration', v_ptr.registration, 'rule_set_version', v_ptr.rule_set_version, 'reader_build', v_ptr.reader_build,
       'proof', v_ptr.proof, 'set_by_cutover', v_ptr.set_by_cutover) end);
-    insert into pipeline.untether_read_pointers as p (operation, subject_kind, subject_key, route, copy_digest, proof, set_by_cutover, updated_at)
-    values (v_item ->> 'operation', v_item ->> 'subject_kind', v_item ->> 'subject_key', v_item ->> 'route', nullif(v_item ->> 'copy_digest', ''),
+    insert into pipeline.untether_read_pointers as p (operation, subject_kind, subject_key, route, copy_digest, registration, rule_set_version, reader_build,
+                                                      proof, set_by_cutover, updated_at)
+    values (v_item ->> 'operation', v_item ->> 'subject_kind', v_item ->> 'subject_key', v_item ->> 'route', nullif(lower(v_item ->> 'copy_digest'), ''),
+            nullif(btrim(v_item ->> 'registration'), ''), nullif(btrim(v_item ->> 'rule_set_version'), ''), nullif(btrim(v_item ->> 'reader_build'), ''),
             coalesce(v_item -> 'proof', '{}'::jsonb), v_id, now())
     on conflict (operation, subject_kind, subject_key) do update set route = excluded.route, copy_digest = excluded.copy_digest,
+      registration = excluded.registration, rule_set_version = excluded.rule_set_version, reader_build = excluded.reader_build,
       proof = excluded.proof, set_by_cutover = excluded.set_by_cutover, updated_at = now();
     v_ptrs := v_ptrs + 1;
   end loop;
 
-  -- scheduled jobs: compare-and-set against the state the manifest expects, then off
+  -- scheduled jobs: each was compared with the state the manifest expects above; switched off now
   for v_item in select * from jsonb_array_elements(p_manifest -> 'jobs_off') loop
     select jobid, jobname, active into v_job from cron.job where jobname = v_item ->> 'name';
-    if not found then raise exception 'UNTETHER_CUTOVER_CAS: job % does not exist', v_item ->> 'name'; end if;
-    if v_job.active is distinct from coalesce((v_item ->> 'expect_active')::boolean, v_job.active) then
+    if not found or v_job.active is distinct from (v_item ->> 'expect_active')::boolean then
       raise exception 'UNTETHER_CUTOVER_CAS: job % is not in the state the manifest expects', v_item ->> 'name';
     end if;
     v_prior_jobs := v_prior_jobs || jsonb_build_object('name', v_job.jobname, 'jobid', v_job.jobid, 'active', v_job.active);
@@ -185,6 +255,7 @@ as $function$
 declare
   v_run pipeline.untether_cutovers%rowtype; v_item jsonb; v_job record; v_row pipeline.component_register%rowtype; v_tag text;
   v_jobs int := 0; v_restored int := 0; v_unregistered int := 0; v_ptrs int := 0; v_id bigint; v_receipts jsonb; v_skipped jsonb := '[]'::jsonb;
+  v_order jsonb := '[]'::jsonb;
 begin
   if coalesce(btrim(p_reason), '') = '' or coalesce(btrim(p_by), '') = '' then raise exception 'INVALID_INPUT: reason and actor are required'; end if;
   lock table pipeline.untether_cutovers in exclusive mode;
@@ -197,23 +268,27 @@ begin
   end if;
   v_tag := format('[untether-cutover %s]', p_cutover);
 
-  -- step 1 (release 258 §1 (a)): the read pointers go back to their prior state first, whatever any job or register row says
-  for v_item in select * from jsonb_array_elements(coalesce(v_run.prior -> 'pointers', '[]'::jsonb)) loop
+  -- step 1 (release 258 §1 (a)): the read pointers go back to their prior state first, whatever any job or register row says. Every step of
+  -- the rollback restores in reverse order of writing (release 324 §2 (a)), so no shape of a step can leave a pair on core
+  for v_item in select e.v from jsonb_array_elements(coalesce(v_run.prior -> 'pointers', '[]'::jsonb)) with ordinality e(v, ord) order by e.ord desc loop
     if v_item -> 'row' is null or jsonb_typeof(v_item -> 'row') = 'null' then
       -- the switch wrote the first row of this pair: back to old, the route of a pair with no row
-      update pipeline.untether_read_pointers set route = 'old', copy_digest = null, proof = jsonb_build_object('rolled_back_from', p_cutover),
-        set_by_cutover = null, updated_at = now()
+      update pipeline.untether_read_pointers set route = 'old', copy_digest = null, registration = null, rule_set_version = null, reader_build = null,
+        proof = jsonb_build_object('rolled_back_from', p_cutover), set_by_cutover = null, updated_at = now()
        where operation = v_item ->> 'operation' and subject_kind = v_item ->> 'subject_kind' and subject_key = v_item ->> 'subject_key';
     else
       update pipeline.untether_read_pointers set route = v_item -> 'row' ->> 'route', copy_digest = v_item -> 'row' ->> 'copy_digest',
+        registration = v_item -> 'row' ->> 'registration', rule_set_version = v_item -> 'row' ->> 'rule_set_version',
+        reader_build = v_item -> 'row' ->> 'reader_build',
         proof = coalesce(v_item -> 'row' -> 'proof', '{}'::jsonb), set_by_cutover = (v_item -> 'row' ->> 'set_by_cutover')::bigint, updated_at = now()
        where operation = v_item ->> 'operation' and subject_kind = v_item ->> 'subject_kind' and subject_key = v_item ->> 'subject_key';
     end if;
     v_ptrs := v_ptrs + 1;
+    v_order := v_order || to_jsonb(concat_ws('/', v_item ->> 'operation', v_item ->> 'subject_kind', v_item ->> 'subject_key'));
   end loop;
 
   -- step 2: scheduled jobs back on where the switch turned them off; one changed since the switch is skipped and listed
-  for v_item in select * from jsonb_array_elements(coalesce(v_run.prior -> 'jobs', '[]'::jsonb)) loop
+  for v_item in select e.v from jsonb_array_elements(coalesce(v_run.prior -> 'jobs', '[]'::jsonb)) with ordinality e(v, ord) order by e.ord desc loop
     select jobid, active into v_job from cron.job where jobid = (v_item ->> 'jobid')::bigint;
     if not found then
       v_skipped := v_skipped || jsonb_build_object('kind', 'job', 'name', v_item ->> 'name', 'why', 'no longer exists'); continue;
@@ -225,7 +300,7 @@ begin
   end loop;
 
   -- step 3: register rows back where they are still as the switch left them; one changed since is skipped and listed, never raised
-  for v_item in select * from jsonb_array_elements(coalesce(v_run.prior -> 'register', '[]'::jsonb)) loop
+  for v_item in select e.v from jsonb_array_elements(coalesce(v_run.prior -> 'register', '[]'::jsonb)) with ordinality e(v, ord) order by e.ord desc loop
     select * into v_row from pipeline.component_register where kind = v_item ->> 'kind' and name = v_item ->> 'name';
     if not found or v_row.status <> 'retiring' or position(v_tag in coalesce(v_row.note, '')) = 0 then
       v_skipped := v_skipped || jsonb_build_object('kind', v_item ->> 'kind', 'name', v_item ->> 'name', 'why', 'register row changed since the switch',
@@ -251,11 +326,11 @@ begin
   update pipeline.untether_cutovers set rolled_back_at = now() where id = p_cutover;
   insert into pipeline.untether_cutovers (direction, of_cutover, manifest_md5, inventory_run, reason, by_actor, prior, counts)
   values ('rollback', p_cutover, v_run.manifest_md5, v_run.inventory_run, p_reason, p_by,
-          jsonb_build_object('receipts_since_switch', v_receipts, 'skipped', v_skipped),
+          jsonb_build_object('receipts_since_switch', v_receipts, 'skipped', v_skipped, 'pointer_restore_order', v_order),
           jsonb_build_object('pointers_restored', v_ptrs, 'jobs_switched_on', v_jobs, 'register_restored', v_restored, 'register_unregistered', v_unregistered,
                              'skipped', jsonb_array_length(v_skipped), 'receipts_since_switch', jsonb_array_length(v_receipts)))
   returning id into v_id;
-  return jsonb_build_object('rollback', v_id, 'of_cutover', p_cutover, 'pointers_restored', v_ptrs, 'jobs_switched_on', v_jobs, 'register_restored', v_restored,
+  return jsonb_build_object('rollback', v_id, 'of_cutover', p_cutover, 'pointers_restored', v_ptrs, 'pointer_restore_order', v_order, 'jobs_switched_on', v_jobs, 'register_restored', v_restored,
                             'register_unregistered', v_unregistered, 'skipped', v_skipped, 'receipts_since_switch', jsonb_array_length(v_receipts));
 end
 $function$;
@@ -270,7 +345,7 @@ as $function$
     'live_switch', (select id from pipeline.untether_cutovers where direction = 'switch' and rolled_back_at is null order by id desc limit 1),
     'live_switches', (select coalesce(jsonb_agg(id order by id), '[]'::jsonb) from pipeline.untether_cutovers where direction = 'switch' and rolled_back_at is null),
     'pointers', (select jsonb_object_agg(route, n) from (select route, count(*) n from pipeline.untether_read_pointers group by route) s),
-    'pointers_md5', (select md5(coalesce(string_agg(concat_ws('|', operation, subject_kind, subject_key, route, copy_digest), E'\n' order by operation, subject_kind, subject_key), '')) from pipeline.untether_read_pointers where route = 'core'),
+    'pointers_md5', (select md5(coalesce(string_agg(concat_ws('|', operation, subject_kind, subject_key, route, copy_digest, registration, rule_set_version, reader_build), E'\n' order by operation, subject_kind, subject_key), '')) from pipeline.untether_read_pointers where route = 'core'),
     'cron_active', (select count(*) from cron.job where active),
     'register', (select jsonb_object_agg(status, n) from (select status, count(*) n from pipeline.component_register group by status) s),
     'register_md5', (select md5(string_agg(concat_ws('|', kind, name, status, replaced_by, retire_after, note), E'\n' order by kind, name)) from pipeline.component_register),
