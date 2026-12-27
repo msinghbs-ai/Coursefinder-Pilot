@@ -3,9 +3,11 @@
 -- UQ's two pages of two codes each, the seven older passes S1-UniAdmit named, and release 249 §2's Adelaide twelve. Course ids, stored copies and
 -- headings are read live. Each case carries two code lists read on 27 Dec 2026 09:4x AEDT, $0 and with no capture, from the CRICOS label windows of the
 -- page_text_v1 text of the very copy the check reads: `before` with the reader before this release (first code of each label; it equals the stored
--- fields_v1 cricos_codes for every case, so the text stands for the copy), and `after` with this release's reader (every code of a label's list).
+-- fields_v1 cricos_codes for every case, so the text stands for the copy), and `after` with this release's reader (release 288 §1: every token of the
+-- course-code shape in each label's window, with the codes before; re-read 27 Dec 2026 11:5x AEDT with the one-code reader, $0, equal for every case).
 --   (0) today (no reading lists every code yet): no case passes as shared_address_own_code; the 41 stay refused as before;
---   then each case's newest reading is given its `after` list and cricos_label_list, as the fixed reader will record it (inside this transaction only):
+--   then each case's newest reading is given its `after` list as cricos_label_list (cricos_codes unchanged), as the fixed reader will record it (inside
+--   this transaction only):
 --   (A) the 41 Victoria pages that print only their own code, under a heading equal to the title: pass (shared_address_own_code);
 --   (B) the six Victoria pages that print a second code, 121412G (its page prints 121415D too) and 121414E (no read copy): refused;
 --   (C) 115012G, the seven older passes, UQ's four and Adelaide's twelve: reported on their side (release 264 §1);
@@ -110,7 +112,7 @@ begin
      order by rr.recorded_at desc limit 1;
     if r.after is not null then
       if v_cur is distinct from r.before then v_proxy := v_proxy || r.code || ' '; continue; end if;  -- a newer reading since 27 Dec: reported, not judged
-      update pipeline.reader_job_results set output = output || jsonb_build_object('cricos_codes', r.after, 'cricos_label_list', true) where ctid = v_ctid;
+      update pipeline.reader_job_results set output = output || jsonb_build_object('cricos_label_list', r.after) where ctid = v_ctid;  -- release 288 §1: cricos_codes stays
     end if;
     v_chk := security.course_page_check_v1(r.cid, r.url);
     if r.grp = 'A41' then

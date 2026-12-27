@@ -8,9 +8,11 @@
 --   * a page with no readable heading, or a heading not equal to the course title (security.course_title_key), stays shared;
 --   * every check before the shared-page step (another provider, search or listing address, older handbook year, audience view) still refuses first.
 -- The 45 identity-exception lines already live are not changed (binding.identity_exceptions untouched).
--- Release 285 §1 (27 Dec 2026): only a reading that lists every code printed under one label counts (fields_v1 output cricos_label_list = true, written
--- by the reader from this release's ondemand.ts once the reader container carries it). An older reading kept only the first code of a label, so a page
--- printing two codes looked like one; such a reading never passes here, and the page stays shared as before. The heading comes from the same signed
+-- Release 285 §1 with release 288 §1 (27 Dec 2026): only a reading that lists every code-shaped token in each CRICOS label's window counts (fields_v1
+-- output cricos_label_list, an array, written by the reader from this release's ondemand.ts once the reader container carries it), and only when it
+-- holds exactly one code: any second token of the course-code shape in a label's window means "not one code", whatever stands between. The shape is
+-- the mapping's identity key identity.cricos_code_forms; no join word is in code. cricos_codes and cricos (the first code) read as before. An older
+-- reading has no such list, so it never passes here, and the page stays shared as before. The heading comes from the same signed
 -- copy as the codes (that copy's own page_text_v1 level-1 headings, or the page row recorded for that copy), never from another read of the address.
 -- security.course_page_check_v1 is patched in place on its live body (read live 27 Dec 2026 09:2x, md5 ce873879): the printed-codes read also returns its
 -- copy and whether it lists every code of a label, one new evidence column (shared_own_code), one decision line before the shared-page refusal (pass,
@@ -41,11 +43,10 @@ declare
       -- whose newest signed read prints exactly one course code, this course''s own, under a heading (h1) equal to its title (security.course_title_key)
       -- is not a shared page. A page printing two codes stays shared (release 240 §3), whoever''s they are.
       (sh.n_other < s.min_other
-       and pp.printed_label_list
-       and jsonb_typeof(pp.printed_codes) = ''array''
-       and (select count(distinct lower(btrim(x #>> ''{}''))) from jsonb_array_elements(pp.printed_codes) x
+       and jsonb_typeof(pp.printed_label_codes) = ''array''
+       and (select count(distinct lower(btrim(x #>> ''{}''))) from jsonb_array_elements(pp.printed_label_codes) x
              where jsonb_typeof(x) = ''string'' and btrim(x #>> ''{}'') <> '''') = 1
-       and not exists (select 1 from jsonb_array_elements(pp.printed_codes) x
+       and not exists (select 1 from jsonb_array_elements(pp.printed_label_codes) x
                         where jsonb_typeof(x) is distinct from ''string'' or btrim(x #>> ''{}'') = ''''
                            or not coalesce(lower(btrim(x #>> ''{}'')) = any (k.own || k.cricos), false))
        -- release 285 §1: the heading is the same signed copy''s own: its newest page_text_v1 read of the same bytes, whose level-1 headings are all
@@ -67,11 +68,11 @@ declare
   a3 text := '''printed_own'', v.printed_own, ''printed_codes''';
   a4 text := '    select z.codes printed_codes
 ';
-  r4 text := '    select z.codes printed_codes, z.ev_id printed_evidence, z.label_list printed_label_list
+  r4 text := '    select z.codes printed_codes, z.ev_id printed_evidence, z.label_codes printed_label_codes
 ';
   a5 text := '        select r.output -> ''cricos_codes'' codes
 ';
-  r5 text := '        select r.output -> ''cricos_codes'' codes, e.id ev_id, coalesce(r.output -> ''cricos_label_list'' = ''true''::jsonb, false) label_list
+  r5 text := '        select r.output -> ''cricos_codes'' codes, e.id ev_id, case when jsonb_typeof(r.output -> ''cricos_label_list'') = ''array'' then r.output -> ''cricos_label_list'' end label_codes
 ';
   r3 text := '''printed_own'', v.printed_own, ''shared_own_code'', v.shared_own_code, ''printed_codes''';
 begin
@@ -93,9 +94,9 @@ begin
     raise exception 's2211 read-back: the pass is not limited to an address-only shared page with a heading equal to the title'; end if;
   if position('when ev.shared then array[''refuse'', ''shared_page''' in d) < position('when ev.shared and ev.shared_own_code then' in d) then
     raise exception 's2211 read-back: the pass does not come before the shared-page refusal'; end if;
-  if position('and pp.printed_label_list' in d) = 0 or position('g.evidence_id = pp.printed_evidence' in d) = 0
+  if position('and jsonb_typeof(pp.printed_label_codes) = ''array''' in d) = 0 or position('g.evidence_id = pp.printed_evidence' in d) = 0
      or position('where ptx.evidence_id = pp.printed_evidence and ptx.route = ''page_text_v1''' in d) = 0
-     or position('z.ev_id printed_evidence, z.label_list printed_label_list' in d) = 0 then
+     or position('z.ev_id printed_evidence, z.label_codes printed_label_codes' in d) = 0 then
     raise exception 's2211 read-back: the pass does not require a label-list reading and a heading from the same copy'; end if;
   if position('printed_own_code' in d) = 0 or position('exception_shared_page' in d) = 0 then raise exception 's2211 read-back: an earlier rule was lost'; end if;
 end $rb$;

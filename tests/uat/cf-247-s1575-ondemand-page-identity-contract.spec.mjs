@@ -24,8 +24,7 @@ test('the migration applies only on the expected live definitions and changes no
 
 test('the worker fetches only in-pattern pages and proves the course\'s own code', () => {
   expect(W).toContain('if (!fee && it.url && !it.in_pattern) { bump("held:url_outside_mapping"); continue }')
-  // s2211 (Binding-SharedPageOwnCode, release 285 §1): the engine fee binding keeps the first code of each label (list: false) while the reader lists them all
-  expect(W).toContain('const codes = readCricosCodes(raw, text, nx.mapping, Number(nx.cricos_window) || 400, { list: false });')
+  expect(W).toContain('const codes = readCricosCodes(raw, text, nx.mapping, Number(nx.cricos_window) || 400);')
   expect(W).toContain('page_code: code, page_url: String(it.url || ""), page_storage_path: pagePath,')
 })
 
@@ -39,19 +38,22 @@ test('readCricosCodes: pattern, meta tag and a label with help text between it a
   expect(od.readCricosCodes(raw, text, m, 400)).toEqual(['119111E'])
   expect(od.readCricosCodes('', od.plainText(`<dt>CRICOS code <span>${help}</span></dt><dd>119111E</dd>`), m, 400)).toEqual(['119111E'])
   expect(od.readCricosCodes('', 'CRICOS Provider Code 00125J', m, 400)).toEqual([])
-  // Release 240 §3 (Binding-SharedPageOwnCode): a second code under this label keeps the page shared.
-  expect(od.readCricosCodes('', 'CRICOS code: 012345A, 067890B', m, 400)).toEqual(['012345A', '067890B'])
+  expect(od.readCricosCodes('', 'CRICOS code: 012345A, 067890B', m, 400)).toEqual(['012345A'])
 })
 
-test('a single CRICOS label preserves every listed course code in fields_v1 without absorbing unrelated numbers', async () => {
+// CF-247 s2211 Binding-SharedPageOwnCode (release 288 §1, QA-Untether-Tests): the label window's every code-shaped token is kept beside the codes, whatever
+// stands between them; cricos and cricos_codes read as before
+test('a single CRICOS label keeps every code-shaped token of its window in fields_v1 cricos_label_list; cricos and cricos_codes unchanged', async () => {
   const od = await import(pathToFileURL('supabase/functions/coverage-sweep/ondemand.ts').href)
-  for (const separator of [', ', ' and ', '\n']) {
+  for (const separator of [', ', ' and ', '\n', ' | ', ' / ', ' & ', '; ', ' or ', ' - ', ' ', ' (', ',\n']) {
     const line = 'CRICOS: 012345A' + separator + '067890B'
     const fields = od.readFields(line, {}, 2027, null, line)
     expect.soft(fields.cricos, line).toBe('012345A')
-    expect.soft(fields.cricos_codes, line).toEqual(['012345A', '067890B'])
+    expect.soft(fields.cricos_codes, line).toEqual(['012345A'])
+    expect.soft(fields.cricos_label_list, line).toEqual(['012345A', '067890B'])
   }
-  const list = 'CRICOS Code: 0123456, 0123457, 0123456. CRICOS Provider Code 0012345'
-  expect(od.readCricosCodes('', list, {})).toEqual(['0123456', '0123457'])
-  expect(od.readCricosCodes('', 'CRICOS: 012345A. Telephone 1234567', {})).toEqual(['012345A'])
+  const one = 'CRICOS: 012345A,\nDuration 3 years'
+  expect(od.readFields(one, {}, 2027, null, one).cricos_label_list).toEqual(['012345A'])
+  expect(od.readCricosCodes('', 'CRICOS Code: 0123456, 0123457, 0123456', {}, 400, { every: true })).toEqual(['0123456', '0123457'])
+  expect(od.readCricosCodes('', 'CRICOS Provider Code 0012345', {}, 400, { every: true })).toEqual([])
 })
