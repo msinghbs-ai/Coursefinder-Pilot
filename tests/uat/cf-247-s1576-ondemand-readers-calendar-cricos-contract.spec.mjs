@@ -72,3 +72,31 @@ test('a mapping or metadata code cannot supply a missing CRICOS label or change 
     expect.soft(labelled.cricos_label_list, source).toEqual(['067890B'])
   }
 })
+
+// Guards: release 292 §3 (s2211). A page-wide set cannot prove that each printed CRICOS window has a code.
+test('the on-demand fee gate refuses an empty CRICOS window on either side of an own-code window', async () => {
+  const od = await import(pathToFileURL('supabase/functions/coverage-sweep/ondemand.ts').href)
+  const { Script } = await import('node:vm')
+  // Exercise only the worker's identity checks, stopping before period selection, row creation and admission.
+  const worker = fs.readFileSync('supabase/functions/coverage-sweep/index.ts', 'utf8')
+  const start = worker.indexOf('const codes = readCricosCodes(raw, text, nx.mapping,')
+  const end = worker.indexOf('const lp = nx.mapping?.fee?.period_by_label', start)
+  expect(start).toBeGreaterThanOrEqual(0)
+  expect(end).toBeGreaterThan(start)
+  const guard = worker.slice(start, end)
+  expect(guard).not.toMatch(/\b(?:rpc|fetch|await)\b|rows\.push/)
+  const script = new Script('let passed = false; for (const it of items) {\n' + guard + '\npassed = true\n}\npassed')
+  const passes = raw => script.runInNewContext({
+    raw, text: od.plainText(raw), nx: { mapping: {}, cricos_window: 400 },
+    items: [{ course_code: '012345A' }], readCricosCodes: od.readCricosCodes, bump() {},
+  }, { timeout: 1000 })
+
+  const own = 'CRICOS: 012345A'
+  const blank = 'CRICOS: Pending'
+  const gap = '\n' + 'x'.repeat(410) + '\n'
+  expect(passes(own)).toBe(true)
+  expect(passes(own + gap + own)).toBe(true)
+  expect(passes(own + ' | 067890B')).toBe(false)
+  expect.soft(passes(own + '\n' + blank), 'last window empty').toBe(false)
+  expect.soft(passes(blank + gap + own), 'first window empty').toBe(false)
+})
