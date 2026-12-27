@@ -6,7 +6,7 @@
 // build, every row's spans) and maps its rows one to one. It parses, fills and corrects nothing: no reader logic lives here (320 §2 (b)).
 // A core read that is refused, unsigned, for another request or build, or carries an unbacked value is a typed refusal: nothing is written for that
 // list (a gap is better than a wrong value). No university, list, operation pointer or count is written here (RULE 0 §5, §7).
-import { canonicalJson, hmacHex, sha256Hex, verifyAnswer, type ProbeRequest } from "../ondemand-reader-callback/ops-verify.ts";
+import { canonicalJson, hmacHex, sha256Hex, verifyAnswer, type ProbeRequest } from "./ops-verify.ts";
 
 export const FEE_OP = "fee_schedule_block";
 export const FEE_OP_VERSION = 1;

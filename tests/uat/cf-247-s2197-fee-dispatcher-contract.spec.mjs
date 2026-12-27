@@ -1,4 +1,4 @@
-// Guards: CF-247 s2197 Untether-Cutover step 2 (fee) dispatcher (COORD-S1 releases 320 §2 (a) to (c), 321 §2, 324 §2 (b)): a stored-copy read of a registered fee list goes to the container's fee_schedule_block only on a core pointer proved on the same copy, registration, rule set and confirmed reader build; the signed answer is checked and mapped one to one; anything else is today's parser or a typed refusal that writes nothing
+// Guards: CF-247 s2197 Untether-Cutover step 2 (fee) dispatcher (COORD-S1 releases 320 §2 (a) to (c), 321 §2, 324 §2 (b)): a stored-copy read of a registered fee list goes to the container's fee_schedule_block only on a core pointer proved on the same copy, registration, rule set and confirmed reader build; the signed answer is checked and mapped one to one; anything else is today's parser or a typed refusal that writes nothing; the caller's verifier (moved from ondemand-reader-callback) gives the container contract's verdict, and the stop (b) test mode is removed (release 260 §1, last condition); the 23 rule-key names are registered rows (release 330 §1 (ii))
 import fs from 'node:fs'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -150,4 +150,39 @@ test('the route entry point is service role only, writes nothing, and reads the 
   expect(fn).not.toMatch(/\b(insert|update|delete)\b/i)
   expect(MIG).toContain('revoke all on function public.svc_untether_read_route_v1(text, text, text, text, text, text) from public, anon, authenticated;')
   expect(MIG).toContain('grant execute on function public.svc_untether_read_route_v1(text, text, text, text, text, text) to service_role;')
+})
+
+// COORD-S1 release 260 §1, last condition: the step 2 PR removes the stop (b) test mode; its verifier moved here with the dispatcher (from s2204)
+test('the caller\'s verifier gives the container contract\'s digest, fingerprint and verdict', async () => {
+  const C = await load('cloudflare/reader-burst/container/ops/op-contract.ts'), V = await load(DIR + 'ops-verify.ts')
+  const key = 'spec-only-key', rules = { field: 'aer', keys: {} }
+  const req = { job_id: '11111111-2222-4333-8444-555555555555', item_id: '66666666-7777-4888-9999-000000000000', op: 'pdf_cell_grid', op_version: 1,
+    evidence: { evidence_id: '66666666-7777-4888-9999-000000000000', sha256: 'a'.repeat(64), content_type: 'application/pdf', bytes_b64: 'JVBERg==' }, rules, rule_digest: await C.ruleDigest(rules) }
+  expect(await V.ruleDigest(rules)).toBe(await C.ruleDigest(rules))
+  expect(await V.requestFingerprint(req)).toBe(await C.requestFingerprint(req))
+  const answer = await C.sign({ ok: false, op: req.op, op_version: 1, evidence_sha256: req.evidence.sha256, rule_digest: req.rule_digest, build: 'b'.repeat(16),
+    request: { fingerprint: await C.requestFingerprint(req), job_id: req.job_id, item_id: req.item_id, evidence_id: req.evidence.evidence_id }, refusal: 'NO_MATCH' }, key)
+  expect(await C.verifyFor(answer, req, key)).toEqual({ ok: true })
+  expect(await V.verifyAnswer(answer, req, key)).toEqual({ ok: true, reason: null })
+  expect((await V.verifyAnswer({ ...answer, build: 'c'.repeat(16) }, req, key)).reason).toBe('SIGNATURE')
+  expect((await V.verifyAnswer(answer, req, 'another-key')).reason).toBe('SIGNATURE')
+  expect((await V.verifyAnswer(answer, { ...req, item_id: 'x' }, key)).reason).toBe('REQUEST_MISMATCH')
+  expect((await V.verifyAnswer({ ok: false, error: 'UNAUTHENTICATED' }, req, key)).reason).toBe('UNSIGNED')
+  const src = fs.readFileSync(DIR + 'ops-verify.ts', 'utf8')
+  expect(src).toContain('const DOMAIN = "ss-reader-op-result-v1\\n";')
+  expect(src).not.toMatch(/console\./)
+  expect(src).not.toMatch(/^import /m)
+})
+
+test('the stop (b) test mode is gone: no ops_probe action, no probe file, and the dispatcher imports its own verifier', () => {
+  const CB = 'supabase/functions/ondemand-reader-callback/'
+  expect(fs.existsSync(CB + 'ops-probe.ts')).toBe(false)
+  expect(fs.existsSync(CB + 'ops-verify.ts')).toBe(false)
+  const cb = fs.readFileSync(CB + 'index.ts', 'utf8')
+  expect(cb).not.toContain('b.action === "ops_probe"')
+  expect(cb).not.toContain('opsProbe')
+  expect(cb).toMatch(/const VERSION = "ondemand-reader-callback-v1\.5\.7";/)
+  expect(fs.readFileSync(DIR + 'ops-dispatch.ts', 'utf8')).toContain('from "./ops-verify.ts";')
+  for (const f of fs.readdirSync('supabase/functions', { recursive: true }).filter((x) => /\.(ts|js|mjs)$/.test(String(x))))
+    expect(fs.readFileSync(`supabase/functions/${f}`, 'utf8')).not.toContain('ondemand-reader-callback/ops-verify')
 })
