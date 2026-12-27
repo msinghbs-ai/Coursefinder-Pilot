@@ -188,5 +188,5 @@ begin
     raise exception 's2213 (I): %', r; end if;
   v_out := v_out || 'I route: reason and limit refused, one receipt, ' || (r->>'changed') || ' changed; ';
 
-  raise notice 'CF-DBTEST-PASSED s2213: %', v_out;
+  raise exception 'CF-DBTEST-PASSED s2213: %', v_out;
 end $t$;
