@@ -95,7 +95,7 @@ begin
     raise exception 's2220 (W): a settled unit shows waiting_on: %', st_done; end if;
   update pipeline.admit_now_units set state = 'running', phase = 'read', finished_at = null where id = v_unit;
   update pipeline.ondemand_requests set state = 'running', closed_at = null where id = v_req;
-  update pipeline.university_runs set state = 'running', ended_at = null where id = v_run;
+  update pipeline.university_runs set state = 'admitting', ended_at = null where id = v_run;  -- the run back in its admit stage
   w1 := security.admit_now_read_wait_v1(v_unit);
   if w1->>'why' <> 'RUN_IN_PROGRESS' or w1->'runs'->0->>'run_id' <> v_run::text or w1->'runs'->0->'step'->>'step' is null then
     raise exception 's2220 (W) in progress: %', w1; end if;
