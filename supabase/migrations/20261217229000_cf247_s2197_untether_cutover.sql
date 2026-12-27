@@ -30,6 +30,10 @@
 --     by the switch as `after`; release 324 §2 (d)).
 --   * COORD-S1 release 327 §6 (a): security.carry_forward_module_decision_v1 loses its default public execute right (it writes nothing; its one
 --     caller is a security definer function). Rights only; its body is unchanged.
+--   * Step 2 (fee) dispatcher (releases 320 §2 (a) to (c), 321 §2): public.svc_untether_read_route_v1 is the edge functions' entry point to the
+--     route (the gateway serves the public schema only). It answers whether a core pointer exists for the pair at all (so a caller reads its rule
+--     keys only then), and the route for the copy, registration and rule set it is given, read on the confirmed intended reader build
+--     (security.reader_build_intended_v1); with no confirmed build the route is old. Service role only; it writes nothing.
 -- Replaces: nothing
 -- Retires: nothing
 -- Consumer API: untouched (G3). The switch refuses any object in pipeline.consumer_api_baseline.
@@ -90,6 +94,28 @@ $function$;
 revoke all on function security.untether_read_route_v1(text, text, text, text, text, text, text) from public, anon, authenticated;
 grant execute on function security.untether_read_route_v1(text, text, text, text, text, text, text) to service_role;
 comment on function security.untether_read_route_v1(text, text, text, text, text, text, text) is 'CF-247 s2197 Untether-Cutover step 2 (COORD-S1 releases 321 §2, 324 §2 (b)): the dispatcher''s route for one pair: core only when the pointer says core and the stored copy digest, the registration, the rule-set version and the reader build all match what it was proved on; otherwise old (today''s reader).';
+
+-- the edge functions' entry point (the API gateway serves only the public schema): candidate (a core row exists for the pair) and the route
+-- for the given proof values, read on the confirmed intended reader build, which the caller then requires of the signed answer
+create or replace function public.svc_untether_read_route_v1(p_operation text, p_subject_kind text, p_subject_key text, p_copy_digest text,
+                                                             p_registration text, p_rule_set_version text)
+returns jsonb language plpgsql stable security definer set search_path to ''
+as $function$
+declare v_build text := security.reader_build_intended_v1() ->> 'build'; v_candidate boolean; v_route text;
+begin
+  if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required'; end if;
+  select exists (select 1 from pipeline.untether_read_pointers p where p.operation = p_operation and p.subject_kind = p_subject_kind
+                   and p.subject_key = p_subject_key and p.route = 'core') into v_candidate;
+  if not v_candidate then return jsonb_build_object('candidate', false, 'route', 'old', 'why', 'NO_CORE_POINTER'); end if;
+  if v_build is null then return jsonb_build_object('candidate', true, 'route', 'old', 'why', 'NO_CONFIRMED_READER_BUILD'); end if;
+  v_route := security.untether_read_route_v1(p_operation, p_subject_kind, p_subject_key, p_copy_digest, p_registration, p_rule_set_version, v_build);
+  return jsonb_build_object('candidate', true, 'route', v_route, 'reader_build', case when v_route = 'core' then v_build end,
+                            'why', case when v_route = 'core' then null else 'PROOF_CHANGED' end);
+end
+$function$;
+revoke all on function public.svc_untether_read_route_v1(text, text, text, text, text, text) from public, anon, authenticated;
+grant execute on function public.svc_untether_read_route_v1(text, text, text, text, text, text) to service_role;
+comment on function public.svc_untether_read_route_v1(text, text, text, text, text, text) is 'CF-247 s2197 Untether-Cutover step 2 (COORD-S1 releases 320 §2 (b), 321 §2): the edge functions'' entry point to security.untether_read_route_v1. candidate says whether any core pointer exists for the pair; route is core only for the given copy, registration and rule set on the confirmed intended reader build (returned, so the caller requires it of the signed answer); otherwise old. Writes nothing.';
 
 -- ---- the switch -------------------------------------------------------------------------------------------------------------------------
 -- p_manifest: { "inventory_run": text, "code_caller_rule": "code-caller-v2", "jobs_off": [{"name": text, "expect_active": bool}],
