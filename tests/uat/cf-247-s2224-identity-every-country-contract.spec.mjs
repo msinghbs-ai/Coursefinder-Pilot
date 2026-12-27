@@ -10,6 +10,7 @@ const v2 = cut(sql, 'create or replace function security.course_identity_v2(').r
 const key = cut(sql, 'create or replace function security.course_identity_title_key_v1(').replace(/^\s*--.*$/gm, '')
 const dbt = fs.readFileSync('supabase/tests/s2224_identity_every_country.sql', 'utf8')
 const dbt2 = fs.readFileSync('supabase/tests/s2224_identity_every_country_stage2.sql', 'utf8')
+const dbt3 = fs.readFileSync('supabase/tests/s2224_identity_every_country_d74_gate.sql', 'utf8')
 const callers = ['case_evidence_in_scope_v1', 'course_page_bind_copy_v1', 'course_page_rebind_v1', 'd74_candidate_pages_v1', 'd74_candidate_rows_pages_v1',
   'd74_container_rows_pages_v1', 'd74_deadline_companion_bound_v1', 'd74_fee_companion_bound_v1', 'd74_intake_proofs_v1', 'd74_intake_title_identity_v1', 'intake_fill_gate_v2']
 
@@ -114,4 +115,8 @@ test('stage 2 (release 343 §5): the seven functions keep no CRICOS or country l
   expect(dbt2).toContain("raise exception 's2224 stage 2 test FAILED")
   expect(dbt2).toContain("raise exception 'CF-DBTEST-PASSED s2224 stage 2")
   expect(dbt2).not.toMatch(/create\s+temp|create\s+table|\bcommit\b/i)
+  expect(dbt3).toMatch(/^-- Guards: CF-247 s2224 Identity-EveryCountry stage 2/)
+  expect(dbt3).toContain('security.d74_candidate_pages_v1(r.provider_id, r.job_id, r.field, r.reporting_year)')
+  expect(dbt3).toContain("raise exception 'CF-DBTEST-PASSED s2224 stage 2 D74 gate")
+  expect(dbt3).not.toMatch(/create\s+temp|create\s+table|\bcommit\b/i)
 })

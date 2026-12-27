@@ -9,16 +9,16 @@
 -- The old literals are named here only to compare against them; the migration names none. Any Australian difference fails the test.
 -- Outside Australia it counts, without failing: readings whose 'cricos' key the old code read and the new code does not (another country's
 -- provider), courses the CRICOS-form test accepted that hold no registration of their country's scheme, and the providers and D74 candidate
--- pages the configured gate newly admits (for COORD-S1: the old literal kept every other country out of the D74 page proofs).
+-- pages the configured gate newly admits (for COORD-S1: the old literal kept every other country out of the D74 page proofs); the D74 candidate
+-- pages are counted in s2224_identity_every_country_d74_gate.sql (its own statement time).
 -- Everything is rolled back (scripts/ci/db-test.sh). No temporary objects. Read only apart from the migration under test.
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
 
 do $t$
 declare
   v_per int := 300;   -- fixed: sample of bound pages per country (latest signed fields_v1 reading of the bound copy)
-  v_jobs int := 6;    -- fixed: recent fields_v1 jobs per country outside Australia whose D74 candidate pages are counted under the new gate
   r record; n int := 0; au int := 0; au_code int := 0; au_list int := 0; bad jsonb := '[]'::jsonb; outside jsonb := '{}'::jsonb;
-  v_old_code text; v_old_list jsonb; v_old_prints boolean; k text; d74 jsonb := '{}'::jsonb; v_q jsonb; v_left text;
+  v_old_code text; v_old_list jsonb; v_old_prints boolean; k text; v_left text;
 begin
   -- read-back: no literal left in the seven functions
   select string_agg(p.oid::regprocedure::text, ', ') into v_left from pg_proc p join pg_namespace ns on ns.oid = p.pronamespace
@@ -75,40 +75,9 @@ begin
                join ref.provider_types pt on pt.id = p.provider_type_id and pt.code in ('university', 'university_college')
               where p.lifecycle_status = 'active' and cardinality(security.course_register_schemes_v1(p.id)) = 0) then
     bad := bad || jsonb_build_object('t', 'e'); end if;
-  -- outside Australia: providers of those types the gate newly admits, and the D74 candidate pages of recent jobs under the new gate
-  select coalesce(jsonb_object_agg(x.country, x.n), '{}'::jsonb) into k
-    from (select kc.iso_alpha2 country, count(*) n from catalogue.providers p join ref.countries kc on kc.id = p.country_id and kc.iso_alpha2 <> 'AU'
-            join ref.provider_types pt on pt.id = p.provider_type_id and pt.code in ('university', 'university_college')
-           where p.lifecycle_status = 'active' and cardinality(security.course_register_schemes_v1(p.id)) > 0 group by 1) x;
-  d74 := jsonb_build_object('providers_newly_gated_in', k::jsonb);
-  for r in
-    select distinct on (z.country, z.job_id, z.provider_id, z.field, z.reporting_year) z.* from (
-      select kc.iso_alpha2 country, j.id job_id, p.id provider_id, c.field, c.reporting_year,
-             dense_rank() over (partition by kc.iso_alpha2 order by j.created_at desc, j.id) jr
-        from pipeline.reader_jobs j join pipeline.reader_job_manifests m on m.job_id = j.id
-        cross join lateral jsonb_array_elements(m.mappings) mm
-        join catalogue.providers p on p.id::text = mm->>'provider_id' and p.lifecycle_status = 'active'
-        join ref.countries kc on kc.id = p.country_id and kc.iso_alpha2 <> 'AU'
-        join ref.provider_types pt on pt.id = p.provider_type_id and pt.code in ('university', 'university_college')
-        join pipeline.reader_job_item_results ir on ir.job_id = j.id and ir.status = 'ok'
-        join pipeline.d74_proved_candidates c on c.evidence_id = ir.evidence_id and c.route = ir.route and c.reader_version = ir.reader_version
-       where j.route = 'fields_v1' and j.state = 'done'
-         and coalesce(j.finished_at, j.created_at) >= now() - make_interval(days => security.pipeline_num_v1('d74.intake_lookback_days', 7)::integer)) z
-     where z.jr <= v_jobs
-  loop
-    select jsonb_build_object('rows', count(*), 'with_identity', count(*) filter (where q.course_id is not null),
-                              'bound', count(*) filter (where q.bound)) into v_q
-      from security.d74_candidate_pages_v1(r.provider_id, r.job_id, r.field, r.reporting_year) q;
-    k := r.country || ' ' || r.field;
-    d74 := jsonb_set(d74, array[k], jsonb_build_object(
-             'rows', coalesce((d74->k->>'rows')::int, 0) + (v_q->>'rows')::int,
-             'with_identity', coalesce((d74->k->>'with_identity')::int, 0) + (v_q->>'with_identity')::int,
-             'bound', coalesce((d74->k->>'bound')::int, 0) + (v_q->>'bound')::int));
-  end loop;
-
   if jsonb_array_length(bad) > 0 then
-    raise exception 's2224 stage 2 test FAILED: % Australian differences · %', jsonb_array_length(bad), jsonb_build_object('bad', bad, 'outside_au', outside, 'd74', d74)::text;
+    raise exception 's2224 stage 2 test FAILED: % Australian differences · %', jsonb_array_length(bad), jsonb_build_object('bad', bad, 'outside_au', outside)::text;
   end if;
   raise exception 'CF-DBTEST-PASSED s2224 stage 2 · %', jsonb_build_object('pages', n, 'au', au, 'au_with_code', au_code, 'au_with_list', au_list,
-    'au_differences', 0, 'outside_au', outside, 'd74_outside_au', d74)::text;
+    'au_differences', 0, 'outside_au', outside)::text;
 end $t$;
