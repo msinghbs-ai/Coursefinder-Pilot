@@ -18,7 +18,9 @@ test('the migration creates the routes only: nothing switched, nothing dropped, 
   expect(body.replace(/\$function\$[\s\S]*?\$function\$/g, '')).not.toMatch(/untether_cutover_switch_v1\s*\(\s*'/)
   expect(body.replace(/\$function\$[\s\S]*?\$function\$/g, '')).not.toMatch(/cron\.(alter_job|schedule|unschedule)/)
   expect(literalCounts(body)).toEqual({})
-  for (const f of ['security.untether_cutover_switch_v1(jsonb, text, text)', 'security.untether_cutover_rollback_v1(bigint, text, text)', 'security.untether_cutover_state_v1()']) {
+  expect(sql).toMatch(/comment on table pipeline\.untether_read_pointers is/)
+  for (const f of ['security.untether_cutover_switch_v1(jsonb, text, text)', 'security.untether_cutover_rollback_v1(bigint, text, text)', 'security.untether_cutover_state_v1()',
+                   'security.untether_read_route_v1(text, text, text, text)']) {
     expect(sql).toContain(`revoke all on function ${f} from public, anon, authenticated;`)
     expect(sql).toContain(`grant execute on function ${f} to service_role;`)
   }
@@ -26,13 +28,13 @@ test('the migration creates the routes only: nothing switched, nothing dropped, 
 })
 
 test('the switch is fenced, compare-and-set, G3-safe and records the prior state; the rollback restores only what it set', () => {
-  expect(body).toMatch(/UNTETHER_CUTOVER_FENCE: a switch is already live/)
+  expect(body).toMatch(/UNTETHER_CUTOVER_FENCE: this step is already live/)
   expect(body).toMatch(/lock table pipeline\.untether_cutovers in exclusive mode/)
   expect(body).toMatch(/UNTETHER_CUTOVER_G3/); expect(body).toMatch(/pipeline\.consumer_api_baseline/)
   expect(body).toMatch(/is not in the state the manifest expects/)
   expect(body).toMatch(/active cron rose/)
   expect(body).toMatch(/'row', case when v_found then jsonb_build_object\('status', v_row\.status, 'replaced_by', v_row\.replaced_by, 'retire_after', v_row\.retire_after, 'note', v_row\.note\)/)
-  expect(body).toMatch(/changed since the switch/); expect(body).toMatch(/was switched on since the switch/)
+  expect(body).toMatch(/register row changed since the switch/); expect(body).toMatch(/switched on since the switch/)
   // the switch only ever switches jobs off; only the rollback switches on, and only what was on before
   const sw = sql.slice(sql.indexOf('function security.untether_cutover_switch_v1'), sql.indexOf('function security.untether_cutover_rollback_v1'))
   expect(sw).not.toMatch(/active := true/)
@@ -83,4 +85,31 @@ test('the rehearsal test runs both directions on the live state and is rolled ba
   const m = JSON.parse(t.match(/\$m\$([\s\S]*?)\$m\$/)[1])
   expect(sqlTest({ ...m, summary: { retiring: m.retiring.length, jobs_off: m.jobs_off.length } })).toBe(t)
   expect(parseCsv('a,b\n"x,1","y ""q"""\n')).toEqual([{ a: 'x,1', b: 'y "q"' }])
+})
+
+test('step 2 (releases 258 §1 (a), 320 §2, 321 §2 and §5): the pointer starts empty, steps stack, rollbacks go latest first and the register cannot refuse one', () => {
+  // the pointer table is created empty: no insert into it outside a function body, and no operation or subject named in the migration
+  const outside = body.replace(/\$function\$[\s\S]*?\$function\$/g, '')
+  expect(outside).not.toMatch(/insert\s+into\s+pipeline\.untether_read_pointers/i)
+  expect(sql).not.toMatch(/fee_schedule_block|'(?:table|accordion|pdf_cell_grid|labelled_value|band_ladder)'/)
+  // the route: core only on the copy the pair was proved on
+  const route = sql.slice(sql.indexOf('function security.untether_read_route_v1'), sql.indexOf('revoke all on function security.untether_read_route_v1'))
+  expect(route).toContain("p.route = 'core' and p.copy_digest is not distinct from lower(p_copy_digest) and p_copy_digest is not null), 'old')")
+  // the switch stands a later step on the earlier ones; only the same manifest is refused while live
+  const sw = sql.slice(sql.indexOf('function security.untether_cutover_switch_v1'), sql.indexOf('function security.untether_cutover_rollback_v1'))
+  expect(sw).not.toMatch(/a switch is already live/)
+  expect(sw).toContain("rolled_back_at is null and manifest_md5 = md5(p_manifest::text)")
+  expect(sw).toContain("select max(id) into v_on from pipeline.untether_cutovers where direction = 'switch' and rolled_back_at is null;")
+  // the rollback: latest first; pointers restored before jobs and register; a changed job or register row is skipped and listed, never raised
+  const rb = sql.slice(sql.indexOf('function security.untether_cutover_rollback_v1'), sql.indexOf('function security.untether_cutover_state_v1'))
+  expect(rb).toContain("a later step stands on switch %; roll the latest back first")
+  const order = ["prior -> 'pointers'", "prior -> 'jobs'", "prior -> 'register'"].map((x) => rb.indexOf(x))
+  expect(order[0]).toBeGreaterThan(-1); expect(order[1]).toBeGreaterThan(order[0]); expect(order[2]).toBeGreaterThan(order[1])
+  expect(rb).not.toMatch(/UNTETHER_CUTOVER_CAS/)
+  expect(rb).toContain("'skipped', v_skipped")
+  const t = fs.readFileSync('supabase/tests/s2197_untether_cutover_steps.sql', 'utf8')
+  expect(t).toMatch(/^-- Guards: UNTETHER-01 phase 5 \(Untether-Cutover step 2/)
+  for (const k of ['(P)', '(S)', '(R2)', '(R1)', "'UNTETHER_CUTOVER_FENCE: a later step%'", "'register row changed since the switch'", 'CF-DBTEST-PASSED s2197 steps'])
+    expect(t).toContain(k)
+  expect(t).not.toMatch(/create\s+temp/i); expect(t).not.toMatch(/^\s*(begin|commit|rollback)\s*;/im)
 })
