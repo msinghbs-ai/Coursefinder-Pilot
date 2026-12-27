@@ -1,0 +1,83 @@
+// Guards: CF-247 s2224 Identity-EveryCountry (COORD-S1 releases 337, 341 §1; architecture "Course identity in every country", Platform Admin 28 Dec 2026 06:09): one identity function for every country, steps 1 to 3 read from configuration (no country, register scheme or university in the function), every caller of stored_copy_identity_v1 moved to it, v1 marked retiring and not dropped.
+// Source contract on the migration (no database). The rolled-back database proof (v1 against v2 on bound pages, every difference traced) is supabase/tests/s2224_identity_every_country.sql.
+import { test, expect } from '@playwright/test'
+import fs from 'node:fs'
+
+const sql = fs.readFileSync('supabase/migrations/20261217229100_cf247_s2224_identity_every_country.sql', 'utf8')
+const body = sql.replace(/^\s*--.*$/gm, '')
+const cut = (src, head) => { const i = src.indexOf(head); return src.slice(i, src.indexOf('$function$;', i)) }
+const v2 = cut(sql, 'create or replace function security.course_identity_v2(').replace(/^\s*--.*$/gm, '')
+const key = cut(sql, 'create or replace function security.course_identity_title_key_v1(').replace(/^\s*--.*$/gm, '')
+const dbt = fs.readFileSync('supabase/tests/s2224_identity_every_country.sql', 'utf8')
+const callers = ['case_evidence_in_scope_v1', 'course_page_bind_copy_v1', 'course_page_rebind_v1', 'd74_candidate_pages_v1', 'd74_candidate_rows_pages_v1',
+  'd74_container_rows_pages_v1', 'd74_deadline_companion_bound_v1', 'd74_fee_companion_bound_v1', 'd74_intake_proofs_v1', 'd74_intake_title_identity_v1', 'intake_fill_gate_v2']
+
+test('housekeeping header, pre-flight on every definition read, read-back; nothing dropped, deleted or temporary; G3 untouched', () => {
+  expect(sql).toMatch(/^-- Replaces: security\.stored_copy_identity_v1\(uuid,uuid\) in its 11 callers/m)
+  expect(sql).toMatch(/^-- Retires: security\.stored_copy_identity_v1\(uuid,uuid\) \(marked retiring/m)
+  expect(body).toMatch(/do \$pre\$[\s\S]*a233d9175f70873026846bd378ab384c[\s\S]*end \$pre\$/)
+  for (const c of callers) expect(body).toMatch(new RegExp(`do \\$pre\\$[\\s\\S]*security\\.${c}\\(`))
+  expect(body).toMatch(/do \$rb\$[\s\S]*still calling stored_copy_identity_v1[\s\S]*end \$rb\$/)
+  expect(body).not.toMatch(/\bdelete\s+from\b|\bdrop\s+(function|table|view|trigger|column|constraint|index)\b|\btruncate\b|create\s+temp|create\s+table/i)
+  expect(body).not.toMatch(/website_v2_|website_edge_|website_api_v2_|zoho_edge_|svc_website_settings_v1|\bapi\./)
+  expect(body).not.toMatch(/cron\.schedule|platform_toolset_settings/)
+  expect(body.match(/create or replace function/gi)).toHaveLength(13)
+})
+
+test('RULE 0 §5 and §7: the identity function names no country, register scheme, university, code or word', () => {
+  expect(v2).not.toMatch(/cricos|nzqa|mtcu|'AU'|'NZ'|'CA'|https?:|\b\d{6}[A-Z]\b/i)
+  expect(key).not.toMatch(/cricos|nzqa|mtcu/i)
+  // the schemes come from configuration
+  expect(v2).toContain("from ref.registration_schemes s\n                      where s.kind = 'course_registration' and s.status = 'active' and s.country_code = v_country")
+  expect(v2).toContain('from ref.course_code_schemes cs where cs.printed')
+  expect(v2).toContain("security.reader_rule_v1(p_provider, 'all', 'register_code_absent_patterns', '[]'::jsonb)")
+})
+
+test('the five named differences, and the steps in order', () => {
+  const s1 = v2.indexOf('lower(cr.scheme) = any (v_schemes)')
+  const s2 = v2.indexOf("'own_code'::text, 2")
+  const a14 = v2.indexOf('if v_absent then return; end if;')
+  const s3 = v2.indexOf("'exact_title'::text, 3")
+  expect(s1).toBeGreaterThan(0); expect(s2).toBeGreaterThan(s1); expect(a14).toBeGreaterThan(s2); expect(s3).toBeGreaterThan(a14)
+  // (2) a shared code: steps 2 and 3 among the sharing courses only; codes naming different courses stop
+  expect(v2).toContain('v_pool := v_ids;')
+  expect(v2.match(/v_pool is null or c\.id = any \(v_pool\)/g)).toHaveLength(2)
+  // s1994 kept: printed codes on no active course here stop
+  expect(v2).toMatch(/elsif cardinality\(v_codes\) > 0 then\s*return;/)
+  // (4) own code: a printed, non-register scheme, on the page or in its address
+  expect(v2).toContain("not exists (select 1 from ref.registration_schemes rs where rs.kind = 'course_registration' and lower(rs.scheme) = lower(ci.scheme))")
+  expect(v2).toContain("regexp_split_to_table(upper(coalesce(e.source_url, '')), '[^A-Z0-9-]+')")
+  expect(v2).not.toContain('c.course_code')
+  // (5) titles: "&" and "and" ignored, breadcrumb's last item read
+  expect(key).toContain("'&|\\mand\\M'")
+  expect(v2).toContain('BreadcrumbList')
+  // basis names: the scheme's own, so an existing register basis keeps its name
+  expect(v2).toContain("v_scheme || '_code', 1, v_scheme")
+})
+
+test('every caller moves; the printed-code-only companion test reads step 1', () => {
+  for (const c of callers) {
+    const def = cut(sql, `CREATE OR REPLACE FUNCTION security.${c}(`)
+    expect(def.length).toBeGreaterThan(100)
+    expect(def).toContain('security.course_identity_v2(')
+    expect(def).not.toContain('stored_copy_identity_v1(')
+  }
+  expect(cut(sql, 'CREATE OR REPLACE FUNCTION security.d74_deadline_companion_bound_v1(')).toContain('s.course_id = p_course and s.step = 1')
+  expect(sql).not.toContain('CREATE OR REPLACE FUNCTION security.course_page_rebind_v2(')
+})
+
+test('rule key registered with no value; v1 retiring, not dropped; register rows', () => {
+  expect(body).toMatch(/insert into pipeline\.reader_rule_keys[\s\S]*'all', 'register_code_absent_patterns'[\s\S]*'regex_list', null, 0/)
+  expect(body).not.toMatch(/insert into pipeline\.reader_rules\b/)
+  expect(body).toMatch(/set status = 'retiring', replaced_by = 'security\.course_identity_v2/)
+  expect(body).toContain("hygiene.retire_after_days")
+})
+
+test('the rolled-back proof compares v1 and v2 on bound pages and fails on any untraced difference', () => {
+  expect(dbt).toMatch(/^-- Guards: CF-247 s2224/)
+  expect(dbt).toContain('security.stored_copy_identity_v1(r.provider_id, r.evidence_id)')
+  expect(dbt).toContain('security.course_identity_v2(r.provider_id, r.evidence_id)')
+  expect(dbt).toContain("raise exception 's2224 test FAILED")
+  expect(dbt).toContain("raise exception 'CF-DBTEST-PASSED s2224")
+  expect(dbt).not.toMatch(/create\s+temp|create\s+table|\bcommit\b/i)
+})
