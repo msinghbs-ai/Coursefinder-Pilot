@@ -1,4 +1,4 @@
-// Guards: CF-247 s2207 FeeSchedule-RepeatedHeading (COORD-S1 release 261 §1, release 274 §2, release 288 §3 (i) page furniture and (ii) the companion the reader checked; name approved by COORD-S1 under the Platform Admin's 26 Dec 2026 item 2 delegation): in fee-schedule-etl a fee table's heading printed again word for word carries the same table on only when every line between the prints is a data line naming no other audience or year; any other text between them refuses the read as before; each listed code is counted across the joined blocks (printed twice, it is held). The container's C1 operation still reads repeated headings the old way until the reader cutover (release 247 §3). No university value in code (RULE 0 §5 and §7). QA's cases are in cf-247-ondemand-fee-repeated-heading.spec.mjs.
+// Guards: CF-247 s2207 FeeSchedule-RepeatedHeading (COORD-S1 release 261 §1, release 274 §2, release 288 §3 (i) page furniture and (ii) the companion the reader checked, release 292 §1 a table opener is never furniture and release 293 §5 a changing number is furniture only where proved the page number; name approved by COORD-S1 under the Platform Admin's 26 Dec 2026 item 2 delegation): in fee-schedule-etl a fee table's heading printed again word for word carries the same table on only when every line between the prints is a data line naming no other audience or year; any other text between them refuses the read as before; each listed code is counted across the joined blocks (printed twice, it is held). The container's C1 operation still reads repeated headings the old way until the reader cutover (release 247 §3). No university value in code (RULE 0 §5 and §7). QA's cases are in cf-247-ondemand-fee-repeated-heading.spec.mjs.
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 import { transformSync } from 'esbuild'
@@ -61,13 +61,13 @@ function section(start, end) {
 const R = new Function(transformSync(
   section('export function documentAudienceLine', '// PR-B B1 (CF-247, COORD-20261209-020): the English language tables') +
   section('const CODE_CELL', 'const j = (b: unknown'), { loader: 'ts' }
-).code + '\nreturn { retainedScheduleYearContext, schedulePeriodRx, scheduleTableScope, tableBlockProvenance, parseRows, scheduleRules, pageFurniture, SCOPE_DATA }')()
+).code + '\nreturn { retainedScheduleYearContext, schedulePeriodRx, scheduleTableScope, tableBlockProvenance, parseRows, scheduleRules, pageFurniture, opensTable, SCOPE_DATA }')()
 const other = [/\bdomestic\b/i]
 const rules = { cells: [/^\$\d{1,3}(,\d{3})+$/], range: [1000, 100000], exclude: [] }
 const foot = (n) => ['Example Institute of Learning', 'Provider Code 00000X', `Example list Page ${n} of 2`]
 function readPages(pages) {
   const lines = pages.flatMap((p) => p.rows)
-  const furniture = R.pageFurniture(pages, (l) => R.SCOPE_DATA.test(l))
+  const furniture = R.pageFurniture(pages, (l) => R.SCOPE_DATA.test(l), R.opensTable(R.schedulePeriodRx(sc.fee_period)))  // as the reader calls it
   const context = R.retainedScheduleYearContext(lines, sc, [], other)
   const scope = R.scheduleTableScope(lines, context, sc, other, R.schedulePeriodRx(sc.fee_period), furniture)
   const rows = scope.hold ? [] : R.scheduleRules(R.parseRows(scope.rows, rules), sc).rows.filter((r) => sc.codes.includes(r.course_cricos) && !scope.excluded.includes(r.course_cricos))
@@ -106,7 +106,53 @@ test('release 288 §3 (i): a data row repeated on every page is never furniture 
   expect(scope.excluded).toContain('012345A')  // printed twice across the joined blocks: held
   expect(rows).toEqual([['067890B', 14000]])
   expect(fnBody(EDGE, 'pageFurniture')).not.toMatch(/\b\d{6}[A-Z]\b|https?:\/\/|domestic|international|cricos|footer/i)
-  expect(EDGE).toContain('const furniture = headingRows === pageRows && d.pages.length > 1 ? pageFurniture(d.pages, (l) => SCOPE_DATA.test(l)) : undefined;')
+  expect(EDGE).toContain('const furniture = headingRows === pageRows && d.pages.length > 1 ? pageFurniture(d.pages, (l) => SCOPE_DATA.test(l), opensTable(schedulePeriodRx(sc.fee_period || "year", readRules.periodPatterns || {}))) : undefined;  // release 292 section 1')
+})
+
+// COORD-S1 release 292 section 1 and release 293 section 5 (S1-Acceptance 12:34): recurrence never overrides a table boundary. A line that opens another
+// table (a numbered table caption, a period heading) is never furniture; a number that changes from page to page is furniture only where it is proved to
+// be the page number (equal to the page's own number, after the page's last data line). Invented captions; no word added to code.
+test('release 292 §1: two numbered tables, or two period headings, under one heading on every page refuse (heading_not_unique)', () => {
+  for (const cap of [(n) => `Table ${n}`, (n) => `Group ${n} fees per semester`]) {
+    const r = readPages([{ rows: [heading, cap(1), a, ...foot(1)] }, { rows: [heading, cap(2), b, ...foot(2)] }])
+    expect(r.scope.hold, cap(1)).toBe('heading_not_unique')
+    expect(r.proof.ok, cap(1)).toBe(false)
+    expect(r.rows).toEqual([])
+  }
+  const opens = R.opensTable(R.schedulePeriodRx('semester'))
+  for (const line of ['Table 3', 'Group 2 fees per semester', 'Fees per year', 'Annual tuition']) expect(opens(line), line).toBe(true)
+  for (const line of foot(1)) expect(opens(line), line).toBe(false)
+})
+
+test('release 293 §5: "Section n" captions are not page numbers, before or after the heading, and never join two tables', () => {
+  // caption under the heading: the two prints cannot join
+  const under = [{ rows: [heading, 'Section 1', a, ...foot(1)] }, { rows: [heading, 'Section 2', b, ...foot(2)] }]
+  const r = readPages(under)
+  expect(r.scope.hold).toBe('heading_not_unique')
+  expect(r.proof.ok).toBe(false)
+  // caption above the heading: "Section 1" plus the heading is printed once, so only that table is read; the second table's code is never taken
+  const above = [{ rows: ['Section 1', heading, a, ...foot(1)] }, { rows: ['Section 2', heading, b, ...foot(2)] }]
+  const q = readPages(above)
+  expect(q.rows).toEqual([['012345A', 13000]])
+  expect(q.scope.excluded).toContain('067890B')
+  for (const pages of [under, above]) expect(R.pageFurniture(pages, (l) => R.SCOPE_DATA.test(l))('Section 2')).toBe(false)
+})
+
+test('release 293 §5: a footer page number joins only where it equals the page number; a number off by one or printed twice refuses', () => {
+  const ok = readPages([{ page: 1, rows: [heading, a, 'Example Institute of Learning', '1'] }, { page: 2, rows: [heading, b, 'Example Institute of Learning', '2'] }])
+  expect(ok.scope.hold).toBeNull()
+  expect(ok.rows).toEqual([['012345A', 13000], ['067890B', 14000]])
+  expect(ok.proof).toMatchObject({ ok: true, table: heading })
+  const off = readPages([{ page: 1, rows: [heading, a, ...foot(2)] }, { page: 2, rows: [heading, b, 'Example Institute of Learning', 'Provider Code 00000X', 'Example list Page 3 of 2'] }])
+  expect(off.scope.hold).toBe('heading_not_unique')
+  // the next caption printed at the foot of the page before it starts (its number is the next page's): not furniture
+  const next = readPages([{ page: 1, rows: [heading, a, 'Section 2'] }, { page: 2, rows: [heading, b, 'Section 3'] }])
+  expect(next.scope.hold).toBe('heading_not_unique')
+  // digits the same on every page (a provider code) are furniture as before, wherever they sit
+  const fixedDigits = R.pageFurniture([{ rows: ['Provider Code 00000X', heading, a] }, { rows: ['Provider Code 00000X', heading, b] }], (l) => R.SCOPE_DATA.test(l))
+  expect(fixedDigits('Provider Code 00000X')).toBe(true)
+  expect(fnBody(EDGE, 'pageFurniture')).not.toMatch(/\b\d{6}[A-Z]\b|https?:\/\/|domestic|international|cricos|footer"|section|table/i)
+  expect(fnBody(EDGE, 'opensTable')).not.toMatch(/\b\d{6}[A-Z]\b|https?:\/\/|domestic|international|section/i)
 })
 
 // COORD-S1 release 288 section 3 (ii): the apply cites the companion copy the reader checked (id and hash on every verified row), never a fresh lookup
