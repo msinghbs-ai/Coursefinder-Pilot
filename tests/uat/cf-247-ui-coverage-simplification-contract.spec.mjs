@@ -95,3 +95,49 @@ test('browser: Platform Admin opens Settings › Pipeline settings › Field tar
   await expect(fold.locator('[data-wording-form]')).toBeVisible()
   expect(calls).toEqual(expect.arrayContaining(['overview', 'findings', 'wording_list']))
 })
+
+// Guards: COORD-S1 release 324 lane answer (f) (28 Dec 2026 00:24): Field sources keeps a screen while Course description and Entry requirements still read it
+const SOURCES = { can_manage: true, countries: ['AU', 'NZ'], fields: [{ field: 'duration', label: 'Duration', allowed: ['adapter', 'ai_stored'] }, { field: 'description', label: 'Course description', allowed: ['ai_stored', 'scraper'] }],
+  rules: [{ country: 'ALL', field: 'description', sources: ['ai_stored'] }, { country: 'ALL', field: 'duration', sources: ['adapter'] }, { country: 'AU', field: 'entry_requirements', sources: ['ai_stored'] }, { country: 'NZ', field: 'entry_requirements', sources: ['ai_stored'] }] }
+async function openSources(page, meta = SOURCES) {
+  const calls = []
+  await mockAdmin(page, { rank: 6 })
+  await page.route('https://example.supabase.co/rest/v1/rpc/admin_field_coverage', (r) => r.fulfill({ json: { register: [], courses_by_country: [], providers_by_country: [], crosscheck: [], items: [], can_manage: true } }))
+  await page.route('https://example.supabase.co/rest/v1/rpc/admin_enrich_fields', (r) => { const b = r.request().postDataJSON(); calls.push(b); return r.fulfill({ json: meta }) })
+  await page.goto('/#environment')
+  await page.locator('[data-field-targets-checks] > summary').click()
+  const c = page.locator('[data-card="coverage.field-sources"]')
+  await c.locator('.cf-card-toggle').click()
+  await expect(c.locator('[data-source-rule]').first()).toBeVisible()
+  return { c, calls }
+}
+
+test('browser: Field sources shows the two fields still read, changes only Course description, and needs a reason', async ({ page }) => {
+  const { c, calls } = await openSources(page)
+  expect(await c.locator('[data-source-rule]').evaluateAll((e) => e.map((x) => x.dataset.sourceRule))).toEqual(['description|ALL', 'entry_requirements|AU', 'entry_requirements|NZ'])
+  await expect(c.locator('[data-source-rule="entry_requirements|AU"]')).toContainText('Shown only')
+  await expect(c.getByRole('button', { name: 'Change' })).toHaveCount(1)
+  await c.getByRole('button', { name: 'Change' }).click()
+  await c.getByRole('checkbox', { name: 'New read (scraper)' }).check()
+  await c.getByRole('button', { name: 'Use New read (scraper) first' }).click()
+  await expect(c.getByRole('button', { name: 'Save' })).toBeDisabled() // no reason yet
+  await c.getByRole('textbox', { name: 'Reason' }).fill('Read the page again first')
+  await c.getByRole('button', { name: 'Save' }).click()
+  await expect.poll(() => calls.find((x) => x.p_action === 'rule_set')?.p_args).toEqual({ country: 'ALL', field: 'description', sources: ['scraper', 'ai_stored'], reason: 'Read the page again first' })
+  await expect(c.locator('[data-source-edit]')).toHaveCount(0)
+})
+
+test('browser: Field sources is view only below Platform Admin (the server decides)', async ({ page }) => {
+  const { c } = await openSources(page, { ...SOURCES, can_manage: false })
+  await expect(c).toContainText('Only a Platform Admin can change it')
+  await expect(c.getByRole('button', { name: 'Change' })).toHaveCount(0)
+})
+
+test('@responsive Field sources fits a phone without a sideways scroll', async ({ page }) => {
+  const { c } = await openSources(page)
+  expect(await page.evaluate(() => innerWidth)).toBeLessThanOrEqual(480)
+  expect(await c.locator('.cf-table-wrap').evaluate((w) => w.scrollWidth - w.clientWidth)).toBeLessThanOrEqual(1)
+  await c.getByRole('button', { name: 'Change' }).click()
+  await expect(c.locator('[data-source-edit]')).toBeVisible()
+  expect(await c.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1)
+})

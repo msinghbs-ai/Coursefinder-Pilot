@@ -15,6 +15,7 @@ import React,{useEffect,useMemo,useState}from'react'
 import{CheckCircle2,GitCompare,ListChecks,RefreshCw}from'lucide-react'
 import{api,supabase}from'../lib/supabase'
 import Card from'../Card'
+import FieldSources from'../FieldSources' // UI-Untether-Cleanup: which sources Course description and Entry requirements are read from
 import{Button,Empty,Loading}from'./kit.jsx'
 import{fmtNumber,fmtDateTime}from'../lib/format.js'
 import{plainError}from'../lib/errors'
@@ -39,6 +40,7 @@ export default function FieldCoverage({rank=0,country='',provider=null,onError})
     <FieldMatrix data={data} rank={rank} busy={busy} onReload={load} onSaved={setData} onError={onError}/>
     <CrossCheck data={data} scope={scope} rank={rank} onDecided={load} onError={onError}/>
     <DeliveryWording onError={onError}/>
+    <FieldSources/>
   </div>
 }
 
