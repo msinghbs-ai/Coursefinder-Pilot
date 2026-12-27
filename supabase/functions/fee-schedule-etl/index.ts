@@ -13,7 +13,7 @@ import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Fi
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.38";  // CF-247 s2202 FeeSchedule-RegistrationState (COORD-S1 release 257 §2): a dry run that read the address (direct or Firecrawl) stores the exact bytes it read as evidence (the capture path, svc_fee_schedule_capture_v1, once per sha-256; own site and robots.txt checked) and records that evidence id. CF-247 s2201 FeeSchedule-RegistrationState: mode dry_run records its result (svc_fee_schedule_dry_run_record_v1). CF-247 s2173 (COORD-S1 release 163 §2 and §4): a currency sign printed as its own cell is read with the amount beside it (currency-cells.ts); an apply whose bytes equal a readable stored copy of the registered address cites that copy and stores none (svc_fee_schedule_same_copy_v1). CF-247 s2061 Engine-FeeScheduleSplitBlock: a list whose year and international audience are printed once for the document (its title and audience lines) and whose courses are code-opened blocks with one configured fee line each is read through fees.schedule_block_* (split-block.ts). CF-247 s2042 Engine-FieldScopedFingerprint: the digest of the fee-schedule Acceptance Rules (fees.schedule_*, fees.period_patterns) is taken when the rules are read, carried on every verified row and compared by the verified apply, which holds the list if the rules changed since the read and writes the digest on each receipt. CF-247 s2031 Engine-FeeSchedulePreviewOverlay: mode preview_overlay reads the stored copy with request-scoped candidate rules and an optional candidate registration, writes nothing, and returns the rolled-back simulation of the existing proof path. CF-247 s2021 Engine-FeeScheduleFirstYearPeriod: a printed period outside the built-in units (first_year) is read through fees.period_patterns. CF-247 s2020: row provenance checks structural lines only, not other data rows. CF-247 s2017: a data row naming another audience or year holds its codes; the amount header is proved in the proven table only. CF-247 s2013: listed-code schedules read only the proven table block; literal code occurrences; heading windows never span data. CF-247 s2012: contiguous heading block; typed row provenance for scoped registrations. CF-247 s2010: a code-only multi-code cell is one row per code; a code printed elsewhere or a mixed cell is held. CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes CF-247 s2207 FeeSchedule-RepeatedHeading (COORD-S1 release 261 §1): a table heading printed again word for word, with only clean data rows between the prints, carries the same table on (scheduleTableScope, tableBlockProvenance); any other text between them refuses as before; each listed code is counted across the joined blocks. CF-247 s2208 FeeSchedule-AudienceCompanion (COORD-S1 release 261 §2): a list that proves no audience itself may be proved by its registration's one companion copy of the university's own page (svc_fee_schedule_audience_companion_v1), its verbatim line checked against that stored copy (audienceCompanionCheck); the audience only. Release 271 §4: a year or the fee word joined by an underscore ("Fees_2027") is read as printed (the heading, block, scope and companion checks); a file name or an address in a companion line is never audience proof. CF-247 s2207 release 288 section 3 (i): page furniture (a non-data line recurring on every page of the PDF, digits read as one shape) between two prints of one heading is skipped by the join (pageFurniture). CF-247 s2208 release 288 section 3 (ii): every verified row carries the companion copy id and hash this read checked, and the apply cites that copy. CF-247 s2207 release 292 section 1 and release 293 section 5: a line that opens another table (the SCOPE_NEXT shape or a period heading, opensTable) is never page furniture; a number that changes from page to page is furniture only where it equals the page's own number on every page and sits after that page's last data line.
+const VERSION = "fee-schedule-etl-v0.9.38";  // CF-247 s2202 FeeSchedule-RegistrationState (COORD-S1 release 257 §2): a dry run that read the address (direct or Firecrawl) stores the exact bytes it read as evidence (the capture path, svc_fee_schedule_capture_v1, once per sha-256; own site and robots.txt checked) and records that evidence id. CF-247 s2201 FeeSchedule-RegistrationState: mode dry_run records its result (svc_fee_schedule_dry_run_record_v1). CF-247 s2173 (COORD-S1 release 163 §2 and §4): a currency sign printed as its own cell is read with the amount beside it (currency-cells.ts); an apply whose bytes equal a readable stored copy of the registered address cites that copy and stores none (svc_fee_schedule_same_copy_v1). CF-247 s2061 Engine-FeeScheduleSplitBlock: a list whose year and international audience are printed once for the document (its title and audience lines) and whose courses are code-opened blocks with one configured fee line each is read through fees.schedule_block_* (split-block.ts). CF-247 s2042 Engine-FieldScopedFingerprint: the digest of the fee-schedule Acceptance Rules (fees.schedule_*, fees.period_patterns) is taken when the rules are read, carried on every verified row and compared by the verified apply, which holds the list if the rules changed since the read and writes the digest on each receipt. CF-247 s2031 Engine-FeeSchedulePreviewOverlay: mode preview_overlay reads the stored copy with request-scoped candidate rules and an optional candidate registration, writes nothing, and returns the rolled-back simulation of the existing proof path. CF-247 s2021 Engine-FeeScheduleFirstYearPeriod: a printed period outside the built-in units (first_year) is read through fees.period_patterns. CF-247 s2020: row provenance checks structural lines only, not other data rows. CF-247 s2017: a data row naming another audience or year holds its codes; the amount header is proved in the proven table only. CF-247 s2013: listed-code schedules read only the proven table block; literal code occurrences; heading windows never span data. CF-247 s2012: contiguous heading block; typed row provenance for scoped registrations. CF-247 s2010: a code-only multi-code cell is one row per code; a code printed elsewhere or a mixed cell is held. CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes CF-247 s2207 FeeSchedule-RepeatedHeading (COORD-S1 release 261 §1): a table heading printed again word for word, with only clean data rows between the prints, carries the same table on (scheduleTableScope, tableBlockProvenance); any other text between them refuses as before; each listed code is counted across the joined blocks. CF-247 s2208 FeeSchedule-AudienceCompanion (COORD-S1 release 261 §2): a list that proves no audience itself may be proved by its registration's one companion copy of the university's own page (svc_fee_schedule_audience_companion_v1), its verbatim line checked against that stored copy (audienceCompanionCheck); the audience only. Release 271 §4: a year or the fee word joined by an underscore ("Fees_2027") is read as printed (the heading, block, scope and companion checks); a file name or an address in a companion line is never audience proof. CF-247 s2207 release 288 section 3 (i): page furniture (a non-data line recurring on every page of the PDF, digits read as one shape) between two prints of one heading is skipped by the join (pageFurniture). CF-247 s2208 release 288 section 3 (ii): every verified row carries the companion copy id and hash this read checked, and the apply cites that copy. CF-247 s2207 release 292 section 1 and release 293 section 5: a line that opens another table (the SCOPE_NEXT shape or a period heading, opensTable) is never page furniture; a number that changes from page to page is furniture only where it equals the page's own number on every page (printed once a page), and such a page-number line is never joined inside a table's header zone.
 // was v0.9.17 (v7.2 close item 3): a declared amount column header printed on the stored document goes with each row
 // was v0.9.16 (PR-B B1): hosts, English tables, amount cells, range and excluded titles are data, not code
 // v0.9.15 (header): s1801: route order from the reader rule fees.schedule_routes; s1819: Firecrawl runs wherever the order puts it; PR-A A5: fees kept as printed
@@ -357,11 +357,15 @@ function parseRows(rows: string[], rules: ReadRules) {
 // year, period or table, or anything else) refuses the read as before. Answers the later prints (each `width` lines), or null when they cannot join.
 // Release 288 section 3 (i): a page-furniture line of the same document (pageFurniture: it recurs on every page) between two prints is skipped, as long
 // as it names no other audience or year; without furniture (one page, HTML, a stored text copy) the join is exactly as before.
+// Release 293 section 5: a page-number line (furniture.pageNumber) is never taken in a table's header zone, between a print and its first data line.
 export function repeatedHeadingJoin(rows: string[], hits: number[], width: number, isData: (line: string) => boolean, bad: (line: string) => boolean,
-                                    furniture: (line: string) => boolean = () => false): number[] | null {
+                                    furniture: Furniture = () => false): number[] | null {
+  const pageNumber = furniture.pageNumber ?? (() => false);
   for (let k = 0; k + 1 < hits.length; k++) {
     if (hits[k + 1] < hits[k] + width) return null;  // overlapping prints are no repetition
     if (!rows.slice(hits[k] + width, hits[k + 1]).every((line) => (isData(line) || furniture(line)) && !bad(line))) return null;
+    const gap = rows.slice(hits[k] + width, hits[k + 1]), firstData = gap.findIndex(isData);
+    if (gap.slice(0, firstData < 0 ? gap.length : firstData).some(pageNumber)) return null;  // release 293 section 5: the header zone
   }
   return hits.slice(1);
 }
@@ -370,11 +374,13 @@ export function repeatedHeadingJoin(rows: string[], hits: number[], width: numbe
 // recurrence across the document's own pages, never by a word in code. A data row is never furniture, however often it repeats. Fewer than two pages
 // with text: nothing is furniture.
 // Release 292 section 1: a line that opens another table (`opens`: the SCOPE_NEXT shape, a period heading) is never furniture, however often it recurs.
-// Release 293 section 5: a number that changes from page to page makes the line furniture only where it is proved to be the page number: on every
-// page that number equals the page's own number and the line sits after the page's last data line (a footer). Otherwise ("Section 1", "Section 2")
-// the line is not furniture and the join refuses as before. Digits that are the same on every page (a provider code) need no proof.
+// Release 293 section 5: a number that changes from page to page makes the line furniture only where it is proved to be the page number: the line is
+// printed once on every page and on each page that number equals the page's own number. Such a line is answered by `pageNumber` too, and the join
+// never takes it inside a table's header zone (after a print of the heading, before its first data line): a caption numbered like its page
+// ("Section 1" on page 1) is not furniture there. Digits that are the same on every print (a provider code) need no proof.
+export type Furniture = ((line: string) => boolean) & { pageNumber?: (line: string) => boolean };
 export function pageFurniture(pages: { page?: number; rows: string[] }[], isData: (line: string) => boolean,
-                              opens: (line: string) => boolean = () => false): (line: string) => boolean {
+                              opens: (line: string) => boolean = () => false): Furniture {
   const shape = (line: string) => line.trim().replace(/\s+/g, " ").replace(/\d+/g, "#");
   const nums = (line: string) => line.match(/\d+/g) ?? [];
   const candidate = (line: string) => !!line.trim() && !isData(line) && !opens(line);
@@ -382,24 +388,20 @@ export function pageFurniture(pages: { page?: number; rows: string[] }[], isData
   if (printed.length < 2) return () => false;  // fixed: recurrence needs two pages
   const per = printed.map((p) => new Set(p.rows.filter(candidate).map(shape)));
   const every = new Set([...per[0]].filter((x) => per.every((q) => q.has(x))));
-  const proved = new Set<string>();
+  const proved = new Set<string>(), numbered = new Set<string>();
   for (const sh of every) {
     // the lines of this shape on each page; one per page, so a varying number can be compared page with page
-    const each = printed.map((p) => {
-      const lastData = p.rows.reduce((at, r, i) => isData(r) ? i : at, -1);
-      const hits = p.rows.map((r, i) => ({ r, i })).filter((x) => candidate(x.r) && shape(x.r) === sh);
-      return { no: p.no, hits, lastData };
-    });
-    const all = each.flatMap((e) => e.hits.map((h) => nums(h.r).join(" ")));
+    const each = printed.map((p) => ({ no: p.no, hits: p.rows.filter((r) => candidate(r) && shape(r) === sh) }));
+    const all = each.flatMap((e) => e.hits.map((h) => nums(h).join(" ")));
     if (all.every((x) => x === all[0])) { proved.add(sh); continue; }  // no digits, or the same digits on every print: as before
     if (each.some((e) => e.hits.length !== 1)) continue;  // a changing number printed other than once a page: no page-by-page proof
-    const ns = each.map((e) => nums(e.hits[0].r));
+    const ns = each.map((e) => nums(e.hits[0]));
     const fixed = ns[0].map((n, k) => ns.every((m) => m[k] === n));
-    const pageNumber = ns.every((m) => m.length === ns[0].length) &&
-      each.every((e, p) => e.hits[0].i > e.lastData && ns[p].every((n, k) => fixed[k] || Number(n) === e.no));
-    if (pageNumber) proved.add(sh);
+    if (ns.every((m) => m.length === ns[0].length) && each.every((e, p) => ns[p].every((n, k) => fixed[k] || Number(n) === e.no))) { proved.add(sh); numbered.add(sh); }
   }
-  return (line: string) => candidate(line) && proved.has(shape(line));
+  const f: Furniture = (line: string) => candidate(line) && proved.has(shape(line));
+  f.pageNumber = (line: string) => f(line) && numbered.has(shape(line));
+  return f;
 }
 // the furniture lines a join skipped (between two prints, not data), so the block walk skips them as it skips the printed-again heading
 function joinGaps(rows: string[], hits: number[], width: number, isData: (line: string) => boolean): Set<number> {
@@ -411,7 +413,7 @@ function joinGaps(rows: string[], hits: number[], width: number, isData: (line: 
 // in the contiguous block of the one heading that proved the year: the heading is printed exactly once, each row follows it, and no line in between
 // names another audience (fees.schedule_other_audience_patterns) or prints another year. Anything else fails closed.
 export function tableBlockProvenance(rows: string[], yearContext: string | null, rowRaws: string[], feeYear: number, otherAudience: RegExp[] = [],
-                                     furniture: (line: string) => boolean = () => false): { ok: boolean; table: string | null; reason?: string } {
+                                     furniture: Furniture = () => false): { ok: boolean; table: string | null; reason?: string } {
   if (!yearContext) return { ok: false, table: null, reason: "YEAR_CONTEXT_MISSING" };
   const lines = yearContext.split("\n");
   const year = String(feeYear), years = /(?<![0-9A-Za-z])20[0-9]{2}(?![0-9A-Za-z])/g;  // release 271 §4
@@ -424,7 +426,9 @@ export function tableBlockProvenance(rows: string[], yearContext: string | null,
     const hits: number[] = [];
     for (let i = 0; i + w <= rows.length; i++) if (rows.slice(i, i + w).join("\n").trim() === want) hits.push(i);
     if (hits.length > 1) {  // CF-247 s2207: printed again with only clean data rows between is the same table; anything else as before
-      const joined = repeatedHeadingJoin(rows, hits, w, dataRow, badLine, (t) => furniture(t) && !opensTable(null)(t));  // release 288 section 3 (i); 292 section 1: never a table opener
+      const furn: Furniture = (t: string) => furniture(t) && !opensTable(null)(t);  // release 292 section 1: a table opener is never furniture
+      furn.pageNumber = (t: string) => furn(t) && !!furniture.pageNumber?.(t);
+      const joined = repeatedHeadingJoin(rows, hits, w, dataRow, badLine, furn);  // release 288 section 3 (i); 293 section 5
       if (!joined) return { ok: false, table: want, reason: "TABLE_HEADING_NOT_UNIQUE" };
       at = hits[0]; width = w; repeats = joined;
     }
@@ -461,14 +465,15 @@ export function opensTable(period: RegExp | null): (line: string) => boolean {
   return (line: string) => SCOPE_NEXT.test(line) || unit.test(line) || (!!period && period.test(line));
 }
 export function scheduleTableScope(rows: string[], yearContext: string | null, sc: { codes?: string[]; fee_year: number; fee_period?: string },
-                                   otherAudience: RegExp[] = [], period: RegExp | null = null, furniture: (line: string) => boolean = () => false): { hold: string | null; rows: string[]; excluded: string[]; contradicted?: string[]; header?: string[]; table?: string } {
+                                   otherAudience: RegExp[] = [], period: RegExp | null = null, furniture: Furniture = () => false): { hold: string | null; rows: string[]; excluded: string[]; contradicted?: string[]; header?: string[]; table?: string } {
   const fail = (hold: string) => ({ hold, rows: [] as string[], excluded: [] as string[] });
   if (!yearContext || !sc.codes?.length) return fail("scope");
   const lines = yearContext.split("\n"), year = String(sc.fee_year);
   const otherYear = (t: string) => (t.match(/(?<![0-9A-Za-z])20[0-9]{2}(?![0-9A-Za-z])/g) ?? []).some((y) => y !== year);  // release 271 §4
   const bad = (t: string) => otherAudience.some((p) => p.test(t)) || otherYear(t);
   let at = -1, width = 0, repeats: number[] = [], gaps = new Set<number>();
-  const opens = opensTable(period), furn = (t: string) => furniture(t) && !opens(t) && !bad(t);  // release 292 section 1
+  const opens = opensTable(period), furn: Furniture = (t: string) => furniture(t) && !opens(t) && !bad(t);  // release 292 section 1
+  furn.pageNumber = (t: string) => furn(t) && !!furniture.pageNumber?.(t);
   for (let w = Math.min(3, lines.length); w >= 1 && at < 0; w--) {
     const want = lines.slice(lines.length - w).join("\n").trim();
     const hits: number[] = [];

@@ -19,7 +19,8 @@ test('fee-schedule-etl: one join rule, used by both scope functions before they 
   const e = fnBody(EDGE, 'repeatedHeadingJoin')
   expect(e).toContain('if (hits[k + 1] < hits[k] + width) return null;')
   expect(e).toContain('if (!rows.slice(hits[k] + width, hits[k + 1]).every((line) => (isData(line) || furniture(line)) && !bad(line))) return null;')
-  expect(e).toContain('furniture: (line: string) => boolean = () => false')  // release 288 section 3 (i): no furniture, the join as before
+  expect(e).toContain('furniture: Furniture = () => false')  // release 288 section 3 (i): no furniture, the join as before
+  expect(e).toContain('if (gap.slice(0, firstData < 0 ? gap.length : firstData).some(pageNumber)) return null;')  // release 293 section 5: header zone
   expect(e).not.toMatch(/\b\d{6}[A-Z]\b|https?:\/\/|domestic|international/i)
   const st = fnBody(EDGE, 'scheduleTableScope'), tb = fnBody(EDGE, 'tableBlockProvenance')
   expect(st).toMatch(/if \(hits\.length > 1\) \{[^\n]*\n\s+const joined = repeatedHeadingJoin\(rows, hits, w, [^\n]+\n\s+if \(!joined\) return fail\("heading_not_unique"\);/)
@@ -135,23 +136,38 @@ test('release 293 §5: "Section n" captions are not page numbers, before or afte
   const q = readPages(above)
   expect(q.rows).toEqual([['012345A', 13000]])
   expect(q.scope.excluded).toContain('067890B')
-  for (const pages of [under, above]) expect(R.pageFurniture(pages, (l) => R.SCOPE_DATA.test(l))('Section 2')).toBe(false)
+  // 'Section n' on page n looks like a page number, so the join's header zone refuses it (release 293 section 5)
+  expect(R.pageFurniture(under, (l) => R.SCOPE_DATA.test(l)).pageNumber('Section 2')).toBe(true)
 })
 
-test('release 293 §5: a footer page number joins only where it equals the page number; a number off by one or printed twice refuses', () => {
+test('release 293 §5: a page number (footer, or a header above the heading as in a two-page research list) joins only where it equals the page number', () => {
   const ok = readPages([{ page: 1, rows: [heading, a, 'Example Institute of Learning', '1'] }, { page: 2, rows: [heading, b, 'Example Institute of Learning', '2'] }])
   expect(ok.scope.hold).toBeNull()
   expect(ok.rows).toEqual([['012345A', 13000], ['067890B', 14000]])
   expect(ok.proof).toMatchObject({ ok: true, table: heading })
+  // the page-number line printed at the top of each page, above the heading (provider name, provider code, "(ARBN …) … Page n of 2")
+  // (the heading's period is printed in its column header, as research lists print "(per annum)")
+  const top = (n) => ['Example Institute of Learning', 'Provider Code 00000X', `(ARBN 000 000 000) example.edu/list Page ${n} of 2`]
+  const cols = ['Example research international 2027 tuition fees', 'Course name | Course | Tuition fee', 'Code | (per semester)']
+  const head = readPages([{ page: 1, rows: [...top(1), ...cols, a] }, { page: 2, rows: [...top(2), ...cols, b] }])
+  expect(head.scope.hold).toBeNull()
+  expect(head.rows).toEqual([['012345A', 13000], ['067890B', 14000]])
+  expect(head.proof).toMatchObject({ ok: true, table: cols.join('\n') })
+  // a footer number that is not the page's own (off by one) is not furniture
   const off = readPages([{ page: 1, rows: [heading, a, ...foot(2)] }, { page: 2, rows: [heading, b, 'Example Institute of Learning', 'Provider Code 00000X', 'Example list Page 3 of 2'] }])
   expect(off.scope.hold).toBe('heading_not_unique')
   // the next caption printed at the foot of the page before it starts (its number is the next page's): not furniture
   const next = readPages([{ page: 1, rows: [heading, a, 'Section 2'] }, { page: 2, rows: [heading, b, 'Section 3'] }])
   expect(next.scope.hold).toBe('heading_not_unique')
+  // a caption numbered like its page, printed under the heading: a page number in the header zone is never joined
+  const zone = readPages([{ page: 1, rows: [heading, 'Part 1', a] }, { page: 2, rows: [heading, 'Part 2', b] }])
+  expect(zone.scope.hold).toBe('heading_not_unique')
+  expect(zone.proof.ok).toBe(false)
   // digits the same on every page (a provider code) are furniture as before, wherever they sit
   const fixedDigits = R.pageFurniture([{ rows: ['Provider Code 00000X', heading, a] }, { rows: ['Provider Code 00000X', heading, b] }], (l) => R.SCOPE_DATA.test(l))
   expect(fixedDigits('Provider Code 00000X')).toBe(true)
-  expect(fnBody(EDGE, 'pageFurniture')).not.toMatch(/\b\d{6}[A-Z]\b|https?:\/\/|domestic|international|cricos|footer"|section|table/i)
+  expect(fixedDigits.pageNumber('Provider Code 00000X')).toBe(false)
+  expect(fnBody(EDGE, 'pageFurniture')).not.toMatch(/\b\d{6}[A-Z]\b|https?:\/\/|domestic|international|cricos|footer"|section|table|part/i)
   expect(fnBody(EDGE, 'opensTable')).not.toMatch(/\b\d{6}[A-Z]\b|https?:\/\/|domestic|international|section/i)
 })
 
