@@ -1,8 +1,9 @@
 -- CF-247 s2215 AdmitNow-SavingsRefresh: the same-year reason (COORD-S1 release 303 §2, go in release 304 §2; inside the approved name
 -- AdmitNow-SavingsRefresh, s2213). Generic engine; no university, scholarship, course, address, rate, amount or year in this file.
 -- s2213's calculation looked for "a live tuition fee in another basis" with no basis filter, so an award for one year on a course whose only live
--- yearly fee is for another year answered fee_basis_not_yearly ("states this course's fee per annual, not per year"). 1,598 mapped links on 1,443
--- courses (20 awards) were in that shape when this was written, so their next refresh would have given the wrong reason. Now:
+-- yearly fee is for another year answered fee_basis_not_yearly ("states this course's fee per annual, not per year"). When this was written no
+-- saving gave that wrong reason: 1,598 mapped links have a year-stated award and only another year's live yearly fee, but none of those awards is a
+-- structured percentage off tuition, so none reaches the fee step. The first that does now gets the right reason:
 --   * a live yearly fee of another year: fee_not_found, reason code yearly_fee_not_same_year, both years named, no saving and no estimate
 --     (the course had a yearly fee, so Decision 247's estimate does not apply);
 --   * only a basis outside the yearly family (session, semester, first year, whole course) counts as another basis: fee_basis_not_yearly as before;

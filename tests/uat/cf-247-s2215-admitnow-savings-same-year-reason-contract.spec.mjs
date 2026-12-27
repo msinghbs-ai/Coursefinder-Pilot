@@ -55,6 +55,6 @@ test('everything else in the body is s2213\'s: the lines outside the s2215 block
 test('rolled-back database test: release 303 §2 cases, rolled back', () => {
   for (const k of ['s2215 (A)', 's2215 (B)', 's2215 (C)', 's2215 (D)', 's2215 (E)', 'CF-DBTEST-PASSED s2215']) expect(dbt).toContain(k)
   expect(dbt).toContain("fc.metadata->>'reason_code' <> 'yearly_fee_not_same_year'")
-  expect(dbt).toContain('f.fee_year < s.academic_year')
+  expect(dbt).toContain('y_a := fy_a + 1;')
   expect(dbt).not.toMatch(/create\s+temp/i)
 })
