@@ -1704,6 +1704,22 @@
       "module": "UniAdmit/UniGovern",
       "reason": "on-demand tool (keep list, release 244; was CORE/module)",
       "evidence": "CUTOVER-READINESS.md addendum 15:45 and COORD-S1 release 244 §1 (iii) (S1-Acceptance 15:22 conditions); live pg_proc 26 Dec 2026 (signature exact); class in inventory run 51897635140 shown in the reason"
+    },
+    {
+      "kind": "function",
+      "object": "security.mapping_requalify_reads_v1(integer)",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "on-demand route that brings a qualified mapping version's sampled reads back onto the confirmed reader build; D74-ConfirmSubmitsRequalifyReads is built on it",
+      "evidence": "registered active (COORD-20261208-441, s1820); used by COORD-S1 on 26 Dec to bring reads back; COORD-S1 release 258 §1 (b) (S1-Acceptance 26 Dec 20:55)"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.mapping_requalify_reads",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "the submissions of security.mapping_requalify_reads_v1 (one row a version, build and route)",
+      "evidence": "registered active (COORD-20261208-441, s1820); COORD-S1 release 258 §1 (b)"
     }
   ]
 }

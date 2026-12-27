@@ -3,13 +3,22 @@
 --   The switch is one fenced, compare-and-set activation of a manifest built from the reviewed inventory (scripts/untether/cutover-manifest.mjs):
 --   it switches off the non-core scheduled jobs the manifest names (each must still be in the state the manifest expects), and marks the RETIRE
 --   and CONFIG-SOURCE objects it names `retiring` in pipeline.component_register (replaced_by, retire_after = hygiene.retire_after_days). Every
---   prior state is recorded first, in pipeline.untether_cutovers. Only one switch can be live at a time.
+--   prior state is recorded first, in pipeline.untether_cutovers. One switch runs at a time; steps stack (321 §5).
 --   The rollback returns every job and register row to its recorded prior state, but only where the current state is still what the switch
---   set (compare-and-set), so a later change made by someone else is never overwritten; a mismatch stops the rollback and changes nothing.
+--   set (compare-and-set), so a later change made by someone else is never overwritten; a mismatch is skipped and listed (258 §1 (a)).
 --   The rollback also lists every write receipt (pipeline.admin_control_events) between the switch and the rollback, for a person to check
 --   each against its page or reverse it through its governed route (release 244 §4); it reverses no value itself.
 --   Nothing is dropped: drops come after the 14-day window, by paste file, after a per-object usage check (phase 6).
---   This migration switches nothing on by itself: it only creates the routes. The switch is called once, by S1-Build, at the cutover.
+--   This migration switches nothing on by itself: it only creates the routes. The switch is called by S1-Build, once per cutover step.
+--   Step 2 and later (COORD-S1 releases 320 §2, 321 §2 and §5; 258 §1 (a)):
+--   * The read pointer (pipeline.untether_read_pointers): which reader answers one (operation, subject) pair: 'old' (today's reader) or 'core'
+--     (the reader container's operation). A pair with no row, or whose stored copy is not the copy the pointer was proved on, is 'old'
+--     (security.untether_read_route_v1). Rows are written only by the switch from its manifest (`pointers`), never by this migration: the table
+--     starts empty, so every pair is 'old'. No operation, university, list or count is named here.
+--   * Steps stack: a later switch stands on the earlier ones still live (one switch runs at a time, under the table lock; the same manifest twice
+--     is refused). Each rollback undoes its own step only, latest first.
+--   * The rollback cannot be refused by register or job rows: restoring the read pointers is its own first step and depends on no other row; a
+--     job or register row changed since the switch is then skipped and listed in the rollback receipt, never raised.
 -- Replaces: nothing
 -- Retires: nothing
 -- Consumer API: untouched (G3). The switch refuses any object in pipeline.consumer_api_baseline.
@@ -31,17 +40,49 @@ comment on table pipeline.untether_cutovers is 'CF-247 s2197 Untether-Cutover (U
 alter table pipeline.untether_cutovers enable row level security;
 revoke all on table pipeline.untether_cutovers from public, anon, authenticated;
 revoke all on sequence pipeline.untether_cutovers_id_seq from public, anon, authenticated;
+alter table pipeline.untether_cutovers add column if not exists stands_on bigint references pipeline.untether_cutovers(id);
+
+create table if not exists pipeline.untether_read_pointers (
+  operation      text not null,
+  subject_kind   text not null,
+  subject_key    text not null,
+  route          text not null default 'old' check (route in ('old', 'core')),
+  copy_digest    text,
+  proof          jsonb not null default '{}'::jsonb,
+  set_by_cutover bigint references pipeline.untether_cutovers(id),
+  updated_at     timestamptz not null default now(),
+  primary key (operation, subject_kind, subject_key),
+  check (route = 'old' or copy_digest ~ '^[0-9a-f]{64}$')
+);
+comment on table pipeline.untether_read_pointers is 'CF-247 s2197 Untether-Cutover step 2 (COORD-S1 releases 320 §2 (a), 321 §2): the dispatch pointer. One row a (reader operation, subject kind, subject key) pair: route old (today''s reader) or core (the reader container operation), with the SHA-256 of the stored copy the pair was proved on. A pair with no row, or read from another copy, is old (security.untether_read_route_v1). Written only by security.untether_cutover_switch_v1 from its manifest and restored first by security.untether_cutover_rollback_v1; no name is written in code.';
+alter table pipeline.untether_read_pointers enable row level security;
+revoke all on table pipeline.untether_read_pointers from public, anon, authenticated;
+
+create or replace function security.untether_read_route_v1(p_operation text, p_subject_kind text, p_subject_key text, p_copy_digest text)
+returns text language sql stable security definer set search_path to ''
+as $function$
+  -- 'core' only for a pair switched to core and read from the very copy it was proved on (release 321 §2: a new copy falls back to old)
+  select coalesce((select 'core' from pipeline.untether_read_pointers p
+                    where p.operation = p_operation and p.subject_kind = p_subject_kind and p.subject_key = p_subject_key
+                      and p.route = 'core' and p.copy_digest is not distinct from lower(p_copy_digest) and p_copy_digest is not null), 'old');
+$function$;
+revoke all on function security.untether_read_route_v1(text, text, text, text) from public, anon, authenticated;
+grant execute on function security.untether_read_route_v1(text, text, text, text) to service_role;
+comment on function security.untether_read_route_v1(text, text, text, text) is 'CF-247 s2197 Untether-Cutover step 2 (COORD-S1 release 321 §2): the dispatcher''s route for one pair: core only when the pointer says core and the stored copy digest is the one it was proved on; otherwise old (today''s reader).';
 
 -- ---- the switch -------------------------------------------------------------------------------------------------------------------------
 -- p_manifest: { "inventory_run": text, "code_caller_rule": "code-caller-v2", "jobs_off": [{"name": text, "expect_active": bool}],
---               "retiring": [{"kind": text, "name": text, "replaced_by": text}] }
+--               "retiring": [{"kind": text, "name": text, "replaced_by": text}],
+--               "pointers": [{"operation": text, "subject_kind": text, "subject_key": text, "route": "old"|"core", "copy_digest": text, "proof": {}}] }
+--   pointers is optional (empty: no pointer changes). Each pointer row is compare-and-set against no row or its current state.
 create or replace function security.untether_cutover_switch_v1(p_manifest jsonb, p_reason text, p_by text)
 returns jsonb language plpgsql volatile security definer set search_path to ''
 as $function$
 declare
   v_id bigint; v_md5 text; v_days int; v_job record; v_item jsonb; v_row pipeline.component_register%rowtype; v_found boolean;
   v_prior_jobs jsonb := '[]'::jsonb; v_prior_reg jsonb := '[]'::jsonb; v_cron_before int; v_cron_after int;
-  v_off int := 0; v_marked int := 0; v_already int := 0; v_tag text;
+  v_off int := 0; v_marked int := 0; v_already int := 0; v_tag text; v_on bigint; v_ptr pipeline.untether_read_pointers%rowtype;
+  v_prior_ptr jsonb := '[]'::jsonb; v_ptrs int := 0;
 begin
   if coalesce(btrim(p_reason), '') = '' or coalesce(btrim(p_by), '') = '' then raise exception 'INVALID_INPUT: reason and actor are required'; end if;
   if jsonb_typeof(p_manifest -> 'jobs_off') is distinct from 'array' or jsonb_typeof(p_manifest -> 'retiring') is distinct from 'array' then
@@ -53,11 +94,16 @@ begin
   if p_manifest ->> 'code_caller_rule' is distinct from 'code-caller-v2' then
     raise exception 'INVALID_INPUT: the manifest was not generated with the code-caller rule (code-caller-v2); regenerate it';
   end if;
-  -- the fence: one live switch at a time (serialised by the lock, refused while another switch is not rolled back)
-  lock table pipeline.untether_cutovers in exclusive mode;
-  if exists (select 1 from pipeline.untether_cutovers where direction = 'switch' and rolled_back_at is null) then
-    raise exception 'UNTETHER_CUTOVER_FENCE: a switch is already live; roll it back first';
+  if p_manifest ? 'pointers' and jsonb_typeof(p_manifest -> 'pointers') is distinct from 'array' then
+    raise exception 'INVALID_INPUT: pointers must be an array';
   end if;
+  -- the fence (COORD-S1 release 321 §5): one switch runs at a time (the lock); a later step stands on the earlier steps still live; the same
+  -- manifest is never switched twice while live
+  lock table pipeline.untether_cutovers in exclusive mode;
+  if exists (select 1 from pipeline.untether_cutovers where direction = 'switch' and rolled_back_at is null and manifest_md5 = md5(p_manifest::text)) then
+    raise exception 'UNTETHER_CUTOVER_FENCE: this step is already live; roll it back first';
+  end if;
+  select max(id) into v_on from pipeline.untether_cutovers where direction = 'switch' and rolled_back_at is null;
   -- G3: no consumer API object is ever marked
   if exists (select 1 from jsonb_array_elements(p_manifest -> 'retiring') e join pipeline.consumer_api_baseline b
              on b.kind = e ->> 'kind' and (b.name = e ->> 'name' or split_part(b.name, '(', 1) = e ->> 'name')) then
@@ -66,9 +112,29 @@ begin
   v_md5 := md5(p_manifest::text);
   v_days := security.pipeline_num_v1('hygiene.retire_after_days', 14)::int;
   select count(*) into v_cron_before from cron.job where active;
-  insert into pipeline.untether_cutovers (direction, manifest_md5, inventory_run, reason, by_actor)
-  values ('switch', v_md5, p_manifest ->> 'inventory_run', p_reason, p_by) returning id into v_id;
+  insert into pipeline.untether_cutovers (direction, manifest_md5, inventory_run, reason, by_actor, stands_on)
+  values ('switch', v_md5, p_manifest ->> 'inventory_run', p_reason, p_by, v_on) returning id into v_id;
   v_tag := format('[untether-cutover %s]', v_id);
+
+  -- read pointers (release 321 §2): compare-and-set against the current row (or none), prior recorded, then set
+  for v_item in select * from jsonb_array_elements(coalesce(p_manifest -> 'pointers', '[]'::jsonb)) loop
+    if coalesce(v_item ->> 'operation', '') = '' or coalesce(v_item ->> 'subject_kind', '') = '' or coalesce(v_item ->> 'subject_key', '') = ''
+       or coalesce(v_item ->> 'route', '') not in ('old', 'core') or (v_item ->> 'route' = 'core' and coalesce(v_item ->> 'copy_digest', '') !~ '^[0-9a-f]{64}$') then
+      raise exception 'INVALID_INPUT: every pointer needs operation, subject_kind, subject_key, a route old or core, and for core the copy digest';
+    end if;
+    select * into v_ptr from pipeline.untether_read_pointers
+     where operation = v_item ->> 'operation' and subject_kind = v_item ->> 'subject_kind' and subject_key = v_item ->> 'subject_key' for update;
+    v_found := found;
+    v_prior_ptr := v_prior_ptr || jsonb_build_object('operation', v_item ->> 'operation', 'subject_kind', v_item ->> 'subject_kind',
+      'subject_key', v_item ->> 'subject_key', 'row', case when v_found then jsonb_build_object('route', v_ptr.route, 'copy_digest', v_ptr.copy_digest,
+      'proof', v_ptr.proof, 'set_by_cutover', v_ptr.set_by_cutover) end);
+    insert into pipeline.untether_read_pointers as p (operation, subject_kind, subject_key, route, copy_digest, proof, set_by_cutover, updated_at)
+    values (v_item ->> 'operation', v_item ->> 'subject_kind', v_item ->> 'subject_key', v_item ->> 'route', nullif(v_item ->> 'copy_digest', ''),
+            coalesce(v_item -> 'proof', '{}'::jsonb), v_id, now())
+    on conflict (operation, subject_kind, subject_key) do update set route = excluded.route, copy_digest = excluded.copy_digest,
+      proof = excluded.proof, set_by_cutover = excluded.set_by_cutover, updated_at = now();
+    v_ptrs := v_ptrs + 1;
+  end loop;
 
   -- scheduled jobs: compare-and-set against the state the manifest expects, then off
   for v_item in select * from jsonb_array_elements(p_manifest -> 'jobs_off') loop
@@ -101,8 +167,8 @@ begin
 
   select count(*) into v_cron_after from cron.job where active;
   if v_cron_after > v_cron_before then raise exception 'UNTETHER_CUTOVER: active cron rose (% -> %)', v_cron_before, v_cron_after; end if;
-  update pipeline.untether_cutovers set prior = jsonb_build_object('jobs', v_prior_jobs, 'register', v_prior_reg),
-    counts = jsonb_build_object('jobs_named', jsonb_array_length(p_manifest -> 'jobs_off'), 'jobs_switched_off', v_off,
+  update pipeline.untether_cutovers set prior = jsonb_build_object('pointers', v_prior_ptr, 'jobs', v_prior_jobs, 'register', v_prior_reg),
+    counts = jsonb_build_object('stands_on', v_on, 'pointers_set', v_ptrs, 'jobs_named', jsonb_array_length(p_manifest -> 'jobs_off'), 'jobs_switched_off', v_off,
       'retiring_named', jsonb_array_length(p_manifest -> 'retiring'), 'register_marked', v_marked, 'register_already_retiring', v_already,
       'cron_active_before', v_cron_before, 'cron_active_after', v_cron_after, 'retire_after_days', v_days)
   where id = v_id;
@@ -118,26 +184,53 @@ returns jsonb language plpgsql volatile security definer set search_path to ''
 as $function$
 declare
   v_run pipeline.untether_cutovers%rowtype; v_item jsonb; v_job record; v_row pipeline.component_register%rowtype; v_tag text;
-  v_jobs int := 0; v_restored int := 0; v_unregistered int := 0; v_id bigint; v_receipts jsonb;
+  v_jobs int := 0; v_restored int := 0; v_unregistered int := 0; v_ptrs int := 0; v_id bigint; v_receipts jsonb; v_skipped jsonb := '[]'::jsonb;
 begin
   if coalesce(btrim(p_reason), '') = '' or coalesce(btrim(p_by), '') = '' then raise exception 'INVALID_INPUT: reason and actor are required'; end if;
   lock table pipeline.untether_cutovers in exclusive mode;
   select * into v_run from pipeline.untether_cutovers where id = p_cutover and direction = 'switch';
   if not found then raise exception 'INVALID_INPUT: no switch %', p_cutover; end if;
   if v_run.rolled_back_at is not null then raise exception 'UNTETHER_CUTOVER_FENCE: switch % is already rolled back', p_cutover; end if;
+  -- release 321 §5: each rollback undoes its own step only, latest first
+  if exists (select 1 from pipeline.untether_cutovers where direction = 'switch' and rolled_back_at is null and id > p_cutover) then
+    raise exception 'UNTETHER_CUTOVER_FENCE: a later step stands on switch %; roll the latest back first', p_cutover;
+  end if;
   v_tag := format('[untether-cutover %s]', p_cutover);
 
-  for v_item in select * from jsonb_array_elements(v_run.prior -> 'jobs') loop
+  -- step 1 (release 258 §1 (a)): the read pointers go back to their prior state first, whatever any job or register row says
+  for v_item in select * from jsonb_array_elements(coalesce(v_run.prior -> 'pointers', '[]'::jsonb)) loop
+    if v_item -> 'row' is null or jsonb_typeof(v_item -> 'row') = 'null' then
+      -- the switch wrote the first row of this pair: back to old, the route of a pair with no row
+      update pipeline.untether_read_pointers set route = 'old', copy_digest = null, proof = jsonb_build_object('rolled_back_from', p_cutover),
+        set_by_cutover = null, updated_at = now()
+       where operation = v_item ->> 'operation' and subject_kind = v_item ->> 'subject_kind' and subject_key = v_item ->> 'subject_key';
+    else
+      update pipeline.untether_read_pointers set route = v_item -> 'row' ->> 'route', copy_digest = v_item -> 'row' ->> 'copy_digest',
+        proof = coalesce(v_item -> 'row' -> 'proof', '{}'::jsonb), set_by_cutover = (v_item -> 'row' ->> 'set_by_cutover')::bigint, updated_at = now()
+       where operation = v_item ->> 'operation' and subject_kind = v_item ->> 'subject_kind' and subject_key = v_item ->> 'subject_key';
+    end if;
+    v_ptrs := v_ptrs + 1;
+  end loop;
+
+  -- step 2: scheduled jobs back on where the switch turned them off; one changed since the switch is skipped and listed
+  for v_item in select * from jsonb_array_elements(coalesce(v_run.prior -> 'jobs', '[]'::jsonb)) loop
     select jobid, active into v_job from cron.job where jobid = (v_item ->> 'jobid')::bigint;
-    if not found then raise exception 'UNTETHER_CUTOVER_CAS: job % no longer exists', v_item ->> 'name'; end if;
-    if (v_item ->> 'active')::boolean and v_job.active then raise exception 'UNTETHER_CUTOVER_CAS: job % was switched on since the switch', v_item ->> 'name'; end if;
+    if not found then
+      v_skipped := v_skipped || jsonb_build_object('kind', 'job', 'name', v_item ->> 'name', 'why', 'no longer exists'); continue;
+    end if;
+    if (v_item ->> 'active')::boolean and v_job.active then
+      v_skipped := v_skipped || jsonb_build_object('kind', 'job', 'name', v_item ->> 'name', 'why', 'switched on since the switch'); continue;
+    end if;
     if (v_item ->> 'active')::boolean then perform cron.alter_job(v_job.jobid, active := true); v_jobs := v_jobs + 1; end if;
   end loop;
 
-  for v_item in select * from jsonb_array_elements(v_run.prior -> 'register') loop
+  -- step 3: register rows back where they are still as the switch left them; one changed since is skipped and listed, never raised
+  for v_item in select * from jsonb_array_elements(coalesce(v_run.prior -> 'register', '[]'::jsonb)) loop
     select * into v_row from pipeline.component_register where kind = v_item ->> 'kind' and name = v_item ->> 'name';
     if not found or v_row.status <> 'retiring' or position(v_tag in coalesce(v_row.note, '')) = 0 then
-      raise exception 'UNTETHER_CUTOVER_CAS: register row % % changed since the switch', v_item ->> 'kind', v_item ->> 'name';
+      v_skipped := v_skipped || jsonb_build_object('kind', v_item ->> 'kind', 'name', v_item ->> 'name', 'why', 'register row changed since the switch',
+        'now', case when found then jsonb_build_object('status', v_row.status, 'note', v_row.note) end);
+      continue;
     end if;
     if v_item -> 'row' is null or jsonb_typeof(v_item -> 'row') = 'null' then
       -- the switch registered it; the rollback returns the register to having no row for it
@@ -157,12 +250,13 @@ begin
     into v_receipts from pipeline.admin_control_events e where e.created_at >= v_run.at;
   update pipeline.untether_cutovers set rolled_back_at = now() where id = p_cutover;
   insert into pipeline.untether_cutovers (direction, of_cutover, manifest_md5, inventory_run, reason, by_actor, prior, counts)
-  values ('rollback', p_cutover, v_run.manifest_md5, v_run.inventory_run, p_reason, p_by, jsonb_build_object('receipts_since_switch', v_receipts),
-          jsonb_build_object('jobs_switched_on', v_jobs, 'register_restored', v_restored, 'register_unregistered', v_unregistered,
-                             'receipts_since_switch', jsonb_array_length(v_receipts)))
+  values ('rollback', p_cutover, v_run.manifest_md5, v_run.inventory_run, p_reason, p_by,
+          jsonb_build_object('receipts_since_switch', v_receipts, 'skipped', v_skipped),
+          jsonb_build_object('pointers_restored', v_ptrs, 'jobs_switched_on', v_jobs, 'register_restored', v_restored, 'register_unregistered', v_unregistered,
+                             'skipped', jsonb_array_length(v_skipped), 'receipts_since_switch', jsonb_array_length(v_receipts)))
   returning id into v_id;
-  return jsonb_build_object('rollback', v_id, 'of_cutover', p_cutover, 'jobs_switched_on', v_jobs, 'register_restored', v_restored,
-                            'register_unregistered', v_unregistered, 'receipts_since_switch', jsonb_array_length(v_receipts));
+  return jsonb_build_object('rollback', v_id, 'of_cutover', p_cutover, 'pointers_restored', v_ptrs, 'jobs_switched_on', v_jobs, 'register_restored', v_restored,
+                            'register_unregistered', v_unregistered, 'skipped', v_skipped, 'receipts_since_switch', jsonb_array_length(v_receipts));
 end
 $function$;
 revoke all on function security.untether_cutover_rollback_v1(bigint, text, text) from public, anon, authenticated;
@@ -174,6 +268,9 @@ returns jsonb language sql stable security definer set search_path to ''
 as $function$
   select jsonb_build_object(
     'live_switch', (select id from pipeline.untether_cutovers where direction = 'switch' and rolled_back_at is null order by id desc limit 1),
+    'live_switches', (select coalesce(jsonb_agg(id order by id), '[]'::jsonb) from pipeline.untether_cutovers where direction = 'switch' and rolled_back_at is null),
+    'pointers', (select jsonb_object_agg(route, n) from (select route, count(*) n from pipeline.untether_read_pointers group by route) s),
+    'pointers_md5', (select md5(coalesce(string_agg(concat_ws('|', operation, subject_kind, subject_key, route, copy_digest), E'\n' order by operation, subject_kind, subject_key), '')) from pipeline.untether_read_pointers where route = 'core'),
     'cron_active', (select count(*) from cron.job where active),
     'register', (select jsonb_object_agg(status, n) from (select status, count(*) n from pipeline.component_register group by status) s),
     'register_md5', (select md5(string_agg(concat_ws('|', kind, name, status, replaced_by, retire_after, note), E'\n' order by kind, name)) from pipeline.component_register),
