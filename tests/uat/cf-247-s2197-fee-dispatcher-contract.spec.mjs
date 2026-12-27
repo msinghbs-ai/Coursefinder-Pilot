@@ -21,6 +21,11 @@ test('the dispatcher reads exactly the operation\'s rule keys and builds its per
   const M = await load(DIR + 'ops-dispatch.ts'), F = await load('cloudflare/reader-burst/container/ops/op-fee-schedule-block.ts')
   const R = await load('cloudflare/reader-burst/container/ops/op-request.ts')
   expect(M.FEE_OP_KEYS).toEqual(F.KEYS.map((k) => k.key))
+  // COORD-S1 release 330 §1 (ii): the rolled-back route test checks the same 23 names against pipeline.reader_rule_keys
+  const sql = fs.readFileSync('supabase/tests/s2197_untether_cutover_route_entry.sql', 'utf8')
+  const listed = [...sql.split('fee_op_keys text[] := array[')[1].split('];')[0].matchAll(/'([a-z_]+\.[a-z_]+)'/g)].map((m) => m[1])
+  expect(listed).toEqual(M.FEE_OP_KEYS)
+  expect(sql).toMatch(/from pipeline\.reader_rule_keys rk where rk\.field = split_part\(n, '\.', 1\) and rk\.rule_key = substr\(n, position\('\.' in n\) \+ 1\)/)
   expect(M.FEE_OP).toBe(F.OP)
   expect(M.FEE_OP_VERSION).toBe(F.OP_VERSION)
   const sc = M.opSchedule({ fee_year: 2027, fee_period: 'semester', codes: ['X'], amountHeader: 'Fee', header: 'Code', bareAmounts: true, url: 'u' })

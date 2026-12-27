@@ -1,9 +1,9 @@
-// Guards: UNTETHER-01 phase 7 literal guard in baseline mode compares finding identities, not counts (COORD-S1 release 246 §1; release 244 §2 (i); SS-Programme-Control P0 HOLD 26 Dec 2026 16:16). Whole word list and whole new RegExp( argument; seven-digit CRICOS codes (COORD-S1 release 250 §1 (a) and (b)).
+// Guards: UNTETHER-01 phase 7 literal guard in baseline mode compares finding identities, not counts (COORD-S1 release 246 §1; release 244 §2 (i); SS-Programme-Control P0 HOLD 26 Dec 2026 16:16). Whole word list and whole new RegExp( argument; seven-digit CRICOS codes (COORD-S1 release 250 §1 (a) and (b)). A finding joins the baseline only as a complete reviewed entry (COORD-S1 releases 329 §1 and 330 §1 (i)).
 // Fixtures on invented files only (no repository read, no database, no live call). Each literal finding has an opaque identity, a digest of
 // file, kind and normalised literal; the runtime guard (literalsAgainst) and baseline-check (baselineOnlyFalls) both fail on any identity
 // the baseline does not hold, whatever the counts do, and a kind's count may still only fall. Three negative fixtures and one control.
 import { test, expect } from '@playwright/test'
-import { literalFindingsFromTexts, literalsAgainst, baselineOnlyFalls, recordBaseline, literalIdentity } from '../../scripts/untether-guards.mjs'
+import { literalFindingsFromTexts, literalsAgainst, baselineOnlyFalls, recordBaseline, literalIdentity, reviewedAdditions } from '../../scripts/untether-guards.mjs'
 
 const FILE = 'supabase/functions/invented-fixture/index.ts'
 const EMPTY_SCOPE = { scope: 'repository', judged: 0, outside: 0, byKindClass: {}, objects: [] }
@@ -100,4 +100,56 @@ test('a seven-digit CRICOS code is a course code, and a new one is a new finding
   expect(r.runtime.some((x) => / new finding [0-9a-f]{20}$/.test(x))).toBe(true)
   // six digits alone, or eight, are not a course code
   expect(findings(`const a = "000001"; const b = "00000001"`)).toEqual(expect.objectContaining({ total: 0 }))
+})
+
+// COORD-S1 releases 329 §1 and 330 §1 (i): a finding joins the baseline only as a reviewed entry that names its file, kind, identity, reason
+// and approval. Invented values only.
+const reviewedBaseline = (base, afterText, entries) => {
+  const next = baselineOf(afterText)
+  return { ...next, literals: { ...next.literals, reviewed: entries } }
+}
+const ADDED = `${LISTS}\nconst extra = ['one', 'two', 'three']`
+const addedId = () => findings(ADDED).areas.edge_functions.files[0].ids.find((id) => !findings(LISTS).areas.edge_functions.files[0].ids.includes(id))
+const entry = (over = {}) => ({ file: FILE, kind: 'word_list', id: addedId(), reason: 'invented reason', approved: 'invented approval', ...over })
+
+test('a complete reviewed entry lets exactly that one finding join the baseline', () => {
+  const base = baselineOf(LISTS)
+  const next = reviewedBaseline(base, ADDED, [entry()])
+  expect(baselineOnlyFalls(base, next)).toEqual([])
+  expect(literalsAgainst(findings(ADDED), next).failures).toEqual([])
+  // without the entry the same baseline is a rise
+  const { reviewed, ...plain } = next.literals
+  expect(baselineOnlyFalls(base, { ...next, literals: plain }).some((x) => /added finding/.test(x))).toBe(true)
+})
+
+for (const k of ['file', 'kind', 'id', 'reason', 'approved']) {
+  test(`a reviewed entry without ${k} fails baseline-check`, () => {
+    const base = baselineOf(LISTS)
+    const r = baselineOnlyFalls(base, reviewedBaseline(base, ADDED, [entry({ [k]: '' })]))
+    expect(r.length).toBeGreaterThan(0)
+  })
+}
+
+test('one reviewed entry does not admit a second new finding in the same file and kind', () => {
+  const base = baselineOf(LISTS)
+  const two = `${ADDED}\nconst more = ['four', 'five', 'six']`
+  const r = baselineOnlyFalls(base, reviewedBaseline(base, two, [entry()]))
+  expect(r.filter((x) => /^literals: added finding [0-9a-f]{20}$/.test(x))).toHaveLength(1)
+  expect(r.some((x) => /word_list rose 1 -> 3$/.test(x))).toBe(true)
+})
+
+test('a reviewed entry must name a finding the baseline holds for that file and kind', () => {
+  const base = baselineOf(LISTS)
+  const next = reviewedBaseline(base, ADDED, [entry()])
+  expect(reviewedAdditions(base, { ...next, literals: { ...next.literals, reviewed: [entry({ id: '0'.repeat(20) })] } }).invalid).toHaveLength(1)
+  expect(reviewedAdditions(base, { ...next, literals: { ...next.literals, reviewed: [entry({ kind: 'host' })] } }).invalid).toHaveLength(1)
+  // an entry the base already holds adds nothing new
+  expect(reviewedAdditions(next, next).added).toEqual([])
+})
+
+test('a re-recorded baseline keeps a reviewed entry while its finding is there, and drops it when the finding is gone', () => {
+  const kept = recordBaseline({ repository: EMPTY_SCOPE, literals: findings(ADDED), reviewed: [entry()] })
+  expect(kept.literals.reviewed).toEqual([entry()])
+  const gone = recordBaseline({ repository: EMPTY_SCOPE, literals: findings(LISTS), reviewed: [entry()] })
+  expect(gone.literals.reviewed).toBeUndefined()
 })

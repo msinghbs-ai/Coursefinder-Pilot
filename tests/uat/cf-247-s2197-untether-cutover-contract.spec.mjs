@@ -135,16 +135,18 @@ test('release 324 §2 (a) to (d) and 327 §6 (a): a pair named twice is refused 
   const cas = sw.indexOf('UNTETHER_CUTOVER_CAS: pointer'); expect(cas).toBeGreaterThan(-1); expect(cas).toBeLessThan(ins)
   expect(sw.indexOf('UNTETHER_CUTOVER_CAS: job % is not in the state the manifest expects; nothing was written')).toBeLessThan(ins)
   expect(sw).not.toMatch(/coalesce\(\(v_item ->> 'expect_active'\)::boolean, v_job\.active\)/)
-  // (d) release 327 §6 (b): the switch records each register row as it left it; the rollback restores only a row still exactly that, else skips and lists it
-  expect(sw).toContain("returning jsonb_build_object('status', r.status, 'replaced_by', r.replaced_by, 'retire_after', r.retire_after, 'note', r.note) into v_after;")
+  // (d) release 327 §6 (b) and release 330 §2: the switch records each register row as it left it, the whole row; the rollback restores or
+  // deletes only a row still exactly that (every column), else skips and lists it
+  expect(sw).toContain("returning to_jsonb(r) into v_after;")
   expect(sw).toContain("'after', v_after);")
-  expect(rb).toContain("jsonb_build_object('status', v_row.status, 'replaced_by', v_row.replaced_by, 'retire_after', v_row.retire_after, 'note', v_row.note)\n          is distinct from v_item -> 'after' then")
+  expect(rb).toContain("or to_jsonb(v_row) is distinct from v_item -> 'after' then")
+  expect(rb).not.toMatch(/jsonb_build_object\('status', v_row\.status, 'replaced_by', v_row\.replaced_by, 'retire_after', v_row\.retire_after, 'note', v_row\.note\)\s+is distinct from v_item -> 'after'/)
   expect(rb).not.toMatch(/position\(v_tag in/)
   // release 327 §6 (a): the default public execute right is taken from carry_forward_module_decision_v1 (rights only)
   expect(sql).toContain('revoke all on function security.carry_forward_module_decision_v1(text[], integer, integer, jsonb) from public, anon, authenticated;')
   expect(sql).not.toMatch(/create\s+or\s+replace\s+function\s+security\.carry_forward_module_decision_v1/i)
   // each fix has its own rolled-back test
-  for (const [f, marks] of [['s2197_untether_cutover_fix_d_register.sql', ['(E1)', '(E2)', "'register row changed since the switch'", 'CF-DBTEST-PASSED s2197 fix (d)']],
+  for (const [f, marks] of [['s2197_untether_cutover_fix_d_register.sql', ['(E1)', '(E2)', "'register row changed since the switch'", "x -> 'after' = to_jsonb(g)", "'s2197_test.d_add_purpose'", "'s2197_test.d_add_layer'", 'CF-DBTEST-PASSED s2197 fix (d)']],
 ['s2197_untether_cutover_fix_a_duplicates.sql', ['(D1)', '(D2)', '(D3)', '(O)', "'UNTETHER_CUTOVER_DUPLICATE%'", 'pointer_restore_order', 'CF-DBTEST-PASSED s2197 fix (a)']],
                             ['s2197_untether_cutover_fix_b_proof.sql', ['(B0)', '(B1)', '(B2)', '(B3)', 'check_violation', 'CF-DBTEST-PASSED s2197 fix (b)']],
                             ['s2197_untether_cutover_fix_c_cas.sql', ['(C1)', '(C2)', '(C3)', "'UNTETHER_CUTOVER_CAS: pointer%'", 'CF-DBTEST-PASSED s2197 fix (c)']]]) {

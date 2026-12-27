@@ -5,6 +5,8 @@
 --   (E3) the copy, registration or rule set changed, or the rule set not given yet: candidate true, route old, no build returned.
 --   (E4) a core pointer proved on another build: old.
 --   (E5) the entry point writes nothing: the core pointers' fingerprint and the cron fingerprint end as they began.
+--   (E6) each of the dispatcher's 23 rule-key names (ops-dispatch.ts FEE_OP_KEYS; the spec holds this list equal to it) is a row in
+--        pipeline.reader_rule_keys (field, rule key); a name not registered fails the run (COORD-S1 release 330 §1 (ii)).
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '110s';  -- fixed: below the Management API's answer limit
 
@@ -13,6 +15,14 @@ declare
   d1 text := repeat('a', 64); d2 text := repeat('b', 64);
   g text := 's2197-test-registration'; v text := 's2197-test-rule-set-1';
   bi text := security.reader_build_intended_v1() ->> 'build';
+  fee_op_keys text[] := array[
+    'all.cricos_code_patterns', 'fees.schedule_amount_cell_patterns', 'fees.schedule_amount_range', 'fees.schedule_range_patterns',
+    'fees.schedule_amount_marker_patterns', 'fees.schedule_heading_fee_patterns', 'fees.schedule_heading_audience_patterns', 'fees.schedule_period_heading_patterns',
+    'fees.schedule_table_end_patterns', 'fees.schedule_exclude_title_patterns', 'fees.schedule_document_audience_patterns', 'fees.schedule_other_audience_patterns',
+    'fees.period_patterns', 'fees.schedule_block_year_patterns', 'fees.schedule_block_fee_patterns', 'fees.schedule_block_heading_patterns',
+    'fees.schedule_block_end_patterns', 'fees.schedule_inline_amount_patterns', 'fees.schedule_amount_footnote_patterns', 'fees.schedule_bare_amount_patterns',
+    'fees.schedule_bare_amount_prefix', 'fees.schedule_amount_unit_patterns', 'fees.schedule_not_fee_year_patterns'];  -- s2197 FEE_OP_KEYS
+  k_missing text[];
   base jsonb; r jsonb; r2 jsonb; rb jsonb; rb2 jsonb; s0 jsonb; s1 jsonb; e jsonb; out jsonb := '{}'::jsonb;
 begin
   if bi is null then raise exception 's2197 route entry setup: no confirmed intended reader build (%)', security.reader_build_intended_v1(); end if;
@@ -59,6 +69,12 @@ begin
      or public.svc_untether_read_route_v1('s2197-test-op', 's2197-test-kind', 'k1', d1, g, v) ->> 'route' is distinct from 'old' then
     raise exception 's2197 (E5): % / %', rb, s1; end if;
   out := out || jsonb_build_object('E5', 'both steps rolled back, latest first; cron unchanged');
+
+  -- (E6) every rule-key name the dispatcher reads is registered
+  select array_agg(n order by n) into k_missing from unnest(fee_op_keys) n
+   where not exists (select 1 from pipeline.reader_rule_keys rk where rk.field = split_part(n, '.', 1) and rk.rule_key = substr(n, position('.' in n) + 1));
+  if cardinality(fee_op_keys) <> 23 or k_missing is not null then raise exception 's2197 (E6): % of % rule-key names not registered: %', coalesce(cardinality(k_missing), 0), cardinality(fee_op_keys), k_missing; end if;
+  out := out || jsonb_build_object('E6', '23 of 23 rule-key names registered in pipeline.reader_rule_keys');
   raise exception 'CF-DBTEST-PASSED s2197 route entry: %; build %; cron % unchanged', out, bi, s1 ->> 'cron_active';
 end
 $t$;

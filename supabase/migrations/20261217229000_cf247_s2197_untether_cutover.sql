@@ -26,7 +26,7 @@
 --     is refused). Each rollback undoes its own step only, latest first.
 --   * The rollback cannot be refused by register or job rows: restoring the read pointers is its own first step and depends on no other row; a
 --     job or register row changed since the switch is then skipped and listed in the rollback receipt, never raised.
---     A register row counts as unchanged only when it is exactly the row the switch left (status, replaced_by, retire_after and note, recorded
+--     A register row counts as unchanged only when it is exactly the row the switch left (every column, release 330 §2; recorded
 --     by the switch as `after`; release 324 §2 (d)).
 --   * COORD-S1 release 327 §6 (a): security.carry_forward_module_decision_v1 loses its default public execute right (it writes nothing; its one
 --     caller is a security definer function). Rights only; its body is unchanged.
@@ -260,8 +260,9 @@ begin
             current_date + v_days, v_tag, now())
     on conflict (kind, name) do update set status = 'retiring', replaced_by = excluded.replaced_by, retire_after = excluded.retire_after,
       note = btrim(coalesce(r.note, '') || ' ' || v_tag), updated_at = now()
-    returning jsonb_build_object('status', r.status, 'replaced_by', r.replaced_by, 'retire_after', r.retire_after, 'note', r.note) into v_after;
-    -- the row before the switch (null when the object was not registered) and, release 324 §2 (d), the row exactly as the switch left it
+    returning to_jsonb(r) into v_after;
+    -- the row before the switch (null when the object was not registered) and, release 324 §2 (d) and release 330 §2, the whole row exactly as
+    -- the switch left it (every column, so a later edit to its purpose, layer or any other column is seen)
     v_prior_reg := v_prior_reg || jsonb_build_object('kind', v_item ->> 'kind', 'name', v_item ->> 'name',
       'row', case when v_found then jsonb_build_object('status', v_row.status, 'replaced_by', v_row.replaced_by, 'retire_after', v_row.retire_after, 'note', v_row.note) end,
       'after', v_after);
@@ -332,17 +333,15 @@ begin
     if (v_item ->> 'active')::boolean then perform cron.alter_job(v_job.jobid, active := true); v_jobs := v_jobs + 1; end if;
   end loop;
 
-  -- step 3: register rows back where they are still exactly as the switch left them (release 324 §2 (d): status, replaced_by, retire_after and
-  -- note all equal to the row the switch recorded); one changed since (a later retire_after, another replaced_by, words added to the note, a
-  -- deleted row) is skipped and listed, never overwritten or raised
+  -- step 3: register rows back where they are still exactly as the switch left them (release 324 §2 (d), release 330 §2: the whole row, every
+  -- column, equal to the row the switch recorded); one changed since (a later retire_after, another replaced_by, words added to the note, an
+  -- edited purpose or layer, a deleted row) is skipped and listed, never overwritten, deleted or raised
   for v_item in select e.v from jsonb_array_elements(coalesce(v_run.prior -> 'register', '[]'::jsonb)) with ordinality e(v, ord) order by e.ord desc loop
     select * into v_row from pipeline.component_register where kind = v_item ->> 'kind' and name = v_item ->> 'name';
     v_found := found;
-    if not v_found or jsonb_typeof(v_item -> 'after') is distinct from 'object'
-       or jsonb_build_object('status', v_row.status, 'replaced_by', v_row.replaced_by, 'retire_after', v_row.retire_after, 'note', v_row.note)
-          is distinct from v_item -> 'after' then
+    if not v_found or jsonb_typeof(v_item -> 'after') is distinct from 'object' or to_jsonb(v_row) is distinct from v_item -> 'after' then
       v_skipped := v_skipped || jsonb_build_object('kind', v_item ->> 'kind', 'name', v_item ->> 'name', 'why', 'register row changed since the switch',
-        'now', case when v_found then jsonb_build_object('status', v_row.status, 'replaced_by', v_row.replaced_by, 'retire_after', v_row.retire_after, 'note', v_row.note) end);
+        'now', case when v_found then to_jsonb(v_row) end);
       continue;
     end if;
     if v_item -> 'row' is null or jsonb_typeof(v_item -> 'row') = 'null' then
