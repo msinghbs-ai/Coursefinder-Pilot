@@ -14,9 +14,15 @@
 --   * Callers (12 live functions name stored_copy_identity_v1, read 28 Dec 2026 09:2x AEDT): 11 move to v2 here, unchanged otherwise except
 --     security.d74_deadline_companion_bound_v1, whose printed-code-only test reads step = 1 instead of basis = 'cricos_code'.
 --     security.course_page_rebind_v2 names v1 only in its comments and calls security.course_page_bind_copy_v1, which moves: not redefined.
---   * Stage 2 (next commit of this pull request): the remaining CRICOS and 'AU' joins inside callers (d74_candidate_pages_v1,
+--   * Stage 2 (COORD-S1 release 343 §5): the remaining CRICOS and 'AU' joins inside callers (d74_candidate_pages_v1,
 --     d74_candidate_rows_pages_v1, d74_container_rows_pages_v1, intake_fill_gate_v2, course_page_bind_copy_v1, course_page_rebind_v1) and
---     security.reader_job_admit_fees_v1, so no route keeps a CRICOS-only join (RULE 0 §7).
+--     security.reader_job_admit_fees_v1, so no route of these keeps a CRICOS-only join (RULE 0 §7). Five small readers of configuration take
+--     their place: security.course_register_schemes_v1 (the provider country's active course_registration schemes), read_register_code_v1 (a
+--     reading's printed code under the key "<scheme>"), read_register_code_list_v1 ("<scheme>_codes"), read_prints_register_code_v1, and
+--     course_register_scheme_v1 (the scheme of the course's own active registration equal to its code; replaces the CRICOS-form test
+--     security.cricos_code_ok_v1 in the two binding writers). With one scheme each reads exactly what the CRICOS literal read, so Australia is
+--     unchanged (shown in the rolled-back test, not assumed). The D74 page proofs' provider gate becomes "the provider country has an active
+--     course register scheme" (configuration) instead of the literal country; d74_intake_proofs_v1 passes the printed code the same way.
 --   * stored_copy_identity_v1 is marked retiring (replaced_by v2); it is not dropped (paste file after hygiene.retire_after_days).
 -- Live definitions replaced or read (the migration stops if any differs):
 --   security.stored_copy_identity_v1(uuid,uuid)  definition md5 a233d9175f70873026846bd378ab384c
@@ -32,10 +38,12 @@
 --   security.d74_intake_proofs_v1(uuid,uuid,integer)  definition md5 9025bf9d6c6f5c940f4936081c1a34fb
 --   security.d74_intake_title_identity_v1(uuid,uuid,text,text)  definition md5 e9cd01e46ff39610abc0a68d0a0cf760
 --   security.intake_fill_gate_v2(uuid,text[],text,text,boolean,text[],integer)  definition md5 603b0e66b6fd9c9c74a4201a96a4c90e
+--   security.reader_job_admit_fees_v1(uuid,jsonb)  definition md5 1974d2bda2efb8c0f9a1c1591937805b  (stage 2)
 -- No catalogue value: no country, register, university, code, word or title is written here. The rule key is registered with no value.
 -- G3 untouched (no consumer object). Nothing dropped or deleted. No row of catalogue data written. No job, schedule, table or setting.
 -- No temporary objects. Spend: none.
--- Replaces: security.stored_copy_identity_v1(uuid,uuid) in its 11 callers (in place); the basis test of security.d74_deadline_companion_bound_v1
+-- Replaces: security.stored_copy_identity_v1(uuid,uuid) in its 11 callers (in place); the basis test of security.d74_deadline_companion_bound_v1;
+--   stage 2: the CRICOS scheme and 'AU' literals and security.cricos_code_ok_v1 calls in the seven functions named above (in place)
 -- Retires: security.stored_copy_identity_v1(uuid,uuid) (marked retiring; drop by paste file after the retention window)
 -- Guards: tests/uat/cf-247-s2224-identity-every-country-contract.spec.mjs; rolled-back database test supabase/tests/s2224_identity_every_country.sql
 set local lock_timeout = '10s';  -- fixed: lock wait for the function definitions
@@ -56,6 +64,7 @@ begin
   if md5(pg_get_functiondef('security.d74_intake_proofs_v1(uuid,uuid,integer)'::regprocedure)) <> '9025bf9d6c6f5c940f4936081c1a34fb' then raise exception 's2224 pre-flight: security.d74_intake_proofs_v1 differs from the definition read'; end if;
   if md5(pg_get_functiondef('security.d74_intake_title_identity_v1(uuid,uuid,text,text)'::regprocedure)) <> 'e9cd01e46ff39610abc0a68d0a0cf760' then raise exception 's2224 pre-flight: security.d74_intake_title_identity_v1 differs from the definition read'; end if;
   if md5(pg_get_functiondef('security.intake_fill_gate_v2(uuid,text[],text,text,boolean,text[],integer)'::regprocedure)) <> '603b0e66b6fd9c9c74a4201a96a4c90e' then raise exception 's2224 pre-flight: security.intake_fill_gate_v2 differs from the definition read'; end if;
+  if md5(pg_get_functiondef('security.reader_job_admit_fees_v1(uuid,jsonb)'::regprocedure)) <> '1974d2bda2efb8c0f9a1c1591937805b' then raise exception 's2224 pre-flight: security.reader_job_admit_fees_v1 differs from the definition read'; end if;
 end $pre$;
 
 insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind, allowed, min_items, unit, used_by, shown, sort, change_ref)
@@ -74,6 +83,64 @@ $function$;
 
 comment on function security.course_identity_title_key_v1(text) is
   'CF-247 s2224 Identity-EveryCountry: the comparison form of a course title or page title for identity step 3 (capitals, punctuation, "&" and "and" ignored).';
+
+-- stage 2 (release 343 §5): readers of the provider country's course register configuration. Nothing about a country or register is named here.
+create or replace function security.course_register_schemes_v1(p_provider uuid)
+returns text[] language sql stable security definer set search_path to ''
+as $function$
+  -- CF-247 s2224 stage 2: the provider country's active course register schemes (ref.registration_schemes kind course_registration), lower case
+  select coalesce(array_agg(distinct lower(s.scheme) order by lower(s.scheme)), '{}'::text[])
+    from catalogue.providers p join ref.countries c on c.id = p.country_id
+    join ref.registration_schemes s on s.country_code = c.iso_alpha2 and s.kind = 'course_registration' and s.status = 'active'
+   where p.id = p_provider
+$function$;
+
+create or replace function security.read_register_code_v1(p_provider uuid, p_output jsonb)
+returns text language sql stable security definer set search_path to ''
+as $function$
+  -- CF-247 s2224 stage 2: the printed register code a container reading carries under the key of one of the provider country's schemes
+  -- ("<scheme>"), the first by scheme name; null when it carries none. With one scheme this is exactly p_output->>'<scheme>'.
+  select p_output->>x from unnest(security.course_register_schemes_v1(p_provider)) x where p_output->>x is not null order by x limit 1
+$function$;
+
+create or replace function security.read_register_code_list_v1(p_provider uuid, p_output jsonb)
+returns jsonb language sql stable security definer set search_path to ''
+as $function$
+  -- CF-247 s2224 stage 2: the printed register code list ("<scheme>_codes") of a reading for the provider country's schemes; null when it carries
+  -- none. With one scheme this is exactly p_output->'<scheme>_codes'; with several, the lists' elements joined in scheme order.
+  with v as (select x, p_output->(x || '_codes') l from unnest(security.course_register_schemes_v1(p_provider)) x where p_output->(x || '_codes') is not null)
+  select case when (select count(*) from v) <= 1 then (select v.l from v)
+              else (select coalesce(jsonb_agg(el order by v.x, el_n), '[]'::jsonb) from v
+                      cross join lateral jsonb_array_elements(case when jsonb_typeof(v.l) = 'array' then v.l else '[]'::jsonb end) with ordinality q(el, el_n)) end
+$function$;
+
+create or replace function security.read_prints_register_code_v1(p_provider uuid, p_output jsonb, p_code text)
+returns boolean language sql stable security definer set search_path to ''
+as $function$
+  -- CF-247 s2224 stage 2: the reading prints p_code as a register code of the provider country's schemes (in the "<scheme>_codes" list or as
+  -- "<scheme>"); false when it does not. With one scheme this is the expression the CRICOS literal wrote.
+  select coalesce(bool_or((jsonb_typeof(p_output->(x || '_codes')) = 'array' and (p_output->(x || '_codes')) ? p_code)
+                          or upper(coalesce(p_output->>x, '')) = p_code), false)
+    from unnest(security.course_register_schemes_v1(p_provider)) x
+$function$;
+
+create or replace function security.course_register_scheme_v1(p_course uuid, p_code text)
+returns text language sql stable security definer set search_path to ''
+as $function$
+  -- CF-247 s2224 stage 2: the scheme (of the course's provider country) under which the course holds an active registration whose code is
+  -- p_code; null when none. Replaces the CRICOS-form test (security.cricos_code_ok_v1) where a writer asks "is the course's own code a register code".
+  select lower(cr.scheme) from catalogue.courses c join catalogue.course_registrations cr on cr.course_id = c.id
+   where c.id = p_course and coalesce(btrim(p_code), '') <> '' and cr.status = 'active'
+     and lower(cr.scheme) = any (security.course_register_schemes_v1(c.provider_id))
+     and upper(btrim(cr.registration_code)) = upper(btrim(p_code))
+   order by 1 limit 1
+$function$;
+
+comment on function security.course_register_schemes_v1(uuid) is 'CF-247 s2224 Identity-EveryCountry stage 2: the provider country''s active course register schemes, from ref.registration_schemes.';
+comment on function security.read_register_code_v1(uuid, jsonb) is 'CF-247 s2224 Identity-EveryCountry stage 2: a reading''s printed register code under the key of the provider country''s scheme.';
+comment on function security.read_register_code_list_v1(uuid, jsonb) is 'CF-247 s2224 Identity-EveryCountry stage 2: a reading''s printed register code list ("<scheme>_codes") for the provider country''s schemes.';
+comment on function security.read_prints_register_code_v1(uuid, jsonb, text) is 'CF-247 s2224 Identity-EveryCountry stage 2: whether a reading prints a code as a register code of the provider country''s schemes.';
+comment on function security.course_register_scheme_v1(uuid, text) is 'CF-247 s2224 Identity-EveryCountry stage 2: the scheme of the course''s own active registration equal to a code (replaces the CRICOS-form test in the binding writers).';
 
 create or replace function security.course_identity_v2(p_provider uuid, p_evidence uuid)
 returns table(course_id uuid, basis text, step integer, scheme text)
@@ -270,6 +337,7 @@ declare c catalogue.courses; g pipeline.coverage_course_pages; e pipeline.eviden
         v_code text; v_basis text; v_chk jsonb; v_mod text; v_pv jsonb; v_ver int; v_bld text; v_why text; v_detail jsonb := '{}'::jsonb;
         v_event bigint; v_mfst boolean; v_kind text; v_q text; v_qurl text; v_addr text := 'same'; v_mp jsonb;
         v_act_dig text;
+        v_scheme text; v_step int;  -- CF-247 s2224 stage 2
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' and coalesce(security.current_role_rank(), 0) < 5 then
     raise exception 'Platform Admin or the service required' using errcode = '42501';
@@ -362,22 +430,23 @@ begin
                                    'module', v_mod, 'version', v_ver, 'view', v_kind, 'address', v_addr);
     -- identity (GOLD2) on the copy
     v_code := upper(nullif(btrim(c.course_code), ''));
-    if v_code is not null and security.cricos_code_ok_v1(c.provider_id, v_code)
-       and ((jsonb_typeof(o -> 'cricos_codes') = 'array' and (o -> 'cricos_codes') ? v_code) or upper(coalesce(o ->> 'cricos', '')) = v_code) then
-      v_basis := 'cricos_code';
+    -- CF-247 s2224 stage 2: the course's own code is a register code when the course holds it as an active registration of its country's scheme
+    v_scheme := security.course_register_scheme_v1(c.id, v_code);
+    if v_code is not null and v_scheme is not null and security.read_prints_register_code_v1(c.provider_id, o, v_code) then
+      v_basis := v_scheme || '_code'; v_step := 1;
     else
-      select i.basis into v_basis from security.course_identity_v2(c.provider_id, e.id) i where i.course_id = c.id limit 1;
+      select i.basis, i.step into v_basis, v_step from security.course_identity_v2(c.provider_id, e.id) i where i.course_id = c.id limit 1;
     end if;
-    if v_basis is distinct from 'cricos_code'
-       and exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(o -> 'cricos_codes') = 'array' then o -> 'cricos_codes' else '[]'::jsonb end) x
+    if v_step is distinct from 1
+       and exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(security.read_register_code_list_v1(c.provider_id, o)) = 'array'
+                                                                then security.read_register_code_list_v1(c.provider_id, o) else '[]'::jsonb end) x
                     where upper(x) is distinct from v_code) then
-      v_why := 'other_code'; v_detail := v_detail || jsonb_build_object('printed', o -> 'cricos_codes'); exit; end if;
+      v_why := 'other_code'; v_detail := v_detail || jsonb_build_object('printed', security.read_register_code_list_v1(c.provider_id, o)); exit; end if;
     -- CF-247 s2130 (QA HOLD #2466 22:21, release 115 §2): for a none view the newest signed read itself prints the course's own code; a
     -- stored-copy fallback (page text title or own code) never stands in for it
     -- CF-247 s2137 (QA HOLD #2474 01:24:33): refused unless the own-code proof on the read is explicitly true (both code keys absent is NULL)
     if v_kind = 'none'
-       and (v_code is not null
-                and ((jsonb_typeof(o -> 'cricos_codes') = 'array' and (o -> 'cricos_codes') ? v_code) or upper(coalesce(o ->> 'cricos', '')) = v_code)) is not true then
+       and (v_code is not null and security.read_prints_register_code_v1(c.provider_id, o, v_code)) is not true then
       v_why := 'identity_not_on_read'; v_detail := v_detail || jsonb_build_object('fallback_basis', v_basis); exit; end if;
     if v_basis is null then v_why := 'identity_unproven'; exit; end if;
     v_chk := security.course_page_check_v1(c.id, g.url, null, v_basis);
@@ -418,6 +487,7 @@ CREATE OR REPLACE FUNCTION security.course_page_rebind_v1(p_course_id uuid, p_ur
 AS $function$
 declare v_old text; v_pid uuid; v_code text; v_ev uuid; v_out jsonb; v_res text; v_id record;  -- s1988
         v_at timestamptz; v_any uuid;  -- s2164
+        v_scheme text;  -- CF-247 s2224 stage 2
 begin
   -- CF-247 s2134 (release 120 §2): a NULL or blank address is never bound
   if p_url is null or p_url !~ '\S' then
@@ -437,20 +507,21 @@ begin
   -- identity from stored evidence: a stored copy of this address with a container reading that prints the course's own CRICOS code (D29).
   -- CF-247 s2164 (release 144 (a)): the university's copies of the address are those filed under the course, under its university (on-demand
   -- captures) or unfiled with the university in their metadata; of those, the newest capture whose latest reading prints the own code is bound
-  if security.cricos_code_ok_v1(v_pid, v_code) then  -- s1816: the CRICOS forms are a reader rule (seven digits too)
+  v_scheme := security.course_register_scheme_v1(p_course_id, v_code);  -- CF-247 s2224 stage 2: the course holds its code on its country's register
+  if v_scheme is not null then
     select e.id, r.output, coalesce(e.captured_at, e.created_at) into v_ev, v_out, v_at
       from pipeline.evidence_artifacts e
       join lateral (select x.output from pipeline.reader_job_results x where x.evidence_id = e.id and x.route = 'fields_v1' and x.status = 'ok'
                      order by x.recorded_at desc limit 1) r on true
      where e.source_url = p_url and e.storage_path is not null and e.valid_to is null /* CF-247 s2177: open copies only */
        and (e.entity_id = p_course_id or e.entity_id = v_pid or e.entity_id is null and e.metadata->>'provider_id' = v_pid::text)
-       and (coalesce(r.output->'cricos_codes', '[]'::jsonb) ? v_code or upper(coalesce(r.output->>'cricos', '')) = v_code)
+       and security.read_prints_register_code_v1(v_pid, r.output, v_code)
      order by coalesce(e.captured_at, e.created_at) desc, e.created_at desc limit 1;
   end if;
   if v_ev is not null then
-    update pipeline.coverage_course_pages set identity_basis = 'cricos_code', evidence_id = v_ev, read_status = 'read', read_at = now()
+    update pipeline.coverage_course_pages set identity_basis = v_scheme || '_code', evidence_id = v_ev, read_status = 'read', read_at = now()
      where course_id = p_course_id;
-    v_res := 'identity cricos_code from stored evidence (copy ' || v_ev || ', captured '
+    v_res := 'identity ' || v_scheme || '_code from stored evidence (copy ' || v_ev || ', captured '
              || to_char(v_at at time zone 'Australia/Melbourne', 'YYYY-MM-DD HH24:MI') || ' Melbourne)';
   elsif (select true from (select x.id from pipeline.evidence_artifacts x where x.source_url = p_url and x.storage_path is not null and x.valid_to is null /* CF-247 s2177: open copies only */
                                      order by x.created_at desc limit 5) z
@@ -520,7 +591,7 @@ AS $function$
     join pipeline.reader_job_manifests manifest on manifest.job_id = job.id
     cross join (select (select security.d74_shared_hosts_v1(p_provider)) hosts) scope
     join catalogue.providers provider on provider.id = p_provider and provider.lifecycle_status = 'active'
-    join ref.countries country on country.id = provider.country_id and country.iso_alpha2 = 'AU'
+    join lateral (select security.course_register_schemes_v1(p_provider) schemes) reg on cardinality(reg.schemes) > 0  -- CF-247 s2224 stage 2
     join ref.provider_types provider_type on provider_type.id = provider.provider_type_id and provider_type.code in ('university', 'university_college')
     join pipeline.reader_job_item_results result on result.job_id = job.id and result.status = 'ok'
     join pipeline.evidence_artifacts e on e.id = result.evidence_id
@@ -530,7 +601,7 @@ AS $function$
       with printed_code as materialized (
         select distinct c.id course_id from catalogue.course_registrations cr
         join catalogue.courses c on c.id = cr.course_id and c.provider_id = p_provider and c.lifecycle_status = 'active'
-        where lower(cr.scheme) = 'cricos' and upper(btrim(cr.registration_code)) = upper(result.output->>'cricos')
+        where lower(cr.scheme) = any (reg.schemes) and upper(btrim(cr.registration_code)) = upper(result.output->>lower(cr.scheme))
       ), candidates as (
         select course_id from printed_code union all
         select l.course_id from security.d74_official_link_recheck_identity_v1(p_provider, p_job, e.id, e.content_hash, e.source_url,
@@ -591,7 +662,7 @@ AS $function$
     join pipeline.reader_job_manifests manifest on manifest.job_id = job.id
     cross join (select (select security.d74_shared_hosts_v1(p_provider)) hosts) scope
     join catalogue.providers provider on provider.id = p_provider and provider.lifecycle_status = 'active'
-    join ref.countries country on country.id = provider.country_id and country.iso_alpha2 = 'AU'
+    join lateral (select security.course_register_schemes_v1(p_provider) schemes) reg on cardinality(reg.schemes) > 0  -- CF-247 s2224 stage 2
     join ref.provider_types provider_type on provider_type.id = provider.provider_type_id and provider_type.code in ('university', 'university_college')
     join pipeline.reader_job_item_results result on result.job_id = job.id and result.status = 'ok'
     join pipeline.evidence_artifacts e on e.id = result.evidence_id
@@ -601,7 +672,7 @@ AS $function$
       with printed_code as materialized (
         select distinct c.id course_id from catalogue.course_registrations cr
         join catalogue.courses c on c.id = cr.course_id and c.provider_id = p_provider and c.lifecycle_status = 'active'
-        where lower(cr.scheme) = 'cricos' and upper(btrim(cr.registration_code)) = upper(result.output->>'cricos')
+        where lower(cr.scheme) = any (reg.schemes) and upper(btrim(cr.registration_code)) = upper(result.output->>lower(cr.scheme))
       ), candidates as (
         select course_id from printed_code union all
         select l.course_id from security.d74_official_link_recheck_identity_v1(p_provider, p_job, e.id, e.content_hash, e.source_url,
@@ -627,7 +698,7 @@ AS $function$
         union all
         -- s1989: intakes only, no CRICOS printed: the stored copy's exact unique title or main heading (signed reading of the same bytes, one course)
         -- CF-247 s2056: the same intakes title rule as the protected D74 proof (no printed CRICOS; profile permits title; one exact title; code agrees)
-        select tt.course_id from (select security.d74_intake_title_identity_v1(p_provider, e.id, result.output->>'cricos', e.source_url) course_id) tt
+        select tt.course_id from (select security.d74_intake_title_identity_v1(p_provider, e.id, security.read_register_code_v1(p_provider, result.output), e.source_url) course_id) tt
          where p_field = 'intakes' and not exists (select from printed_code) and tt.course_id is not null
       )
       select (array_agg(distinct course_id))[1] course_id from candidates having count(distinct course_id) = 1
@@ -667,7 +738,7 @@ AS $function$
     join pipeline.reader_job_manifests manifest on manifest.job_id = job.id
     cross join (select (select security.d74_shared_hosts_v1(p_provider)) hosts) scope
     join catalogue.providers provider on provider.id = p_provider and provider.lifecycle_status = 'active'
-    join ref.countries country on country.id = provider.country_id and country.iso_alpha2 = 'AU'
+    join lateral (select security.course_register_schemes_v1(p_provider) schemes) reg on cardinality(reg.schemes) > 0  -- CF-247 s2224 stage 2
     join ref.provider_types provider_type on provider_type.id = provider.provider_type_id and provider_type.code in ('university', 'university_college')
     join pipeline.reader_job_item_results result on result.job_id = job.id and result.status = 'ok'
     join pipeline.evidence_artifacts e on e.id = result.evidence_id
@@ -677,7 +748,7 @@ AS $function$
       with printed_code as materialized (
         select distinct c.id course_id from catalogue.course_registrations cr
         join catalogue.courses c on c.id = cr.course_id and c.provider_id = p_provider and c.lifecycle_status = 'active'
-        where lower(cr.scheme) = 'cricos' and upper(btrim(cr.registration_code)) = upper(result.output->>'cricos')
+        where lower(cr.scheme) = any (reg.schemes) and upper(btrim(cr.registration_code)) = upper(result.output->>lower(cr.scheme))
       ), candidates as (
         select course_id from printed_code union all
         select l.course_id from security.d74_official_link_recheck_identity_v1(p_provider, p_job, e.id, e.content_hash, e.source_url,
@@ -775,7 +846,7 @@ AS $function$
                               where p0.source_url ~ cp)
                  and exists (select from security.course_identity_v2(p_provider, p0.evidence_id) s where s.course_id = tt.course_id))) end bound
       from pages0 p0
-      left join lateral (select security.d74_intake_title_identity_v1(p_provider, p0.evidence_id, p0.output->>'cricos', p0.source_url) course_id
+      left join lateral (select security.d74_intake_title_identity_v1(p_provider, p0.evidence_id, security.read_register_code_v1(p_provider, p0.output), p0.source_url) course_id
                           where p0.course_id is null) tt on true
   ), reads as (
     select p.*,r.fact,r.ordinal,
@@ -886,12 +957,12 @@ begin
    where r.evidence_id = i.evidence_id and r.status = 'ok' order by r.recorded_at desc limit 1;
   if v_out is null then return jsonb_build_object('hold', 'INTAKE_EVIDENCE_NOT_READ'); end if;
   -- 2. GOLD2: the printed registry code is the course's own
-  v_code := nullif(btrim(v_out->>'cricos'), '');
+  v_code := nullif(btrim(security.read_register_code_v1(i.provider_id, v_out)), '');  -- CF-247 s2224 stage 2
   if v_code is null or upper(v_code) <> upper(coalesce(i.course_code, '')) then return jsonb_build_object('hold', 'COURSE_IDENTITY_UNRESOLVED'); end if;
   -- 2a. variant (s2100): the printed code resolves to exactly one active course of the university, and it is this one (the reader's resolver)
   if (select array_agg(distinct cr.course_id) from catalogue.course_registrations cr
         join catalogue.courses c2 on c2.id = cr.course_id and c2.provider_id = i.provider_id and c2.lifecycle_status = 'active'
-       where lower(cr.scheme) = 'cricos' and upper(btrim(cr.registration_code)) = upper(v_code)) is distinct from array[i.course_id] then
+       where lower(cr.scheme) = any (security.course_register_schemes_v1(i.provider_id)) and upper(btrim(cr.registration_code)) = upper(v_code)) is distinct from array[i.course_id] then
     return jsonb_build_object('hold', 'VARIANT_MISMATCH');
   end if;
   select e.source_url, e.content_hash into v_url, v_hash from pipeline.evidence_artifacts e where e.id = i.evidence_id;
@@ -965,12 +1036,109 @@ begin
   return v_res;
 end $function$;
 
+-- stage 2: security.reader_job_admit_fees_v1 (the printed register code of the provider country's scheme, not the CRICOS key)
+CREATE OR REPLACE FUNCTION security.reader_job_admit_fees_v1(p_job uuid, p_fence jsonb DEFAULT NULL::jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+-- the trusted caller's step after a fields job: each reading whose fee was found and whose printed register code is the course's own becomes a row for the native
+-- GDAM writer (Stage 3: C26 period, C27 VET, C28 proof, locks, fence, C29, C30); the container never writes canonical data
+-- s1604: each row carries the time its page was read (read_at), so a value written after it is kept
+-- CF-247 s2151 (release 115b): a reading with year_basis fee_schedule (the page prints no year) is written only when the university's registered fee
+-- list proves the year (security.fee_page_schedule_year_v1), marked indicative; both evidence ids are kept in pipeline.fee_page_year_proofs
+declare j pipeline.reader_jobs%rowtype; v_rows jsonb; v_held jsonb; v_out jsonb;
+begin
+  select * into j from pipeline.reader_jobs x where x.id = p_job;
+  if j.id is null or j.route not in ('fields_v1', 'crawl_page', 'reparse') then raise exception 'INVALID_INPUT: a fields job is required' using errcode = '22023'; end if;
+  perform security.typed_job_record_v1(p_job);  -- CF-247 s1966 part 2: the typed outcomes of the job, recorded once
+  with base as (
+    select r.output, r.evidence_id, r.recorded_at, g.course_id, c.provider_id, g.bound_evidence_id, g.bound_url,
+           (r.output->'fee'->>'year_basis') is not distinct from 'fee_schedule' sy
+      from pipeline.reader_job_item_results r
+      -- CF-247 s2167 (release 147): the course's bound page, or the bound page whose switched-on fees view this signed copy is
+      join lateral (select g0.course_id, g0.evidence_id bound_evidence_id, g0.url bound_url
+                      from pipeline.coverage_course_pages g0 where g0.evidence_id = r.evidence_id and g0.status = 'bound'
+                    union all
+                    (select g1.course_id, g1.evidence_id, g1.url
+                       from (select security.field_view_bound_course_v1('fees', r.job_id, r.evidence_id, r.output) cid) vw
+                       join pipeline.coverage_course_pages g1 on g1.course_id = vw.cid and g1.status = 'bound'
+                      order by g1.bound_at desc nulls last limit 1)) g on true
+      join catalogue.courses c on c.id = g.course_id
+     where r.job_id = p_job and r.status = 'ok' and r.output->'fee' is not null and jsonb_typeof(r.output->'fee') = 'object'
+       and security.d74_job_mapping_active_v1(c.provider_id, p_job, 'fees')  -- CF-247 s2182 T09: read with the fees settings version that is active
+       and upper(security.read_register_code_v1(c.provider_id, r.output)) = upper(c.course_code) and  -- CF-247 s2224 stage 2: the provider country's scheme (r.output->'fee'->>'year') ~ '^[0-9]{4}$'
+       -- CF-247 s2183 T10: a reading whose year or amount has not the form D74 accepts is left out and listed (malformed_readings), never corrected
+       and (r.output->'fee'->>'amount' is null or r.output->'fee'->>'amount' ~ '^[0-9]{1,9}([.][0-9]{1,2})?$')
+       and (jsonb_typeof(p_fence->'scope_courses') is distinct from 'array' or p_fence->'scope_courses' ? g.course_id::text)  -- CF-247 s2117: the write scope
+       and security.typed_allows_v1(p_job, r.evidence_id, g.course_id, c.provider_id, 'fees', 1, r.output->'fee'->>'amount')  -- CF-247 s1966 part 2
+  ), chk as (
+    select b.*, case when b.sy then security.fee_page_schedule_year_v1(b.provider_id, b.course_id, (b.output->'fee'->>'year')::int,
+                                                                       case when b.output->'fee'->>'amount' ~ '^[0-9]{1,9}([.][0-9]{1,2})?$' then (b.output->'fee'->>'amount')::numeric end) end ck,
+           -- CF-247 s2182 T07 (b): the level band D74 asks (security.d74_fee_level_reason_v2); a fee outside it is held, never written
+           coalesce(security.d74_fee_level_reason_v2(b.course_id, case when b.output->'fee'->>'amount' ~ '^[0-9]{1,9}([.][0-9]{1,2})?$' then (b.output->'fee'->>'amount')::numeric end,
+                                            coalesce(b.output->>'fee_period', 'year')) = 'FEE_OUTSIDE_LEVEL_BAND', false) off_level
+      from base b
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('course_id', k.course_id, 'fee_year', (k.output->'fee'->>'year')::int, 'amount', (k.output->'fee'->>'amount')::numeric,
+           'period', coalesce(k.output->>'fee_period', 'year'), 'source_id', security.coverage_sweep_source(k.provider_id), 'evidence_id', k.evidence_id,
+           'row_text', k.output->'fee'->>'quote', 'source_fee_key', lower(security.read_register_code_v1(k.provider_id, k.output)) || ':international:' || coalesce(k.output->'fee'->>'year', '') || ':' || coalesce(k.output->>'fee_period', 'year') || ':page',
+           'read_at', k.recorded_at, 'bound_evidence_id', k.bound_evidence_id,
+           'notes', case when k.evidence_id is distinct from k.bound_evidence_id
+                         then 'declared fees view of the bound page ' || coalesce(k.bound_url, '') || ' (evidence ' || coalesce(k.bound_evidence_id::text, '')
+                              || '), read from the stored copy ' || k.evidence_id::text || ' | ' else '' end
+                    || case when k.sy then 'indicative: the course page prints no year; year ' || (k.output->'fee'->>'year') || ' from the university''s fee list '
+                                        || (k.ck->>'schedule_key') || ' (evidence ' || (k.ck->>'schedule_evidence_id') || '), which prints the same amount | ' else '' end
+                    || 'reader container job ' || p_job::text || ' (' || j.reader_version || '): ' || coalesce(k.output->'fee'->>'quote', ''),
+           'year_from_schedule', case when k.sy then k.ck end)) filter (where not k.off_level and (not k.sy or coalesce((k.ck->>'ok')::boolean, false))), '[]'::jsonb),
+         coalesce(jsonb_agg(jsonb_build_object('course_id', k.course_id, 'evidence_id', k.evidence_id, 'amount', k.output->'fee'->>'amount',
+                                               'reason', case when k.off_level then 'FEE_OUTSIDE_LEVEL_BAND' else k.ck->>'reason' end, 'detail', k.ck->>'detail'))
+                  filter (where k.off_level or k.sy and not coalesce((k.ck->>'ok')::boolean, false)), '[]'::jsonb)
+    into v_rows, v_held
+    from chk k;
+  v_out := security.native_fee_admit_v1(v_rows, p_fence, 'reader_job:' || p_job::text);
+  insert into pipeline.fee_page_year_proofs as p (fee_id, course_id, fee_year, amount, page_evidence_id, schedule_key, schedule_evidence_id, job_id)
+  select distinct on ((x->>'fee_id')::uuid) (x->>'fee_id')::uuid, (w->>'course_id')::uuid, (w->>'fee_year')::int, (w->>'amount')::numeric, (w->>'evidence_id')::uuid,
+         w->'year_from_schedule'->>'schedule_key', (w->'year_from_schedule'->>'schedule_evidence_id')::uuid, p_job
+    from jsonb_array_elements(coalesce(v_out->'rows', '[]'::jsonb)) x
+    join jsonb_array_elements(v_rows) w on w->>'course_id' = x->>'course_id' and w->>'source_fee_key' = x->>'source_fee_key'
+   where jsonb_typeof(w->'year_from_schedule') = 'object' and x->>'outcome' in ('admitted', 'unchanged') and x->>'fee_id' is not null
+   order by (x->>'fee_id')::uuid, (w->>'evidence_id')
+  on conflict (fee_id) do update set amount = excluded.amount, page_evidence_id = excluded.page_evidence_id, schedule_key = excluded.schedule_key,
+                                     schedule_evidence_id = excluded.schedule_evidence_id, job_id = excluded.job_id, recorded_at = now();
+  -- CF-247 s2167 (release 147): the rows read from a declared view name both the view copy and the bound page
+  return v_out || jsonb_build_object('page_fee_year_held', v_held,
+    -- CF-247 s2183 T10: the readings left out because their year or amount is malformed; the other readings of the job go on
+    'malformed_readings', coalesce((select jsonb_agg(r.evidence_id order by r.evidence_id) from pipeline.reader_job_item_results r
+       where r.job_id = p_job and r.status = 'ok' and jsonb_typeof(r.output->'fee') = 'object' and (r.output->'fee'->>'year') is not null
+         and (r.output->'fee'->>'year' !~ '^[0-9]{4}$' or r.output->'fee'->>'amount' !~ '^[0-9]{1,9}([.][0-9]{1,2})?$')), '[]'::jsonb),
+    -- CF-247 s2182 T09: the universities whose readings were not made with their active fees version, so none of their fees was written
+    'mapping_version_held', coalesce((select jsonb_agg(distinct m->>'provider_id') from pipeline.reader_job_manifests mf
+        cross join lateral jsonb_array_elements(case when jsonb_typeof(mf.mappings) = 'array' then mf.mappings else '[]'::jsonb end) m
+       where mf.job_id = p_job and pg_input_is_valid(m->>'provider_id', 'uuid')
+         and not security.d74_job_mapping_active_v1((m->>'provider_id')::uuid, p_job, 'fees')), '[]'::jsonb),
+    'declared_view_rows', coalesce((select jsonb_agg(jsonb_build_object('course_id', w->>'course_id', 'view_evidence_id', w->>'evidence_id',
+                                                                        'bound_evidence_id', w->>'bound_evidence_id'))
+                                      from jsonb_array_elements(v_rows) w where w->>'evidence_id' is distinct from w->>'bound_evidence_id'), '[]'::jsonb));
+end $function$;
+
 insert into pipeline.component_register (kind, name, layer, area, purpose, status, replaces, introduced_in, note) values
   ('function', 'security.course_identity_v2', 'L2 check', 'Identity',
    'Course identity steps 1 to 3 on a stored copy in every country: register code of the provider country''s scheme, own code, exact name (s2224)',
    'active', array['security.stored_copy_identity_v1'], 's2224', 'Identity-EveryCountry, COORD-S1 release 341'),
   ('function', 'security.course_identity_title_key_v1', 'L2 check', 'Identity',
-   'Comparison form of a title for identity step 3 (s2224)', 'active', '{}'::text[], 's2224', 'Identity-EveryCountry, COORD-S1 release 341')
+   'Comparison form of a title for identity step 3 (s2224)', 'active', '{}'::text[], 's2224', 'Identity-EveryCountry, COORD-S1 release 341'),
+  ('function', 'security.course_register_schemes_v1', 'L2 check', 'Identity',
+   'The provider country''s active course register schemes, from ref.registration_schemes (s2224 stage 2)', 'active', '{}'::text[], 's2224', 'Identity-EveryCountry, COORD-S1 release 343 §5'),
+  ('function', 'security.read_register_code_v1', 'L2 check', 'Identity',
+   'A reading''s printed register code under the key of the provider country''s scheme (s2224 stage 2)', 'active', '{}'::text[], 's2224', 'Identity-EveryCountry, COORD-S1 release 343 §5'),
+  ('function', 'security.read_register_code_list_v1', 'L2 check', 'Identity',
+   'A reading''s printed register code list for the provider country''s schemes (s2224 stage 2)', 'active', '{}'::text[], 's2224', 'Identity-EveryCountry, COORD-S1 release 343 §5'),
+  ('function', 'security.read_prints_register_code_v1', 'L2 check', 'Identity',
+   'Whether a reading prints a code as a register code of the provider country''s schemes (s2224 stage 2)', 'active', '{}'::text[], 's2224', 'Identity-EveryCountry, COORD-S1 release 343 §5'),
+  ('function', 'security.course_register_scheme_v1', 'L2 check', 'Identity',
+   'The scheme of a course''s own active registration equal to a code (s2224 stage 2)', 'active', '{}'::text[], 's2224', 'Identity-EveryCountry, COORD-S1 release 343 §5')
 on conflict do nothing;
 
 update pipeline.component_register
@@ -995,4 +1163,11 @@ begin
     raise exception 's2224 read-back: rule key missing'; end if;
   if not exists (select 1 from pipeline.component_register where kind = 'function' and name = 'security.stored_copy_identity_v1' and status = 'retiring') then
     raise exception 's2224 read-back: v1 not retiring'; end if;
+  -- stage 2: none of the seven functions keeps a CRICOS scheme or country literal, a CRICOS output key or the CRICOS-form test
+  select string_agg(p.oid::regprocedure::text, ', ') into v_left from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'security'
+     and p.proname in ('d74_candidate_pages_v1', 'd74_candidate_rows_pages_v1', 'd74_container_rows_pages_v1', 'intake_fill_gate_v2',
+                       'course_page_bind_copy_v1', 'course_page_rebind_v1', 'reader_job_admit_fees_v1')
+     and p.prosrc ~* $$'cricos'|'au'|'cricos_codes'|'cricos_code'|cricos_code_ok_v1$$;
+  if v_left is not null then raise exception 's2224 read-back: CRICOS or country literal left in %', v_left; end if;
 end $rb$;

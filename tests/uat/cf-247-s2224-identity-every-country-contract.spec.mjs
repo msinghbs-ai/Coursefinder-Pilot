@@ -1,4 +1,4 @@
-// Guards: CF-247 s2224 Identity-EveryCountry (COORD-S1 releases 337, 341 §1; architecture "Course identity in every country", Platform Admin 28 Dec 2026 06:09): one identity function for every country, steps 1 to 3 read from configuration (no country, register scheme or university in the function), every caller of stored_copy_identity_v1 moved to it, v1 marked retiring and not dropped.
+// Guards: CF-247 s2224 Identity-EveryCountry (COORD-S1 releases 337, 341 §1; architecture "Course identity in every country", Platform Admin 28 Dec 2026 06:09): one identity function for every country, steps 1 to 3 read from configuration (no country, register scheme or university in the function), every caller of stored_copy_identity_v1 moved to it, v1 marked retiring and not dropped. Stage 2 (release 343 §5): no CRICOS scheme or country literal, CRICOS output key or CRICOS-form test left in the seven named functions; the register is read from configuration.
 // Source contract on the migration (no database). The rolled-back database proof (v1 against v2 on bound pages, every difference traced) is supabase/tests/s2224_identity_every_country.sql.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
@@ -9,6 +9,7 @@ const cut = (src, head) => { const i = src.indexOf(head); return src.slice(i, sr
 const v2 = cut(sql, 'create or replace function security.course_identity_v2(').replace(/^\s*--.*$/gm, '')
 const key = cut(sql, 'create or replace function security.course_identity_title_key_v1(').replace(/^\s*--.*$/gm, '')
 const dbt = fs.readFileSync('supabase/tests/s2224_identity_every_country.sql', 'utf8')
+const dbt2 = fs.readFileSync('supabase/tests/s2224_identity_every_country_stage2.sql', 'utf8')
 const callers = ['case_evidence_in_scope_v1', 'course_page_bind_copy_v1', 'course_page_rebind_v1', 'd74_candidate_pages_v1', 'd74_candidate_rows_pages_v1',
   'd74_container_rows_pages_v1', 'd74_deadline_companion_bound_v1', 'd74_fee_companion_bound_v1', 'd74_intake_proofs_v1', 'd74_intake_title_identity_v1', 'intake_fill_gate_v2']
 
@@ -21,7 +22,7 @@ test('housekeeping header, pre-flight on every definition read, read-back; nothi
   expect(body).not.toMatch(/\bdelete\s+from\b|\bdrop\s+(function|table|view|trigger|column|constraint|index)\b|\btruncate\b|create\s+temp|create\s+table/i)
   expect(body).not.toMatch(/website_v2_|website_edge_|website_api_v2_|zoho_edge_|svc_website_settings_v1|\bapi\./)
   expect(body).not.toMatch(/cron\.schedule|platform_toolset_settings/)
-  expect(body.match(/create or replace function/gi)).toHaveLength(13)
+  expect(body.match(/create or replace function/gi)).toHaveLength(19)
 })
 
 test('RULE 0 §5 and §7: the identity function names no country, register scheme, university, code or word', () => {
@@ -80,4 +81,37 @@ test('the rolled-back proof compares v1 and v2 on bound pages and fails on any u
   expect(dbt).toContain("raise exception 's2224 test FAILED")
   expect(dbt).toContain("raise exception 'CF-DBTEST-PASSED s2224")
   expect(dbt).not.toMatch(/create\s+temp|create\s+table|\bcommit\b/i)
+})
+
+const stage2 = ['d74_candidate_pages_v1', 'd74_candidate_rows_pages_v1', 'd74_container_rows_pages_v1', 'intake_fill_gate_v2', 'course_page_bind_copy_v1',
+  'course_page_rebind_v1', 'reader_job_admit_fees_v1']
+const helpers = ['course_register_schemes_v1', 'read_register_code_v1', 'read_register_code_list_v1', 'read_prints_register_code_v1', 'course_register_scheme_v1']
+
+test('stage 2 (release 343 §5): the seven functions keep no CRICOS or country literal; the register is read from configuration', () => {
+  expect(body).toMatch(/do \$pre\$[\s\S]*security\.reader_job_admit_fees_v1\(uuid,jsonb\)[\s\S]*1974d2bda2efb8c0f9a1c1591937805b[\s\S]*end \$pre\$/)
+  for (const f of stage2) {
+    const def = cut(sql, `CREATE OR REPLACE FUNCTION security.${f}(`).replace(/^\s*--.*$/gm, '')
+    expect(def.length).toBeGreaterThan(100)
+    expect(def).not.toMatch(/'cricos'|'AU'|'cricos_codes'|'cricos_code'|cricos_code_ok_v1/i)
+  }
+  for (const h of helpers) {
+    const def = cut(sql, `create or replace function security.${h}(`).replace(/^\s*--.*$/gm, '')
+    expect(def.length).toBeGreaterThan(50)
+    expect(def).not.toMatch(/cricos|nzqa|mtcu|'AU'|'NZ'|'CA'|https?:/i)
+  }
+  expect(cut(sql, 'create or replace function security.course_register_schemes_v1(')).toContain("join ref.registration_schemes s on s.country_code = c.iso_alpha2 and s.kind = 'course_registration' and s.status = 'active'")
+  for (const f of ['d74_candidate_pages_v1', 'd74_candidate_rows_pages_v1', 'd74_container_rows_pages_v1']) {
+    const def = cut(sql, `CREATE OR REPLACE FUNCTION security.${f}(`)
+    expect(def).toContain('join lateral (select security.course_register_schemes_v1(p_provider) schemes) reg on cardinality(reg.schemes) > 0')
+    expect(def).toContain('lower(cr.scheme) = any (reg.schemes) and upper(btrim(cr.registration_code)) = upper(result.output->>lower(cr.scheme))')
+  }
+  expect(cut(sql, 'CREATE OR REPLACE FUNCTION security.course_page_bind_copy_v1(')).toContain('security.course_register_scheme_v1(c.id, v_code)')
+  expect(cut(sql, 'CREATE OR REPLACE FUNCTION security.course_page_rebind_v1(')).toContain('security.course_register_scheme_v1(p_course_id, v_code)')
+  expect(body).toMatch(/do \$rb\$[\s\S]*CRICOS or country literal left in[\s\S]*end \$rb\$/)
+  expect(dbt2).toMatch(/^-- Guards: CF-247 s2224 Identity-EveryCountry stage 2/)
+  for (const h of helpers) expect(dbt2).toContain(`security.${h}(`)
+  expect(dbt2).toContain('security.cricos_code_ok_v1(')
+  expect(dbt2).toContain("raise exception 's2224 stage 2 test FAILED")
+  expect(dbt2).toContain("raise exception 'CF-DBTEST-PASSED s2224 stage 2")
+  expect(dbt2).not.toMatch(/create\s+temp|create\s+table|\bcommit\b/i)
 })
