@@ -13,8 +13,8 @@
 --       release 293 §2 (a): the same quote with India added is refused, naming IN (QUOTE_DOES_NOT_NAME_COUNTRY); the old test's first 60 characters of
 --       the page are refused too;
 --   (H) release 293 §2 (b) and (c), on 891d08f5 with sentences added to its copy's reading inside this transaction: a quote printing the longer title
---       "Bachelor of Nursing (Pre-Registration)" does not pass for "Bachelor of Nursing" (QUOTE_NAMES_A_LONGER_TITLE), unless it prints the course's own
---       CRICOS code; a quote printing two of the award's stored rates is refused (QUOTE_PRINTS_SEVERAL_RATES);
+--       of another active course of the university ("Bachelor of Midwifery/Bachelor of Nursing", read live) does not pass for "Bachelor of Nursing"
+--       (QUOTE_NAMES_A_LONGER_TITLE), unless it prints the course's own CRICOS code; a quote printing two of the award's stored rates is refused (QUOTE_PRINTS_SEVERAL_RATES);
 --   (F) 17d4b481: a country limit without a quote is refused; scope none is decided;
 --   (G) a person's lock refuses the item; a call naming two universities is refused; more items than layer4.delegated_decision_max are refused;
 --       the switch at 0 refuses the route.
@@ -26,7 +26,7 @@ declare
   s_rate uuid; s_none uuid; s_filter uuid; s_country uuid; s_osh uuid; s_offshore uuid;
   t20 uuid; t30 uuid; c_nurs uuid; c_pre uuid; m_nurs uuid; ev_rate uuid; fee numeric;
   q_rate constant text := 'All new international students in the Bachelor of Nursing will receive a standard 20% scholarship for their first year';
-  r jsonb; rc bigint; n0 int; n1 int; nat0 text[]; q text; ev uuid; v_out text := ''; q60 text; c_code text; pt tid;
+  r jsonb; rc bigint; n0 int; n1 int; nat0 text[]; q text; ev uuid; v_out text := ''; q60 text; c_code text; pt tid; c_long text;
 begin
   select id into s_rate from scholarship.scholarships where id::text like '891d08f5%';
   select id into s_none from scholarship.scholarships where id::text like '22ccd6a7%';
@@ -142,13 +142,16 @@ begin
   select rr.ctid into pt from pipeline.reader_job_results rr join pipeline.evidence_artifacts e on e.id = rr.evidence_id
    where rr.evidence_id = ev_rate and rr.route = 'page_text_v1' and rr.status = 'ok' and rr.evidence_sha256 = e.content_hash order by rr.recorded_at desc limit 1;
   select upper(btrim(cr.registration_code)) into c_code from catalogue.course_registrations cr where cr.course_id = c_nurs and lower(cr.scheme) = 'cricos' limit 1;
+  select o.canonical_title into c_long from catalogue.courses o join scholarship.scholarships x on x.provider_id = o.provider_id
+   where x.id = s_rate and o.lifecycle_status = 'active' and o.id <> c_nurs and lower(o.canonical_title) like '%bachelor of nursing%' order by length(o.canonical_title) limit 1;
+  if c_long is null then raise exception 's2212 fixture: no longer active title containing the nursing title (as read on 27 Dec)'; end if;
   update pipeline.reader_job_results set output = jsonb_set(output, '{text}', to_jsonb((output->>'text') ||
-           ' Students in the Bachelor of Nursing (Pre-Registration) receive a standard 20% scholarship.' ||
-           ' Students in the Bachelor of Nursing (Pre-Registration) course ' || coalesce(c_code, 'none') || ' receive a standard 20% scholarship.' ||
+           ' Students in the ' || c_long || ' receive a standard 20% scholarship.' ||
+           ' Students in the ' || c_long || ' course ' || coalesce(c_code, 'none') || ' receive a standard 20% scholarship.' ||
            ' Students in the Bachelor of Nursing receive a 20% or 30% scholarship.')) where ctid = pt;
   r := security.delegated_scholarship_decide_v1('course_tier', jsonb_build_array(
          jsonb_build_object('scholarship_id', s_rate, 'course_id', c_nurs, 'tier_id', t20, 'rule', 2, 'evidence_id', ev_rate,
-                            'quote', 'Students in the Bachelor of Nursing (Pre-Registration) receive a standard 20% scholarship.'),
+                            'quote', 'Students in the ' || c_long || ' receive a standard 20% scholarship.'),
          jsonb_build_object('scholarship_id', s_rate, 'course_id', c_nurs, 'tier_id', t20, 'rule', 2, 'evidence_id', ev_rate,
                             'quote', 'Students in the Bachelor of Nursing receive a 20% or 30% scholarship.')), 's2212 test: longer title, several rates', dg);
   if (r->>'decided')::int <> 0 or (r->>'refused')::int <> 2 or r#>>'{items,0,reason}' not like '%QUOTE_NAMES_A_LONGER_TITLE%'
@@ -156,7 +159,7 @@ begin
   if exists (select 1 from scholarship.course_tier_assignments a where a.scholarship_id = s_rate) then raise exception 's2212 (H): a refused item wrote'; end if;
   if c_code is not null then  -- the course's own CRICOS code in the quote settles it
     r := security.delegated_scholarship_decide_v1('course_tier', jsonb_build_array(jsonb_build_object('scholarship_id', s_rate, 'course_id', c_nurs, 'tier_id', t20, 'rule', 2,
-           'evidence_id', ev_rate, 'quote', 'Students in the Bachelor of Nursing (Pre-Registration) course ' || c_code || ' receive a standard 20% scholarship.')), 's2212 test: code settles', dg);
+           'evidence_id', ev_rate, 'quote', 'Students in the ' || c_long || ' course ' || c_code || ' receive a standard 20% scholarship.')), 's2212 test: code settles', dg);
     if (r->>'decided')::int <> 1 then raise exception 's2212 (H) code settles: %', r; end if;
     r := security.delegated_scholarship_reverse_v1((r#>>'{items,0,receipt}')::bigint, 's2212 test reverse', dg);
   end if;
