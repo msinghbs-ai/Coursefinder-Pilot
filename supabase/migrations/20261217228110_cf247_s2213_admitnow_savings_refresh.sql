@@ -36,7 +36,7 @@ do $pre$
 begin
   if md5(pg_get_functiondef('scholarship.refresh_course_financial_calculation(uuid)'::regprocedure)) <> 'a91b95cfdd0d3ce6480353f52cdd991d' then
     raise exception 's2213 pre-check: the live savings calculation is not the s2212 body this replaces'; end if;
-  if to_regprocedure('security.gdam_publish_v1(uuid[],text,text)') is null then
+  if to_regproc('security.gdam_publish_v1') is null then  -- by name only (the fixture loader reads a quoted signature as an in-place patch)
     raise exception 's2213 pre-check: security.gdam_publish_v1 is missing'; end if;
 end $pre$;
 
