@@ -122,3 +122,23 @@ test('release 288 §3 (ii): verified rows carry the checked companion, and the a
   expect(sql.replace(/^--.*$/gm, '')).not.toMatch(/\b\d{6}[A-Z]\b|https?:\/\/|\b20[0-9]{2}\b/)
   expect(fs.readFileSync('supabase/tests/s2208_fee_schedule_companion_from_reading.sql', 'utf8')).toContain('CF-DBTEST-PASSED s2208 companion from reading')
 })
+
+// Release 288 §3(i) and s2013. Only the caption differs. A three-line heading
+// keeps the caption outside the reader's heading window on each page.
+test('a numbered table boundary cannot become a page number when the heading repeats', () => {
+  const common = ['University schedules', 'Courses', heading]
+  const pages = label => [
+    { rows: [label + ' 1', ...common, a] },
+    { rows: [label + ' 2', ...common, b] },
+  ]
+  const continuation = readPages(pages('Page'))
+  expect(continuation.scope.hold).toBeNull()
+  expect(continuation.proof.ok).toBe(true)
+  expect(continuation.rows).toEqual([['012345A', 13000], ['067890B', 14000]])
+
+  const separate = readPages(pages('Table'))
+  expect(separate.plain.hold).toBe('heading_not_unique')
+  expect.soft(separate.scope.hold).toBe('heading_not_unique')
+  expect.soft(separate.proof).toMatchObject({ ok: false, reason: 'TABLE_HEADING_NOT_UNIQUE' })
+  expect.soft(separate.rows).toEqual([])
+})
