@@ -62,7 +62,7 @@ begin
       -- (R5) core and old, each complete and naming the cited copy: the next check (the retained copy) is the one that stops it
       foreach k in array array['core', 'old'] loop
         begin
-          r := public.svc_fee_schedule_apply_verified_v1(reg.provider_cricos, reg.fee_year, reg.schedule_key, ev, upper(sha), ctx,
+          r := public.svc_fee_schedule_apply_verified_v1(reg.provider_cricos, reg.fee_year, reg.schedule_key, ev, sha, ctx,
                  jsonb_build_array(row0 || jsonb_build_object('read_route', good || jsonb_build_object('route', k))));
           if r->>'reason' = 'FEE_READ_ROUTE_INCOMPLETE' then raise exception 's2197 (R5) %: a complete read refused', k; end if;
           reasons := reasons || (k || ':' || coalesce(r->>'reason', 'none'));
