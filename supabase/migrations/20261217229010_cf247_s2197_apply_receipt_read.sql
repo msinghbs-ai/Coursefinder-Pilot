@@ -86,7 +86,7 @@ begin
   -- its route, operation, build and rule digest, and the stored copy it read, which must be the copy this apply cites. It is kept on every
   -- receipt (detail.read), so the rollback and the audit can tell which build wrote a value. One that is incomplete or differs refuses the list.
   if exists (select 1 from jsonb_array_elements(p_rows) x where x ? 'read_route') then
-    select min(x->'read_route') into v_read from jsonb_array_elements(p_rows) x
+    select (array_agg(x->'read_route'))[1] into v_read from jsonb_array_elements(p_rows) x  -- jsonb has no min(); every row's read is equal here
      having count(distinct x->'read_route') = 1 and count(x->'read_route') = count(*);
     if v_read is null or jsonb_typeof(v_read) <> 'object' or coalesce(v_read->>'route','') not in ('old','core')
        or coalesce(btrim(v_read->>'operation'),'') = '' or coalesce(btrim(v_read->>'build'),'') = '' or coalesce(btrim(v_read->>'rule_digest'),'') = ''
