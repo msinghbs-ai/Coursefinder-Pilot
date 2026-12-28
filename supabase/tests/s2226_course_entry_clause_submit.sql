@@ -14,6 +14,7 @@
 --   (H) a copy of the same university that does not prove the course (another course's bound copy): Layer 4 GOLD2_NOT_PROVEN_ON_COPY, no row;
 --   (I) a course under a course entry lock (when one exists): LOCKED;
 --   (J) nothing deleted in the table; the function is closed to anon and authenticated.
+--   (K) run 2: all.section_plain_headings is registered (h2 to h6, bold) and no university has a value for it.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
@@ -114,5 +115,9 @@ begin
   if has_function_privilege('anon', 'security.course_entry_clause_submit_v1(uuid,uuid,integer,integer,text,text,boolean)', 'execute')
      or has_function_privilege('authenticated', 'security.course_entry_clause_submit_v1(uuid,uuid,integer,integer,text,text,boolean)', 'execute') then
     raise exception 's2226 (J): the writer is open'; end if;
-  raise exception 'CF-DBTEST-PASSED s2226 course entry clause writer: A to J (width %)', v_width;
+  -- (K) run 2: the plain heading key is registered with its allowed kinds, and no university has a value for it
+  if not exists (select 1 from pipeline.reader_rule_keys where field = 'all' and rule_key = 'section_plain_headings' and value_kind = 'enum_list'
+                    and allowed = '["h2", "h3", "h4", "h5", "h6", "bold"]'::jsonb and min_items = 0) then raise exception 's2226 (K): key not registered'; end if;
+  if exists (select 1 from pipeline.reader_rules where field = 'all' and rule_key = 'section_plain_headings') then raise exception 's2226 (K): a value is set'; end if;
+  raise exception 'CF-DBTEST-PASSED s2226 course entry clause writer: A to K (width %)', v_width;
 end $t$;
