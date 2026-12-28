@@ -27,7 +27,7 @@ do $t$
 declare
   c record; v_out jsonb; v_res jsonb := '[]'::jsonb; bad jsonb := '[]'::jsonb; x jsonb; o record; v_oc text; v_f jsonb; v_fee uuid; v_n int;
   v_expected text[]; v_got text[]; v_ctl jsonb := '[]'::jsonb;
-  v_fix jsonb := '[]'::jsonb; v_cfg jsonb := '[]'::jsonb; f record; v_cur jsonb;
+  v_fix jsonb := '[]'::jsonb; v_cfg jsonb := '[]'::jsonb; fx record; v_cur jsonb;
 begin
   -- the release 347 §3 signed cases: real pages, chosen read-only on 28 Dec 2026 by what their newest fee reading prints (cricos_codes):
   --   055178G prints its own code and 088320A (another active course's registration at the same university);
@@ -53,7 +53,7 @@ begin
   if v_n <> 1 then bad := bad || jsonb_build_object('c', 'shared_code', 'why', 'fixture: shared registrations added ' || v_n); end if;
 
   -- release 372 §2 fixtures (inside this transaction only): the wording each case's own bound page prints
-  for f in select * from (values
+  for fx in select * from (values
       ('096442B', 'register_code_absent_patterns', 'CRICOS[[:space:]]+code[[:space:]]+NO[[:space:]]+CRICOS'),
       ('022342G', 'register_code_absent_patterns', 'Fees[[:blank:]]+CRICOS[[:blank:]]*\r?\n[^\n]*[[:blank:]]N/A[[:blank:]]*\r?\n'),
       ('079150M', 'audience_patterns', 'not_offered=This[[:space:]]+course[[:space:]]+is[[:space:]]+only[[:space:]]+available[[:space:]]+for[[:space:]]+domestic[[:space:]]+students'),
@@ -61,18 +61,18 @@ begin
       ('108337M', 'audience_patterns', 'not_offered=Not[[:space:]]+available[[:space:]]+to[[:space:]]+student[[:space:]]+visa[[:space:]]+holders')) v(code, rule_key, pat)
   loop
     select k.provider_id, g.evidence_id into c from catalogue.courses k join pipeline.coverage_course_pages g on g.course_id = k.id and g.status = 'bound'
-     where upper(k.course_code) = f.code and k.lifecycle_status = 'active' limit 1;
-    if c.provider_id is null then bad := bad || jsonb_build_object('c', f.code, 'why', 'fixture: no course or bound page'); continue; end if;
-    if f.rule_key = 'audience_patterns' and security.page_audience_outcome_v1(c.provider_id, c.evidence_id)->>'outcome' = 'not_offered' then
-      v_cfg := v_cfg || to_jsonb(f.code); continue;
+     where upper(k.course_code) = fx.code and k.lifecycle_status = 'active' limit 1;
+    if c.provider_id is null then bad := bad || jsonb_build_object('c', fx.code, 'why', 'fixture: no course or bound page'); continue; end if;
+    if fx.rule_key = 'audience_patterns' and security.page_audience_outcome_v1(c.provider_id, c.evidence_id)->>'outcome' = 'not_offered' then
+      v_cfg := v_cfg || to_jsonb(fx.code); continue;
     end if;
-    v_cur := security.reader_rule_v1(c.provider_id, 'all', f.rule_key, '[]'::jsonb);
+    v_cur := security.reader_rule_v1(c.provider_id, 'all', fx.rule_key, '[]'::jsonb);
     if jsonb_typeof(v_cur) is distinct from 'array' then v_cur := '[]'::jsonb; end if;
     update pipeline.reader_rules r set state = 'retired', retired_at = now()
-     where r.scope = 'provider' and r.provider_id = c.provider_id and r.field = 'all' and r.rule_key = f.rule_key and r.state = 'active';
+     where r.scope = 'provider' and r.provider_id = c.provider_id and r.field = 'all' and r.rule_key = fx.rule_key and r.state = 'active';
     insert into pipeline.reader_rules (scope, provider_id, field, rule_key, value, state, reason)
-    values ('provider', c.provider_id, 'all', f.rule_key, v_cur || to_jsonb(f.pat), 'active', 's2224 stage 5 test fixture, release 372 §2 (rolled back)');
-    v_fix := v_fix || to_jsonb(f.code);
+    values ('provider', c.provider_id, 'all', fx.rule_key, v_cur || to_jsonb(fx.pat), 'active', 's2224 stage 5 test fixture, release 372 §2 (rolled back)');
+    v_fix := v_fix || to_jsonb(fx.code);
   end loop;
 
   -- the release 340 §3 cases and their named outcome (346 §1: Sunshine Coast 099037B held at the band)
