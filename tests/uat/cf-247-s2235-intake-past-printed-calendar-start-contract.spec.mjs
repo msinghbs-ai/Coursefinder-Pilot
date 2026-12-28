@@ -14,7 +14,7 @@ test('housekeeping, pre-flight on both live definitions, in-place patches with e
   expect(sql).toContain("raise exception 's2235: an anchor is not found exactly once in security.intake_page_date_v1'; end if;")
   expect(sql).toContain("raise exception 's2235: an anchor is not found exactly once in security.intake_dates_plan_v3'; end if;")
   expect((sql.match(/^  execute replace\(/gm) || []).length).toBe(2)
-  expect(sql).toContain("<> '8f688eb3ecc8270ebdabd834ce42c9f0' then")
+  expect(sql).toContain("<> '16e84886af0aad28159a2194abd79d24' then")
   expect(sql).toContain("<> 'd9b04ee820c1c05d579db93325e388aa' then")
   expect(sql).toMatch(/do \$rb\$[\s\S]*s2235 read-back: the grants moved[\s\S]*end \$rb\$/)
   const body = sql.replace(/^\s*--.*$/gm, '')

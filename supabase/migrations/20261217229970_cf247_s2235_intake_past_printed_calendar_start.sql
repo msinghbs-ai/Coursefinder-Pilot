@@ -12,7 +12,7 @@
 --       row and P's next start (396 §1 (a)).
 -- Rows already skipped "which is past" are planned again when their revisit time comes, as every skipped row is; nothing is reset here.
 -- Live definitions replaced (read 29 Dec 2026 10:1x AEDT, live head 20261217229660; the migration stops if either differs):
---     security.intake_page_date_v1(uuid,uuid,uuid,uuid,text,integer,integer,jsonb,date,integer)   prosrc md5 de956842ab53e842c7b4baaf578ff0f0 -> 8f688eb3ecc8270ebdabd834ce42c9f0
+--     security.intake_page_date_v1(uuid,uuid,uuid,uuid,text,integer,integer,jsonb,date,integer)   prosrc md5 de956842ab53e842c7b4baaf578ff0f0 -> 16e84886af0aad28159a2194abd79d24
 --     security.intake_dates_plan_v3(uuid[],integer)                                                  prosrc md5 ebfbf7bf8e7c6a91aba91f04eab09559 -> d9b04ee820c1c05d579db93325e388aa
 -- Nothing dropped or deleted. No table, job or setting. No temporary objects. Spend: none.
 -- Replaces: security.intake_page_date_v1 and security.intake_dates_plan_v3 bodies, in place (the past printed date that is a calendar start; same signatures)
@@ -38,7 +38,7 @@ do $p1$
 declare
   v text := pg_get_functiondef('security.intake_page_date_v1(uuid,uuid,uuid,uuid,text,integer,integer,jsonb,date,integer)'::regprocedure);
   pa1 text := $a1$  v_p record; v_route text;$a1$;
-  pr1 text := $r1$  v_past boolean := false; v_p record; v_route text;  -- CF-247 s2235: v_past$r1$;
+  pr1 text := $r1$  v_past boolean := false; v_p record; v_route text;$r1$;
   pa2 text := $a2$    if d < p_today then return jsonb_build_object('admit', false, 'skip', 'the course page prints ' || d || ', which is past (page date not admitted)'); end if;
     return jsonb_build_object('admit', false, 'skip', 'the course page prints ' || d || ', more than ' || p_ahead || ' months away (page date not admitted)');
 $a2$;
@@ -122,7 +122,7 @@ end $p2$;
 
 do $rb$
 begin
-  if (select md5(prosrc) from pg_proc where oid = 'security.intake_page_date_v1(uuid,uuid,uuid,uuid,text,integer,integer,jsonb,date,integer)'::regprocedure) <> '8f688eb3ecc8270ebdabd834ce42c9f0' then
+  if (select md5(prosrc) from pg_proc where oid = 'security.intake_page_date_v1(uuid,uuid,uuid,uuid,text,integer,integer,jsonb,date,integer)'::regprocedure) <> '16e84886af0aad28159a2194abd79d24' then
     raise exception 's2235 read-back: security.intake_page_date_v1 is not the patched definition'; end if;
   if (select md5(prosrc) from pg_proc where oid = 'security.intake_dates_plan_v3(uuid[],integer)'::regprocedure) <> 'd9b04ee820c1c05d579db93325e388aa' then
     raise exception 's2235 read-back: security.intake_dates_plan_v3 is not the patched definition'; end if;
