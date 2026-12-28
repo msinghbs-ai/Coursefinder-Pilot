@@ -3,6 +3,7 @@
 -- pages that security.page_audience_not_offered_v1 matches; on the newest fields reading of each such page with a fee, and the newest with a read
 -- start, the fee writer and the start writer themselves run scoped to those courses. None of those courses may reach the write (admitted,
 -- unchanged, month_only, or stopped only by the write fence, as this test holds no claim); each must be held with the named reason.
+-- When no live not_offered page has a start reading on its active version, the starts part adds one rolled-back not_offered word (release 389 §4).
 -- Part 2, nothing changes without configuration: on a sample of bound pages of universities with no not_offered entry, the function matches none.
 -- Part 3, provider types: security.d74_course_pages_v1 differs from the definition read only by its provider type line and (T20.3) its
 -- printed-code key, and the setting
@@ -15,7 +16,7 @@ declare
   v_max int := 12;       -- fixed: courses per writer in this test (one statement under the time limit)
   v_sample int := 400;   -- fixed: bound pages sampled for part 2
   j record; v_out jsonb; fee jsonb := '[]'::jsonb; st jsonb := '[]'::jsonb; bad jsonb := '[]'::jsonb; x jsonb; v_hits int := 0; v_n int := 0;
-  v_def text;
+  v_def text; v_word text; v_wprov uuid;
 begin
   -- part 1 (fees)
   for j in
@@ -43,7 +44,42 @@ begin
                  'not_in_writer'));
     end loop;
   end loop;
-  -- part 1 (starts)
+  -- part 1 (starts). Release 389 §4: the start writer must be exercised. When no live not_offered page has a start reading on its active settings
+  -- version today, the active entry list of a university with not_offered entries gains, inside this transaction only, one not_offered word
+  -- printed on the fenced page text of its first such course by code (fixture, rolled back; as stage 6 does), so the hold is shown on a live reading.
+  if not exists (
+      select 1 from pipeline.reader_rules r
+        join catalogue.courses c on c.provider_id = r.provider_id and c.lifecycle_status = 'active'
+        join pipeline.coverage_course_pages g on g.course_id = c.id and g.status = 'bound' and g.evidence_id is not null
+        cross join lateral (select ri.job_id from pipeline.reader_job_item_results ri where ri.evidence_id = g.evidence_id and ri.status = 'ok'
+                              and ri.output->>'intake_status' = 'read' order by ri.recorded_at desc limit 1) q
+       where r.field = 'all' and r.rule_key = 'audience_patterns' and r.state = 'active' and r.retired_at is null and r.provider_id is not null
+         and exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(r.value) = 'array' then r.value else '[]'::jsonb end) e
+                      where lower(btrim(split_part(e, '=', 1))) = 'not_offered')
+         and security.page_audience_not_offered_v1(c.provider_id, g.evidence_id) is not null
+         and security.d74_job_mapping_active_v1(c.provider_id, q.job_id, 'intakes')) then
+    select m[1], k.provider_id into v_word, v_wprov
+      from pipeline.reader_rules r
+      join catalogue.courses k on k.provider_id = r.provider_id and k.lifecycle_status = 'active'
+      join pipeline.coverage_course_pages g on g.course_id = k.id and g.status = 'bound'
+      cross join lateral (select i.outcome, i.course_id from security.course_identity_outcome_v2(k.provider_id, g.evidence_id) i limit 1) idn
+      cross join lateral (select ri.job_id, ri.output from pipeline.reader_job_item_results ri where ri.evidence_id = g.evidence_id and ri.status = 'ok'
+                            and ri.output->>'intake_status' = 'read' order by ri.recorded_at desc limit 1) q
+      join pipeline.reader_job_results t on t.evidence_id = g.evidence_id and t.route = 'page_text_v1' and t.status = 'ok'
+       and exists (select 1 from pipeline.reader_job_items i where i.evidence_id = t.evidence_id and i.route = t.route and i.result_reader_version = t.reader_version and i.fenced)
+      cross join lateral regexp_matches(t.output->>'text', '\y([A-Za-z]{9,})\y', 'g') m
+     where r.field = 'all' and r.rule_key = 'audience_patterns' and r.state = 'active' and r.retired_at is null and r.provider_id is not null
+       and exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(r.value) = 'array' then r.value else '[]'::jsonb end) e
+                    where lower(btrim(split_part(e, '=', 1))) = 'not_offered')
+       and idn.outcome = 'matched' and idn.course_id = k.id
+       and security.page_audience_not_offered_v1(k.provider_id, g.evidence_id) is null
+       and q.output->'cricos_codes' = jsonb_build_array(k.course_code) and security.d74_job_mapping_active_v1(k.provider_id, q.job_id, 'intakes')
+     order by upper(k.course_code), length(m[1]) desc, m[1] limit 1;
+    if v_word is not null then
+      update pipeline.reader_rules r set value = r.value || jsonb_build_array('not_offered=' || v_word)
+       where r.scope = 'provider' and r.provider_id = v_wprov and r.field = 'all' and r.rule_key = 'audience_patterns' and r.state = 'active' and r.retired_at is null;
+    end if;
+  end if;
   for j in
     with pv as (select distinct r.provider_id from pipeline.reader_rules r
                  where r.field = 'all' and r.rule_key = 'audience_patterns' and r.state = 'active' and r.retired_at is null and r.provider_id is not null
@@ -110,5 +146,5 @@ begin
   if jsonb_array_length(bad) > 0 then
     raise exception 's2224 stage 4 test FAILED · %', jsonb_build_object('bad', bad, 'fees', fee, 'starts', st, 'part2', jsonb_build_object('pages', v_n, 'matched', v_hits))::text;
   end if;
-  raise exception 'CF-DBTEST-PASSED s2224 stage 4 · %', jsonb_build_object('fees', fee, 'starts', st, 'part2', jsonb_build_object('pages', v_n, 'matched', 0))::text;
+  raise exception 'CF-DBTEST-PASSED s2224 stage 4 · %', jsonb_build_object('fees', fee, 'starts', st, 'start_fixture_word', v_word, 'part2', jsonb_build_object('pages', v_n, 'matched', 0))::text;
 end $t$;

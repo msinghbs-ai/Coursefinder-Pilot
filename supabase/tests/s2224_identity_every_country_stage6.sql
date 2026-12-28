@@ -58,7 +58,12 @@ begin
                 union all
                 (select r.job_id, 'intakes' from pipeline.reader_job_item_results r where r.evidence_id = g.evidence_id and r.status = 'ok'
                     and r.output->>'intake_status' = 'read' and r.output->'cricos_codes' = jsonb_build_array(k.course_code) order by r.recorded_at desc limit 1)) u
-              having count(*) = 2)) then
+              having count(*) = 2)
+         -- release 390 §2: the start reading is one the typed check holds (it shows the audience acts first and the typed hold is named)
+         and exists (select 1 from (select r.job_id, r.output from pipeline.reader_job_item_results r where r.evidence_id = g.evidence_id and r.status = 'ok'
+                    and r.output->>'intake_status' = 'read' and r.output->'cricos_codes' = jsonb_build_array(k.course_code) order by r.recorded_at desc limit 1) q
+               cross join lateral jsonb_array_elements(case when jsonb_typeof(q.output->'intakes') = 'array' then q.output->'intakes' else '[]'::jsonb end) with ordinality y(v, ord)
+              where not coalesce(security.typed_allows_v1(q.job_id, g.evidence_id, k.id, k.provider_id, 'intakes', y.ord::int, y.v->>'date'), false))) then
     select m[1] into v_nof_word
       from catalogue.courses k join pipeline.coverage_course_pages g on g.course_id = k.id and g.status = 'bound'
       cross join lateral (select i.outcome, i.course_id from security.course_identity_outcome_v2(k.provider_id, g.evidence_id) i limit 1) idn
@@ -74,6 +79,10 @@ begin
               (select r.job_id, 'intakes' from pipeline.reader_job_item_results r where r.evidence_id = g.evidence_id and r.status = 'ok'
                   and r.output->>'intake_status' = 'read' and r.output->'cricos_codes' = jsonb_build_array(k.course_code) order by r.recorded_at desc limit 1)) u
             having count(*) = 2)
+       and exists (select 1 from (select r.job_id, r.output from pipeline.reader_job_item_results r where r.evidence_id = g.evidence_id and r.status = 'ok'
+                    and r.output->>'intake_status' = 'read' and r.output->'cricos_codes' = jsonb_build_array(k.course_code) order by r.recorded_at desc limit 1) q
+               cross join lateral jsonb_array_elements(case when jsonb_typeof(q.output->'intakes') = 'array' then q.output->'intakes' else '[]'::jsonb end) with ordinality y(v, ord)
+              where not coalesce(security.typed_allows_v1(q.job_id, g.evidence_id, k.id, k.provider_id, 'intakes', y.ord::int, y.v->>'date'), false))
      order by upper(k.course_code), length(m[1]) desc, m[1] limit 1;
     if v_nof_word is not null then
       update pipeline.reader_rules r set value = r.value || jsonb_build_array('not_offered=' || v_nof_word)
@@ -105,8 +114,20 @@ begin
        and security.page_audience_outcome_v1(k.provider_id, g.evidence_id)->>'outcome' = x->>'outcome'
        and rr.output->'cricos_codes' = jsonb_build_array(k.course_code) and idn.outcome = 'matched' and idn.course_id = k.id
        and security.d74_job_mapping_active_v1(k.provider_id, rr.job_id, case when x->>'kind' = 'fee' then 'fees' else 'intakes' end)
+       and (x->>'label' <> 'start:not_offered' or exists (select 1 from (select r.job_id, r.output from pipeline.reader_job_item_results r where r.evidence_id = g.evidence_id and r.status = 'ok'
+                      and r.output->>'intake_status' = 'read' and r.output->'cricos_codes' = jsonb_build_array(k.course_code) order by r.recorded_at desc limit 1) q
+                 cross join lateral jsonb_array_elements(case when jsonb_typeof(q.output->'intakes') = 'array' then q.output->'intakes' else '[]'::jsonb end) with ordinality y(v, ord)
+                where not coalesce(security.typed_allows_v1(q.job_id, g.evidence_id, k.id, k.provider_id, 'intakes', y.ord::int, y.v->>'date'), false)))
      order by upper(k.course_code) limit 1;
     if c.course_id is null then v_res := v_res || jsonb_build_object(x->>'label', 'no_case'); continue; end if;
+    -- release 390 §2 (S1-Acceptance 05:47 §3): the start:not_offered reading is one the typed check holds; asserted, not only chosen
+    if x->>'label' = 'start:not_offered' and not exists (
+        select 1 from pipeline.reader_job_item_results r
+         cross join lateral jsonb_array_elements(case when jsonb_typeof(r.output->'intakes') = 'array' then r.output->'intakes' else '[]'::jsonb end) with ordinality y(v, ord)
+         where r.job_id = c.job_id and r.evidence_id = c.evidence_id and r.status = 'ok'
+           and not coalesce(security.typed_allows_v1(c.job_id, c.evidence_id, c.course_id, c.provider_id, 'intakes', y.ord::int, y.v->>'date'), false)) then
+      raise exception 's2224 stage 6 test FAILED · start:not_offered % is not a reading the typed check holds', c.course_code;
+    end if;
     if x->>'kind' = 'fee' then
       v_out := security.reader_job_admit_fees_v1(c.job_id, jsonb_build_object('scope_courses', jsonb_build_array(c.course_id)));
       v_oc := coalesce((select string_agg(distinct coalesce(w->>'outcome', '?') || coalesce(':' || (w->>'reason'), ''), ',')
