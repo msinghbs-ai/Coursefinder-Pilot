@@ -45,18 +45,20 @@ begin
     end loop;
   end loop;
   -- part 1 (starts). Release 389 §4: the start writer must be exercised. When no live not_offered page has a start reading on its active settings
-  -- version today, the active entry list of a university with not_offered entries gains, inside this transaction only, one not_offered word
+  -- version that prints the course's own register code today (on 29 Dec every such reading was refused read_does_not_name_course first), the active entry list of a university with not_offered entries gains, inside this transaction only, one not_offered word
   -- printed on the fenced page text of its first such course by code (fixture, rolled back; as stage 6 does), so the hold is shown on a live reading.
   if not exists (
       select 1 from pipeline.reader_rules r
         join catalogue.courses c on c.provider_id = r.provider_id and c.lifecycle_status = 'active'
         join pipeline.coverage_course_pages g on g.course_id = c.id and g.status = 'bound' and g.evidence_id is not null
-        cross join lateral (select ri.job_id from pipeline.reader_job_item_results ri where ri.evidence_id = g.evidence_id and ri.status = 'ok'
+        cross join lateral (select ri.job_id, ri.output from pipeline.reader_job_item_results ri where ri.evidence_id = g.evidence_id and ri.status = 'ok'
                               and ri.output->>'intake_status' = 'read' order by ri.recorded_at desc limit 1) q
        where r.field = 'all' and r.rule_key = 'audience_patterns' and r.state = 'active' and r.retired_at is null and r.provider_id is not null
          and exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(r.value) = 'array' then r.value else '[]'::jsonb end) e
                       where lower(btrim(split_part(e, '=', 1))) = 'not_offered')
          and security.page_audience_not_offered_v1(c.provider_id, g.evidence_id) is not null
+         -- the reading prints the course's own register code, so identity and the read's own code let it reach the audience check
+         and q.output->'cricos_codes' = jsonb_build_array(c.course_code)
          and security.d74_job_mapping_active_v1(c.provider_id, q.job_id, 'intakes')) then
     select m[1], k.provider_id, g.evidence_id into v_word, v_wprov, v_wev
       from pipeline.reader_rules r
