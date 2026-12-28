@@ -69,7 +69,13 @@ begin
   -- a sentence ends at a run of . ! or ? followed by a space and a capital letter or digit (an opening quote or bracket allowed), or the end.
   -- A piece ending in a short capitalised word or a dotted abbreviation ("Dr.", "UK.", "B.A.") is joined to the next piece: joining never
   -- cuts a sentence, it only keeps two together. Words after a run that does not end a sentence ("e.g. the") stay in the same sentence.
-  v_pieces := array(select btrim(m[1]) from regexp_matches(v_norm, '(\S.*?[.!?]+)(?=\s+["''(\[]?[[:upper:][:digit:]]|\s*$)', 'g') m);
+  -- only the opening is read: the limit and a little more, to see where the next sentence starts. When the passage is longer than that, the
+  -- end of the window is not the end of a sentence, so only a capital or digit after the run ends one there.
+  if length(v_norm) > v_max + 400 then  -- fixed: the window past the limit, enough to see the next sentence start
+    v_pieces := array(select btrim(m[1]) from regexp_matches(left(v_norm, v_max + 400), '(\S.*?[.!?]+)(?=\s+["''(\[]?[[:upper:][:digit:]])', 'g') m);  -- fixed: same window
+  else
+    v_pieces := array(select btrim(m[1]) from regexp_matches(v_norm, '(\S.*?[.!?]+)(?=\s+["''(\[]?[[:upper:][:digit:]]|\s*$)', 'g') m);
+  end if;
   foreach s in array coalesce(v_pieces, '{}'::text[]) loop
     v_carry := case when v_carry = '' then s else v_carry || ' ' || s end;
     if v_carry !~ '(^|\s)([[:upper:]][[:alpha:]]?|([[:alpha:]]\.)+[[:alpha:]]?)\.$' then
@@ -115,7 +121,7 @@ as $f$
       left join catalogue.courses c on c.id = r.id
       left join pipeline.coverage_course_pages g on g.course_id = r.id and g.status = 'bound'
       left join pipeline.evidence_artifacts e on e.id = g.evidence_id),
-  judged as (
+  judged as materialized (
     select b.*,
            (select jsonb_build_object('n', count(*), 'this', bool_and(i.course_id = b.course_id), 'basis', min(i.basis))
               from security.stored_copy_identity_v1(b.provider_id, b.evidence_id) i where b.evidence_id is not null) ident,
@@ -126,14 +132,14 @@ as $f$
              where t.evidence_id = b.evidence_id and t.route = 'page_text_v1' and t.status = 'ok' and t.evidence_sha256 is not distinct from b.content_hash
              order by t.recorded_at desc limit 1) pt
       from base b),
-  lead as (
+  lead as materialized (
     select j.*, case when j.rd->'output'->>'status' = 'read' and j.rd->'output'->>'source' = 'section'
                      then security.description_passage_lead_v1(j.rd->'output'->>'passage') end ld
       from judged j),
-  checked as (
+  checked as materialized (
     select l.*, case when l.ld->>'text' is not null then security.description_text_check_v1('course', l.ld->>'text') end shape
       from lead l),
-  decided as (
+  decided as materialized (
     select k.*, case
            when k.provider_id is null then 'COURSE_UNKNOWN'
            when k.lifecycle_status is distinct from 'active' then 'COURSE_NOT_ACTIVE'
@@ -166,7 +172,7 @@ as $f$
            when d.reason in ('ROW_VERIFIED', 'DUPLICATE_TEXT', 'QUOTE_NOT_ON_PAGE', 'PAGE_TEXT_TRUNCATED')
              then 'sentences kept ' || coalesce(d.ld->>'kept', '0') || ' of ' || coalesce(d.ld->>'available', '0')
            when d.reason in ('DESCRIPTION_FIRST_SENTENCE_OVER_LIMIT', 'DESCRIPTION_NO_SENTENCES', 'DESCRIPTION_NOT_OPENING')
-             then 'sentences in the passage ' || coalesce(d.ld->>'available', '0')
+             then 'sentences in the opening read ' || coalesce(d.ld->>'available', '0')
          end
     from decided d
 $f$;
