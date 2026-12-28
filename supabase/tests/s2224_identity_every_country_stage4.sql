@@ -4,7 +4,8 @@
 -- start, the fee writer and the start writer themselves run scoped to those courses. None of those courses may reach the write (admitted,
 -- unchanged, month_only, or stopped only by the write fence, as this test holds no claim); each must be held with the named reason.
 -- Part 2, nothing changes without configuration: on a sample of bound pages of universities with no not_offered entry, the function matches none.
--- Part 3, provider types: security.d74_course_pages_v1 differs from the definition read only by its provider type line, and the setting
+-- Part 3, provider types: security.d74_course_pages_v1 differs from the definition read only by its provider type line and (T20.3) its
+-- printed-code key, and the setting
 -- d74.proof_provider_types holds today's two values, so the four page proofs read the same providers as before.
 -- Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
@@ -28,7 +29,8 @@ begin
     hit as (select pg.*, (select ri.job_id from pipeline.reader_job_item_results ri where ri.evidence_id = pg.evidence_id and ri.status = 'ok'
                            and jsonb_typeof(ri.output->'fee') = 'object' order by ri.recorded_at desc limit 1) job_id
               from pg where security.page_audience_not_offered_v1(pg.provider_id, pg.evidence_id) is not null),
-    pick as (select * from hit where job_id is not null order by course_code limit v_max)
+    -- read with the settings version that is active, so the audience check is the hold this part shows (29 Dec 2026, release 385 §2)
+    pick as (select * from hit where job_id is not null and security.d74_job_mapping_active_v1(provider_id, job_id, 'fees') order by course_code limit v_max)
     select p.job_id, jsonb_agg(jsonb_build_object('code', p.course_code, 'course_id', p.course_id)) cases from pick p group by p.job_id
   loop
     v_out := security.reader_job_admit_fees_v1(j.job_id, jsonb_build_object('scope_courses', (select jsonb_agg(c->>'course_id') from jsonb_array_elements(j.cases) c)));
@@ -53,7 +55,8 @@ begin
     hit as (select pg.*, (select ri.job_id from pipeline.reader_job_item_results ri where ri.evidence_id = pg.evidence_id and ri.status = 'ok'
                            and ri.output->>'intake_status' = 'read' order by ri.recorded_at desc limit 1) job_id
               from pg where security.page_audience_not_offered_v1(pg.provider_id, pg.evidence_id) is not null),
-    pick as (select * from hit where job_id is not null order by course_code limit v_max)
+    -- read with the settings version that is active, so the audience check is the hold this part shows (29 Dec 2026, release 385 §2)
+    pick as (select * from hit where job_id is not null and security.d74_job_mapping_active_v1(provider_id, job_id, 'intakes') order by course_code limit v_max)
     select p.job_id, jsonb_agg(jsonb_build_object('code', p.course_code, 'course_id', p.course_id)) cases from pick p group by p.job_id
   loop
     v_out := security.reader_job_admit_intakes_v1(j.job_id, jsonb_build_object('scope_courses', (select jsonb_agg(c->>'course_id') from jsonb_array_elements(j.cases) c)));
@@ -95,9 +98,12 @@ begin
 
   -- part 3: provider types
   v_def := pg_get_functiondef('security.d74_course_pages_v1(uuid,uuid)'::regprocedure);
-  if md5(replace(v_def, $$      and provider_type.code = any (security.pipeline_list_v1('d74.proof_provider_types', '[]'::jsonb))  -- CF-247 s2224 stage 4 (release 346 §2): setting$$,
-                 $$      and provider_type.code in ('university','university_college')$$)) <> '8bd5b78a577b5da2aa3cea0e811bbd1e' then
-    bad := bad || jsonb_build_object('why', 'd74_course_pages_v1 differs beyond its provider type line'); end if;
+  -- T20.3 (release 385 §2): its printed-code join also reads the code under its own scheme's key (Australia: cricos, the same key)
+  if md5(replace(replace(v_def, $$      and provider_type.code = any (security.pipeline_list_v1('d74.proof_provider_types', '[]'::jsonb))  -- CF-247 s2224 stage 4 (release 346 §2): setting$$,
+                 $$      and provider_type.code in ('university','university_college')$$),
+                 $$=upper(result.output->>lower(cr.scheme))  -- s2224 T20.3 (release 385 §2): the printed code under its own scheme's key$$,
+                 $$=upper(result.output->>'cricos')$$)) <> '8bd5b78a577b5da2aa3cea0e811bbd1e' then
+    bad := bad || jsonb_build_object('why', 'd74_course_pages_v1 differs beyond its provider type and printed-code lines'); end if;
   if security.pipeline_list_v1('d74.proof_provider_types', '[]'::jsonb) is distinct from array['university', 'university_college'] then
     bad := bad || jsonb_build_object('why', 'd74.proof_provider_types is not today''s two values'); end if;
 
