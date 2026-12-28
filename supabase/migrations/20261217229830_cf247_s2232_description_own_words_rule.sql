@@ -1,5 +1,6 @@
 -- CF-247 s2232 DescriptionWriter-OwnWordsRule (approved by name by COORD-S1 under item 2 of the Platform Admin's 26 Dec 2026 list, release
--- 393 §4; general engine change, no screen, no frozen API). It changes only security.admit_now_description_proofs_v1 and what it calls:
+-- 393 §4; general engine change, no screen, no frozen API). It changes only security.admit_now_description_proofs_v1 and what it calls
+-- (its live definition: s2228 with identity read through security.course_identity_v2 by s2224, md5 b8ae0286):
 --   (a) The held words. Today the proofs test the passage with security.description_text_check_v1('course', …), which holds the marketing
 --       list (enrich.course_description_marketing_words and pdesc.superlatives) and never the claim list. The writer's text is the page's
 --       own verbatim sentence, so words that only describe are allowed (393 §4 (a)). The proofs now call the new
@@ -25,8 +26,8 @@ set local lock_timeout = '5s';  -- fixed: lock wait for the function definitions
 
 do $pre$
 begin
-  if (select md5(prosrc) from pg_proc where oid = 'security.admit_now_description_proofs_v1(uuid[])'::regprocedure) is distinct from '0d9281652c1e32a77e311dc45a6fc843' then
-    raise exception 's2232 pre-flight: security.admit_now_description_proofs_v1 is not the s2228 definition this change replaces'; end if;
+  if (select md5(prosrc) from pg_proc where oid = 'security.admit_now_description_proofs_v1(uuid[])'::regprocedure) is distinct from 'b8ae0286ae672ee9efc0929f6441e841' then
+    raise exception 's2232 pre-flight: security.admit_now_description_proofs_v1 is not the live definition this change replaces (s2228 as moved to course_identity_v2 by s2224)'; end if;
   if to_regprocedure('security.description_text_check_v1(text,text)') is null or to_regprocedure('security.description_passage_lead_v1(text)') is null
      or to_regprocedure('security.gdam_printed_v1(text,text)') is null or to_regprocedure('security.pdesc_has_term_v1(text,text)') is null then
     raise exception 's2232 pre-flight: a function the proofs call is missing'; end if;
@@ -115,7 +116,7 @@ as $f$
   judged as materialized (
     select b.*,
            (select jsonb_build_object('n', count(*), 'this', bool_and(i.course_id = b.course_id), 'basis', min(i.basis))
-              from security.stored_copy_identity_v1(b.provider_id, b.evidence_id) i where b.evidence_id is not null) ident,
+              from security.course_identity_v2(b.provider_id, b.evidence_id) i where b.evidence_id is not null) ident,
            (select jsonb_build_object('job_id', q.job_id, 'output', q.output) from pipeline.reader_job_results q
              where q.evidence_id = b.evidence_id and q.route = 'description_v1' and q.status = 'ok' and q.evidence_sha256 is not distinct from b.content_hash
              order by q.recorded_at desc limit 1) rd,

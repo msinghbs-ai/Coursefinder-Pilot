@@ -15,7 +15,7 @@ test('housekeeping header, pre-flight on the live proofs, grants, read-back; not
   expect(check && gap && proofs).toBeTruthy()
   expect(sql).toMatch(/^-- Replaces: the word test inside security\.admit_now_description_proofs_v1/m)
   expect(sql).toMatch(/^-- Retires: nothing$/m)
-  expect(body).toContain("is distinct from '0d9281652c1e32a77e311dc45a6fc843' then")
+  expect(body).toContain("is distinct from 'b8ae0286ae672ee9efc0929f6441e841' then")
   expect(body).toMatch(/do \$rb\$[\s\S]*s2232 read-back[\s\S]*end \$rb\$/)
   for (const sig of ['security.admit_now_description_text_check_v1(text)', 'security.description_lead_unbroken_v1(jsonb, text)', 'security.admit_now_description_proofs_v1(uuid[])']) {
     expect(body).toContain(`revoke all on function ${sig} from public, anon, authenticated;`)
@@ -51,7 +51,7 @@ test('the proofs change in two places only: the lead passes the gap check on the
   expect(proofs).toContain("security.description_lead_unbroken_v1(security.description_passage_lead_v1(j.rd->'output'->>'passage'), j.pt->>'text')")
   expect(proofs).toContain("security.admit_now_description_text_check_v1(l.ld->>'text')")
   expect(proofs).not.toContain("security.description_text_check_v1('course'")
-  expect(proofs).toContain("security.stored_copy_identity_v1(b.provider_id, b.evidence_id)")
+  expect(proofs).toContain("security.course_identity_v2(b.provider_id, b.evidence_id)")
   expect(proofs).toContain("security.gdam_printed_v1(k.pt->>'text', s)")
 })
 
