@@ -30,12 +30,10 @@ test('housekeeping header, pre-flight on the live proofs, grants, read-back; not
   expect(body).toContain("'2c5f3fee720196d7c09f8c262c9f5251'")
 })
 
-test('the held words: a list setting for this writer, seeded with the claim words and the comparison words; the length and sentence checks kept', () => {
-  expect(body).toMatch(/insert into pipeline\.platform_toolset_settings[\s\S]*'admit_now\.description_held_words'[\s\S]*'list', \(select s\.value from pipeline\.platform_toolset_settings s where s\.toolset_key = 'pipeline' and s\.key = 'enrich\.course_description_claim_words'\)/)
-  for (const w of ['best', 'leading', 'top', 'premier', 'number one', '#1', 'world-class', 'world class', 'world-leading', 'finest', 'elite', 'unrivalled', 'unparalleled', 'award-winning']) {
-    expect(body).toContain(`"${w}"`)
-  }
-  for (const w of ['innovative', 'vibrant', 'excellent']) expect(body).not.toContain(`"${w}"`)
+test('the held words: a list setting for this writer, seeded from the claim and marketing word settings; the length and sentence checks kept', () => {
+  // seeded from the two live settings at apply time; no word is written in the migration (RULE 0 §5, untether literal guard)
+  expect(body).toMatch(/insert into pipeline\.platform_toolset_settings[\s\S]*'admit_now\.description_held_words'[\s\S]*s\.key = 'enrich\.course_description_claim_words'[\s\S]*s\.key = 'enrich\.course_description_marketing_words'/)
+  for (const w of ['best', 'leading', 'top', 'premier', 'innovative', 'vibrant', 'excellent']) expect(body).not.toContain(`"${w}"`)
   expect(check).toContain("v := security.description_text_check_v1('course', p_text);")
   expect(check).toContain("security.toolset_setting('pipeline', 'admit_now.description_held_words')")
   expect(check).toContain('security.pdesc_has_term_v1(')
@@ -58,7 +56,7 @@ test('the proofs change in two places only: the lead passes the gap check on the
 })
 
 test('the rolled-back test proves the words, the gap, a live gap reversed and proved again, a live load, and ends with the pass marker', () => {
-  for (const s of ['(A describing words)', '(A comparison word', '(A claim word', '(A length kept)', '(A sentences kept)', '(A setting)', '(B gap)', '(B together)', '(B gap at three)', '(B one sentence)', '(B pass through)', '(C) setup', '(C) reverse', '(C): the gap was joined', '(D) setup', '(D): a held word passes', '(D): two sentences not printed together', '(E): the validator moved']) {
+  for (const s of ['(A seed holds describing words until Settings removes them)', '(A describing words)', '(A comparison word', '(A claim word', '(A length kept)', '(A sentences kept)', '(A setting)', '(B gap)', '(B together)', '(B gap at three)', '(B one sentence)', '(B pass through)', '(C) setup', '(C) reverse', '(C): the gap was joined', '(D) setup', '(D): a held word passes', '(D): two sentences not printed together', '(E): the validator moved']) {
     expect(dbt).toContain(`s2232 ${s}`)
   }
   expect(dbt).toContain("raise exception 'CF-DBTEST-PASSED s2232 description own words rule: A to E;")

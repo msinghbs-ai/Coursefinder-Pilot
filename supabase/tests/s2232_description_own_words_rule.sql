@@ -1,7 +1,8 @@
 -- Guards: CF-247 s2232 DescriptionWriter-OwnWordsRule (COORD-S1 release 393 §4). Run after the migration, then rolled back.
 -- No course, university, address or page text is named here: shapes are invented and live courses are chosen read-only by query.
---   (A) the text check: describing words pass; every comparison word and a claim word are held, by name; the length and sentence checks of
---       description_text_check_v1 are kept; the setting is the claim words plus the 14 comparison words;
+--   (A) the setting is the claim and marketing words, copied at apply time; every comparison word of release 393 §4 (a) and a claim word are
+--       held, by name; after the Settings change that removes the describing words (simulated here, rolled back), describing words pass and
+--       the comparison words are still held; the length and sentence checks of description_text_check_v1 are kept;
 --   (B) the gap, on invented text: a sentence dropped between two kept ones cuts the text before the gap (never joined); sentences printed
 --       together are kept; one sentence, a held lead and an empty page pass through unchanged;
 --   (C) live gap: a description this writer wrote whose two sentences are not printed together on its page is reversed (named person,
@@ -20,6 +21,16 @@ declare
 begin
   select count(*) into v_cron from cron.job where active;
   -- (A)
+  if (select array_agg(x order by x) from jsonb_array_elements_text((select value from pipeline.platform_toolset_settings where toolset_key = 'pipeline' and key = 'admit_now.description_held_words')) x)
+     is distinct from (select array_agg(distinct x order by x) from pipeline.platform_toolset_settings s, jsonb_array_elements_text(s.value) x
+                        where s.toolset_key = 'pipeline' and s.key in ('enrich.course_description_claim_words', 'enrich.course_description_marketing_words')) then
+    raise exception 's2232 (A setting): not the claim and marketing words'; end if;
+  v := security.admit_now_description_text_check_v1(ok);
+  if (v->>'ok')::boolean then raise exception 's2232 (A seed holds describing words until Settings removes them): %', v; end if;
+  -- the Settings change COORD-S1 makes with a reason (393 §4 (a)), simulated here and rolled back
+  update pipeline.platform_toolset_settings set value = (select jsonb_agg(x) from jsonb_array_elements_text(value) x
+                                                         where x not in ('innovative', 'vibrant', 'excellent', 'excellence', 'exceptional', 'outstanding', 'cutting-edge', 'first-class', 'renowned', 'prestigious'))
+   where toolset_key = 'pipeline' and key = 'admit_now.description_held_words';
   v := security.admit_now_description_text_check_v1(ok);
   if not (v->>'ok')::boolean then raise exception 's2232 (A describing words): %', v; end if;
   foreach w in array array['best', 'leading', 'top', 'premier', 'number one', '#1', 'world-class', 'world class', 'world-leading', 'finest', 'elite', 'unrivalled', 'unparalleled', 'award-winning'] loop
@@ -34,10 +45,6 @@ begin
   if (v->>'ok')::boolean or v->>'problems' not like '%characters%' then raise exception 's2232 (A length kept): %', v; end if;
   v := security.admit_now_description_text_check_v1(ok || ' ' || ok || ' ' || ok);
   if (v->>'ok')::boolean then raise exception 's2232 (A sentences kept): %', v; end if;
-  if (select value from pipeline.platform_toolset_settings where toolset_key = 'pipeline' and key = 'admit_now.description_held_words') is distinct from
-     (select value from pipeline.platform_toolset_settings where toolset_key = 'pipeline' and key = 'enrich.course_description_claim_words')
-       || '["best", "leading", "top", "premier", "number one", "#1", "world-class", "world class", "world-leading", "finest", "elite", "unrivalled", "unparalleled", "award-winning"]'::jsonb then
-    raise exception 's2232 (A setting): not the claim words plus the comparison words'; end if;
 
   -- (B)
   v := security.description_lead_unbroken_v1('{"text":"One a. Three c.","sentences":["One a.","Three c."],"kept":2,"available":3}', E'Head\nOne a.\n\nTwo b. Three c.');

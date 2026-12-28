@@ -5,9 +5,11 @@
 --       own verbatim sentence, so words that only describe are allowed (393 §4 (a)). The proofs now call the new
 --       security.admit_now_description_text_check_v1: the same length and sentence checks from description_text_check_v1, unchanged, with
 --       the word test taken from a new list setting for this writer, admit_now.description_held_words (G2; shown on Settings, changed there
---       with a reason). Its seed is today's enrich.course_description_claim_words value, copied here at apply time, plus the words that
---       compare with others named in release 393 §4 (a). It is a platform setting, not a catalogue value: no university, course or page.
---       description_text_check_v1 and its other callers are not changed.
+--       with a reason). Its seed is today's enrich.course_description_claim_words value and today's enrich.course_description_marketing_words
+--       value, both copied here at apply time (no word is written in this file: RULE 0 §5 and the untether literal guard). The marketing value
+--       holds every comparison word release 393 §4 (a) names, so nothing held today is let through on the day this goes live; the words that
+--       only describe ("innovative", "vibrant", "excellent" and the like) leave the list as a Settings change with a reason (configuration),
+--       not here. description_text_check_v1 and its other callers are not changed.
 --   (b) The gap (S1-Acceptance's finding, 393 §4 (b)): the kept sentences are each printed on the page, but a reading can drop a sentence
 --       between two kept ones. The new pure security.description_lead_unbroken_v1 keeps a later sentence only when it and the one before it
 --       are printed together on the page text reading of the same bytes (white space made single, as gdam_printed_v1 compares); at the
@@ -28,9 +30,9 @@ begin
   if to_regprocedure('security.description_text_check_v1(text,text)') is null or to_regprocedure('security.description_passage_lead_v1(text)') is null
      or to_regprocedure('security.gdam_printed_v1(text,text)') is null or to_regprocedure('security.pdesc_has_term_v1(text,text)') is null then
     raise exception 's2232 pre-flight: a function the proofs call is missing'; end if;
-  if not exists (select 1 from pipeline.platform_toolset_settings where toolset_key = 'pipeline' and key = 'enrich.course_description_claim_words'
-                  and jsonb_typeof(value) = 'array' and jsonb_array_length(value) > 0) then
-    raise exception 's2232 pre-flight: enrich.course_description_claim_words holds no list to seed from'; end if;
+  if (select count(*) from pipeline.platform_toolset_settings where toolset_key = 'pipeline' and key in ('enrich.course_description_claim_words', 'enrich.course_description_marketing_words')
+       and jsonb_typeof(value) = 'array' and jsonb_array_length(value) > 0) <> 2 then
+    raise exception 's2232 pre-flight: the claim or marketing words setting holds no list to seed from'; end if;
   if exists (select 1 from pipeline.platform_toolset_settings where toolset_key = 'pipeline' and key = 'admit_now.description_held_words') then
     raise exception 's2232 pre-flight: admit_now.description_held_words already exists'; end if;
   perform set_config('s2232.validator_md5', security.pilot_write_validator_md5_v1(), true);
@@ -40,11 +42,14 @@ end $pre$;
 
 insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, kind, value, min_value, max_value, unit, sort, section, used_by, reason)
 select 'pipeline', 'admit_now.description_held_words', 'Admit now descriptions: words held',
-       'Words and phrases (case ignored, whole words) that hold a course description the Admit now description writer would write: claims (rankings, ratings, outcomes, accreditation, facilities and the like) and words that compare with others. The text is the page''s own sentence, so words that only describe are not held. Used by this writer only.',
-       'list', (select s.value from pipeline.platform_toolset_settings s where s.toolset_key = 'pipeline' and s.key = 'enrich.course_description_claim_words')
-               || '["best", "leading", "top", "premier", "number one", "#1", "world-class", "world class", "world-leading", "finest", "elite", "unrivalled", "unparalleled", "award-winning"]'::jsonb,
+       'Words and phrases (case ignored, whole words) that hold a course description the Admit now description writer would write: claims (rankings, ratings, outcomes, accreditation, facilities and the like) and words that compare with others. The text is the page''s own sentence, so words that only describe need not be held: remove them here with a reason. Used by this writer only.',
+       'list', (select jsonb_agg(w order by o, w) from (select w, min(o) o from (
+                   select x w, 1 o from jsonb_array_elements_text((select s.value from pipeline.platform_toolset_settings s where s.toolset_key = 'pipeline' and s.key = 'enrich.course_description_claim_words')) x
+                   union all
+                   select x, 2 from jsonb_array_elements_text((select s.value from pipeline.platform_toolset_settings s where s.toolset_key = 'pipeline' and s.key = 'enrich.course_description_marketing_words')) x) u
+                 group by w) d),
        null, null, 'words', 1119, 'Course description and deadline', 'security.admit_now_description_text_check_v1 (s2232)',
-       'CF-247 s2232 DescriptionWriter-OwnWordsRule (COORD-S1 release 393 §4 (a)): seeded with enrich.course_description_claim_words and the comparison words';
+       'CF-247 s2232 DescriptionWriter-OwnWordsRule (COORD-S1 release 393 §4 (a)): seeded with enrich.course_description_claim_words and enrich.course_description_marketing_words';
 
 create or replace function security.admit_now_description_text_check_v1(p_text text)
 returns jsonb
@@ -177,11 +182,12 @@ grant execute on function security.admit_now_description_proofs_v1(uuid[]) to se
 do $rb$
 declare v jsonb;
 begin
-  if (select jsonb_array_length(value) from pipeline.platform_toolset_settings where toolset_key = 'pipeline' and key = 'admit_now.description_held_words')
-     is distinct from (select jsonb_array_length(value) + 14 from pipeline.platform_toolset_settings where toolset_key = 'pipeline' and key = 'enrich.course_description_claim_words') then
-    raise exception 's2232 read-back: the held words are not the claim words plus the 14 comparison words'; end if;
-  v := security.admit_now_description_text_check_v1('This course offers an innovative and vibrant programme with excellent teaching for people who want to learn.');
-  if not (v->>'ok')::boolean then raise exception 's2232 read-back: a describing word is held: %', v; end if;
+  if (select array_agg(w order by w) from jsonb_array_elements_text((select value from pipeline.platform_toolset_settings where toolset_key = 'pipeline' and key = 'admit_now.description_held_words')) w)
+     is distinct from (select array_agg(distinct x order by x) from pipeline.platform_toolset_settings s, jsonb_array_elements_text(s.value) x
+                        where s.toolset_key = 'pipeline' and s.key in ('enrich.course_description_claim_words', 'enrich.course_description_marketing_words')) then
+    raise exception 's2232 read-back: the held words are not the claim and marketing words'; end if;
+  v := security.admit_now_description_text_check_v1('This course gives people the grounding they need to learn how the field works in practice and in study.');
+  if not (v->>'ok')::boolean then raise exception 's2232 read-back: a plain sentence is held: %', v; end if;
   v := security.admit_now_description_text_check_v1('This course is ranked among the leading programmes in the country for people who want to learn more.');
   if (v->>'ok')::boolean or jsonb_array_length(v->'banned') <> 2 then raise exception 's2232 read-back: a claim or comparison word passes: %', v; end if;
   v := security.admit_now_description_text_check_v1('Too short.');
