@@ -37,9 +37,11 @@ begin
       bad := bad || jsonb_build_object('c', x.code, 'why', 'not matched to its own course with the parts set aside'); end if;
   end loop;
   -- the same name at two levels and no printed part: a second course of the same name at another level makes MY0010's page ambiguous
-  insert into catalogue.courses (id, stable_key, provider_id, canonical_title, course_code, lifecycle_status)
-  select extensions.gen_random_uuid(), 's2224-stage5-test-twin', k.provider_id, regexp_replace(k.canonical_title, '\(Level 7\)', '(Level 8)'), 'S2224T5', 'active'
-    from catalogue.courses k where upper(k.course_code) = 'MY0010' and k.provider_id = v_prov and k.lifecycle_status = 'active';
+  -- fixture: another active course of the university takes MY0010's name at Level 8 (inside this transaction only)
+  update catalogue.courses set canonical_title = (select regexp_replace(k.canonical_title, '\(Level 7\)', '(Level 8)') from catalogue.courses k
+                                                   where upper(k.course_code) = 'MY0010' and k.provider_id = v_prov and k.lifecycle_status = 'active')
+   where id = (select k.id from catalogue.courses k where k.provider_id = v_prov and k.lifecycle_status = 'active'
+                  and upper(k.course_code) not in ('MY0010', 'MY0108', 'MY0128') order by k.course_code limit 1);
   select i.outcome, i.reason into o from security.course_identity_outcome_v2(v_prov, 'c17b4ae6-8f3e-4c46-8441-6ddb0741f23b'::uuid) i;
   p1 := p1 || jsonb_build_object('code', 'MY0010 with a Level 8 twin', 'after', o.outcome || coalesce(':' || o.reason, ''));
   if o.outcome is distinct from 'hold' or o.reason is distinct from 'ambiguous_title_parts_ignored' then

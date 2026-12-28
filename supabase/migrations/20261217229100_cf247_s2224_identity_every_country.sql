@@ -267,8 +267,8 @@ as $function$
 -- One stored copy (signed, fenced fields_v1 and page_text_v1 reads of the copy's own bytes, as stored_copy_identity_v1) and one university: exactly
 -- one row, the outcome of identity steps 1 to 3 (stage 5, COORD-S1 release 347 §2: identity fails closed):
 --   matched  the copy proves one active course (course_id, basis, step, scheme);
---   hold     a contradiction or an ambiguity: another active, inactive or unmatched register code beside the course's own, codes naming
---            different courses, a register code shared by several courses that steps 2 and 3 do not resolve, an own code or a name on several
+--   hold     a contradiction or an ambiguity: another active, inactive or unmatched register code beside the course's own (codes naming
+--            different active courses are "another active"), a register code shared by several courses that steps 2 and 3 do not resolve, an own code or a name on several
 --            courses, or a page that states the course has no register code (A14); reason names which;
 --   refuse   nothing printed that binds (no signed read, no code and no name that names a course); reason names which.
 -- An empty result is never "matched". Nothing about a country, a register, a university or a course is written here: the register schemes are
@@ -350,7 +350,8 @@ begin
                 where (select count(distinct cr.course_id) from catalogue.course_registrations cr
                         where cr.course_id = any (v_ids) and lower(cr.scheme) = any (v_schemes) and cr.status = 'active'
                           and upper(btrim(cr.registration_code)) = k) <> cardinality(v_ids)) then
-      return query select 'hold'::text, 'contradiction_codes_name_different_courses'::text, null::uuid, null::text, null::integer, null::text; return;
+      -- the printed codes are registrations of different active courses here: another active course's code beside the own one
+      return query select 'hold'::text, 'contradiction_other_active_code'::text, null::uuid, null::text, null::integer, null::text; return;
     end if;
     v_pool := v_ids;
   elsif cardinality(v_codes) > 0 then

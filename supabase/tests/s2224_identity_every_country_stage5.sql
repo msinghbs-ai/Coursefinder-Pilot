@@ -105,7 +105,7 @@ begin
       if x->>'id' !~ '^matched:' or x->>'id' ~ ':other$' then bad := bad || jsonb_build_object('c', x->>'label', 'why', 'pass case not matched to the course: ' || (x->>'id')); end if;
       if x->>'out' ~ 'IDENTITY_' then bad := bad || jsonb_build_object('c', x->>'label', 'why', 'pass case held by identity: ' || (x->>'out')); end if;
     elsif position(v_oc in x->>'out') <> 1 then
-      bad := bad || jsonb_build_object('c', x->>'label', 'why', 'expected ' || v_oc || ', got ' || (x->>'out'));
+      bad := bad || to_jsonb(replace(x->>'label', 'r340:', '') || ' got ' || left(replace(replace(x->>'out', 'IDENTITY_', 'ID_'), 'UNFENCED_GOVERNED_WRITE', 'WRITE'), 44));
     end if;
   end loop;
 
@@ -154,7 +154,7 @@ begin
     bad := bad || jsonb_build_object('why', 'd74.proof_provider_types is not today''s two values'); end if;
 
   if jsonb_array_length(bad) > 0 then
-    raise exception 's2224 stage 5 test FAILED · %', jsonb_build_object('bad', bad, 'cases', (select jsonb_agg(e - 'label' || jsonb_build_object('c', e->>'label')) from jsonb_array_elements(v_res) e))::text;
+    raise exception 's2224 stage 5 test FAILED · %', jsonb_build_object('bad', bad, 'cases', (select jsonb_agg(replace(e->>'label', 'r340:', '') || '=' || (e->>'id') || '>' || left(replace(e->>'out', 'IDENTITY_', 'ID_'), 50)) from jsonb_array_elements(v_res) e))::text;
   end if;
   raise exception 'CF-DBTEST-PASSED s2224 stage 5 · %', jsonb_build_object('cases', v_res)::text;
 end $t$;

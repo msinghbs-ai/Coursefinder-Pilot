@@ -1,4 +1,4 @@
-// Guards: CF-247 s2224 Identity-EveryCountry (COORD-S1 releases 337, 341 §1; architecture "Course identity in every country", Platform Admin 28 Dec 2026 06:09): one identity function for every country, steps 1 to 3 read from configuration (no country, register scheme or university in the function), every caller of stored_copy_identity_v1 moved to it, v1 marked retiring and not dropped. Stage 2 (release 343 §5): no CRICOS scheme or country literal, CRICOS output key or CRICOS-form test left in the seven named functions; the register is read from configuration. Stage 3 (releases 337 §2, 344 §2): the fee writer takes identity from course_identity_v2 (a bound page proved by its exact unique name gives a fee; a contradiction refuses first); step 1 returns one course only when every printed code is its registration. Stage 4 (release 346 §1, §2): the fee and start writers hold a reading whose bound page matches the university's all.audience_patterns entries labelled not_offered (configuration, no phrase in code); the D74 page proofs' provider types are the setting d74.proof_provider_types (today's two values).
+// Guards: CF-247 s2224 Identity-EveryCountry (COORD-S1 releases 337, 341 §1; architecture "Course identity in every country", Platform Admin 28 Dec 2026 06:09): one identity function for every country, steps 1 to 3 read from configuration (no country, register scheme or university in the function), every caller of stored_copy_identity_v1 moved to it, v1 marked retiring and not dropped. Stage 2 (release 343 §5): no CRICOS scheme or country literal, CRICOS output key or CRICOS-form test left in the seven named functions; the register is read from configuration. Stage 3 (releases 337 §2, 344 §2): the fee writer takes identity from course_identity_v2 (a bound page proved by its exact unique name gives a fee; a contradiction refuses first); step 1 returns one course only when every printed code is its registration. Stage 4 (release 346 §1, §2): the fee and start writers hold a reading whose bound page matches the university's all.audience_patterns entries labelled not_offered (configuration, no phrase in code); the D74 page proofs' provider types are the setting d74.proof_provider_types (today's two values). Stage 5 (releases 347 §2, 348 §1, §2): identity fails closed (matched, hold or refuse, named) and both writers act on it first with no single printed code fallback; six more D74 functions read d74.proof_provider_types; name parts set aside in step 3 only by the rule key all.identity_title_ignore_patterns.
 // Source contract on the migration (no database). The rolled-back database proof (v1 against v2 on bound pages, every difference traced) is supabase/tests/s2224_identity_every_country.sql.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
@@ -6,7 +6,8 @@ import fs from 'node:fs'
 const sql = fs.readFileSync('supabase/migrations/20261217229100_cf247_s2224_identity_every_country.sql', 'utf8')
 const body = sql.replace(/^\s*--.*$/gm, '')
 const cut = (src, head) => { const i = src.indexOf(head); return src.slice(i, src.indexOf('$function$;', i)) }
-const v2 = cut(sql, 'create or replace function security.course_identity_v2(').replace(/^\s*--.*$/gm, '')
+const v2 = cut(sql, 'create or replace function security.course_identity_outcome_v2(').replace(/^\s*--.*$/gm, '')  // stage 5: the steps live in the outcome function
+const v2wrap = cut(sql, 'create or replace function security.course_identity_v2(').replace(/^\s*--.*$/gm, '')
 const key = cut(sql, 'create or replace function security.course_identity_title_key_v1(').replace(/^\s*--.*$/gm, '')
 const dbt = fs.readFileSync('supabase/tests/s2224_identity_every_country.sql', 'utf8')
 const dbt2 = fs.readFileSync('supabase/tests/s2224_identity_every_country_stage2.sql', 'utf8')
@@ -27,7 +28,7 @@ test('housekeeping header, pre-flight on every definition read, read-back; nothi
   expect(body).not.toMatch(/cron\.schedule/)
   // stage 4: the one setting, registered with today's values (G2)
   expect(body.match(/insert into pipeline\.platform_toolset_settings/g)).toHaveLength(1)
-  expect(body.match(/create or replace function/gi)).toHaveLength(22)
+  expect(body.match(/create or replace function/gi)).toHaveLength(24)
 })
 
 test('RULE 0 §5 and §7: the identity function names no country, register scheme, university, code or word', () => {
@@ -42,14 +43,14 @@ test('RULE 0 §5 and §7: the identity function names no country, register schem
 test('the five named differences, and the steps in order', () => {
   const s1 = v2.indexOf('lower(cr.scheme) = any (v_schemes)')
   const s2 = v2.indexOf("'own_code'::text, 2")
-  const a14 = v2.indexOf('if v_absent then return; end if;')
+  const a14 = v2.indexOf("if v_absent then\n    return query select 'hold'::text, 'register_code_absent_stated'::text")
   const s3 = v2.indexOf("'exact_title'::text, 3")
   expect(s1).toBeGreaterThan(0); expect(s2).toBeGreaterThan(s1); expect(a14).toBeGreaterThan(s2); expect(s3).toBeGreaterThan(a14)
   // (2) a shared code: steps 2 and 3 among the sharing courses only; codes naming different courses stop
   expect(v2).toContain('v_pool := v_ids;')
-  expect(v2.match(/v_pool is null or c\.id = any \(v_pool\)/g)).toHaveLength(2)
+  expect(v2.match(/v_pool is null or c\.id = any \(v_pool\)/g)).toHaveLength(3)
   // s1994 kept: printed codes on no active course here stop
-  expect(v2).toMatch(/elsif cardinality\(v_codes\) > 0 then\s*return;/)
+  expect(v2).toMatch(/elsif cardinality\(v_codes\) > 0 then\s*return query select 'hold'::text, 'contradiction_code_not_active_here'::text/)
   // (4) own code: a printed, non-register scheme, on the page or in its address
   expect(v2).toContain("not exists (select 1 from ref.registration_schemes rs where rs.kind = 'course_registration' and lower(rs.scheme) = lower(ci.scheme))")
   expect(v2).toContain("regexp_split_to_table(upper(coalesce(e.source_url, '')), '[^A-Z0-9-]+')")
@@ -127,10 +128,8 @@ test('stage 2 (release 343 §5): the seven functions keep no CRICOS or country l
 
 test('stage 3 (releases 337 §2, 344 §2): the fee writer takes identity from course_identity_v2; a contradiction refuses first', () => {
   const fee = cut(sql, 'CREATE OR REPLACE FUNCTION security.reader_job_admit_fees_v1(').replace(/^\s*--.*$/gm, '')
-  expect(fee).toContain('left join lateral (select i.course_id id_course from security.course_identity_v2(c.provider_id, r.evidence_id) i limit 1) idn on true')
-  expect(fee).toContain('and (idn.id_course is null or idn.id_course = g.course_id)')
-  expect(fee).toContain('then upper(btrim(security.read_register_code_v1(c.provider_id, r.output))) = upper(btrim(c.course_code))')
-  expect(fee).toContain('else r.evidence_id = g.bound_evidence_id and idn.id_course = g.course_id end)')
+  // stage 5 (release 347 §2) replaced the stage 3 gate: see the stage 5 test below
+  expect(fee).toContain("when idn.id_step > 1 and r.evidence_id is distinct from g.bound_evidence_id then 'IDENTITY_REFUSED:name_proof_not_on_bound_page'")
   expect(fee).toContain("lower(coalesce(nullif(btrim(security.read_register_code_v1(k.provider_id, k.output)), ''), btrim(k.course_code)))")
   expect(v2).toMatch(/if cardinality\(v_ids\) = 1 then\s+if exists \(select 1 from unnest\(v_codes\) k\s+where not exists \(select 1 from catalogue\.course_registrations cr\s+where cr\.course_id = v_ids\[1\]/)
   expect(dbt4).toMatch(/^-- Guards: CF-247 s2224 Identity-EveryCountry stage 3/)
@@ -150,7 +149,7 @@ test('stage 4 (release 346 §1): the fee and start writers hold a reading whose 
   expect(body).toMatch(/do \$pre\$[\s\S]*security\.reader_job_admit_intakes_v1\(uuid,jsonb\)[\s\S]*9dda1210caa1402c28c74c3aa022e940[\s\S]*end \$pre\$/)
   const fee = cut(sql, 'CREATE OR REPLACE FUNCTION security.reader_job_admit_fees_v1(').replace(/^\s*--.*$/gm, '')
   expect(fee).toContain('security.page_audience_not_offered_v1(b.provider_id, b.bound_evidence_id) no_offer')
-  expect(fee).toContain("filter (where k.no_offer is null and not k.off_level")
+  expect(fee).toContain("k.no_offer is null and not k.off_level")
   expect(fee).toContain("when k.no_offer is not null then 'NOT_OFFERED_TO_INTERNATIONAL'")
   const st = cut(sql, 'CREATE OR REPLACE FUNCTION security.reader_job_admit_intakes_v1(').replace(/^\s*--.*$/gm, '')
   expect(st).toContain('security.page_audience_not_offered_v1(c.provider_id, g.bound_evidence_id) no_offer')
@@ -173,4 +172,49 @@ test('stage 4 (release 346 §2): the four D74 page proofs read their provider ty
   expect(dbt5).toContain("raise exception 's2224 stage 4 test FAILED")
   expect(dbt5).toContain("raise exception 'CF-DBTEST-PASSED s2224 stage 4")
   expect(dbt5).not.toMatch(/create\s+temp|create\s+table|\bcommit\b/i)
+})
+
+test('stage 5 (release 347 §2): identity fails closed; both writers act on the outcome first; no single printed code decides; an empty identity is never matched', () => {
+  // one row on every path: matched, hold or refuse, each named
+  expect(v2).toContain('returns table(outcome text, reason text, course_id uuid, basis text, step integer, scheme text)')
+  for (const r of ['contradiction_other_active_code', 'contradiction_inactive_code', 'contradiction_unmatched_code',
+    'contradiction_code_not_active_here', 'ambiguous_shared_code', 'ambiguous_own_code', 'register_code_absent_stated', 'ambiguous_exact_title', 'no_identity_proof',
+    'no_identity_printed', 'no_signed_read', 'no_stored_copy']) expect(v2).toContain(`'${r}'`)
+  expect(v2).not.toMatch(/\breturn;\s*end if;\s*\n\s*--\s*step/)  // no bare return that would give an empty identity
+  expect(v2wrap).toContain("from security.course_identity_outcome_v2(p_provider, p_evidence) o where o.outcome = 'matched'")
+  const fee = cut(sql, 'CREATE OR REPLACE FUNCTION security.reader_job_admit_fees_v1(').replace(/^\s*--.*$/gm, '')
+  expect(fee).toContain('from security.course_identity_outcome_v2(c.provider_id, r.evidence_id) o limit 1) idn on true')
+  expect(fee).toContain("case when idn.id_outcome is null then 'IDENTITY_REFUSED:no_identity_outcome'")
+  expect(fee).toContain("when idn.id_course is distinct from g.course_id then 'IDENTITY_HELD:identity_names_another_course'")
+  expect(fee).toContain('filter (where k.id_block is null and k.map_ok and k.no_offer is null')
+  expect(fee).toContain("when not k.map_ok then 'MAPPING_VERSION_NOT_ACTIVE'")
+  expect(fee).not.toMatch(/read_register_code_v1\(c\.provider_id, r\.output\)\)\) = upper/)
+  const st = cut(sql, 'CREATE OR REPLACE FUNCTION security.reader_job_admit_intakes_v1(').replace(/^\s*--.*$/gm, '')
+  expect(st).toContain('from security.course_identity_outcome_v2(c.provider_id, res.evidence_id) o limit 1) idn on true')
+  expect(st).toMatch(/if r\.id_block is not null then v_res := [\s\S]*elsif not coalesce\(r\.names_course, false\) then [\s\S]*elsif not r\.active then/)
+  expect(body).toMatch(/do \$rb\$[\s\S]*identity outcome not read in[\s\S]*end \$rb\$/)
+  const t5 = fs.readFileSync('supabase/tests/s2224_identity_every_country_stage5.sql', 'utf8')
+  expect(t5).toMatch(/^-- Guards: CF-247 s2224 Identity-EveryCountry stage 5/)
+  expect(t5).toContain('security.reader_job_admit_fees_v1(c.job_id, ')
+  expect(t5).toContain("if v_got <> array(select unnest(v_expected) order by 1) then")
+  expect(t5).toContain("'not in the writer (left out unnamed)'")
+  expect(t5).toContain("raise exception 's2224 stage 5 test FAILED")
+  expect(t5).toContain("raise exception 'CF-DBTEST-PASSED s2224 stage 5")
+  expect(t5).not.toMatch(/create\s+temp|create\s+table|\bcommit\b/i)
+})
+
+test('stage 5 (release 348 §1, §2): six more D74 functions read the setting; name parts set aside only by configuration', () => {
+  expect(body).toMatch(/do \$pre\$[\s\S]*security\.d74_course_monitor_recheck_v1\(\)[\s\S]*795b1b65799957a5d76df83fc8243fbc[\s\S]*end \$pre\$/)
+  expect(body).toMatch(/do \$six\$[\s\S]*security\.pipeline_list_v1\('d74\.proof_provider_types', '\[\]'::jsonb\)[\s\S]*execute v_new;[\s\S]*end \$six\$/)
+  expect(body).toMatch(/do \$rb\$[\s\S]*stage 5 provider type list not read from the setting[\s\S]*end \$rb\$/)
+  expect(body).toMatch(/insert into pipeline\.reader_rule_keys[\s\S]*'all', 'identity_title_ignore_patterns'[\s\S]*'regex_list', null, 0/)
+  expect(v2).toContain("security.reader_rule_v1(p_provider, 'all', 'identity_title_ignore_patterns', '[]'::jsonb)")
+  expect(v2).toContain("'exact_title_parts_ignored'::text, 3")
+  expect(v2.indexOf("'exact_title'::text, 3")).toBeLessThan(v2.indexOf("'exact_title_parts_ignored'::text, 3"))
+  const strip = cut(sql, 'create or replace function security.identity_title_strip_v1(').replace(/^\s*--.*$/gm, '')
+  expect(strip).not.toMatch(/level|honours|bachelor|https?:|cricos|nzqa/i)
+  const m5 = fs.readFileSync('supabase/tests/s2224_identity_every_country_stage5_measure.sql', 'utf8')
+  expect(m5).toMatch(/^-- Guards: CF-247 s2224 Identity-EveryCountry stage 5/)
+  expect(m5).toContain("raise exception 'CF-DBTEST-PASSED s2224 stage 5 measure")
+  expect(m5).not.toMatch(/create\s+temp|create\s+table|\bcommit\b/i)
 })
