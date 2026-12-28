@@ -36,6 +36,7 @@ begin
      or to_regprocedure('security.page_text_complete_v1(uuid,text)') is null
      or to_regprocedure('security.provider_page_host_v1(uuid,text)') is null
      or to_regprocedure('security.course_description_machine_withdraw_v1(uuid,text,uuid)') is null
+     or to_regprocedure('security.system_actor_id()') is null
      or to_regprocedure('public.website_v2_course(text)') is null
      or to_regprocedure('public.website_v3_course(text)') is null then
     raise exception 's2228 pre-flight: a function this writer calls is missing';
@@ -190,7 +191,7 @@ as $f$
 declare
   item record; c catalogue.courses%rowtype; v_item uuid; v_dec uuid; v_receipt bigint; v_adm uuid; n int; v_msg text; v_disp text;
   v_max int := greatest(1, security.pipeline_num_v1('admit_now.description_courses_per_call', 200)::int);
-  v_sys uuid := 'c0ffee00-0000-4000-8000-000000000150';  -- fixed: the system automation account that records machine-rule Layer 4 decisions
+  v_sys uuid := security.system_actor_id();  -- the system automation account that records machine-rule Layer 4 decisions
   v_rule constant text := 'admitnow-description-v1';
   v_ref constant text := 'CF-247 s2228 AdmitNow-Field-Description (approved 20 Dec 2026, release 116 item 4; A15; COORD-S1 release 370 §1); machine admission of first course descriptions: Platform Admin decision 10 Nov 2026';
   v_rows jsonb := '[]'::jsonb; v_counts jsonb := '{}'::jsonb; v_done uuid[] := '{}'; v_texts text[] := '{}'; v_pub jsonb; v2 jsonb; v3 jsonb; v_c2 text; v_c3 text;
@@ -198,6 +199,7 @@ begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
   if length(btrim(coalesce(p_reason, ''))) < 8 then raise exception 'INVALID_INPUT: give the reason for the run' using errcode = '22023'; end if;  -- fixed: a reason of a few words
   if coalesce(cardinality(p_courses), 0) = 0 then raise exception 'INVALID_INPUT: name the courses' using errcode = '22023'; end if;
+  if v_sys is null then raise exception 'the system automation account is not set up; nothing was written'; end if;
   if cardinality(p_courses) > v_max then
     raise exception 'INVALID_INPUT: % courses named; at most % in one call (admit_now.description_courses_per_call)', cardinality(p_courses), v_max using errcode = '22023';
   end if;
