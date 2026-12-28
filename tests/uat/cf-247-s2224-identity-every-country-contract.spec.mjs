@@ -1,4 +1,4 @@
-// Guards: CF-247 s2224 Identity-EveryCountry (COORD-S1 releases 337, 341 §1; architecture "Course identity in every country", Platform Admin 28 Dec 2026 06:09): one identity function for every country, steps 1 to 3 read from configuration (no country, register scheme or university in the function), every caller of stored_copy_identity_v1 moved to it, v1 marked retiring and not dropped. Stage 2 (release 343 §5): no CRICOS scheme or country literal, CRICOS output key or CRICOS-form test left in the seven named functions; the register is read from configuration.
+// Guards: CF-247 s2224 Identity-EveryCountry (COORD-S1 releases 337, 341 §1; architecture "Course identity in every country", Platform Admin 28 Dec 2026 06:09): one identity function for every country, steps 1 to 3 read from configuration (no country, register scheme or university in the function), every caller of stored_copy_identity_v1 moved to it, v1 marked retiring and not dropped. Stage 2 (release 343 §5): no CRICOS scheme or country literal, CRICOS output key or CRICOS-form test left in the seven named functions; the register is read from configuration. Stage 3 (releases 337 §2, 344 §2): the fee writer takes identity from course_identity_v2 (a bound page proved by its exact unique name gives a fee; a contradiction refuses first); step 1 returns one course only when every printed code is its registration.
 // Source contract on the migration (no database). The rolled-back database proof (v1 against v2 on bound pages, every difference traced) is supabase/tests/s2224_identity_every_country.sql.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
@@ -11,6 +11,7 @@ const key = cut(sql, 'create or replace function security.course_identity_title_
 const dbt = fs.readFileSync('supabase/tests/s2224_identity_every_country.sql', 'utf8')
 const dbt2 = fs.readFileSync('supabase/tests/s2224_identity_every_country_stage2.sql', 'utf8')
 const dbt3 = fs.readFileSync('supabase/tests/s2224_identity_every_country_d74_gate.sql', 'utf8')
+const dbt4 = fs.readFileSync('supabase/tests/s2224_identity_every_country_stage3.sql', 'utf8')
 const callers = ['case_evidence_in_scope_v1', 'course_page_bind_copy_v1', 'course_page_rebind_v1', 'd74_candidate_pages_v1', 'd74_candidate_rows_pages_v1',
   'd74_container_rows_pages_v1', 'd74_deadline_companion_bound_v1', 'd74_fee_companion_bound_v1', 'd74_intake_proofs_v1', 'd74_intake_title_identity_v1', 'intake_fill_gate_v2']
 
@@ -119,4 +120,19 @@ test('stage 2 (release 343 §5): the seven functions keep no CRICOS or country l
   expect(dbt3).toContain('security.d74_candidate_pages_v1(r.provider_id, r.job_id, r.field, r.reporting_year)')
   expect(dbt3).toContain("raise exception 'CF-DBTEST-PASSED s2224 stage 2 D74 gate")
   expect(dbt3).not.toMatch(/create\s+temp|create\s+table|\bcommit\b/i)
+})
+
+test('stage 3 (releases 337 §2, 344 §2): the fee writer takes identity from course_identity_v2; a contradiction refuses first', () => {
+  const fee = cut(sql, 'CREATE OR REPLACE FUNCTION security.reader_job_admit_fees_v1(').replace(/^\s*--.*$/gm, '')
+  expect(fee).toContain('left join lateral (select i.course_id id_course from security.course_identity_v2(c.provider_id, r.evidence_id) i limit 1) idn on true')
+  expect(fee).toContain('and (idn.id_course is null or idn.id_course = g.course_id)')
+  expect(fee).toContain('then upper(btrim(security.read_register_code_v1(c.provider_id, r.output))) = upper(btrim(c.course_code))')
+  expect(fee).toContain('else r.evidence_id = g.bound_evidence_id and idn.id_course = g.course_id end)')
+  expect(fee).toContain("lower(coalesce(nullif(btrim(security.read_register_code_v1(k.provider_id, k.output)), ''), btrim(k.course_code)))")
+  expect(v2).toMatch(/if cardinality\(v_ids\) = 1 then\s+if exists \(select 1 from unnest\(v_codes\) k\s+where not exists \(select 1 from catalogue\.course_registrations cr\s+where cr\.course_id = v_ids\[1\]/)
+  expect(dbt4).toMatch(/^-- Guards: CF-247 s2224 Identity-EveryCountry stage 3/)
+  expect(dbt4).toContain('security.reader_job_admit_fees_v1(j.job_id, ')
+  expect(dbt4).toContain("raise exception 's2224 stage 3 test FAILED")
+  expect(dbt4).toContain("raise exception 'CF-DBTEST-PASSED s2224 stage 3")
+  expect(dbt4).not.toMatch(/create\s+temp|create\s+table|\bcommit\b/i)
 })

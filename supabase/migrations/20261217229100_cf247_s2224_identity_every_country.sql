@@ -23,6 +23,11 @@
 --     security.cricos_code_ok_v1 in the two binding writers). With one scheme each reads exactly what the CRICOS literal read, so Australia is
 --     unchanged (shown in the rolled-back test, not assumed). The D74 page proofs' provider gate becomes "the provider country has an active
 --     course register scheme" (configuration) instead of the literal country; d74_intake_proofs_v1 passes the printed code the same way.
+--   * Stage 3 (COORD-S1 releases 337 §2 and 344 §2): security.reader_job_admit_fees_v1 takes identity from course_identity_v2. A printed code
+--     of the provider country's scheme must still be the course's own; with no code printed, the course's bound page itself must prove the
+--     course (step 2 or 3), so a page bound by its exact unique name can give a fee; a copy whose identity names another course refuses first.
+--     Every other check of the writer is unchanged. The fee key falls back to the course's code when no register code is printed.
+--     course_identity_v2 step 1 returns one course only when every printed register code is that course's registration.
 --   * stored_copy_identity_v1 is marked retiring (replaced_by v2); it is not dropped (paste file after hygiene.retire_after_days).
 -- Live definitions replaced or read (the migration stops if any differs):
 --   security.stored_copy_identity_v1(uuid,uuid)  definition md5 a233d9175f70873026846bd378ab384c
@@ -43,7 +48,8 @@
 -- G3 untouched (no consumer object). Nothing dropped or deleted. No row of catalogue data written. No job, schedule, table or setting.
 -- No temporary objects. Spend: none.
 -- Replaces: security.stored_copy_identity_v1(uuid,uuid) in its 11 callers (in place); the basis test of security.d74_deadline_companion_bound_v1;
---   stage 2: the CRICOS scheme and 'AU' literals and security.cricos_code_ok_v1 calls in the seven functions named above (in place)
+--   stage 2: the CRICOS scheme and 'AU' literals and security.cricos_code_ok_v1 calls in the seven functions named above (in place);
+--   stage 3: the printed-code-only identity condition of security.reader_job_admit_fees_v1 (in place)
 -- Retires: security.stored_copy_identity_v1(uuid,uuid) (marked retiring; drop by paste file after the retention window)
 -- Guards: tests/uat/cf-247-s2224-identity-every-country-contract.spec.mjs; rolled-back database test supabase/tests/s2224_identity_every_country.sql
 set local lock_timeout = '10s';  -- fixed: lock wait for the function definitions
@@ -194,6 +200,12 @@ begin
                   where c.provider_id = p_provider and c.lifecycle_status = 'active' and lower(cr.scheme) = any (v_schemes) and cr.status = 'active'
                     and upper(btrim(cr.registration_code)) = any (v_codes));
   if cardinality(v_ids) = 1 then
+    -- stage 3 (release 344 §2): one match only when every printed code is accounted for: a code that is not this course's registration (another
+    -- course's elsewhere, or on no active course here) is a contradiction, so nothing is returned and no later step is tried
+    if exists (select 1 from unnest(v_codes) k
+                where not exists (select 1 from catalogue.course_registrations cr
+                                   where cr.course_id = v_ids[1] and lower(cr.scheme) = any (v_schemes) and cr.status = 'active'
+                                     and upper(btrim(cr.registration_code)) = k)) then return; end if;
     select lower(cr.scheme) into v_scheme from catalogue.course_registrations cr
      where cr.course_id = v_ids[1] and lower(cr.scheme) = any (v_schemes) and cr.status = 'active' and upper(btrim(cr.registration_code)) = any (v_codes)
      order by 1 limit 1;
@@ -1055,7 +1067,7 @@ begin
   if j.id is null or j.route not in ('fields_v1', 'crawl_page', 'reparse') then raise exception 'INVALID_INPUT: a fields job is required' using errcode = '22023'; end if;
   perform security.typed_job_record_v1(p_job);  -- CF-247 s1966 part 2: the typed outcomes of the job, recorded once
   with base as (
-    select r.output, r.evidence_id, r.recorded_at, g.course_id, c.provider_id, g.bound_evidence_id, g.bound_url,
+    select r.output, r.evidence_id, r.recorded_at, g.course_id, c.provider_id, c.course_code, g.bound_evidence_id, g.bound_url,
            (r.output->'fee'->>'year_basis') is not distinct from 'fee_schedule' sy
       from pipeline.reader_job_item_results r
       -- CF-247 s2167 (release 147): the course's bound page, or the bound page whose switched-on fees view this signed copy is
@@ -1067,10 +1079,18 @@ begin
                        join pipeline.coverage_course_pages g1 on g1.course_id = vw.cid and g1.status = 'bound'
                       order by g1.bound_at desc nulls last limit 1)) g on true
       join catalogue.courses c on c.id = g.course_id
+      -- CF-247 s2224 stage 3 (release 337 §2, 344 §2): identity steps 1 to 3 of the stored copy (security.course_identity_v2)
+      left join lateral (select i.course_id id_course from security.course_identity_v2(c.provider_id, r.evidence_id) i limit 1) idn on true
      where r.job_id = p_job and r.status = 'ok' and r.output->'fee' is not null and jsonb_typeof(r.output->'fee') = 'object'
        and security.d74_job_mapping_active_v1(c.provider_id, p_job, 'fees')  -- CF-247 s2182 T09: read with the fees settings version that is active
-       -- CF-247 s2224 stage 2: the printed code of the provider country's scheme (was the CRICOS key)
-       and upper(security.read_register_code_v1(c.provider_id, r.output)) = upper(c.course_code) and (r.output->'fee'->>'year') ~ '^[0-9]{4}$'
+       -- CF-247 s2224 stage 3: a copy whose identity names another course is a contradiction and refuses before any other route
+       and (idn.id_course is null or idn.id_course = g.course_id)
+       -- CF-247 s2224 stage 2: a printed code of the provider country's scheme must be the course's own (was the CRICOS key); stage 3 (release 337
+       -- §2): with no code printed, the course's bound page itself must prove the course by identity step 2 or 3 (own code, exact unique name)
+       and (case when nullif(btrim(security.read_register_code_v1(c.provider_id, r.output)), '') is not null
+                 then upper(btrim(security.read_register_code_v1(c.provider_id, r.output))) = upper(btrim(c.course_code))
+                 else r.evidence_id = g.bound_evidence_id and idn.id_course = g.course_id end)
+       and (r.output->'fee'->>'year') ~ '^[0-9]{4}$'
        -- CF-247 s2183 T10: a reading whose year or amount has not the form D74 accepts is left out and listed (malformed_readings), never corrected
        and (r.output->'fee'->>'amount' is null or r.output->'fee'->>'amount' ~ '^[0-9]{1,9}([.][0-9]{1,2})?$')
        and (jsonb_typeof(p_fence->'scope_courses') is distinct from 'array' or p_fence->'scope_courses' ? g.course_id::text)  -- CF-247 s2117: the write scope
@@ -1085,7 +1105,7 @@ begin
   )
   select coalesce(jsonb_agg(jsonb_build_object('course_id', k.course_id, 'fee_year', (k.output->'fee'->>'year')::int, 'amount', (k.output->'fee'->>'amount')::numeric,
            'period', coalesce(k.output->>'fee_period', 'year'), 'source_id', security.coverage_sweep_source(k.provider_id), 'evidence_id', k.evidence_id,
-           'row_text', k.output->'fee'->>'quote', 'source_fee_key', lower(security.read_register_code_v1(k.provider_id, k.output)) || ':international:' || coalesce(k.output->'fee'->>'year', '') || ':' || coalesce(k.output->>'fee_period', 'year') || ':page',
+           'row_text', k.output->'fee'->>'quote', 'source_fee_key', lower(coalesce(nullif(btrim(security.read_register_code_v1(k.provider_id, k.output)), ''), btrim(k.course_code))) || ':international:' || coalesce(k.output->'fee'->>'year', '') || ':' || coalesce(k.output->>'fee_period', 'year') || ':page',
            'read_at', k.recorded_at, 'bound_evidence_id', k.bound_evidence_id,
            'notes', case when k.evidence_id is distinct from k.bound_evidence_id
                          then 'declared fees view of the bound page ' || coalesce(k.bound_url, '') || ' (evidence ' || coalesce(k.bound_evidence_id::text, '')
