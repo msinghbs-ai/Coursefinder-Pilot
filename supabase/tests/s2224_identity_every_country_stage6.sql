@@ -3,7 +3,8 @@
 --   not_offered   an otherwise-valid signed reading (its bound page, identity matched to the course, the active settings version) of a university
 --                 whose all.audience_patterns has not_offered entries, whose bound page matches one: NOT_OFFERED_TO_INTERNATIONAL /
 --                 not_offered_to_international (the start reading is one the typed check holds, so it shows the audience comes first and the typed
---                 check no longer drops a reading unlisted);
+--                 check no longer drops a reading unlisted); when today's configuration marks no such page with a usable reading, the university's
+--                 active list gains one not_offered word printed on its first such course's bound page (fixture, inside this transaction only);
 --   unread        the same university, a bound page with no fenced page text: AUDIENCE_UNREAD / audience_unread (today's draft read null there);
 --   invalid       the same not_offered case after the university's list gains an entry that is not a regular expression (fixture, inside this
 --                 transaction only): AUDIENCE_PATTERN_INVALID / audience_pattern_invalid;
@@ -13,7 +14,8 @@
 --   sibling       the declared view of another course of that university, whose page does not print that word: not held by the audience check;
 --   control       one positive control each, written under its own fence inside this transaction: an admitted fee row and an admitted start row,
 --                 each read back.
--- Each case's course, page and job are chosen here read-only from named codes (codes in this test only; the migration names none). A case with no
+-- The not_offered and unread cases are chosen by query each run (the first course by code whose page has that audience outcome today); the view,
+-- sibling and control cases from named codes (codes in this test only; the migration names none). A case with no
 -- course, page or job, or a writer list that comes back empty or null for the case, fails the test. The exact set of distinct cases is asserted.
 -- Cost line: the database time of the audience check over the university's bound pages (candidate count and milliseconds), as numbers only.
 -- Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
@@ -23,7 +25,7 @@ do $t$
 declare
   v_syd uuid; v_vp uuid; c record; x jsonb; v_out jsonb; v_f jsonb; v_oc text; v_id uuid; v_n int; v_t0 timestamptz; v_ms numeric;
   v_res jsonb := '{}'::jsonb; bad jsonb := '[]'::jsonb; v_try jsonb := '[]'::jsonb; v_word text; v_got text[]; v_cost jsonb;
-  v_nof_fee jsonb; v_nof_start jsonb; v_a int; v_b int;
+  v_nof_fee jsonb; v_nof_start jsonb; v_a int; v_b int; v_nof_word text;
 begin
   -- the university with not_offered entries today (configuration), found by its entries, not by name
   select r.provider_id into v_syd from pipeline.reader_rules r
@@ -42,6 +44,43 @@ begin
            where k.provider_id = v_syd and k.lifecycle_status = 'active') z;
   v_ms := round(extract(epoch from clock_timestamp() - v_t0) * 1000);
   v_cost := jsonb_build_object('candidates', v_n, 'not_offered', v_a, 'unread', v_b, 'ms', v_ms);
+
+  -- the not_offered cases need a page of that university that its configuration marks not_offered and that has a usable fee and start reading
+  -- (the conditions below). When today's configuration gives none, its active entry list gains, inside this transaction only, one not_offered
+  -- word printed on the bound page of its first such course by code (fixture, rolled back), so the writers' hold is still shown on live readings.
+  if not exists (
+      select 1 from catalogue.courses k join pipeline.coverage_course_pages g on g.course_id = k.id and g.status = 'bound'
+       where k.provider_id = v_syd and k.lifecycle_status = 'active'
+         and security.page_audience_outcome_v1(k.provider_id, g.evidence_id)->>'outcome' = 'not_offered'
+         and (select bool_and(security.d74_job_mapping_active_v1(k.provider_id, u.job_id, u.module)) from (
+                (select r.job_id, 'fees' module from pipeline.reader_job_item_results r where r.evidence_id = g.evidence_id and r.status = 'ok'
+                    and jsonb_typeof(r.output->'fee') = 'object' and r.output->'cricos_codes' = jsonb_build_array(k.course_code) order by r.recorded_at desc limit 1)
+                union all
+                (select r.job_id, 'intakes' from pipeline.reader_job_item_results r where r.evidence_id = g.evidence_id and r.status = 'ok'
+                    and r.output->>'intake_status' = 'read' and r.output->'cricos_codes' = jsonb_build_array(k.course_code) order by r.recorded_at desc limit 1)) u
+              having count(*) = 2)) then
+    select m[1] into v_nof_word
+      from catalogue.courses k join pipeline.coverage_course_pages g on g.course_id = k.id and g.status = 'bound'
+      cross join lateral (select i.outcome, i.course_id from security.course_identity_outcome_v2(k.provider_id, g.evidence_id) i limit 1) idn
+      join pipeline.reader_job_results t on t.evidence_id = g.evidence_id and t.route = 'page_text_v1' and t.status = 'ok'
+       and exists (select 1 from pipeline.reader_job_items i where i.evidence_id = t.evidence_id and i.route = t.route and i.result_reader_version = t.reader_version and i.fenced)
+      cross join lateral regexp_matches(t.output->>'text', '\y([A-Za-z]{9,})\y', 'g') m
+     where k.provider_id = v_syd and k.lifecycle_status = 'active' and idn.outcome = 'matched' and idn.course_id = k.id
+       and security.page_audience_outcome_v1(k.provider_id, g.evidence_id) is null
+       and (select bool_and(security.d74_job_mapping_active_v1(k.provider_id, u.job_id, u.module)) from (
+              (select r.job_id, 'fees' module from pipeline.reader_job_item_results r where r.evidence_id = g.evidence_id and r.status = 'ok'
+                  and jsonb_typeof(r.output->'fee') = 'object' and r.output->'cricos_codes' = jsonb_build_array(k.course_code) order by r.recorded_at desc limit 1)
+              union all
+              (select r.job_id, 'intakes' from pipeline.reader_job_item_results r where r.evidence_id = g.evidence_id and r.status = 'ok'
+                  and r.output->>'intake_status' = 'read' and r.output->'cricos_codes' = jsonb_build_array(k.course_code) order by r.recorded_at desc limit 1)) u
+            having count(*) = 2)
+     order by upper(k.course_code), length(m[1]) desc, m[1] limit 1;
+    if v_nof_word is not null then
+      update pipeline.reader_rules r set value = r.value || jsonb_build_array('not_offered=' || v_nof_word)
+       where r.scope = 'provider' and r.provider_id = v_syd and r.field = 'all' and r.rule_key = 'audience_patterns' and r.state = 'active';
+    end if;
+  end if;
+  v_cost := v_cost || jsonb_build_object('not_offered_fixture_word', v_nof_word);
 
   -- fee and start cases, each the first active course of that university (by its code) whose bound page's audience outcome today is the one the
   -- case tests (not_offered or unread), whose newest reading of that kind on its bound page prints exactly its own register code and whose identity
