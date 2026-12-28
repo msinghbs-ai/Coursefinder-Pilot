@@ -139,7 +139,7 @@ language plpgsql
 stable
 set search_path = ''
 as $f$
-declare r record; v_ident jsonb; v_pt record; v_loc jsonb; v_reason text;
+declare r record; v_ident jsonb; v_job uuid; v_out jsonb; v_loc jsonb; v_reason text;
 begin
   for r in
     select x.id rid, c.id, c.provider_id pid, c.lifecycle_status, g.evidence_id ev, e.source_url, e.content_hash, e.storage_path
@@ -150,7 +150,7 @@ begin
       left join pipeline.evidence_artifacts e on e.id = g.evidence_id
      order by c.provider_id, x.id
   loop
-    v_loc := null; v_pt := null; v_ident := null;
+    v_loc := null; v_job := null; v_out := null; v_ident := null;
     v_reason := case
       when r.id is null then 'COURSE_UNKNOWN'
       when r.lifecycle_status is distinct from 'active' then 'COURSE_NOT_ACTIVE'
@@ -166,20 +166,20 @@ begin
       if coalesce((v_ident->>'n')::int, 0) <> 1 or (v_ident->>'this')::boolean is distinct from true then v_reason := 'IDENTITY_NOT_THIS_COURSE'; end if;
     end if;
     if v_reason is null then
-      select t.job_id, t.output into v_pt from pipeline.reader_job_results t
+      select t.job_id, t.output into v_job, v_out from pipeline.reader_job_results t
        where t.evidence_id = r.ev and t.route = 'page_text_v1' and t.status = 'ok' and t.evidence_sha256 is not distinct from r.content_hash
        order by t.recorded_at desc, t.job_id limit 1;
-      if v_pt.job_id is null or coalesce(v_pt.output->>'text', '') = '' or not coalesce(security.page_text_complete_v1(r.ev, r.content_hash), false) then
+      if v_job is null or coalesce(v_out->>'text', '') = '' or not coalesce(security.page_text_complete_v1(r.ev, r.content_hash), false) then
         v_reason := 'PAGE_TEXT_NOT_READ';
       end if;
     end if;
     if v_reason is null then
-      v_loc := security.entry_clause_locate_v1(v_pt.output->>'text', v_pt.output->'headings', v_pt.output->'links',
+      v_loc := security.entry_clause_locate_v1(v_out->>'text', v_out->'headings', v_out->'links',
                                                security.aer_heading_section_mapping_v1(security.reader_rule_v1(r.pid, 'aer', 'heading_sections', null)),
                                                security.reader_rule_v1(r.pid, 'fees', 'currency_patterns', null));
       v_reason := case when v_loc->>'reason' = 'CLAUSE_FOUND' then 'ROW_VERIFIED' else v_loc->>'reason' end;
     end if;
-    course_id := r.rid; provider_id := r.pid; evidence_id := r.ev; job_id := v_pt.job_id; url := r.source_url;
+    course_id := r.rid; provider_id := r.pid; evidence_id := r.ev; job_id := v_job; url := r.source_url;
     start_at := (v_loc->>'start')::int; clause_length := (v_loc->>'length')::int; clause := v_loc->>'clause'; reason := v_reason;
     detail := case when v_reason = 'IDENTITY_NOT_THIS_COURSE' then v_ident when v_loc is not null then v_loc - 'clause' end;
     return next;
