@@ -23,8 +23,13 @@
 --       heading before any such line still closes an empty or menu block), SKIP_LINE_INSIDE_BLOCK (a skip line after the clause has begun is
 --       followed by a further line), CLAUSE_REPEATED (the clause printed twice: under two starts, or its text twice on the page),
 --       CURRENCY_RULE_NOT_SET (no fees.currency_patterns value for the university: a fee line cannot be told apart, so a gap, never a pass).
---       A heading or skip line held under any start holds the whole page. A footnote mark whose explanation is outside the clause (385 §5 (c))
---       is not refused here: no rule key names a footnote mark, and none is written into code (RULE 0 §4, §5).
+--       CLAUSE_REPEATED also holds a clause in which a run of lines is printed twice back to back (release 393 §3); one line printed again
+--       under a different pathway is not a repeat. FOOTNOTE_RULE_NOT_SET (no aer.clause_footnote_mark_patterns value for the university: a
+--       gap, as with currency) and FOOTNOTE_MARK_UNRESOLVED (a mark the university's patterns find inside the clause whose explanation line, a
+--       line that opens with the same mark, is not in the clause: release 385 §5 (c), answered (A') in release 393 §3). The mark patterns
+--       come only from that key; none is written here. A heading, skip line, repeat or footnote held under any start holds the whole page.
+--   * The rule key aer.clause_footnote_mark_patterns is registered here (regex_list, per university or country) with NO value.
+--     S3-FieldConfig sets the values through security.reader_rule_set_v1 (configuration, RULE 0 §2).
 --   * security.admit_now_entry_clause_proofs_v1(courses): one row per named course, ROW_VERIFIED or the named reason. The course is active,
 --     has no live entry row, no entry lock and no pending course_entry_clause item; its page is bound to a retained own-host copy; identity on
 --     that copy names exactly this course (security.stored_copy_identity_v1, as the description writer; a copy printed under another course's
@@ -54,6 +59,10 @@ begin
      or to_regprocedure('public.website_v3_course(text)') is null then
     raise exception 's2226 entry pre-flight: a function this writer calls is missing';
   end if;
+  if exists (select 1 from pipeline.reader_rules r where r.field = 'aer' and r.rule_key = 'clause_footnote_mark_patterns')
+     or exists (select 1 from pipeline.reader_rules_country r where r.field = 'aer' and r.rule_key = 'clause_footnote_mark_patterns') then
+    raise exception 's2226 entry pre-flight: a value for aer.clause_footnote_mark_patterns already exists; this change registers the key with no value';
+  end if;
   if to_regprocedure('security.admit_now_entry_clause_v1(uuid[],text)') is not null then
     raise exception 's2226 entry pre-flight: security.admit_now_entry_clause_v1 already exists';
   end if;
@@ -66,7 +75,14 @@ values ('pipeline', 'admit_now.entry_courses_per_call', 'Admit now entry clauses
         'CF-247 s2226 AdmitNow-Field-AcademicEntry widened (COORD-S1 release 380 §2)')
 on conflict do nothing;
 
-create or replace function security.entry_clause_locate_v1(p_text text, p_headings jsonb, p_links jsonb, p_mapping jsonb, p_currency jsonb)
+insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind, allowed, min_items, unit, used_by, shown, sort, change_ref)
+values ('aer', 'clause_footnote_mark_patterns', 'Entry clause: footnote marks',
+        'Regular expressions (case ignored) that match only a footnote mark as the university prints it in an entry clause (for example a star or a raised number after a word). A line that opens with a mark is that mark''s explanation. The entry clause writer holds a clause that carries a mark whose explanation line is not inside the clause, so a condition printed in a footnote is never cut off. Set per university or per country; with no value the writer holds every clause at the university (a gap, never a pass).',
+        'regex_list', null, 0, 'patterns', 'security.entry_clause_locate_v1 (s2226 Admit now entry clause writer)', true, 91,
+        'CF-247 s2226 AdmitNow-Field-AcademicEntry (COORD-S1 release 393 §3, answer (A'') to release 385 §5 (c))')
+on conflict do nothing;
+
+create or replace function security.entry_clause_locate_v1(p_text text, p_headings jsonb, p_links jsonb, p_mapping jsonb, p_currency jsonb, p_footnote jsonb)
 returns jsonb
 language plpgsql
 immutable
@@ -78,6 +94,7 @@ declare
   v_intl text[]; v_dom text[]; v_starts int[] := '{}'; v_max int; v_mlines int; v_per_course boolean;
   v_body int[]; v_clause int[]; v_closed_by text; a int; z int; v_any_kind boolean; v_all_menu boolean; v_any_fee boolean; v_dom_hit boolean; v_intl_hit boolean;
   v_res jsonb; v_found jsonb := '[]'::jsonb; v_held jsonb := '[]'::jsonb; v_content boolean; v_is_skip boolean; v_after_skip boolean; v_clause_text text;
+  v_fn text[]; v_cl text[]; v_cn boolean[]; v_m int; k int; v_rep jsonb; v_expl text[]; v_note jsonb; v_mk text; v_rest text; v_fp text;
 begin
   if p_text is null or p_text = '' then return jsonb_build_object('reason', 'PAGE_TEXT_NOT_READ'); end if;
   select coalesce(array_agg(lower(btrim(x->>'text'))) filter (where btrim(coalesce(x->>'text', '')) <> ''), '{}') into v_heads
@@ -98,6 +115,8 @@ begin
    where k.v->>'kind' = 'prior_qualification';
   select coalesce(array_agg(substr(x, strpos(x, '=') + 1)) filter (where strpos(x, '=') > 0 and length(x) > strpos(x, '=')), '{}') into v_cur
     from jsonb_array_elements_text(case when jsonb_typeof(p_currency) = 'array' then p_currency else '[]'::jsonb end) x;
+  select coalesce(array_agg(x) filter (where btrim(x) <> ''), '{}') into v_fn
+    from jsonb_array_elements_text(case when jsonb_typeof(p_footnote) = 'array' then p_footnote else '[]'::jsonb end) x;
   v_max := case when p_mapping->'section'->>'max_lines' ~ '^[0-9]+$' then (p_mapping->'section'->>'max_lines')::int end;
   v_mlines := case when p_mapping->>'marker_lines' ~ '^[0-9]+$' then (p_mapping->>'marker_lines')::int else 0 end;
   v_per_course := lower(coalesce(p_mapping->>'audience', '')) = 'per_course';
@@ -106,6 +125,8 @@ begin
   if v_per_course and cardinality(v_intl) = 0 then return jsonb_build_object('reason', 'NO_ENTRY_SECTION_RULE'); end if;
   -- release 385 §5 (d): with no fees.currency_patterns value for the university a fee line cannot be told from an entry line: a gap, never a pass
   if cardinality(v_cur) = 0 then return jsonb_build_object('reason', 'CURRENCY_RULE_NOT_SET'); end if;
+  -- release 393 §3 (A'): with no aer.clause_footnote_mark_patterns value a mark cannot be told apart, so a gap, never a pass
+  if cardinality(v_fn) = 0 then return jsonb_build_object('reason', 'FOOTNOTE_RULE_NOT_SET'); end if;
   v_lines := string_to_array(p_text, E'\n'); n := coalesce(array_length(v_lines, 1), 0);
   for i in 1 .. n loop v_pos[i] := p; p := p + length(v_lines[i]) + 1; end loop;
   -- every start: a line equal to a start heading (the block follows it), or one opening with a start prefix (kept as the clause's first line)
@@ -176,12 +197,53 @@ begin
             if v_lines[i] ~* s then v_any_fee := true; end if;
           end loop;
         end loop;
+        -- release 393 §3: a run of the clause's lines printed twice back to back holds it (CLAUSE_REPEATED); a line printed again after
+        -- other lines (the same condition under another pathway) is not a repeat. A run of connector lines only is not counted.
+        v_rep := null;
+        select coalesce(array_agg(lower(btrim(v_lines[x])) order by x), '{}'), coalesce(array_agg(lower(btrim(v_lines[x])) = any (v_conn) order by x), '{}')
+          into v_cl, v_cn from generate_series(a, z) x where btrim(v_lines[x]) <> '';
+        v_m := cardinality(v_cl);
+        <<rep>>
+        for k in 1 .. v_m / 2 loop
+          for j in 1 .. v_m - 2 * k + 1 loop
+            if v_cl[j:j + k - 1] = v_cl[j + k:j + 2 * k - 1] and false = any (v_cn[j:j + k - 1]) then
+              v_rep := jsonb_build_object('reason', 'CLAUSE_REPEATED', 'back_to_back', true, 'run_lines', k, 'closed_by', v_closed_by, 'start_line', v_s);
+              exit rep;
+            end if;
+          end loop;
+        end loop;
+        -- release 385 §5 (c), answered (A') in release 393 §3: a footnote mark the university's patterns find in a clause line must have its
+        -- explanation line (a line that opens with the same mark) inside the clause; otherwise the clause is held, never cut from its footnote
+        v_note := null; v_expl := '{}';
+        for i in a .. z loop
+          foreach v_fp in array v_fn loop
+            v_mk := (regexp_match(btrim(v_lines[i]), '^(' || v_fp || ')', 'i'))[1];
+            if nullif(btrim(v_mk), '') is not null then v_expl := v_expl || lower(btrim(v_mk)); end if;
+          end loop;
+        end loop;
+        <<fn>>
+        for i in a .. z loop
+          continue when btrim(v_lines[i]) = '';
+          foreach v_fp in array v_fn loop
+            v_rest := btrim(v_lines[i]);
+            v_mk := (regexp_match(v_rest, '^(' || v_fp || ')', 'i'))[1];
+            if nullif(btrim(v_mk), '') is not null then v_rest := substr(v_rest, length(v_mk) + 1); end if;
+            for v_mk in select m[1] from regexp_matches(v_rest, '(' || v_fp || ')', 'gi') m loop
+              if nullif(btrim(v_mk), '') is not null and not (lower(btrim(v_mk)) = any (v_expl)) then
+                v_note := jsonb_build_object('reason', 'FOOTNOTE_MARK_UNRESOLVED', 'mark', btrim(v_mk), 'line', i, 'closed_by', v_closed_by, 'start_line', v_s);
+                exit fn;
+              end if;
+            end loop;
+          end loop;
+        end loop;
         v_res := case
           when v_dom_hit then jsonb_build_object('reason', 'AUDIENCE_DOMESTIC', 'closed_by', v_closed_by)
           when v_per_course and not v_intl_hit then jsonb_build_object('reason', 'INTERNATIONAL_NOT_MARKED', 'closed_by', v_closed_by)
           when v_all_menu then jsonb_build_object('reason', 'MENU_NOT_CLAUSE', 'closed_by', v_closed_by)
           when v_any_fee then jsonb_build_object('reason', 'FEE_LINE_NOT_ENTRY', 'closed_by', v_closed_by)
           when not v_any_kind then jsonb_build_object('reason', 'NO_ENTRY_CLAUSE', 'closed_by', v_closed_by, 'lines', z - a + 1)
+          when v_rep is not null then v_rep
+          when v_note is not null then v_note
           else jsonb_build_object('reason', 'CLAUSE_FOUND', 'start', v_pos[a], 'length', v_pos[z] + length(v_lines[z]) - v_pos[a],
                                   'clause', substr(p_text, v_pos[a], v_pos[z] + length(v_lines[z]) - v_pos[a]),
                                   'lines', (select count(*) from unnest(v_clause) x where x between a and z), 'closed_by', v_closed_by, 'start_line', v_s) end;
@@ -193,9 +255,10 @@ begin
   -- one clause: exactly one distinct clause over every start; a domestic marking anywhere in the starts' blocks holds the page
   if exists (select 1 from jsonb_array_elements(v_held) h where h->>'reason' = 'AUDIENCE_DOMESTIC') then
     return jsonb_build_object('reason', 'AUDIENCE_DOMESTIC', 'starts', cardinality(v_starts)); end if;
-  -- releases 384 §4 and 385 §5 (a): a heading or a skip line inside any start's block holds the page; nothing is written
-  if exists (select 1 from jsonb_array_elements(v_held) h where h->>'reason' in ('HEADING_INSIDE_BLOCK', 'SKIP_LINE_INSIDE_BLOCK')) then
-    return (select h from jsonb_array_elements(v_held) with ordinality t(h, o) where h->>'reason' in ('HEADING_INSIDE_BLOCK', 'SKIP_LINE_INSIDE_BLOCK') order by o limit 1)
+  -- releases 384 §4, 385 §5 (a) and (c) and 393 §3: a heading, a skip line, a back-to-back repeat or an unresolved footnote mark inside any
+  -- start's block holds the page; nothing is written
+  if exists (select 1 from jsonb_array_elements(v_held) h where h->>'reason' in ('HEADING_INSIDE_BLOCK', 'SKIP_LINE_INSIDE_BLOCK', 'CLAUSE_REPEATED', 'FOOTNOTE_MARK_UNRESOLVED')) then
+    return (select h from jsonb_array_elements(v_held) with ordinality t(h, o) where h->>'reason' in ('HEADING_INSIDE_BLOCK', 'SKIP_LINE_INSIDE_BLOCK', 'CLAUSE_REPEATED', 'FOOTNOTE_MARK_UNRESOLVED') order by o limit 1)
            || jsonb_build_object('starts', cardinality(v_starts)); end if;
   if (select count(distinct f->>'clause') from jsonb_array_elements(v_found) f) > 1 then
     return jsonb_build_object('reason', 'CLAUSES_DIFFER', 'starts', cardinality(v_starts), 'clauses', jsonb_array_length(v_found)); end if;
@@ -212,8 +275,8 @@ begin
                     limit 1), jsonb_build_object('reason', 'NO_ENTRY_CLAUSE')) || jsonb_build_object('starts', cardinality(v_starts));
 end $f$;
 
-comment on function security.entry_clause_locate_v1(text, jsonb, jsonb, jsonb, jsonb) is
-  'CF-247 s2226: finds a course''s own entry clause in a page text reading from the university''s aer.heading_sections value (start, stop, page headings, skip, prior_qualification phrases, connectors, max_lines, boundaries, audience); whole lines, one span; or the named reason it is held. Pure.';
+comment on function security.entry_clause_locate_v1(text, jsonb, jsonb, jsonb, jsonb, jsonb) is
+  'CF-247 s2226: finds a course''s own entry clause in a page text reading from the university''s aer.heading_sections value (start, stop, page headings, skip, prior_qualification phrases, connectors, max_lines, boundaries, audience), its fees.currency_patterns and its aer.clause_footnote_mark_patterns; whole lines, one span; or the named reason it is held. Pure.';
 
 create or replace function security.admit_now_entry_clause_proofs_v1(p_courses uuid[])
 returns table (course_id uuid, provider_id uuid, evidence_id uuid, job_id uuid, url text, start_at integer, clause_length integer, clause text,
@@ -259,7 +322,8 @@ begin
     if v_reason is null then
       v_loc := security.entry_clause_locate_v1(v_out->>'text', v_out->'headings', v_out->'links',
                                                security.aer_heading_section_mapping_v1(security.reader_rule_v1(r.pid, 'aer', 'heading_sections', null)),
-                                               security.reader_rule_v1(r.pid, 'fees', 'currency_patterns', null));
+                                               security.reader_rule_v1(r.pid, 'fees', 'currency_patterns', null),
+                                               security.reader_rule_v1(r.pid, 'aer', 'clause_footnote_mark_patterns', null));
       v_reason := case when v_loc->>'reason' = 'CLAUSE_FOUND' then 'ROW_VERIFIED' else v_loc->>'reason' end;
     end if;
     course_id := r.rid; provider_id := r.pid; evidence_id := r.ev; job_id := v_job; url := r.source_url;
@@ -332,10 +396,10 @@ end $f$;
 comment on function security.admit_now_entry_clause_v1(uuid[], text) is
   'CF-247 s2226 AdmitNow-Field-AcademicEntry widened (COORD-S1 release 380 §2): for each named course, the entry clause its own bound page prints (identity, complete page text, the university''s aer.heading_sections) goes through security.course_entry_clause_submit_v1 (receipt, reverse, publish); both feeds read back. Service role only.';
 
-revoke all on function security.entry_clause_locate_v1(text, jsonb, jsonb, jsonb, jsonb) from public, anon, authenticated;
+revoke all on function security.entry_clause_locate_v1(text, jsonb, jsonb, jsonb, jsonb, jsonb) from public, anon, authenticated;
 revoke all on function security.admit_now_entry_clause_proofs_v1(uuid[]) from public, anon, authenticated;
 revoke all on function security.admit_now_entry_clause_v1(uuid[], text) from public, anon, authenticated;
-grant execute on function security.entry_clause_locate_v1(text, jsonb, jsonb, jsonb, jsonb) to service_role;
+grant execute on function security.entry_clause_locate_v1(text, jsonb, jsonb, jsonb, jsonb, jsonb) to service_role;
 grant execute on function security.admit_now_entry_clause_proofs_v1(uuid[]) to service_role;
 grant execute on function security.admit_now_entry_clause_v1(uuid[], text) to service_role;
 
@@ -344,12 +408,21 @@ begin
   if has_function_privilege('anon', 'security.admit_now_entry_clause_v1(uuid[],text)', 'execute')
      or has_function_privilege('authenticated', 'security.admit_now_entry_clause_v1(uuid[],text)', 'execute') then
     raise exception 's2226 entry read-back: the writer is open'; end if;
-  if (security.entry_clause_locate_v1(E'h\nS\nL1\nT', '[{"text":"T"}]', '[]', '{"section":{"start":["s"],"kinds":[{"kind":"prior_qualification","contains":["l1"]}]}}', '["ZZZ=ZZ[$]"]')->>'clause') is distinct from 'L1' then
+  if (security.entry_clause_locate_v1(E'h\nS\nL1\nT', '[{"text":"T"}]', '[]', '{"section":{"start":["s"],"kinds":[{"kind":"prior_qualification","contains":["l1"]}]}}', '["ZZZ=ZZ[$]"]', '["[*]"]')->>'clause') is distinct from 'L1' then
     raise exception 's2226 entry read-back: the locator does not cut the block between its start and the next heading'; end if;
-  if (security.entry_clause_locate_v1(E'h\nS\nL1\nT', '[{"text":"T"}]', '[]', '{"section":{"start":["s"],"kinds":[{"kind":"prior_qualification","contains":["l1"]}]}}', '[]')->>'reason') is distinct from 'CURRENCY_RULE_NOT_SET' then
+  if (security.entry_clause_locate_v1(E'h\nS\nL1\nT', '[{"text":"T"}]', '[]', '{"section":{"start":["s"],"kinds":[{"kind":"prior_qualification","contains":["l1"]}]}}', '[]', '["[*]"]')->>'reason') is distinct from 'CURRENCY_RULE_NOT_SET' then
     raise exception 's2226 entry read-back: a clause passes with no currency rule'; end if;
-  if (security.entry_clause_locate_v1(E'S\nL1\nT\nL2\nX', '[{"text":"T"}]', '[]', '{"section":{"start":["s"],"stop":["x"],"kinds":[{"kind":"prior_qualification","contains":["l1"]}]}}', '["ZZZ=ZZ[$]"]')->>'reason') is distinct from 'HEADING_INSIDE_BLOCK' then
+  if (security.entry_clause_locate_v1(E'S\nL1\nT\nL2\nX', '[{"text":"T"}]', '[]', '{"section":{"start":["s"],"stop":["x"],"kinds":[{"kind":"prior_qualification","contains":["l1"]}]}}', '["ZZZ=ZZ[$]"]', '["[*]"]')->>'reason') is distinct from 'HEADING_INSIDE_BLOCK' then
     raise exception 's2226 entry read-back: a heading inside a block with stop headings does not hold the page'; end if;
+  if (security.entry_clause_locate_v1(E'h\nS\nL1\nT', '[{"text":"T"}]', '[]', '{"section":{"start":["s"],"kinds":[{"kind":"prior_qualification","contains":["l1"]}]}}', '["ZZZ=ZZ[$]"]', '[]')->>'reason') is distinct from 'FOOTNOTE_RULE_NOT_SET' then
+    raise exception 's2226 entry read-back: a clause passes with no footnote mark rule'; end if;
+  if (security.entry_clause_locate_v1(E'S\nL1 a*\nT\n* note', '[{"text":"T"}]', '[]', '{"section":{"start":["s"],"kinds":[{"kind":"prior_qualification","contains":["l1"]}]}}', '["ZZZ=ZZ[$]"]', '["[*]"]')->>'reason') is distinct from 'FOOTNOTE_MARK_UNRESOLVED' then
+    raise exception 's2226 entry read-back: a footnote mark explained outside the clause does not hold it'; end if;
+  if (security.entry_clause_locate_v1(E'S\nL1 a\nL2 b\nL1 a\nL2 b\nT', '[{"text":"T"}]', '[]', '{"section":{"start":["s"],"kinds":[{"kind":"prior_qualification","contains":["l1"]}]}}', '["ZZZ=ZZ[$]"]', '["[*]"]')->>'reason') is distinct from 'CLAUSE_REPEATED' then
+    raise exception 's2226 entry read-back: a run of lines printed twice back to back does not hold the clause'; end if;
+  if not exists (select 1 from pipeline.reader_rule_keys k where k.field = 'aer' and k.rule_key = 'clause_footnote_mark_patterns' and k.value_kind = 'regex_list' and k.shown)
+     or exists (select 1 from pipeline.reader_rules r where r.field = 'aer' and r.rule_key = 'clause_footnote_mark_patterns') then
+    raise exception 's2226 entry read-back: the footnote key is not registered as written, or holds a value'; end if;
   if not exists (select 1 from pipeline.platform_toolset_settings where toolset_key = 'pipeline' and key = 'admit_now.entry_courses_per_call') then
     raise exception 's2226 entry read-back: the setting is missing'; end if;
 end $rb$;
