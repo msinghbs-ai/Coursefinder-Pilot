@@ -9,7 +9,8 @@
 --       evidence and address the copy, provenance basis bound_copy with the reading, start and length; one receipt (area entry) with the row after;
 --   (E) the same clause again: already, nothing written;
 --   (F) another clause for the same course (a live row exists): one Layer 4 item course_entry_clause (OTHER_LIVE_ENTRY_ROWS), no row; again: the same item;
---   (G) a clause longer than the quote column's check: written, description the whole clause, quote its opening span within the width;
+--   (G) a clause longer than the quote column's check: written, description the whole clause, quote its opening span within the width, cut at a space
+--       (release 361 §1), provenance the clause's start and length;
 --   (H) a copy of the same university that does not prove the course (another course's bound copy): Layer 4 GOLD2_NOT_PROVEN_ON_COPY, no row;
 --   (I) a course under a course entry lock (when one exists): LOCKED;
 --   (J) nothing deleted in the table; the function is closed to anon and authenticated.
@@ -91,6 +92,11 @@ begin
   select * into v_row from catalogue.course_entry_requirements where id = (v_res->>'row_id')::uuid;
   if v_row.description <> v_long or length(v_row.quote) > v_width or length(v_row.quote) < 1 or position(v_row.quote in v_long) <> 1 then
     raise exception 's2226 (G): quote % chars, description % chars', length(v_row.quote), length(v_row.description); end if;
+  -- (G) release 361 §1: the quote is cut at a space (the next character of the clause is a space), and the row keeps the clause's start and length
+  if left(v_long, v_width + 1) ~ '[[:space:]]' and substr(v_long, length(v_row.quote) + 1, 1) !~ '[[:space:]]' then
+    raise exception 's2226 (G): the quote is not cut at a space (% chars)', length(v_row.quote); end if;
+  if (v_row.provenance->>'start')::int <> 1000 or (v_row.provenance->>'length')::int <> v_width + 150 then
+    raise exception 's2226 (G): the provenance does not keep the clause''s start and length: %', v_row.provenance; end if;
   -- (H) course b's copy, offered for course a: no bound copy or address of a, so only a code printed on it could prove a (preview)
   v_res := security.course_entry_clause_submit_v1(k.a_course, k.b_ev, 1000, 60, substr(k.b_tx, 1000, 60), 'rolled-back test s2226', true);
   if v_res->>'outcome' <> 'layer4' or v_res->>'why' not in ('GOLD2_NOT_PROVEN_ON_COPY', 'OTHER_LIVE_ENTRY_ROWS') then raise exception 's2226 (H): %', v_res; end if;
