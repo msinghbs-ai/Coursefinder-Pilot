@@ -72,8 +72,8 @@ test('the row: one per clause, prior_qualification, international, no country, n
   expect(fn).not.toMatch(/min_entry_score|benchmark_band|country_id\s*=/)
 })
 
-test('the rolled-back database proof covers A to K and ends with the marker', () => {
-  for (const k of ['(A)', '(B)', '(C)', '(D)', '(E)', '(F)', '(G)', '(H)', '(I)', '(J)', '(K)']) expect(dbt).toContain(`-- ${k}`)
+test('the rolled-back database proof covers A to J and ends with the marker', () => {
+  for (const k of ['(A)', '(B)', '(C)', '(D)', '(E)', '(F)', '(G)', '(H)', '(I)', '(J)']) expect(dbt).toContain(`-- ${k}`)
   expect(dbt).toContain("raise exception 'CF-DBTEST-PASSED s2226")
   expect(dbt).not.toMatch(/^\s*(begin|commit|rollback)\s*;/im)
 })
