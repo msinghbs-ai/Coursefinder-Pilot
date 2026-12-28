@@ -75,7 +75,7 @@ export async function runOp(req: OpRequest, ctx: OpContext): Promise<OpAnswer> {
   return refuse("RULE_KEY_UNKNOWN", { detail: "operation" });
 }
 
-type Reg = { fee_year: number; fee_period?: string; codes?: string[]; amount_header?: string; header?: string; bare_amounts?: boolean };
+type Reg = { fee_year: number; fee_period?: string; codes?: string[]; amount_header?: string; header?: string; bare_amounts?: boolean; row_code?: string; amount_by_header?: boolean };
 type FeeOut = Omit<OpAnswer, "op" | "op_version" | "evidence_sha256" | "rule_digest" | "build" | "request">;
 /** What feeScheduleBlock reads before binding (release 212 §3: exported so the equivalence proof walks the same rows, headings and header rows): the
  *  compiled rules, the schedule, the verified period proof and the row streams of the stored copy; or the refusal the operation answers with. */
@@ -83,13 +83,25 @@ export type FeeReadContext = { R: ReturnType<typeof fee.compileRules>; sc: fee.S
   place: (l: number) => number; header: (l: number) => string | null; page: (l: number) => number | undefined; tableHeads: { start: number; end: number; head?: number; skipped?: true }[] };
 export async function feeReadContext(req: OpRequest, bytes: Uint8Array, ctx: OpContext): Promise<{ ok: true; c: FeeReadContext } | { ok: false; out: FeeOut }> {
   const keys = req.rules.keys || {};
-  const R = fee.compileRules(keys);
+  let R = fee.compileRules(keys);
   const input = (req.input ?? {}) as { identity?: string; schedule?: Reg; period_proof?: { source?: string; digest?: string; period?: string } };
   if (!nonEmpty(input.identity)) return { ok: false, out: { ok: false, refusal: "REQUEST_IDENTITY_MISSING", detail: "registration identity" } };
   const reg = (input.schedule ?? {}) as Reg;
   const sc: fee.Schedule = { fee_year: Number(reg.fee_year), ...(reg.fee_period ? { fee_period: String(reg.fee_period) } : {}),
     ...(Array.isArray(reg.codes) ? { codes: reg.codes.map(String) } : {}), ...(reg.amount_header ? { amount_header: String(reg.amount_header) } : {}) };
   if (!Number.isInteger(sc.fee_year) || sc.fee_year < 1000 || sc.fee_year > 9999) return { ok: false, out: { ok: false, refusal: "RULE_VALUE_INVALID", detail: "registration year" } };  // fixed: a calendar year
+  // s2225 FeeSchedule-OwnCodeRows (release 287 §1 and §2): each reading is stated by the registration; anything else it says is refused, never guessed
+  const rowCode = reg.row_code == null || reg.row_code === "" ? "registry" : String(reg.row_code);
+  if (rowCode !== "registry" && rowCode !== "own_code") return { ok: false, out: { ok: false, refusal: "RULE_VALUE_INVALID", detail: "registration row code" } };  // fixed: the registration's closed set
+  if (rowCode === "own_code") {
+    const own = fee.ownCodeRules(R);
+    if (!own) return { ok: false, out: { ok: false, refusal: "RULE_KEY_MISSING", key: "fees.schedule_own_code_cell_patterns" } };
+    R = own; sc.row_code = "own_code";
+  }
+  if (reg.amount_by_header === true) {
+    if (!sc.amount_header) return { ok: false, out: { ok: false, refusal: "RULE_KEY_MISSING", detail: "registration amount header" } };
+    sc.amount_by_header = true;
+  }
   // QA-1 11:14: a pinned period proof counts only with a defined source and the digest recomputed for this registration, year and period
   const proof = await fee.verifiedPeriodProof(input.period_proof, String(input.identity), sc);
   const type = String(req.evidence.content_type || "").toLowerCase().split(";")[0].trim();

@@ -44,6 +44,7 @@ export const KEYS: KeySpec[] = [
   { key: "fees.schedule_bare_amount_prefix", kind: "text_list", required: false },        // NEW: the sign a bare-amount registration adds to such a cell
   { key: "fees.schedule_amount_unit_patterns", kind: "text_list", required: true },       // NEW (QA-1 07:06): "period=pattern", the unit an amount cell prints
   { key: "fees.schedule_not_fee_year_patterns", kind: "regex_list", required: false },   // registered by s2189 (release 212 §2 case 4): a printed phrase whose year is not a fee year (an issue date)
+  { key: "fees.schedule_own_code_cell_patterns", kind: "regex_list", required: false },  // registered by s2225 (release 287 §1): the university's own course code as a whole list cell
 ];
 
 const YEAR = /\b20[0-9]{2}\b/g;  // fixed: a four-digit calendar year token
@@ -57,6 +58,7 @@ const feeYearsIn = (R: FeeRules, t: string) => yearsIn(R.notYear.reduce((x, p) =
 export type FeeRules = {
   codeCell: RegExp[]; codeText: RegExp; cells: RegExp[]; range: [number, number]; rangeText: RegExp[]; marker: RegExp[]; headFee: RegExp[]; headAudience: RegExp[];
   periodHeading: Record<string, RegExp[]>; amountUnit: Record<string, RegExp[]>; tableEnd: RegExp[]; exclude: RegExp[]; docAudience: RegExp[]; otherAudience: RegExp[]; periodPatterns: Record<string, RegExp[]>; notYear: RegExp[];
+  ownCell: RegExp[];  // s2225 (release 287 §1): the university's own course code as a whole cell, read only for a registration whose rows are keyed by it
   split: { yearPatterns: string[]; feePatterns: string[]; headingPatterns: RegExp[]; endPatterns: RegExp[]; amount: RegExp[] } | null;
 };
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String).filter((x) => x.trim()) : []);
@@ -73,8 +75,7 @@ export function periodMap(v: unknown): Record<string, RegExp[]> {
 }
 export function compileRules(keys: Record<string, unknown>): FeeRules {
   const codeCell = rxs(keys["all.cricos_code_patterns"], "");
-  // the same code schemes, found inside text: the anchors become word boundaries
-  const codeText = new RegExp(codeCell.map((r) => "\\b(?:" + r.source.replace(/^\^/, "").replace(/\$$/, "") + ")\\b").join("|"), "g");
+  const codeText = codeTextOf(codeCell);
   const range = list(keys["fees.schedule_amount_range"]).map(Number);
   const feeP = list(keys["fees.schedule_block_fee_patterns"]);
   return {
@@ -84,12 +85,26 @@ export function compileRules(keys: Record<string, unknown>): FeeRules {
     periodHeading: periodMap(keys["fees.schedule_period_heading_patterns"]), amountUnit: periodMap(keys["fees.schedule_amount_unit_patterns"]), tableEnd: rxs(keys["fees.schedule_table_end_patterns"]),
     exclude: rxs(keys["fees.schedule_exclude_title_patterns"]), docAudience: rxs(keys["fees.schedule_document_audience_patterns"]),
     otherAudience: rxs(keys["fees.schedule_other_audience_patterns"]), periodPatterns: periodMap(keys["fees.period_patterns"]),
-    notYear: rxs(keys["fees.schedule_not_fee_year_patterns"], "gi"),
+    notYear: rxs(keys["fees.schedule_not_fee_year_patterns"], "gi"), ownCell: rxs(keys["fees.schedule_own_code_cell_patterns"], ""),
     split: feeP.length ? { yearPatterns: list(keys["fees.schedule_block_year_patterns"]), feePatterns: feeP, headingPatterns: rxs(keys["fees.schedule_block_heading_patterns"]),
       endPatterns: rxs(keys["fees.schedule_block_end_patterns"]), amount: rxs(keys["fees.schedule_inline_amount_patterns"]) } : null,
   };
 }
 
+// the code schemes of whole cells, found inside text: the anchors become word boundaries
+function codeTextOf(cells: RegExp[]): RegExp {
+  return new RegExp(cells.map((r) => "\\b(?:" + r.source.replace(/^\^/, "").replace(/\$$/, "") + ")\\b").join("|"), "g");
+}
+/**
+ * s2225 FeeSchedule-OwnCodeRows (COORD-S1 release 287 §1): the rules for a registration whose rows are keyed by the university's own course code. The
+ * own code (fees.schedule_own_code_cell_patterns, the provider's own value) takes the place of the registry code everywhere a row is found: the code
+ * cell, a data line and the codes a table prints. With no value set there is no reading (null), never a fall back to the registry code. A registration
+ * that does not state own-code rows never reaches here, so every other list reads byte for byte as before.
+ */
+export function ownCodeRules(R: FeeRules): FeeRules | null {
+  if (!R.ownCell.length) return null;
+  return { ...R, codeCell: R.ownCell, codeText: codeTextOf(R.ownCell) };
+}
 const codesIn = (R: FeeRules, t: string) => { R.codeText.lastIndex = 0; return t.match(R.codeText) ?? [] };
 const isCodeCell = (R: FeeRules, c: string) => R.codeCell.some((r) => r.test(c));
 /** A cell of one code, a cell of several codes separated by commas, or a cell holding two or more codes beside other text (mixed). */
@@ -316,7 +331,8 @@ export function splitBlockRead(R: FeeRules, lines: string[], feeYear: number) {
   return out;
 }
 
-export type Schedule = { fee_year: number; fee_period?: string; codes?: string[]; amount_header?: string };
+// row_code and amount_by_header (s2225, release 287 §1 and §2) are each stated by the registration; absent, the reading is today's
+export type Schedule = { fee_year: number; fee_period?: string; codes?: string[]; amount_header?: string; row_code?: "own_code"; amount_by_header?: true };
 /**
  * The whole read of one schedule (the fee-schedule-etl dry run's reading, without any database call):
  * rows are the table rows; heading rows are the document's text lines (the same as rows for a PDF). retained: the read is of a stored copy.
@@ -521,6 +537,14 @@ export function bindRows(R: FeeRules, kept: Row[], P: Placement, sc: Schedule, p
     // the nearest heading above the row, passing only data lines and neutral lines
     const near = nearestHeading(R, P, windows, sc, r.line), heading = near.heading;
     if (!heading) { drop(r, near.reason); continue; }
+    // s2225 (release 287 §2): a registration that names its amount column by the printed heading takes the amount under that heading, on every row
+    if (sc.amount_by_header) {
+      const under = amountUnderHeading(R, r, P.rows[r.line] ?? "", P.header?.(r.line) ?? null, sc.amount_header ?? "");
+      if ("reason" in under) { drop(r, under.reason); continue; }
+      if (Object.entries(R.amountUnit).some(([u, ps]) => u !== want && ps.some((p) => p.test(under.row.cell ?? "")))) { drop(r, "PERIOD_CONTRADICTION"); continue; }
+      rows.push({ ...under.row, period_source: "printed", heading });
+      continue;
+    }
     // the amount as printed: a unit of another period contradicts the heading
     if (Object.entries(R.amountUnit).some(([u, ps]) => u !== want && ps.some((p) => p.test(r.cell ?? "")))) { drop(r, "PERIOD_CONTRADICTION"); continue; }
     // several amounts in the segment: only the registration's amount header may say which column was read
@@ -533,6 +557,30 @@ export function bindRows(R: FeeRules, kept: Row[], P: Placement, sc: Schedule, p
     rows.push({ ...r, period_source: "printed", heading });
   }
   return { rows, excluded };
+}
+/**
+ * s2225 FeeSchedule-OwnCodeRows (COORD-S1 release 287 §2): the amount under the registration's named heading. The heading is the registration's
+ * amount_header, printed in exactly one cell of the row's own header row (the header row prints as many cells as the row). The amount is the cell in
+ * that column, after the row's code cell and with no other code cell between them; it must read as an amount in range. Otherwise the row is refused by
+ * name: AMOUNT_HEADING_NOT_FOUND (no header row of the row's width, or no cell naming the heading), AMOUNT_HEADING_NOT_UNIQUE (two cells name it),
+ * AMOUNT_COLUMN_OUTSIDE_ROW (the column is not in the code's own segment) or AMOUNT_UNDER_HEADING_NOT_READ (a dash, a tilde, text or an amount out of
+ * range there). One amount is never worked out from another, and the first amount after the code is never taken instead.
+ */
+export function amountUnderHeading(R: FeeRules, r: Row, raw: string, header: string | null, amountHeader: string): { row: Row } | { reason: string } {
+  const flat = (x: string) => String(x || "").replace(/\s+/g, " ").trim();
+  const wanted = flat(amountHeader);
+  const head = header ? header.split(" | ").map(flat) : [];
+  if (wanted.length < 4 || !head.length || head.length !== r.cellCount) return { reason: "AMOUNT_HEADING_NOT_FOUND" };  // fixed: the registration's own lower bound on a header
+  const named = head.map((c, i) => (c.includes(wanted) ? i : -1)).filter((i) => i >= 0);
+  if (!named.length) return { reason: "AMOUNT_HEADING_NOT_FOUND" };
+  if (named.length > 1) return { reason: "AMOUNT_HEADING_NOT_UNIQUE" };
+  const col = named[0], cells = raw.split(" | ").map((x) => x.trim()).filter(Boolean), codeAt = r.codeAt ?? -1;
+  if (cells.length !== r.cellCount || col <= codeAt || cells.slice(codeAt + 1, col + 1).some((c) => cellCodes(R, c).codes.length)) return { reason: "AMOUNT_COLUMN_OUTSIDE_ROW" };
+  const cell = cells[col];
+  if (!R.cells.some((p) => p.test(cell))) return { reason: "AMOUNT_UNDER_HEADING_NOT_READ" };
+  const amount = Number(cell.replace(/\/.*$/, "").replace(/[^0-9.]/g, ""));  // read exactly as parseRows reads an amount cell
+  if (!(amount >= R.range[0] && amount <= R.range[1])) return { reason: "AMOUNT_UNDER_HEADING_NOT_READ" };
+  return { row: { ...r, amount, feeAt: col, cell } };
 }
 /**
  * The header row a PDF or Markdown data row sits under: the nearest non-data row above it in the row stream. Untether-Core (release 215 §4 (iii)): a
