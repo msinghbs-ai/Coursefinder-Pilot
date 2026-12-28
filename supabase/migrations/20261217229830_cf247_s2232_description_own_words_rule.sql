@@ -1,5 +1,6 @@
 -- CF-247 s2232 DescriptionWriter-OwnWordsRule (approved by name by COORD-S1 under item 2 of the Platform Admin's 26 Dec 2026 list, release
--- 393 §4; general engine change, no screen, no frozen API). It changes only security.admit_now_description_proofs_v1 and what it calls
+-- 393 §4, with releases 398 §2 and 399 §3; general engine change, no screen, no frozen API). It changes security.admit_now_description_proofs_v1
+-- and what it calls, and two lines of the writer's duplicate check (c)
 -- (its live definition: s2228 with identity read through security.course_identity_v2 by s2224, md5 b8ae0286):
 --   (a) The held words. Today the proofs test the passage with security.description_text_check_v1('course', …), which holds the marketing
 --       list (enrich.course_description_marketing_words and pdesc.superlatives) and never the claim list. The writer's text is the page's
@@ -16,10 +17,14 @@
 --       are printed together on the page text reading of the same bytes (white space made single, as gdam_printed_v1 compares); at the
 --       first pair that is not, only the sentences before the gap are kept. Never joined across it. The cut text is still the passage's own
 --       opening and still goes through the length and sentence checks, so a cut that leaves too little is held DESCRIPTION_SHAPE.
---   The writer security.admit_now_description_v1 is not changed: it takes the proofs' text and sentences as before.
+--   (c) The duplicate check (release 398 §2, 399 §3): the writer security.admit_now_description_v1 kept one list of written texts for the
+--       whole call, so a text written for one university held the same text at another university in the same call; the proofs compare
+--       inside one provider only. The writer now compares on (provider, text), as the proofs do. Two lines change; nothing else in the
+--       writer moves (live prosrc md5 2c5f3fee before, f6e5d16d after). It takes the proofs' text and sentences as before.
 -- No catalogue value. G3 untouched. Nothing dropped or deleted. No table, job or schedule. No temporary objects. Nothing written but the
 -- setting row. Spend: none.
--- Replaces: the word test inside security.admit_now_description_proofs_v1 (description_text_check_v1's marketing lists, for this writer only)
+-- Replaces: the word test inside security.admit_now_description_proofs_v1 (description_text_check_v1's marketing lists, for this writer only);
+--   the call-wide duplicate text list inside security.admit_now_description_v1 (now per provider)
 -- Retires: nothing
 -- Guards: tests/uat/cf-247-s2232-description-own-words-rule-contract.spec.mjs; rolled-back database test supabase/tests/s2232_description_own_words_rule.sql
 set local lock_timeout = '5s';  -- fixed: lock wait for the function definitions
@@ -31,6 +36,8 @@ begin
   if to_regprocedure('security.description_text_check_v1(text,text)') is null or to_regprocedure('security.description_passage_lead_v1(text)') is null
      or to_regprocedure('security.gdam_printed_v1(text,text)') is null or to_regprocedure('security.pdesc_has_term_v1(text,text)') is null then
     raise exception 's2232 pre-flight: a function the proofs call is missing'; end if;
+  if (select md5(prosrc) from pg_proc where oid = 'security.admit_now_description_v1(uuid[],text)'::regprocedure) is distinct from '2c5f3fee720196d7c09f8c262c9f5251' then
+    raise exception 's2232 pre-flight: security.admit_now_description_v1 is not the live definition this change edits (s2228)'; end if;
   if (select count(*) from pipeline.platform_toolset_settings where toolset_key = 'pipeline' and key in ('enrich.course_description_claim_words', 'enrich.course_description_marketing_words')
        and jsonb_typeof(value) = 'array' and jsonb_array_length(value) > 0) <> 2 then
     raise exception 's2232 pre-flight: the claim or marketing words setting holds no list to seed from'; end if;
@@ -180,6 +187,113 @@ grant execute on function security.admit_now_description_text_check_v1(text) to 
 grant execute on function security.description_lead_unbroken_v1(jsonb, text) to service_role;
 grant execute on function security.admit_now_description_proofs_v1(uuid[]) to service_role;
 
+-- (c) the writer: the live s2228 definition with the duplicate check on (provider, text); its grants and comment are kept
+create or replace function security.admit_now_description_v1(p_courses uuid[], p_reason text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $w$
+declare
+  item record; c catalogue.courses%rowtype; v_item uuid; v_dec uuid; v_receipt bigint; v_adm uuid; n int; v_msg text; v_disp text;
+  v_max int := greatest(1, security.pipeline_num_v1('admit_now.description_courses_per_call', 200)::int);
+  v_sys uuid := security.system_actor_id();  -- the system automation account that records machine-rule Layer 4 decisions
+  v_rule constant text := 'admitnow-description-v1';
+  v_ref constant text := 'CF-247 s2228 AdmitNow-Field-Description (approved 20 Dec 2026, release 116 item 4; A15; COORD-S1 release 370 §1); machine admission of first course descriptions: Platform Admin decision 10 Nov 2026';
+  v_rows jsonb := '[]'::jsonb; v_counts jsonb := '{}'::jsonb; v_done uuid[] := '{}'; v_texts text[] := '{}'; v_pub jsonb; v2 jsonb; v3 jsonb; v_c2 text; v_c3 text;
+begin
+  if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
+  if length(btrim(coalesce(p_reason, ''))) < 8 then raise exception 'INVALID_INPUT: give the reason for the run' using errcode = '22023'; end if;  -- fixed: a reason of a few words
+  if coalesce(cardinality(p_courses), 0) = 0 then raise exception 'INVALID_INPUT: name the courses' using errcode = '22023'; end if;
+  if v_sys is null then raise exception 'the system automation account is not set up; nothing was written'; end if;
+  if cardinality(p_courses) > v_max then
+    raise exception 'INVALID_INPUT: % courses named; at most % in one call (admit_now.description_courses_per_call)', cardinality(p_courses), v_max using errcode = '22023';
+  end if;
+  for item in select * from security.admit_now_description_proofs_v1(p_courses) p order by p.provider_id, p.course_id loop
+    v_disp := item.reason; v_item := null; v_dec := null; v_receipt := null;
+    -- no two courses of a university get the same text in one call
+    -- release 398 §2 and 399 §3: the in-call duplicate check compares (provider, text), as the proofs' DUPLICATE_TEXT does
+    if v_disp = 'ROW_VERIFIED' and (item.provider_id::text || ' ' || lower(item.description)) = any (v_texts) then v_disp := 'DUPLICATE_TEXT'; end if;
+    if v_disp = 'ROW_VERIFIED' then
+      begin
+        select * into c from catalogue.courses where id = item.course_id for update;
+        insert into pipeline.layer4_review_items(entity_type, entity_id, field_code, evidence_id, before_value, proposed_value, layer2_state, layer3_state, status, escalation_reason, change_control_ref)
+        values ('course', item.course_id, 'course_description_first_read', item.evidence_id, jsonb_build_object('description', null),
+                jsonb_build_object('description', item.description, 'reader', 'description_v1', 'reader_job_id', item.job_id, 'sentences', item.sentences, 'url', item.url),
+                jsonb_build_object('source', 'admit_now_description', 'reason', btrim(p_reason)), '{}'::jsonb, 'pending',
+                'Admit now proved the course''s own overview passage on its bound page (identity, every sentence printed on the same copy, shape and wording, no duplicate)', v_ref)
+        returning id into v_item;
+        update catalogue.courses x set description = item.description, updated_at = now()
+         where x.id = item.course_id and nullif(btrim(coalesce(x.description, '')), '') is null;
+        get diagnostics n = row_count;
+        if n <> 1 or (select x.description from catalogue.courses x where x.id = item.course_id) is distinct from item.description then
+          raise exception 'adesc:FIELD_NOT_WRITTEN';
+        end if;
+        update pipeline.layer4_review_items set status = 'approved', decided_at = now() where id = v_item;
+        insert into pipeline.layer4_decisions(review_item_id, action, actor_id, reason, before_value, proposed_value, final_value, evidence_id, layer2_state, layer3_state, change_control_ref)
+        values (v_item, 'approve', v_sys,
+                'Auto (Admit now description writer): the opening sentences of the course''s own overview passage, read from its bound own page and proven on the same copy (identity, every sentence printed, shape and wording, no duplicate). Not a person''s decision.',
+                jsonb_build_object('description', null), jsonb_build_object('description', item.description), jsonb_build_object('description', item.description), item.evidence_id,
+                jsonb_build_object('machine_rule', v_rule, 'actor_kind', 'machine'), '{}'::jsonb, v_ref)
+        returning id into v_dec;
+        insert into pipeline.admin_control_events(area, action, target, detail)
+        values ('courses', 'pilot_write_v1', item.course_id::text,
+                jsonb_build_object('contract', 'pilot_write_v1', 'by', 'AdmitNow', 'method', 'passage_opening', 'table', 'catalogue.courses', 'field', 'description',
+                  'write', 'update', 'row_id', item.course_id, 'course_id', item.course_id, 'provider_id', item.provider_id, 'reader_job_id', item.job_id,
+                  'review_item_id', v_item, 'decision_id', v_dec, 'before', jsonb_build_object('description', null), 'after', jsonb_build_object('description', item.description),
+                  'quotes', item.sentences,
+                  'evidence', jsonb_build_object('id', item.evidence_id, 'sha256', item.sha256, 'url', item.url, 'storage_path', item.storage_path, 'captured_at', item.captured_at),
+                  'decision', v_ref, 'reason', btrim(p_reason), 'reversible', true, 'reverse', jsonb_build_object('description', null),
+                  'reverse_route', 'security.course_description_machine_withdraw_v1'))
+        returning id into strict v_receipt;
+        insert into pipeline.course_description_machine_admissions (course_id, provider_id, review_item_id, rule, outcome, reason_code, reason, before_description, after_description, text_md5,
+               evidence_id, content_hash, source_url, storage_path, worker, checks, recovery, actor)
+        values (item.course_id, item.provider_id, v_item, v_rule, 'admitted', 'admitted', btrim(p_reason), null, item.description, md5(item.description),
+                item.evidence_id, item.sha256, item.url, item.storage_path, 'description_v1',
+                jsonb_build_object('decision_id', v_dec, 'receipt_id', v_receipt, 'reader_job_id', item.job_id, 'sentences', item.sentences, 'detail', item.detail),
+                'Withdraw with public.admin_course_description_machine_withdraw_v1(course, reason) (Platform Admin): puts the empty description back if no person changed it and no lock was added since.',
+                v_sys)
+        returning id into v_adm;
+        v_disp := 'ADMITTED';
+        v_done := v_done || item.course_id; v_texts := v_texts || (item.provider_id::text || ' ' || lower(item.description));
+      exception when others then
+        get stacked diagnostics v_msg = message_text;
+        v_disp := case when v_msg like 'adesc:%' then split_part(v_msg, ':', 2) else 'WRITE_REFUSED' end;
+        v_item := null; v_dec := null; v_receipt := null; v_adm := null;
+      end;
+    end if;
+    v_counts := jsonb_set(v_counts, array[v_disp], to_jsonb(coalesce((v_counts->>v_disp)::int, 0) + 1));
+    v_rows := v_rows || jsonb_build_object('course_id', item.course_id, 'provider_id', item.provider_id, 'outcome', v_disp,
+                                           'detail', case when v_disp = 'WRITE_REFUSED' then left(v_msg, 300) else item.detail end,  -- fixed: display width of a refusal message
+                                           'evidence_id', item.evidence_id, 'receipt_id', v_receipt, 'decision_id', v_dec,
+                                           'chars', case when v_disp = 'ADMITTED' then length(item.description) end);
+  end loop;
+  if cardinality(v_done) > 0 then
+    v_pub := security.gdam_publish_v1(v_done, 'courses', 'descriptions');
+    -- both consumer feeds read back (read only); a feed showing other text stops the whole call, so nothing is kept
+    for c in select * from catalogue.courses x where x.id = any (v_done) loop
+      begin v2 := public.website_v2_course(c.stable_key); exception when others then v2 := null; end;
+      begin v3 := public.website_v3_course(c.stable_key); exception when others then v3 := null; end;
+      v_c2 := case when v2 is null then 'error' when v2 ? 'error' then 'not_in_feed' when v2->'item'->>'description' = c.description then 'matched'
+                   when nullif(btrim(v2->'item'->>'description'), '') is null then 'lag' else 'mismatch' end;
+      v_c3 := case when v3 is null then 'error' when v3 ? 'error' then 'not_in_feed' when v3->'item'->>'description' = c.description then 'matched'
+                   when nullif(btrim(v3->'item'->>'description'), '') is null then 'lag' else 'mismatch' end;
+      if 'mismatch' in (v_c2, v_c3) then
+        raise exception 'adesc:CONSUMER_MISMATCH: a feed shows other text for course % after the write (v2 %, v3 %); nothing was kept', c.id, v_c2, v_c3;
+      end if;
+      update pipeline.course_description_machine_admissions a set consumer_check = v_c2, consumer_checked_at = now(),
+             checks = a.checks || jsonb_build_object('consumer_v2', v_c2, 'consumer_v3', v_c3)
+       where a.course_id = c.id and a.rule = v_rule and a.outcome = 'admitted' and a.withdrawn_at is null;
+      v_rows := (select jsonb_agg(case when r->>'course_id' = c.id::text then r || jsonb_build_object('consumer_v2', v_c2, 'consumer_v3', v_c3) else r end)
+                   from jsonb_array_elements(v_rows) r);
+    end loop;
+  end if;
+  return jsonb_build_object('rule', v_rule, 'counts', v_counts, 'admitted', coalesce((v_counts->>'ADMITTED')::int, 0), 'rows', v_rows, 'publish', v_pub);
+end $w$;
+
+revoke all on function security.admit_now_description_v1(uuid[], text) from public, anon, authenticated;
+grant execute on function security.admit_now_description_v1(uuid[], text) to service_role;
+
 do $rb$
 declare v jsonb;
 begin
@@ -199,8 +313,10 @@ begin
   if v->>'text' is distinct from 'One a. Two b.' or v ? 'cut_at_gap' then raise exception 's2232 read-back: sentences printed together are cut: %', v; end if;
   if (select md5(prosrc) from pg_proc where oid = 'security.description_text_check_v1(text,text)'::regprocedure) is distinct from '400b33f25a14a3215d70b1b8b3d3b240' then
     raise exception 's2232 read-back: description_text_check_v1 moved'; end if;
-  if (select md5(prosrc) from pg_proc where oid = 'security.admit_now_description_v1(uuid[],text)'::regprocedure) is distinct from '2c5f3fee720196d7c09f8c262c9f5251' then
-    raise exception 's2232 read-back: the writer moved'; end if;
+  if (select md5(prosrc) from pg_proc where oid = 'security.admit_now_description_v1(uuid[],text)'::regprocedure) is distinct from 'f6e5d16d4d8e56284c61a1e1824ed6b0' then
+    raise exception 's2232 read-back: the writer is not the (provider, text) definition'; end if;
+  if has_function_privilege('anon', 'security.admit_now_description_v1(uuid[],text)', 'execute') then
+    raise exception 's2232 read-back: the writer is open to anon'; end if;
   if has_function_privilege('anon', 'security.admit_now_description_proofs_v1(uuid[])', 'execute')
      or has_function_privilege('authenticated', 'security.admit_now_description_text_check_v1(text)', 'execute') then
     raise exception 's2232 read-back: open to anon or authenticated'; end if;
