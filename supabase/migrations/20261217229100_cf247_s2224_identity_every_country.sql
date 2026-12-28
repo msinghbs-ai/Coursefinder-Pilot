@@ -53,6 +53,17 @@
 --       from exactly one; basis exact_title_parts_ignored (so the intake title routes that accept only exact_title do not take it).
 --     - The provider type list in six more D74 functions (d74_field_candidates_v1, d74_intake_candidates_v1, admit_field_candidates_v1,
 --       admit_intake_candidates_v1, admit_ready_tick_v1, d74_course_monitor_recheck_v1) reads d74.proof_provider_types (release 348 §1).
+--   * Stage 6 (COORD-S1 release 349 §1; SS-Programme-Control 13:16): no audience or typed check ends in a quiet no-match.
+--     - security.page_audience_outcome_v1(provider, evidence) gives the audience check of the course's signed bound page as one outcome: null (the
+--       university has no not_offered entry, or the page matches none), hold (an entry that is not a valid regular expression, every entry checked
+--       before any page is read), unread (no signed copy, a copy of another university, no fenced page text) or not_offered (the words matched).
+--       security.page_audience_not_offered_v1 now reads it (words when not_offered), for reports only.
+--     - Both writers hold every outcome but null with its own reason: AUDIENCE_PATTERN_INVALID, AUDIENCE_UNREAD, INTERNATIONAL_VIEW_CONTRADICTED (a
+--       declared international view, a copy other than the bound page, whose signed course page says the course is not offered) and
+--       NOT_OFFERED_TO_INTERNATIONAL (the start writer's are the same names in lower case). Where no university has a not_offered entry nothing changes.
+--     - The typed check (security.typed_allows_v1) no longer leaves a reading out of either writer unlisted: a reading it does not admit is
+--       listed TYPED_HELD (typed_held), after identity and audience, so a start on a course whose page says it is not offered gets that name.
+--     No new key and no catalogue value in code (RULE 0 §5).
 -- Live definitions replaced or read (the migration stops if any differs):
 --   security.stored_copy_identity_v1(uuid,uuid)  definition md5 a233d9175f70873026846bd378ab384c
 --   security.case_evidence_in_scope_v1(uuid,text,uuid)  definition md5 52fbc657ec9125c4caefbbe09646a3ad
@@ -210,39 +221,59 @@ comment on function security.read_register_code_list_v1(uuid, jsonb) is 'CF-247 
 comment on function security.read_prints_register_code_v1(uuid, jsonb, text) is 'CF-247 s2224 Identity-EveryCountry stage 2: whether a reading prints a code as a register code of the provider country''s schemes.';
 comment on function security.course_register_scheme_v1(uuid, text) is 'CF-247 s2224 Identity-EveryCountry stage 2: the scheme of the course''s own registration equal to a code (replaces the CRICOS-form test in the binding writers).';
 
-create or replace function security.page_audience_not_offered_v1(p_provider uuid, p_evidence uuid)
-returns text language plpgsql stable security definer set search_path to '' as $function$
--- CF-247 s2224 stage 4 (COORD-S1 release 346 §1): the words on a stored copy's own fenced page text that match an entry labelled "not_offered" of
--- the university's rule key all.audience_patterns ("not_offered=<regular expression>", case ignored, from a word edge, as typed-candidates.ts reads
--- the list), or null. No entry, no page text, or a copy of another university: null (nothing is held). A pattern that is not a valid regular
--- expression holds the reading (a gap is better than a wrong value).
+create or replace function security.page_audience_outcome_v1(p_provider uuid, p_evidence uuid)
+returns jsonb language plpgsql stable security definer set search_path to '' as $function$
+-- CF-247 s2224 stage 4 (COORD-S1 release 346 §1), stage 6 (release 349 §1: separate outcomes, never a quiet no-match): the audience check of a
+-- course's signed bound page against the entries labelled "not_offered" of the university's rule key all.audience_patterns
+-- ("not_offered=<regular expression>", case ignored, from a word edge, as typed-candidates.ts reads the list). Configuration only; no phrase here.
+--   null                                   the university has no not_offered entry (nothing changes), or its page text matches none (offered);
+--   {"outcome":"hold","reason":"audience_pattern_invalid","detail":<pattern>}  an entry is not a valid regular expression (all checked first);
+--   {"outcome":"unread","reason":"no_signed_copy"|"copy_of_another_university"|"no_page_text"}  the page cannot be checked: held, never read
+--                                          as "nothing matched";
+--   {"outcome":"not_offered","words":<the words matched>}.
 declare e record; v_t jsonb; v_list jsonb; v_e text; v_re text; v_m text[];
 begin
-  if p_provider is null or p_evidence is null then return null; end if;
+  if p_provider is null then return null; end if;
   v_list := security.reader_rule_v1(p_provider, 'all', 'audience_patterns', '[]'::jsonb);
   if jsonb_typeof(v_list) is distinct from 'array'
      or not exists (select 1 from jsonb_array_elements_text(v_list) x where lower(btrim(split_part(x, '=', 1))) = 'not_offered') then return null; end if;
-  select x.id, x.content_hash, x.entity_id, x.metadata into e from pipeline.evidence_artifacts x
-   where x.id = p_evidence and x.storage_path is not null and x.content_hash is not null;
-  if e.id is null or pipeline.evidence_provider_v1(e.entity_id, e.metadata, e.id) is distinct from p_provider then return null; end if;
-  select r.output into v_t from pipeline.reader_job_results r
-   where r.evidence_id = e.id and r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 = e.content_hash
-     and exists (select 1 from pipeline.reader_job_items i where i.evidence_id = r.evidence_id and i.route = r.route and i.result_reader_version = r.reader_version and i.fenced)
-   order by r.recorded_at desc limit 1;
-  if coalesce(v_t->>'text', '') = '' then return null; end if;
   for v_e in select x from jsonb_array_elements_text(v_list) x where lower(btrim(split_part(x, '=', 1))) = 'not_offered' loop
     v_re := btrim(substr(v_e, strpos(v_e, '=') + 1));
     if v_re = '' then continue; end if;
     begin
-      v_m := regexp_match(v_t->>'text', '(\y(?:' || v_re || '))', 'i');
+      perform regexp_match('', '(\y(?:' || v_re || '))', 'i');
     exception when others then
-      return 'invalid not_offered pattern: ' || left(v_re, 120);
+      return jsonb_build_object('outcome', 'hold', 'reason', 'audience_pattern_invalid', 'detail', left(v_re, 120));
     end;
-    if v_m is not null then return left(v_m[1], 200); end if;
+  end loop;
+  if p_evidence is null then return jsonb_build_object('outcome', 'unread', 'reason', 'no_signed_copy'); end if;
+  select x.id, x.content_hash, x.entity_id, x.metadata into e from pipeline.evidence_artifacts x
+   where x.id = p_evidence and x.storage_path is not null and x.content_hash is not null;
+  if e.id is null then return jsonb_build_object('outcome', 'unread', 'reason', 'no_signed_copy'); end if;
+  if pipeline.evidence_provider_v1(e.entity_id, e.metadata, e.id) is distinct from p_provider then
+    return jsonb_build_object('outcome', 'unread', 'reason', 'copy_of_another_university'); end if;
+  select r.output into v_t from pipeline.reader_job_results r
+   where r.evidence_id = e.id and r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 = e.content_hash
+     and exists (select 1 from pipeline.reader_job_items i where i.evidence_id = r.evidence_id and i.route = r.route and i.result_reader_version = r.reader_version and i.fenced)
+   order by r.recorded_at desc, r.reader_version desc limit 1;
+  if coalesce(v_t->>'text', '') = '' then return jsonb_build_object('outcome', 'unread', 'reason', 'no_page_text'); end if;
+  for v_e in select x from jsonb_array_elements_text(v_list) x where lower(btrim(split_part(x, '=', 1))) = 'not_offered' loop
+    v_re := btrim(substr(v_e, strpos(v_e, '=') + 1));
+    if v_re = '' then continue; end if;
+    v_m := regexp_match(v_t->>'text', '(\y(?:' || v_re || '))', 'i');
+    if v_m is not null then return jsonb_build_object('outcome', 'not_offered', 'words', left(v_m[1], 200)); end if;
   end loop;
   return null;
 end $function$;
-comment on function security.page_audience_not_offered_v1(uuid, uuid) is 'CF-247 s2224 Identity-EveryCountry stage 4 (COORD-S1 release 346 §1): the words of a stored copy''s own page text that match the university''s all.audience_patterns entries labelled not_offered, or null. The fee and start writers hold a reading whose bound page matches.';
+comment on function security.page_audience_outcome_v1(uuid, uuid) is 'CF-247 s2224 Identity-EveryCountry stages 4 and 6 (COORD-S1 releases 346 §1, 349 §1): the audience check of a signed bound page against the university''s all.audience_patterns entries labelled not_offered: null (no entry, or offered), hold (invalid pattern), unread (no signed copy, another university''s copy, no page text) or not_offered with the words matched. The fee and start writers hold every outcome but null, each by name.';
+
+create or replace function security.page_audience_not_offered_v1(p_provider uuid, p_evidence uuid)
+returns text language sql stable security definer set search_path to '' as $function$
+  -- CF-247 s2224 stage 4, stage 6: the words matched when security.page_audience_outcome_v1 says not_offered, otherwise null (reports only;
+  -- the writers read the outcome itself)
+  select o->>'words' from (select security.page_audience_outcome_v1(p_provider, p_evidence) o) z where o->>'outcome' = 'not_offered'
+$function$;
+comment on function security.page_audience_not_offered_v1(uuid, uuid) is 'CF-247 s2224 Identity-EveryCountry stage 4 (COORD-S1 release 346 §1): the words of a stored copy''s own page text that match the university''s all.audience_patterns entries labelled not_offered, or null; reads security.page_audience_outcome_v1 (stage 6), which the fee and start writers read.';
 
 create or replace function security.identity_title_strip_v1(p_title text, p_patterns jsonb)
 returns text language sql immutable set search_path to ''
@@ -1342,7 +1373,10 @@ begin
                 when idn.id_course is distinct from g.course_id then 'IDENTITY_HELD:identity_names_another_course'
                 when idn.id_step > 1 and r.evidence_id is distinct from g.bound_evidence_id then 'IDENTITY_REFUSED:name_proof_not_on_bound_page' end id_block,
            -- CF-247 s2182 T09, stage 5 (release 347 §3): read with the fees settings version that is active; otherwise held by name, never left out unlisted
-           coalesce(security.d74_job_mapping_active_v1(c.provider_id, p_job, 'fees'), false) map_ok
+           coalesce(security.d74_job_mapping_active_v1(c.provider_id, p_job, 'fees'), false) map_ok,
+           -- CF-247 s1966 part 2; s2224 stage 6 (release 349 §1): a reading the typed check does not admit is listed by name (TYPED_HELD), never
+           -- left out unlisted
+           coalesce(security.typed_allows_v1(p_job, r.evidence_id, g.course_id, c.provider_id, 'fees', 1, r.output->'fee'->>'amount'), false) typed_ok
       from pipeline.reader_job_item_results r
       -- CF-247 s2167 (release 147): the course's bound page, or the bound page whose switched-on fees view this signed copy is
       join lateral (select g0.course_id, g0.evidence_id bound_evidence_id, g0.url bound_url
@@ -1362,17 +1396,26 @@ begin
        -- CF-247 s2183 T10: a reading whose year or amount has not the form D74 accepts is left out and listed (malformed_readings), never corrected
        and (r.output->'fee'->>'amount' is null or r.output->'fee'->>'amount' ~ '^[0-9]{1,9}([.][0-9]{1,2})?$')
        and (jsonb_typeof(p_fence->'scope_courses') is distinct from 'array' or p_fence->'scope_courses' ? g.course_id::text)  -- CF-247 s2117: the write scope
-       and security.typed_allows_v1(p_job, r.evidence_id, g.course_id, c.provider_id, 'fees', 1, r.output->'fee'->>'amount')  -- CF-247 s1966 part 2
-  ), chk as (
+  ), chk0 as (
     select b.*, case when b.sy then security.fee_page_schedule_year_v1(b.provider_id, b.course_id, (b.output->'fee'->>'year')::int,
                                                                        case when b.output->'fee'->>'amount' ~ '^[0-9]{1,9}([.][0-9]{1,2})?$' then (b.output->'fee'->>'amount')::numeric end) end ck,
            -- CF-247 s2182 T07 (b): the level band D74 asks (security.d74_fee_level_reason_v2); a fee outside it is held, never written
            coalesce(security.d74_fee_level_reason_v2(b.course_id, case when b.output->'fee'->>'amount' ~ '^[0-9]{1,9}([.][0-9]{1,2})?$' then (b.output->'fee'->>'amount')::numeric end,
                                             coalesce(b.output->>'fee_period', 'year')) = 'FEE_OUTSIDE_LEVEL_BAND', false) off_level,
-           -- CF-247 s2224 stage 4 (release 346 §1): the course's bound page says the course is not offered to international students (rule key
-           -- all.audience_patterns, label not_offered; configuration): held with a named reason, never written
-           security.page_audience_not_offered_v1(b.provider_id, b.bound_evidence_id) no_offer
+           -- CF-247 s2224 stage 4 (release 346 §1), stage 6 (release 349 §1): the audience check of the course's signed bound page (rule key
+           -- all.audience_patterns, label not_offered; configuration): every outcome but null is held with a named reason, never written
+           security.page_audience_outcome_v1(b.provider_id, b.bound_evidence_id) aud
       from base b
+  ), chk as (
+    select k0.*,
+           case when k0.aud is null then null
+                when k0.aud->>'outcome' = 'hold' then 'AUDIENCE_PATTERN_INVALID:' || coalesce(k0.aud->>'detail', '')
+                when k0.aud->>'outcome' = 'unread' then 'AUDIENCE_UNREAD:' || coalesce(k0.aud->>'reason', '')
+                -- a declared international view (a copy other than the bound page, claiming the international view) that the signed course page contradicts
+                when k0.evidence_id is distinct from k0.bound_evidence_id
+                  then 'INTERNATIONAL_VIEW_CONTRADICTED:bound page ' || coalesce(k0.bound_evidence_id::text, '') || ' prints: ' || coalesce(k0.aud->>'words', '')
+                else 'NOT_OFFERED_TO_INTERNATIONAL:bound page ' || coalesce(k0.bound_evidence_id::text, '') || ' prints: ' || coalesce(k0.aud->>'words', '') end no_offer
+      from chk0 k0
   )
   select coalesce(jsonb_agg(jsonb_build_object('course_id', k.course_id, 'fee_year', (k.output->'fee'->>'year')::int, 'amount', (k.output->'fee'->>'amount')::numeric,
            'period', coalesce(k.output->>'fee_period', 'year'), 'source_id', security.coverage_sweep_source(k.provider_id), 'evidence_id', k.evidence_id,
@@ -1384,14 +1427,16 @@ begin
                     || case when k.sy then 'indicative: the course page prints no year; year ' || (k.output->'fee'->>'year') || ' from the university''s fee list '
                                         || (k.ck->>'schedule_key') || ' (evidence ' || (k.ck->>'schedule_evidence_id') || '), which prints the same amount | ' else '' end
                     || 'reader container job ' || p_job::text || ' (' || j.reader_version || '): ' || coalesce(k.output->'fee'->>'quote', ''),
-           'year_from_schedule', case when k.sy then k.ck end)) filter (where k.id_block is null and k.map_ok and k.no_offer is null and not k.off_level and (not k.sy or coalesce((k.ck->>'ok')::boolean, false))), '[]'::jsonb),
+           'year_from_schedule', case when k.sy then k.ck end)) filter (where k.id_block is null and k.map_ok and k.no_offer is null and k.typed_ok and not k.off_level and (not k.sy or coalesce((k.ck->>'ok')::boolean, false))), '[]'::jsonb),
          coalesce(jsonb_agg(jsonb_build_object('course_id', k.course_id, 'evidence_id', k.evidence_id, 'amount', k.output->'fee'->>'amount',
                                                'reason', case when k.id_block is not null then split_part(k.id_block, ':', 1) when not k.map_ok then 'MAPPING_VERSION_NOT_ACTIVE'
-                                                              when k.no_offer is not null then 'NOT_OFFERED_TO_INTERNATIONAL' when k.off_level then 'FEE_OUTSIDE_LEVEL_BAND' else k.ck->>'reason' end,
+                                                              when k.no_offer is not null then split_part(k.no_offer, ':', 1) when not k.typed_ok then 'TYPED_HELD'
+                                                              when k.off_level then 'FEE_OUTSIDE_LEVEL_BAND' else k.ck->>'reason' end,
                                                'detail', case when k.id_block is not null then substr(k.id_block, strpos(k.id_block, ':') + 1)
                                                               when not k.map_ok then 'the job was not read with the university''s active fees settings version'
-                                                              when k.no_offer is not null then 'bound page ' || coalesce(k.bound_evidence_id::text, '') || ' prints: ' || k.no_offer else k.ck->>'detail' end))
-                  filter (where k.id_block is not null or not k.map_ok or k.no_offer is not null or k.off_level or k.sy and not coalesce((k.ck->>'ok')::boolean, false)), '[]'::jsonb)
+                                                              when k.no_offer is not null then substr(k.no_offer, strpos(k.no_offer, ':') + 1)
+                                                              when not k.typed_ok then 'the typed check did not admit this reading' else k.ck->>'detail' end))
+                  filter (where k.id_block is not null or not k.map_ok or k.no_offer is not null or not k.typed_ok or k.off_level or k.sy and not coalesce((k.ck->>'ok')::boolean, false)), '[]'::jsonb)
     into v_rows, v_held
     from chk k;
   v_out := security.native_fee_admit_v1(v_rows, p_fence, 'reader_job:' || p_job::text);
@@ -1446,9 +1491,11 @@ begin
            res.output->'intakes' facts, res.output->'international_view' iv,  -- CF-247 s2126
            x.v->'calendar_scope' cscope,  -- CF-247 s2127
            security.d74_job_mapping_active_v1(c.provider_id, p_job, 'intakes') active,  -- CF-247 s2182 T09: read with the start dates version that is active
-           -- CF-247 s2224 stage 4 (release 346 §1): the course's bound page says the course is not offered to international students (rule key
-           -- all.audience_patterns, label not_offered; configuration)
-           security.page_audience_not_offered_v1(c.provider_id, g.bound_evidence_id) no_offer,
+           -- CF-247 s2224 stage 4 (release 346 §1), stage 6 (release 349 §1): the audience check of the course's signed bound page (rule key
+           -- all.audience_patterns, label not_offered; configuration); every outcome but null is held by name
+           security.page_audience_outcome_v1(c.provider_id, g.bound_evidence_id) aud, res.evidence_id is distinct from g.bound_evidence_id via_view,
+           -- CF-247 s1966 part 2; s2224 stage 6 (release 349 §1): a start the typed check does not admit is listed by name, never left out unlisted
+           coalesce(security.typed_allows_v1(p_job, res.evidence_id, g.course_id, c.provider_id, 'intakes', x.ord::int, x.v->>'date'), false) typed_ok,
            -- CF-247 s2224 stage 5 (release 347 §2): the identity outcome of the stored copy acts first (as in the fee writer): only "matched" for this
            -- very course goes on; a contradiction or an ambiguity is held, no proof refused, each by name; an empty identity is never matched
            case when idn.id_outcome is null then 'refused:no_identity_outcome'
@@ -1472,7 +1519,6 @@ begin
      where res.job_id = p_job and res.status = 'ok' and res.output->>'intake_status' = 'read'
        -- CF-247 s2156 (release 137): security.intake_read_names_course_v1 still decides; stage 5 lists a reading it refuses by name (below)
        and (jsonb_typeof(p_fence->'scope_courses') is distinct from 'array' or p_fence->'scope_courses' ? g.course_id::text)  -- CF-247 s2117: the write scope
-       and security.typed_allows_v1(p_job, res.evidence_id, g.course_id, c.provider_id, 'intakes', x.ord::int, x.v->>'date')  -- CF-247 s1966 part 2
   loop
     v_res := null; v_id := null; v_campus := null;
     -- CF-247 s2123 (release 111 §1(b)): the one calendar month the entry's own period names, if it names exactly one
@@ -1496,7 +1542,14 @@ begin
     elsif not r.active then v_res := jsonb_build_object('outcome', 'held', 'reason', 'module_not_active');
     elsif r.malformed then v_res := jsonb_build_object('outcome', 'held', 'reason', 'malformed_reading');
     -- CF-247 s2224 stage 4 (release 346 §1): a start on a course whose bound page says it is not offered to international students is held, never written
-    elsif r.no_offer is not null then v_res := jsonb_build_object('outcome', 'held', 'reason', 'not_offered_to_international', 'detail', r.no_offer);
+    -- stage 6 (release 349 §1): an invalid pattern, a page that cannot be checked and a declared international view the course page contradicts
+    -- each hold with their own reason; a start the typed check does not admit is listed (typed_held)
+    elsif r.aud->>'outcome' = 'hold' then v_res := jsonb_build_object('outcome', 'held', 'reason', 'audience_pattern_invalid', 'detail', r.aud->>'detail');
+    elsif r.aud->>'outcome' = 'unread' then v_res := jsonb_build_object('outcome', 'held', 'reason', 'audience_unread', 'detail', r.aud->>'reason');
+    elsif r.aud->>'outcome' = 'not_offered' and r.via_view then
+      v_res := jsonb_build_object('outcome', 'held', 'reason', 'international_view_contradicted', 'detail', r.aud->>'words');
+    elsif r.aud is not null then v_res := jsonb_build_object('outcome', 'held', 'reason', 'not_offered_to_international', 'detail', r.aud->>'words');
+    elsif not r.typed_ok then v_res := jsonb_build_object('outcome', 'held', 'reason', 'typed_held');
     -- s2185 T14: a named campus that cannot be placed is held, never written for the whole course; a date withdrawn from this very copy is held
     elsif r.campus is not null and security.intake_named_campus_v1(r.provider_id, r.campus) is null then v_res := jsonb_build_object('outcome', 'held', 'reason', 'campus_unproved');
     elsif r.d is not null and exists (select 1 from catalogue.course_intakes w where w.course_id = r.course_id and w.status = 'withdrawn' and w.start_date = r.d and w.evidence_id = r.evidence_id) then
@@ -1620,6 +1673,9 @@ insert into pipeline.component_register (kind, name, layer, area, purpose, statu
   ('function', 'security.page_audience_not_offered_v1', 'L2 check', 'Audience',
    'Words of a stored copy''s page text matching the university''s all.audience_patterns not_offered entries; the fee and start writers hold such readings (s2224 stage 4)',
    'active', '{}'::text[], 's2224', 'Identity-EveryCountry, COORD-S1 release 346 §1'),
+  ('function', 'security.page_audience_outcome_v1', 'L2 check', 'Audience',
+   'Audience check of a signed bound page against all.audience_patterns not_offered entries as one outcome: none, invalid pattern, unread or not offered; the fee and start writers hold each by name (s2224 stage 6)',
+   'active', '{}'::text[], 's2224', 'Identity-EveryCountry, COORD-S1 release 349 §1'),
   ('function', 'security.course_identity_outcome_v2', 'L2 check', 'Identity',
    'Outcome of course identity steps 1 to 3 on a stored copy, one row: matched, hold (contradiction or ambiguity, named) or refuse (no proof, named); the fee and start writers act on it first (s2224 stage 5)',
    'active', '{}'::text[], 's2224', 'Identity-EveryCountry, COORD-S1 releases 347 §2, 348 §2'),
@@ -1679,7 +1735,7 @@ begin
   if (select s.value from pipeline.platform_toolset_settings s where s.toolset_key = 'pipeline' and s.key = 'd74.proof_provider_types')
      is distinct from '["university", "university_college"]'::jsonb then raise exception 's2224 read-back: d74.proof_provider_types is not today''s two values'; end if;
   select string_agg(p.oid::regprocedure::text, ', ') into v_left from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-   where n.nspname = 'security' and p.proname in ('reader_job_admit_fees_v1', 'reader_job_admit_intakes_v1') and p.prosrc !~ 'page_audience_not_offered_v1';
+   where n.nspname = 'security' and p.proname in ('reader_job_admit_fees_v1', 'reader_job_admit_intakes_v1') and p.prosrc !~ 'page_audience_outcome_v1\(';
   if v_left is not null then raise exception 's2224 read-back: audience hold missing in %', v_left; end if;
   -- stage 5 (release 348 §1): the six D74 functions read the setting and keep no fixed list
   select string_agg(p.oid::regprocedure::text, ', ') into v_left from pg_proc p join pg_namespace n on n.oid = p.pronamespace
