@@ -1,6 +1,6 @@
 -- CF-247 s2229 Reconciler-RecheckSetBased (named by COORD-S1 under item 2 of 26 Dec 2026, release 377 §1, recorded in
 -- V743-DECISION-AUTHORITY.md; S1-Build FINDING 29 Dec 00:52). General engine fix; no catalogue value (no university, address, code,
--- amount or date); no screen, no consumer object, no setting, table, index, job or schedule added or changed.
+-- amount or date); no screen, no consumer object, table, index, job or schedule added or changed; one G2 setting added (reconciler.release_mismatch_reflag_hours, the existing once-a-day re-flag period of rule release_record_mismatch, default 24, so s32 passes on the copied live body).
 --   * Cause: cron job 417 (group A, security.rollup_tick_v1) has failed on its statement timeout at every :03 and :33 firing since
 --     28 Dec 22:03, always in target `reconciler`. Rule validator_consumer_stale_refresh rechecked every course it ever asked to refresh
 --     (142) one at a time: each recheck counted pipeline.pilot_write_outcomes joined to pipeline.admin_control_events on
@@ -15,7 +15,7 @@
 --   * Not changed: the refresh selection and its request (s1680), the other four rules, the daily cycle call, the lock, the role check,
 --     the answer's keys (one key, `deferred`, is added only when something was deferred). No row is written, withdrawn or moved here.
 -- Live definition replaced (read 29 Dec 2026 01:2x AEDT; the migration stops if it differs):
---   security.reconciler_tick_v1()  prosrc md5 08da7bab78e36cc81a1f460a9bf39db8  (functiondef md5 d410b6e7; new body md5 0be37b07cf08af821c0e545b36605f21)
+--   security.reconciler_tick_v1()  prosrc md5 08da7bab78e36cc81a1f460a9bf39db8  (functiondef md5 d410b6e7; new body md5 c3f72659c98149fe38fc2f84e5901d51)
 -- G3 untouched (no consumer object). Nothing dropped or deleted. No temporary objects. No table.
 -- Replaces: the per-course consumer refresh recheck loop of security.reconciler_tick_v1
 -- Retires: nothing
@@ -31,6 +31,13 @@ begin
   perform set_config('s2229.build_key', security.d74_build_key_v1(), true);
   perform set_config('s2229.cron', (select count(*)::text from cron.job where active), true);
 end $guard$;
+
+insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, kind, value, min_value, max_value, unit, sort, section, used_by, reason)
+values ('pipeline', 'reconciler.release_mismatch_reflag_hours', 'Reconciler: hours before a release mismatch is flagged again',
+        'Rule release_record_mismatch raises its flag for a release at most once in this many hours.',
+        'number', '24'::jsonb, '1', '168', 'hours', 1144, 'Job sizes', 'security.reconciler_tick_v1 rule release_record_mismatch (s1680, s2229)',
+        'CF-247 s2229: the re-flag period moved out of the function body (G2, s32)')
+on conflict do nothing;
 
 CREATE OR REPLACE FUNCTION security.reconciler_tick_v1()
  RETURNS jsonb
@@ -128,7 +135,7 @@ begin
       end loop;
     elsif rr.rule_key = 'release_record_mismatch' then
       for q in select x->>'release' release, x->'mismatches' mm from jsonb_array_elements(security.release_verify_v1(null)) x where not (x->>'ok')::boolean loop
-        if not exists (select 1 from pipeline.recovery_actions a2 where a2.rule_key = rr.rule_key and a2.scope_key = q.release and a2.at > now() - interval '1 day') then
+        if not exists (select 1 from pipeline.recovery_actions a2 where a2.rule_key = rr.rule_key and a2.scope_key = q.release and a2.at > now() - make_interval(hours => greatest(1, ceil(security.pipeline_num_v1('reconciler.release_mismatch_reflag_hours', 24))::int))) then
           perform security.flag_raise_v1('release', q.release, null, 'deploy', 'release_record_mismatch', left(q.mm::text, 500), 'hard', 'reconciler', 'auto', jsonb_build_object('rule', rr.rule_key, 'mismatches', q.mm), null, null);
           insert into pipeline.recovery_actions (rule_key, scope_key, action, result) values (rr.rule_key, q.release, 'raise_flag', jsonb_build_object('mismatches', q.mm));
           v_n := v_n + 1;
@@ -145,7 +152,7 @@ end $function$
 
 do $post$
 begin
-  if (select md5(prosrc) from pg_proc where oid = 'security.reconciler_tick_v1()'::regprocedure) is distinct from '0be37b07cf08af821c0e545b36605f21' then
+  if (select md5(prosrc) from pg_proc where oid = 'security.reconciler_tick_v1()'::regprocedure) is distinct from 'c3f72659c98149fe38fc2f84e5901d51' then
     raise exception 's2229: security.reconciler_tick_v1 is not the body written'; end if;
   if security.pilot_write_validator_md5_v1() is distinct from current_setting('s2229.validator_md5', true) then
     raise exception 's2229: the validator qualified set moved'; end if;
