@@ -123,7 +123,9 @@ begin
   if (select count(*) from cron.job where active) is distinct from v_cron then bad := bad || to_jsonb('F active jobs changed'::text); end if;
 
   if jsonb_array_length(bad) > 0 then
-    raise exception 's2228 test FAILED · %', jsonb_build_object('bad', bad, 'counts', v_out->'counts', 'per_university', v_per)::text;
+    raise exception 's2228 test FAILED · %', jsonb_build_object('bad', bad, 'counts', v_out->'counts', 'per_university', v_per,
+                                                         'refused', (select jsonb_agg(distinct r2->>'detail') from jsonb_array_elements(v_out->'rows') r2 where r2->>'outcome' = 'WRITE_REFUSED'),
+                                                         'controls', v_ctl->'rows')::text;
   end if;
   raise exception 'CF-DBTEST-PASSED s2228 · %', jsonb_build_object('courses', cardinality(v_courses), 'counts', v_out->'counts', 'per_university', v_per,
                                                                    'controls', v_ctl->'counts', 'second_call', v_out2->'counts', 'reverse', v_w->>'ok',
