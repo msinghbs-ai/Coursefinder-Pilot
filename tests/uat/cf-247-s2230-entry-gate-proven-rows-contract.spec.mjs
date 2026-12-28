@@ -3,7 +3,7 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
-const sql = fs.readFileSync('supabase/migrations/20261217229820_cf247_s2230_entry_gate_proven_rows_go_live.sql', 'utf8')
+const sql = fs.readFileSync('supabase/migrations/20261217229657_cf247_s2230_entry_gate_proven_rows_go_live.sql', 'utf8')
 const body = sql.replace(/^\s*--.*$/gm, '')
 const dbt = fs.readFileSync('supabase/tests/s2230_entry_gate_proven_rows.sql', 'utf8')
 const part = (name) => { const i = body.indexOf(`CREATE OR REPLACE FUNCTION security.${name}(`); return i < 0 ? '' : body.slice(i, body.indexOf('$function$;', i)) }
