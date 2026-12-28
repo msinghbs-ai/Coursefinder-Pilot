@@ -43,13 +43,15 @@ begin
   -- held controls, read-only
   select k2.id into v_filled from catalogue.courses k2 join pipeline.coverage_course_pages g on g.course_id = k2.id and g.status = 'bound'
    where k2.lifecycle_status = 'active' and nullif(btrim(coalesce(k2.description, '')), '') is not null order by k2.id limit 1;
+  -- a read_meta course among the candidate universities, whose identity passes (identity is read on 20 at most)
   with x as (select distinct on (q.evidence_id) q.evidence_id, q.output from pipeline.reader_job_results q
-              where q.route = 'description_v1' and q.status = 'ok' order by q.evidence_id, q.recorded_at desc)
-  select g.course_id into v_meta from x join pipeline.coverage_course_pages g on g.evidence_id = x.evidence_id and g.status = 'bound'
-    join catalogue.courses k2 on k2.id = g.course_id and k2.lifecycle_status = 'active' and nullif(btrim(coalesce(k2.description, '')), '') is null
-   where x.output->>'status' = 'read_meta'
-     and (select count(*) = 1 and bool_and(i.course_id = g.course_id) from security.stored_copy_identity_v1(k2.provider_id, g.evidence_id) i)
-   order by g.course_id limit 1;
+              where q.route = 'description_v1' and q.status = 'ok' order by q.evidence_id, q.recorded_at desc),
+       m as materialized (select g.course_id, g.evidence_id, k2.provider_id from x join pipeline.coverage_course_pages g on g.evidence_id = x.evidence_id and g.status = 'bound'
+                            join catalogue.courses k2 on k2.id = g.course_id and k2.lifecycle_status = 'active' and nullif(btrim(coalesce(k2.description, '')), '') is null
+                           where x.output->>'status' = 'read_meta' and k2.provider_id = any (v_provs) order by g.course_id limit 20)
+  select m.course_id into v_meta from m
+   where (select count(*) = 1 and bool_and(i.course_id = m.course_id) from security.stored_copy_identity_v1(m.provider_id, m.evidence_id) i)
+   order by m.course_id limit 1;
   if v_filled is null or v_meta is null then raise exception 's2228 setup: controls not found (filled %, read_meta %)', v_filled, v_meta; end if;
 
   -- the proofs, before the write, kept for the checks
