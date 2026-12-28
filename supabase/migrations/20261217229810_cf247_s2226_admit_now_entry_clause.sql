@@ -2,20 +2,26 @@
 -- university, course, address, code, heading, word list, pattern or amount here: every phrase comes from the university's own configuration.
 --   * Scope: any named course whose bound own page prints its own entry clause. COORD-S1 names the courses; the writer finds the clause.
 --   * security.entry_clause_locate_v1(text, headings, links, mapping, currency): pure. In a page text reading it finds the university's entry
---     block from its aer.heading_sections value (parsed by the live security.aer_heading_section_mapping_v1): the first line equal to a start
---     heading (or opening with a start_prefix, which is kept as the clause's first line), then the lines up to the first line that is a stop
---     heading, one of the page's own headings, or a line holding a skip phrase. The clause is that block's lines, whole, as one span of the page
---     text (leading and trailing or/and connector lines set aside), so it re-slices character for character. Held, by name:
---       NO_ENTRY_SECTION_RULE (no start, or no prior_qualification phrase, in the value), AUDIENCE_DOMESTIC (audience=domestic),
---       NO_START_HEADING, START_NOT_UNIQUE (boundaries=unique and a start printed twice), BLOCK_NOT_CLOSED (no closing line before the text
---       ends: nothing is cut at a guessed length), BLOCK_OVER_MAX_LINES (a max_lines value the block passes), NO_ENTRY_CLAUSE (no lines, or
+--     block from its aer.heading_sections value (parsed by the live security.aer_heading_section_mapping_v1). Every line equal to a start
+--     heading (or opening with a start_prefix, which is kept as the clause's first line) opens a block, up to the first line that is a stop
+--     heading or one of the page's own headings (so an in-page menu that repeats the start heading gives an empty or menu block, and the real
+--     block is still read: release 381 §3, Victoria). In a block, skip lines (an English line, a credit rule, a "does not guarantee" note)
+--     before the clause are set aside and the clause ends before the next one. The clause is the block's lines, whole (a footnote mark
+--     printed in a line stays), as one span of the page text (or/and connector lines at either end set aside), so it re-slices character for
+--     character. Exactly one distinct clause over all starts is kept; two different ones are CLAUSES_DIFFER. The s2034 / s2036 markers count
+--     in the clause's lines and marker_lines lines before its start: a domestic_marker holds the page (AUDIENCE_DOMESTIC, release 381 §2);
+--     audience=per_course needs an international_marker (INTERNATIONAL_NOT_MARKED). Held, by name:
+--       NO_ENTRY_SECTION_RULE (no start, or no prior_qualification phrase, in the value), AUDIENCE_DOMESTIC (audience=domestic, or a
+--       domestic marker), NO_START_HEADING, START_NOT_UNIQUE (boundaries=unique and a start printed twice), BLOCK_NOT_CLOSED (no closing
+--       line before the text ends: nothing is cut at a guessed length), BLOCK_OVER_MAX_LINES (a max_lines value the block passes), NO_ENTRY_CLAUSE (no lines, or
 --       none holding a prior_qualification phrase: an English line only, a credit or recognition rule the university marks skip),
 --       MENU_NOT_CLAUSE (every line is a link text of the page: a menu), FEE_LINE_NOT_ENTRY (a line carries an amount by the university's
 --       fees.currency_patterns), RULE_PATTERN_INVALID (a configured pattern does not compile).
 --   * security.admit_now_entry_clause_proofs_v1(courses): one row per named course, ROW_VERIFIED or the named reason. The course is active,
 --     has no live entry row, no entry lock and no pending course_entry_clause item; its page is bound to a retained own-host copy; identity on
---     that copy names exactly this course (security.stored_copy_identity_v1, as the description writer); a complete page_text_v1 reading of
---     the same bytes; then the locator.
+--     that copy names exactly this course (security.stored_copy_identity_v1, as the description writer; a copy printed under another course's
+--     code names no course or the other one, so it is held IDENTITY_NOT_THIS_COURSE: release 381 §2); a complete page_text_v1 reading of the
+--     same bytes; then the locator.
 --   * security.admit_now_entry_clause_v1(courses, reason): service role only, at most admit_now.entry_courses_per_call courses (G2, new).
 --     Each verified course goes through the unchanged security.course_entry_clause_submit_v1 (s2226: re-slice, GOLD2 on the copy,
 --     international offering, online only, other live rows; receipt with the row after; reverse security.course_entry_row_withdraw_v1;
@@ -59,10 +65,11 @@ immutable
 set search_path = ''
 as $f$
 declare
-  v_lines text[]; v_pos int[]; n int; i int; p int := 1; lk text;
+  v_lines text[]; v_pos int[]; n int; i int; j int; p int := 1; lk text; s text; v_s int; v_open int;
   v_heads text[]; v_links text[]; v_start text[]; v_prefix text[]; v_stop text[]; v_skip text[]; v_kind text[]; v_conn text[]; v_cur text[];
-  v_max int; v_first int; v_count int := 0; v_open int; v_end int; v_closed_by text; a int; z int; v_body int[] := '{}';
-  v_any_kind boolean := false; v_all_menu boolean := true; v_any_fee boolean := false; s text;
+  v_intl text[]; v_dom text[]; v_starts int[] := '{}'; v_max int; v_mlines int; v_per_course boolean;
+  v_body int[]; v_clause int[]; v_closed_by text; a int; z int; v_any_kind boolean; v_all_menu boolean; v_any_fee boolean; v_dom_hit boolean; v_intl_hit boolean;
+  v_res jsonb; v_found jsonb := '[]'::jsonb; v_held jsonb := '[]'::jsonb;
 begin
   if p_text is null or p_text = '' then return jsonb_build_object('reason', 'PAGE_TEXT_NOT_READ'); end if;
   select coalesce(array_agg(lower(btrim(x->>'text'))) filter (where btrim(coalesce(x->>'text', '')) <> ''), '{}') into v_heads
@@ -73,6 +80,8 @@ begin
   select coalesce(array_agg(lower(btrim(x))) filter (where btrim(x) <> ''), '{}') into v_prefix from jsonb_array_elements_text(coalesce(p_mapping->'section'->'start_prefix', '[]')) x;
   select coalesce(array_agg(lower(btrim(x))) filter (where btrim(x) <> ''), '{}') into v_stop from jsonb_array_elements_text(coalesce(p_mapping->'section'->'stop', '[]')) x;
   select coalesce(array_agg(lower(btrim(x))) filter (where btrim(x) <> ''), '{}') into v_skip from jsonb_array_elements_text(coalesce(p_mapping->'skip_text_contains', '[]')) x;
+  select coalesce(array_agg(lower(btrim(x))) filter (where btrim(x) <> ''), '{}') into v_intl from jsonb_array_elements_text(coalesce(p_mapping->'international_marker', '[]')) x;
+  select coalesce(array_agg(lower(btrim(x))) filter (where btrim(x) <> ''), '{}') into v_dom from jsonb_array_elements_text(coalesce(p_mapping->'domestic_marker', '[]')) x;
   select coalesce(array_agg(lower(btrim(x))) filter (where btrim(x) <> ''), '{}') into v_conn
     from (select jsonb_array_elements_text(coalesce(p_mapping->'section'->'connectors'->'or', '[]')) x
           union all select jsonb_array_elements_text(coalesce(p_mapping->'section'->'connectors'->'and', '[]'))) c;
@@ -82,51 +91,86 @@ begin
   select coalesce(array_agg(substr(x, strpos(x, '=') + 1)) filter (where strpos(x, '=') > 0 and length(x) > strpos(x, '=')), '{}') into v_cur
     from jsonb_array_elements_text(case when jsonb_typeof(p_currency) = 'array' then p_currency else '[]'::jsonb end) x;
   v_max := case when p_mapping->'section'->>'max_lines' ~ '^[0-9]+$' then (p_mapping->'section'->>'max_lines')::int end;
+  v_mlines := case when p_mapping->>'marker_lines' ~ '^[0-9]+$' then (p_mapping->>'marker_lines')::int else 0 end;
+  v_per_course := lower(coalesce(p_mapping->>'audience', '')) = 'per_course';
   if cardinality(v_start) + cardinality(v_prefix) = 0 or cardinality(v_kind) = 0 then return jsonb_build_object('reason', 'NO_ENTRY_SECTION_RULE'); end if;
   if lower(coalesce(p_mapping->>'audience', '')) = 'domestic' then return jsonb_build_object('reason', 'AUDIENCE_DOMESTIC'); end if;
+  if v_per_course and cardinality(v_intl) = 0 then return jsonb_build_object('reason', 'NO_ENTRY_SECTION_RULE'); end if;
   v_lines := string_to_array(p_text, E'\n'); n := coalesce(array_length(v_lines, 1), 0);
   for i in 1 .. n loop v_pos[i] := p; p := p + length(v_lines[i]) + 1; end loop;
-  -- the start: a line equal to a start heading (the block follows it), or one opening with a start prefix (kept as the clause's first line)
+  -- every start: a line equal to a start heading (the block follows it), or one opening with a start prefix (kept as the clause's first line)
   for i in 1 .. n loop
     lk := lower(btrim(v_lines[i]));
-    if lk <> '' and (lk = any (v_start) or exists (select 1 from unnest(v_prefix) x where left(lk, length(x)) = x)) then
-      v_count := v_count + 1;
-      if v_first is null then v_first := i; v_open := case when lk = any (v_start) then i + 1 else i end; end if;
-    end if;
+    if lk <> '' and (lk = any (v_start) or exists (select 1 from unnest(v_prefix) x where left(lk, length(x)) = x)) then v_starts := v_starts || i; end if;
   end loop;
-  if v_first is null then return jsonb_build_object('reason', 'NO_START_HEADING'); end if;
-  if lower(coalesce(p_mapping->>'boundaries', '')) = 'unique' and v_count > 1 then return jsonb_build_object('reason', 'START_NOT_UNIQUE', 'starts', v_count); end if;
-  -- the block: up to a stop heading, one of the page's own headings, or a line holding a skip phrase
-  for i in v_open .. n loop
-    lk := lower(btrim(v_lines[i]));
-    if lk = '' then continue; end if;
-    if i > v_first and (lk = any (v_stop) or lk = any (v_heads)) then v_end := i; v_closed_by := case when lk = any (v_stop) then 'stop' else 'heading' end; exit; end if;
-    if exists (select 1 from unnest(v_skip) x where strpos(lk, x) > 0) then v_end := i; v_closed_by := 'skip'; exit; end if;
-    v_body := v_body || i;
-    if v_max is not null and cardinality(v_body) > v_max then return jsonb_build_object('reason', 'BLOCK_OVER_MAX_LINES', 'max_lines', v_max); end if;
-  end loop;
-  if v_end is null then return jsonb_build_object('reason', 'BLOCK_NOT_CLOSED', 'lines', cardinality(v_body)); end if;
-  -- the clause: the block's lines, whole, connector lines at either end set aside
-  select min(x), max(x) into a, z from unnest(v_body) x where not (lower(btrim(v_lines[x])) = any (v_conn));
-  if a is null then return jsonb_build_object('reason', 'NO_ENTRY_CLAUSE', 'closed_by', v_closed_by, 'lines', 0); end if;
+  if cardinality(v_starts) = 0 then return jsonb_build_object('reason', 'NO_START_HEADING'); end if;
+  if lower(coalesce(p_mapping->>'boundaries', '')) = 'unique' and cardinality(v_starts) > 1 then
+    return jsonb_build_object('reason', 'START_NOT_UNIQUE', 'starts', cardinality(v_starts)); end if;
   begin
-    foreach i in array v_body loop
-      continue when i < a or i > z;
-      lk := lower(btrim(v_lines[i]));
-      if exists (select 1 from unnest(v_kind) x where strpos(lk, x) > 0) then v_any_kind := true; end if;
-      if not (lk = any (v_links) or lk = any (v_conn)) then v_all_menu := false; end if;
-      foreach s in array v_cur loop
-        if v_lines[i] ~* s then v_any_fee := true; end if;
+    foreach v_s in array v_starts loop
+      v_open := case when lower(btrim(v_lines[v_s])) = any (v_start) then v_s + 1 else v_s end;
+      v_body := '{}'; v_closed_by := null; v_res := null;
+      -- the block: up to a stop heading or one of the page's own headings
+      for i in v_open .. n loop
+        lk := lower(btrim(v_lines[i]));
+        if lk = '' then continue; end if;
+        if i > v_s and (lk = any (v_stop) or lk = any (v_heads)) then v_closed_by := case when lk = any (v_stop) then 'stop' else 'heading' end; exit; end if;
+        v_body := v_body || i;
+        if v_max is not null and cardinality(v_body) > v_max then v_res := jsonb_build_object('reason', 'BLOCK_OVER_MAX_LINES', 'max_lines', v_max); exit; end if;
       end loop;
+      if v_res is null and v_closed_by is null then v_res := jsonb_build_object('reason', 'BLOCK_NOT_CLOSED', 'lines', cardinality(v_body)); end if;
+      if v_res is null then
+        -- the clause: skip and connector lines before it set aside; it ends before the next skip line; connector lines after it set aside
+        v_clause := '{}';
+        foreach i in array v_body loop
+          lk := lower(btrim(v_lines[i]));
+          if exists (select 1 from unnest(v_skip) x where strpos(lk, x) > 0) then
+            if exists (select 1 from unnest(v_clause) c where not (lower(btrim(v_lines[c])) = any (v_conn))) then exit; else v_clause := '{}'; continue; end if;
+          end if;
+          v_clause := v_clause || i;
+        end loop;
+        select min(x), max(x) into a, z from unnest(v_clause) x where not (lower(btrim(v_lines[x])) = any (v_conn));
+        if a is null then v_res := jsonb_build_object('reason', 'NO_ENTRY_CLAUSE', 'closed_by', v_closed_by, 'lines', 0); end if;
+      end if;
+      if v_res is null then
+        v_any_kind := false; v_all_menu := true; v_any_fee := false; v_dom_hit := false; v_intl_hit := false;
+        for i in greatest(1, v_s - v_mlines) .. z loop
+          lk := lower(btrim(v_lines[i]));
+          if i < v_s or (i >= a) then
+            if exists (select 1 from unnest(v_dom) x where strpos(lk, x) > 0) then v_dom_hit := true; end if;
+            if exists (select 1 from unnest(v_intl) x where strpos(lk, x) > 0) then v_intl_hit := true; end if;
+          end if;
+          continue when i < a or lk = '';
+          if exists (select 1 from unnest(v_kind) x where strpos(lk, x) > 0) then v_any_kind := true; end if;
+          if not (lk = any (v_links) or lk = any (v_conn)) then v_all_menu := false; end if;
+          foreach s in array v_cur loop
+            if v_lines[i] ~* s then v_any_fee := true; end if;
+          end loop;
+        end loop;
+        v_res := case
+          when v_dom_hit then jsonb_build_object('reason', 'AUDIENCE_DOMESTIC', 'closed_by', v_closed_by)
+          when v_per_course and not v_intl_hit then jsonb_build_object('reason', 'INTERNATIONAL_NOT_MARKED', 'closed_by', v_closed_by)
+          when v_all_menu then jsonb_build_object('reason', 'MENU_NOT_CLAUSE', 'closed_by', v_closed_by)
+          when v_any_fee then jsonb_build_object('reason', 'FEE_LINE_NOT_ENTRY', 'closed_by', v_closed_by)
+          when not v_any_kind then jsonb_build_object('reason', 'NO_ENTRY_CLAUSE', 'closed_by', v_closed_by, 'lines', z - a + 1)
+          else jsonb_build_object('reason', 'CLAUSE_FOUND', 'start', v_pos[a], 'length', v_pos[z] + length(v_lines[z]) - v_pos[a],
+                                  'clause', substr(p_text, v_pos[a], v_pos[z] + length(v_lines[z]) - v_pos[a]),
+                                  'lines', (select count(*) from unnest(v_clause) x where x between a and z), 'closed_by', v_closed_by, 'start_line', v_s) end;
+      end if;
+      if v_res->>'reason' = 'CLAUSE_FOUND' then v_found := v_found || v_res; else v_held := v_held || v_res; end if;
     end loop;
   exception when invalid_regular_expression then return jsonb_build_object('reason', 'RULE_PATTERN_INVALID');
   end;
-  if v_all_menu then return jsonb_build_object('reason', 'MENU_NOT_CLAUSE', 'closed_by', v_closed_by); end if;
-  if v_any_fee then return jsonb_build_object('reason', 'FEE_LINE_NOT_ENTRY', 'closed_by', v_closed_by); end if;
-  if not v_any_kind then return jsonb_build_object('reason', 'NO_ENTRY_CLAUSE', 'closed_by', v_closed_by, 'lines', z - a + 1); end if;
-  return jsonb_build_object('reason', 'CLAUSE_FOUND', 'start', v_pos[a], 'length', v_pos[z] + length(v_lines[z]) - v_pos[a],
-                            'clause', substr(p_text, v_pos[a], v_pos[z] + length(v_lines[z]) - v_pos[a]),
-                            'lines', (select count(*) from unnest(v_body) x where x between a and z), 'closed_by', v_closed_by);
+  -- one clause: exactly one distinct clause over every start; a domestic marking anywhere in the starts' blocks holds the page
+  if exists (select 1 from jsonb_array_elements(v_held) h where h->>'reason' = 'AUDIENCE_DOMESTIC') then
+    return jsonb_build_object('reason', 'AUDIENCE_DOMESTIC', 'starts', cardinality(v_starts)); end if;
+  if (select count(distinct f->>'clause') from jsonb_array_elements(v_found) f) > 1 then
+    return jsonb_build_object('reason', 'CLAUSES_DIFFER', 'starts', cardinality(v_starts), 'clauses', jsonb_array_length(v_found)); end if;
+  if jsonb_array_length(v_found) > 0 then return (v_found->0) || jsonb_build_object('starts', cardinality(v_starts)); end if;
+  -- nothing found: the most telling reason among the starts' blocks
+  return coalesce((select h from jsonb_array_elements(v_held) with ordinality t(h, o)
+                    order by array_position(array['FEE_LINE_NOT_ENTRY', 'INTERNATIONAL_NOT_MARKED', 'BLOCK_OVER_MAX_LINES', 'BLOCK_NOT_CLOSED', 'NO_ENTRY_CLAUSE', 'MENU_NOT_CLAUSE'], h->>'reason'), o
+                    limit 1), jsonb_build_object('reason', 'NO_ENTRY_CLAUSE')) || jsonb_build_object('starts', cardinality(v_starts));
 end $f$;
 
 comment on function security.entry_clause_locate_v1(text, jsonb, jsonb, jsonb, jsonb) is

@@ -24,17 +24,19 @@ test('housekeeping header, pre-flight, grants, read-back; nothing dropped, delet
   expect(body).not.toMatch(/\bdelete\s+from\b|\bdrop\s+(function|table|trigger|column)\b|\btruncate\b|create\s+temp|alter\s+table|create\s+table/i)
   expect(body).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b\d{6}[A-Z]\b|https?:\/\//i)
   // the only words the locator compares come from its arguments: no quoted heading, phrase or pattern in its body
-  expect(locate.replace(/--[^\n]*$/gm, '').replace(/'[A-Z_]+'|'(?:section|start|start_prefix|stop|kinds|kind|contains|connectors|or|and|skip_text_contains|max_lines|boundaries|audience|text|reason|clause|length|lines|closed_by|starts|heading|skip|domestic|unique|prior_qualification|array|=|)'|E'\\n'|'\^\[0-9\]\+\$'|'\[\]'|'\{\}'/g, '')).not.toMatch(/'[^']*'/)
+  expect(locate.replace(/--[^\n]*$/gm, '').replace(/'[A-Z_]+'|'(?:section|start|start_prefix|stop|kinds|kind|contains|connectors|or|and|skip_text_contains|max_lines|boundaries|audience|text|reason|clause|length|lines|closed_by|starts|start_line|clauses|heading|skip|domestic|unique|prior_qualification|per_course|international_marker|domestic_marker|marker_lines|array|=|)'|E'\\n'|'\^\[0-9\]\+\$'|'\[\]'|'\{\}'/g, '')).not.toMatch(/'[^']*'/)
 })
 
 test('the locator: start heading or prefix, the block to a stop, the page\'s next heading or a skip line, whole lines as one span; named refusals; no guessed length', () => {
   expect(locate).toContain('immutable')
   expect(locate).toContain("lk = any (v_start) or exists (select 1 from unnest(v_prefix) x where left(lk, length(x)) = x)")
   expect(locate).toContain("lk = any (v_stop) or lk = any (v_heads)")
-  expect(locate).toContain("strpos(lk, x) > 0) then v_end := i; v_closed_by := 'skip'")
+  expect(locate).toContain("foreach v_s in array v_starts loop")
+  expect(locate).toContain("if exists (select 1 from unnest(v_clause) c where not (lower(btrim(v_lines[c])) = any (v_conn))) then exit; else v_clause := '{}'; continue; end if;")
+  expect(locate).toContain("(select count(distinct f->>'clause') from jsonb_array_elements(v_found) f) > 1")
   expect(locate).toContain("where not (lower(btrim(v_lines[x])) = any (v_conn))")
   expect(locate).toContain("'clause', substr(p_text, v_pos[a], v_pos[z] + length(v_lines[z]) - v_pos[a])")
-  for (const r of ['NO_ENTRY_SECTION_RULE', 'AUDIENCE_DOMESTIC', 'NO_START_HEADING', 'START_NOT_UNIQUE', 'BLOCK_NOT_CLOSED', 'BLOCK_OVER_MAX_LINES', 'NO_ENTRY_CLAUSE', 'MENU_NOT_CLAUSE', 'FEE_LINE_NOT_ENTRY', 'RULE_PATTERN_INVALID']) {
+  for (const r of ['NO_ENTRY_SECTION_RULE', 'AUDIENCE_DOMESTIC', 'NO_START_HEADING', 'START_NOT_UNIQUE', 'BLOCK_NOT_CLOSED', 'BLOCK_OVER_MAX_LINES', 'NO_ENTRY_CLAUSE', 'MENU_NOT_CLAUSE', 'FEE_LINE_NOT_ENTRY', 'RULE_PATTERN_INVALID', 'CLAUSES_DIFFER', 'INTERNATIONAL_NOT_MARKED']) {
     expect(locate).toContain(`'${r}'`)
   }
   expect(locate).not.toMatch(/coalesce\([^)]*max_lines[^)]*,\s*\d+\)/)
@@ -64,9 +66,9 @@ test('writer: service only, per-call limit a setting, the unchanged submit route
 })
 
 test('the rolled-back test proves the locator, the refusals, the limit and live admissions, and ends by raising the pass marker', () => {
-  for (const s of ['(A1)', '(A2)', '(A3)', '(B menu)', '(B fee)', '(B english only)', '(B credit rule)', '(B not closed)', '(B unique)', '(B max lines)', '(B domestic)', '(B no rule)', '(B pattern)', '(C)', '(D)', '(E)', '(F)', '(G)']) {
+  for (const s of ['(A1)', '(A2)', '(A3)', '(A4)', '(A5)', '(B two clauses)', '(B domestic marker)', '(B not marked)', '(B marked before)', '(H)', '(B menu)', '(B fee)', '(B english only)', '(B credit rule)', '(B not closed)', '(B unique)', '(B max lines)', '(B domestic)', '(B no rule)', '(B pattern)', '(C)', '(D)', '(E)', '(F)', '(G)']) {
     expect(dbt).toContain(`s2226e ${s}`)
   }
-  expect(dbt).toContain("raise exception 'CF-DBTEST-PASSED s2226e")
+  expect(dbt).toContain("raise exception 'CF-DBTEST-PASSED s2226e entry clause writer: A to H;")
   expect(dbt).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b\d{6}[A-Z]\b|https?:\/\//i)
 })

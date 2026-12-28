@@ -3,8 +3,10 @@
 -- part takes courses by query: active courses with no live entry row at universities that hold an aer.heading_sections value, whose proofs say
 -- ROW_VERIFIED, at most two at each university and from at most four universities. Every change is rolled back.
 --   (A) the locator on synthetic text: the whole block under the start heading up to the next page heading, OR lines inside it kept and the span
---       re-slicing; a start prefix line kept as the first line; closed by a stop heading; closed by a skip line;
---   (B) refused by name: a menu (every line a link text), a fee line (a currency pattern), an English line only (a skip line first), a credit or
+--       re-slicing; a start prefix line kept as the first line; closed by a stop heading; skip lines before the clause set aside and the clause
+--       ending before the next; an in-page menu repeating the start heading passed over; a footnote mark in a line kept (release 381 §3);
+--   (B) refused by name: two different clauses, a domestic marker (release 381 §2), audience per_course with no international marker; a menu
+--       (every line a link text), a fee line (a currency pattern), an English line only (a skip line), a credit or
 --       recognition rule (no prior_qualification phrase), a block never closed, a start printed twice under boundaries=unique, a block over
 --       max_lines, audience=domestic, no start in the value, a pattern that does not compile;
 --   (C) inputs: a short reason, no courses, more courses than admit_now.entry_courses_per_call;
@@ -13,7 +15,8 @@
 --       not_in_feed; never other text); an outcome the submit route sends to Layer 4 opens one item and writes no row;
 --   (E) again: ENTRY_ALREADY_LIVE, nothing written;
 --   (F) a course at a university with no aer.heading_sections value: NO_ENTRY_SECTION_RULE (when one is found in the sample);
---   (G) nothing deleted in the table; the writer closed to anon and authenticated.
+--   (G) nothing deleted in the table; the writer closed to anon and authenticated;
+--   (H) a copy whose identity is not exactly the course (another course's code printed on it: release 381 §2) is never proven.
 -- Ends by raising CF-DBTEST-PASSED with the rows written per university. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
@@ -30,8 +33,14 @@ begin
   if substr(t, (r->>'start')::int, (r->>'length')::int) <> r->>'clause' then raise exception 's2226e (A1): the span does not re-slice: %', r; end if;
   r := security.entry_clause_locate_v1(E'x\nPre P route qual q\nmore\nHead X\ny', h, '[]', m, '[]');
   if r->>'reason' <> 'CLAUSE_FOUND' or r->>'clause' <> E'Pre P route qual q\nmore' or r->>'closed_by' <> 'stop' then raise exception 's2226e (A2): %', r; end if;
-  r := security.entry_clause_locate_v1(E'Head S\nqual q here\nskip k line\nlater', h, '[]', m, '[]');
-  if r->>'reason' <> 'CLAUSE_FOUND' or r->>'clause' <> 'qual q here' or r->>'closed_by' <> 'skip' then raise exception 's2226e (A3): %', r; end if;
+  r := security.entry_clause_locate_v1(E'Head S\nskip k note first\nqual q here\nskip k line\nmore\nHead N', h, '[]', m, '[]');
+  if r->>'reason' <> 'CLAUSE_FOUND' or r->>'clause' <> 'qual q here' or r->>'closed_by' <> 'heading' then raise exception 's2226e (A3): %', r; end if;
+  -- (A4) an in-page menu repeats the start heading: its block is empty, the real block is read
+  r := security.entry_clause_locate_v1(E'Head S\nHead N\ntext\nHead S\nqual q real\nHead N', h, '[]', m, '[]');
+  if r->>'reason' <> 'CLAUSE_FOUND' or r->>'clause' <> 'qual q real' or (r->>'starts')::int <> 2 then raise exception 's2226e (A4): %', r; end if;
+  -- (A5) a footnote mark printed in a line stays with the clause
+  r := security.entry_clause_locate_v1(E'Head S\nqual q route 5\nOR\nother route 6\nHead N', h, '[]', m, '[]');
+  if r->>'clause' <> E'qual q route 5\nOR\nother route 6' then raise exception 's2226e (A5): %', r; end if;
   -- (B) refused by name
   r := security.entry_clause_locate_v1(E'Head S\nMenu one\nMenu two qual q\nHead N', h, '[{"text":"Menu one"},{"text":"Menu two qual q"}]', m, '[]');
   if r->>'reason' <> 'MENU_NOT_CLAUSE' then raise exception 's2226e (B menu): %', r; end if;
@@ -54,6 +63,14 @@ begin
   r := security.entry_clause_locate_v1(t, h, '[]', m, '["ZZZ=(["]');
   if r->>'reason' <> 'RULE_PATTERN_INVALID' then raise exception 's2226e (B pattern): %', r; end if;
   if security.entry_clause_locate_v1(E'Head S\nnone here\nHead N', h, '[]', m, '[]')->>'reason' <> 'NO_ENTRY_CLAUSE' then raise exception 's2226e (B no kind)'; end if;
+  r := security.entry_clause_locate_v1(E'Head S\nqual q one\nHead N\nHead S\nqual q two\nHead N', h, '[]', m, '[]');
+  if r->>'reason' <> 'CLAUSES_DIFFER' then raise exception 's2226e (B two clauses): %', r; end if;
+  r := security.entry_clause_locate_v1(E'Head S\nqual q route\nmark d only\nHead N', h, '[]', m || '{"domestic_marker":["mark d"]}', '[]');
+  if r->>'reason' <> 'AUDIENCE_DOMESTIC' then raise exception 's2226e (B domestic marker): %', r; end if;
+  r := security.entry_clause_locate_v1(E'Head S\nqual q route\nHead N', h, '[]', m || '{"audience":"per_course","international_marker":["mark i"]}', '[]');
+  if r->>'reason' <> 'INTERNATIONAL_NOT_MARKED' then raise exception 's2226e (B not marked): %', r; end if;
+  r := security.entry_clause_locate_v1(E'mark i view\nHead S\nqual q route\nHead N', h, '[]', m || '{"audience":"per_course","international_marker":["mark i"],"marker_lines":1}', '[]');
+  if r->>'reason' <> 'CLAUSE_FOUND' then raise exception 's2226e (B marked before): %', r; end if;
 
   -- (C) inputs
   begin perform security.admit_now_entry_clause_v1(array[gen_random_uuid()], 'short'); v_err := null; exception when sqlstate '22023' then v_err := sqlerrm; end;
@@ -89,7 +106,7 @@ begin
       select q.* into v_row from catalogue.course_entry_requirements q where q.id = (x->>'row_id')::uuid;
       if v_row.status <> 'active' or v_row.kind <> 'prior_qualification' or v_row.audience <> 'international' or v_row.country_id is not null
          or v_row.evidence_id <> (x->>'evidence_id')::uuid then raise exception 's2226e (D): row %', to_jsonb(v_row); end if;
-      select o.output->>'text' into v_tx from pipeline.reader_job_results o where o.job_id = (x->>'reading')::uuid;
+      select o.output->>'text' into v_tx from pipeline.reader_job_results o where o.job_id = (v_row.provenance->>'reading')::uuid and o.evidence_id = v_row.evidence_id and o.route = 'page_text_v1';
       if substr(v_tx, (v_row.provenance->>'start')::int, (v_row.provenance->>'length')::int) is distinct from v_row.description then
         raise exception 's2226e (D): the row is not the page text''s own span (course %)', x->>'course_id'; end if;
       if not exists (select 1 from pipeline.admin_control_events e where e.area = 'entry' and e.action = 'course_entry_clause_submit' and e.target = x->>'row_id') then
@@ -130,10 +147,21 @@ begin
        ('NO_ENTRY_SECTION_RULE', 'IDENTITY_NOT_THIS_COURSE', 'PAGE_TEXT_NOT_READ', 'NO_BOUND_PAGE', 'RETAINED_HASH_MISMATCH', 'LINK_NOT_OWN_HOST', 'MANUAL_LOCK', 'LAYER4_PENDING')) then
     raise exception 's2226e (F): a course with no rule value was located'; end if;
 
+  -- (H) a copy whose identity is not exactly this course (another course's code printed on it, or none): held
+  select array_agg(c.id) into v_other from (
+    select c.id from catalogue.courses c join pipeline.coverage_course_pages g on g.course_id = c.id and g.status = 'bound'
+     where c.lifecycle_status = 'active'
+       and exists (select 1 from pipeline.reader_rules rr where rr.scope = 'provider' and rr.provider_id = c.provider_id and rr.field = 'aer' and rr.rule_key = 'heading_sections' and rr.state = 'active' and rr.retired_at is null)
+       and not exists (select 1 from catalogue.course_entry_requirements q where q.course_id = c.id and q.status = 'active')
+       and not exists (select 1 from security.stored_copy_identity_v1(c.provider_id, g.evidence_id) i where i.course_id = c.id)
+     order by c.id limit 3) c;  -- fixed: a few to prove the hold
+  if v_other is not null and exists (select 1 from security.admit_now_entry_clause_proofs_v1(v_other) p where p.reason = 'ROW_VERIFIED') then
+    raise exception 's2226e (H): a copy that does not name the course was proven'; end if;
+
   -- (G) closed to anon and authenticated
   if has_function_privilege('anon', 'security.admit_now_entry_clause_v1(uuid[],text)', 'execute')
      or has_function_privilege('authenticated', 'security.admit_now_entry_clause_v1(uuid[],text)', 'execute')
      or has_function_privilege('authenticated', 'security.admit_now_entry_clause_proofs_v1(uuid[])', 'execute') then
     raise exception 's2226e (G): open'; end if;
-  raise exception 'CF-DBTEST-PASSED s2226e entry clause writer: A to G; % proven named, % admitted, % to Layer 4; admitted by university: %', cardinality(v_ids), v_admitted, v_l4, v_report;
+  raise exception 'CF-DBTEST-PASSED s2226e entry clause writer: A to H; % proven named, % admitted, % to Layer 4; admitted by university: %', cardinality(v_ids), v_admitted, v_l4, v_report;
 end $t$;
