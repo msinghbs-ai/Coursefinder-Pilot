@@ -36,8 +36,8 @@ set local lock_timeout = '5s';  -- fixed: lock wait for the function definitions
 
 do $pre$
 begin
-  if to_regprocedure('security.course_entry_clause_submit_v1(uuid,uuid,integer,integer,text,text,boolean)') is null
-     or to_regprocedure('security.aer_heading_section_mapping_v1(jsonb)') is null
+  -- security.course_entry_clause_submit_v1 comes from 20261217229800 in the same release; plpgsql resolves it when the writer runs
+  if to_regprocedure('security.aer_heading_section_mapping_v1(jsonb)') is null
      or to_regprocedure('security.reader_rule_v1(uuid,text,text,jsonb)') is null
      or to_regprocedure('security.stored_copy_identity_v1(uuid,uuid)') is null
      or to_regprocedure('security.page_text_complete_v1(uuid,text)') is null
