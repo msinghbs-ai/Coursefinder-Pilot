@@ -9,7 +9,7 @@ import { test, expect } from '@playwright/test'
 const DIR = 'supabase/functions/fee-schedule-etl/'
 const W = fs.readFileSync(DIR + 'index.ts', 'utf8')
 const D = fs.readFileSync(DIR + 'ops-dispatch.ts', 'utf8')
-const MIG = fs.readFileSync('supabase/migrations/20261217229000_cf247_s2197_untether_cutover.sql', 'utf8')
+const MIG = fs.readFileSync('supabase/migrations/20261217229700_cf247_s2197_untether_cutover.sql', 'utf8')
 async function load(file) {
   const out = join(mkdtempSync(join(tmpdir(), 's2197d-')), 'm.mjs')
   buildSync({ entryPoints: [file], bundle: true, format: 'esm', platform: 'neutral', outfile: out, logLevel: 'silent', external: ['npm:*', 'jsr:*'] })
@@ -198,7 +198,7 @@ test('every verified apply row names its read, and the verified apply keeps it o
   expect(W).toMatch(/route: "old", operation: "fee-schedule-etl", build: VERSION, rule_digest: rulesDigestOld, why: [^,]+, evidence_id: capture\.evidence_id, sha256: capture\.content_hash/)
   expect(D).toMatch(/return \{ route: "core", mapped, build, request_id: rid, rule_digest \}/)
   // the database: replaced only from the exact live definition, then one read for all rows, complete, naming the copy the apply cites
-  const tail = fs.readFileSync('supabase/migrations/20261217229010_cf247_s2197_apply_receipt_read.sql', 'utf8').split('COORD-S1 release 332 §2 (inside step 1')[1]
+  const tail = fs.readFileSync('supabase/migrations/20261217229710_cf247_s2197_apply_receipt_read.sql', 'utf8').split('COORD-S1 release 332 §2 (inside step 1')[1]
   expect(tail).toBeTruthy()
   expect(tail).toMatch(/if md5\(pg_get_functiondef\('public\.svc_fee_schedule_apply_verified_v1\(text,integer,text,uuid,text,text,jsonb\)'::regprocedure\)\) <> '[0-9a-f]{32}' then\s+raise exception/)
   expect(tail).toMatch(/having count\(distinct x->'read_route'\) = 1 and count\(x->'read_route'\) = count\(\*\)/)

@@ -64,7 +64,7 @@ test('fail closed: an inventory without code_callers is refused, an empty code r
 })
 
 test('the switch route refuses a manifest generated before the rule', () => {
-  const mig = fs.readFileSync('supabase/migrations/20261217229000_cf247_s2197_untether_cutover.sql', 'utf8')
+  const mig = fs.readFileSync('supabase/migrations/20261217229700_cf247_s2197_untether_cutover.sql', 'utf8')
   expect(mig).toContain(`if p_manifest ->> 'code_caller_rule' is distinct from '${CODE_CALLER_RULE}' then`)
   expect(mig).toContain('INVALID_INPUT: the manifest was not generated with the code-caller rule')
 })
