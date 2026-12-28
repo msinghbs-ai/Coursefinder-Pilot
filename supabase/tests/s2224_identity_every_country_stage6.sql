@@ -43,26 +43,30 @@ begin
   v_ms := round(extract(epoch from clock_timestamp() - v_t0) * 1000);
   v_cost := jsonb_build_object('candidates', v_n, 'not_offered', v_a, 'unread', v_b, 'ms', v_ms);
 
-  -- fee and start cases, each the first named course whose newest reading of that kind on its bound page prints exactly its own register code and
-  -- whose identity outcome is matched to it (chosen read-only on 28 Dec 2026)
+  -- fee and start cases, each the first active course of that university (by its code) whose bound page's audience outcome today is the one the
+  -- case tests (not_offered or unread), whose newest reading of that kind on its bound page prints exactly its own register code and whose identity
+  -- outcome is matched to it. Chosen by query each run, not by fixed codes: the configuration and the page-text reads move (29 Dec 2026, release
+  -- 385 §2: on 28 Dec 2026 the university's audience_patterns were replaced and a fenced text read reached the first unread page, so the fixed
+  -- codes chosen read-only on 28 Dec no longer held the outcomes they named).
   for x in select * from jsonb_array_elements(jsonb_build_array(
-      jsonb_build_object('label', 'fee:not_offered', 'kind', 'fee', 'codes', jsonb_build_array('053863C', '054972A', '031913B', '054971B', '053865A', '073071C', '081031M')),
-      jsonb_build_object('label', 'start:not_offered', 'kind', 'start', 'codes', jsonb_build_array('053863C', '054972A', '031913B', '054971B', '053865A', '073071C', '081031M')),
-      jsonb_build_object('label', 'fee:unread', 'kind', 'fee', 'codes', jsonb_build_array('074087J', '052756C', '012851B', '079209G', '008405C')),
-      jsonb_build_object('label', 'start:unread', 'kind', 'start', 'codes', jsonb_build_array('074087J', '052756C', '012851B', '079209G', '008405C'))))
+      jsonb_build_object('label', 'fee:not_offered', 'kind', 'fee', 'outcome', 'not_offered'),
+      jsonb_build_object('label', 'start:not_offered', 'kind', 'start', 'outcome', 'not_offered'),
+      jsonb_build_object('label', 'fee:unread', 'kind', 'fee', 'outcome', 'unread'),
+      jsonb_build_object('label', 'start:unread', 'kind', 'start', 'outcome', 'unread')))
   loop
     select k.id course_id, k.provider_id, k.course_code, g.evidence_id, rr.job_id into c
-      from jsonb_array_elements_text(x->'codes') with ordinality q(code, o)
-      join catalogue.courses k on upper(k.course_code) = q.code and k.lifecycle_status = 'active' and k.provider_id = v_syd
+      from catalogue.courses k
       join pipeline.coverage_course_pages g on g.course_id = k.id and g.status = 'bound'
       cross join lateral (select r.job_id, r.output from pipeline.reader_job_item_results r
                            where r.evidence_id = g.evidence_id and r.status = 'ok'
                              and case when x->>'kind' = 'fee' then jsonb_typeof(r.output->'fee') = 'object' else r.output->>'intake_status' = 'read' end
                            order by r.recorded_at desc limit 1) rr
       cross join lateral (select i.outcome, i.course_id from security.course_identity_outcome_v2(k.provider_id, g.evidence_id) i limit 1) idn
-     where rr.output->'cricos_codes' = jsonb_build_array(k.course_code) and idn.outcome = 'matched' and idn.course_id = k.id
+     where k.provider_id = v_syd and k.lifecycle_status = 'active'
+       and security.page_audience_outcome_v1(k.provider_id, g.evidence_id)->>'outcome' = x->>'outcome'
+       and rr.output->'cricos_codes' = jsonb_build_array(k.course_code) and idn.outcome = 'matched' and idn.course_id = k.id
        and security.d74_job_mapping_active_v1(k.provider_id, rr.job_id, case when x->>'kind' = 'fee' then 'fees' else 'intakes' end)
-     order by q.o limit 1;
+     order by upper(k.course_code) limit 1;
     if c.course_id is null then v_res := v_res || jsonb_build_object(x->>'label', 'no_case'); continue; end if;
     if x->>'kind' = 'fee' then
       v_out := security.reader_job_admit_fees_v1(c.job_id, jsonb_build_object('scope_courses', jsonb_build_array(c.course_id)));
