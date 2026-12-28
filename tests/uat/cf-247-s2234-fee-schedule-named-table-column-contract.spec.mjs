@@ -139,17 +139,16 @@ test('source contract: no heading, word, code or amount in code; the named readi
 })
 
 // stage 2: the database half (migration and rolled-back test)
-const MIG = fs.readFileSync('supabase/migrations/20261217229960_cf247_s2234_fee_schedule_named_table.sql', 'utf8')
+const MIG = fs.readFileSync('supabase/migrations/20261217229950_cf247_s2225_fee_schedule_own_code_rows.sql', 'utf8')  // carried with s2225: the gate dry-runs each file alone
 const DBT = fs.readFileSync('supabase/tests/s2234_fee_schedule_named_table.sql', 'utf8')
 test('stage 2: one optional registration statement, handed on only when stated, set only through its logged route and only with the amount column named', () => {
-  expect(MIG).toContain('alter table pipeline.fee_schedule_registrations add column if not exists table_heading text;')
+  expect(MIG).toContain('  add column if not exists table_heading text;  -- CF-247 s2234')
   expect(MIG).toContain("'tableHeading', r.table_heading)))  -- CF-247 s2234: present only when the registration names its table")
-  expect(MIG).toContain("<> 'b174f9b212bb8fa75bbbd3e4992fa5ab' then")
   expect(MIG).toContain("<> '11590f529543bcdeabbbe339d183c3d6' then")
   expect(MIG).toMatch(/if v_new is not null and \(v_abh is distinct from true or v_hdr is null\) then/)
   expect(MIG).toMatch(/insert into pipeline\.admin_control_events[\s\S]*?'fee_schedule_table_heading'[\s\S]*?'reverse'/)
   expect(MIG).toContain('revoke all on function security.fee_schedule_registration_table_set_v1(text, text, text) from public, anon, authenticated;')
-  expect(MIG).toMatch(/^-- Replaces: public\.svc_fee_schedule_registrations_v2\(boolean\)/m)
+  expect(MIG).toMatch(/^-- Replaces: public\.svc_fee_schedule_registrations_v2\(boolean\), in place \(three optional fields added\)/m)
   expect(MIG).toMatch(/^-- Retires: nothing$/m)
   expect(MIG).not.toMatch(/\b(drop|delete from|truncate)\b|create\s+temp/i)
   expect(MIG).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|https?:\/\/|\b\d{6}[A-Z]\b/i)

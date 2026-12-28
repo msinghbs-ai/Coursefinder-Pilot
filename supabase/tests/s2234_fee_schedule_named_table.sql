@@ -1,5 +1,5 @@
--- CF-247 s2234 FeeSchedule-NamedTableAndColumn stage 2 (COORD-S1 releases 370 §4 and 400 §2), rolled back. Run after 20261217229950 (s2225) and
--- 20261217229960. No university, heading, code or amount is written here; the route is exercised on the first active registration (by schedule key
+-- CF-247 s2234 FeeSchedule-NamedTableAndColumn stage 2 (COORD-S1 releases 370 §4 and 400 §2), rolled back. Run after 20261217229950 (s2225, which
+-- carries s2234's database half). No university, heading, code or amount is written here; the route is exercised on the first active registration (by schedule key
 -- order) inside this transaction only.
 --   (1) no registration names a table, and the registrations read carries no tableHeading for any of them, so every answer is as before;
 --   (2) the route refuses a short reason, a heading of fewer than four characters, and a table named before the amount column is named;
