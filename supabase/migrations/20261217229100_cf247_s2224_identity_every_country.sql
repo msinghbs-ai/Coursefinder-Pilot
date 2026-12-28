@@ -28,6 +28,14 @@
 --     course (step 2 or 3), so a page bound by its exact unique name can give a fee; a copy whose identity names another course refuses first.
 --     Every other check of the writer is unchanged. The fee key falls back to the course's code when no register code is printed.
 --     course_identity_v2 step 1 returns one course only when every printed register code is that course's registration.
+--   * Stage 4 (COORD-S1 release 346 §1 and §2; it only makes the writers and the proof gate stricter or configurable, no new name):
+--     - audience before a write: security.page_audience_not_offered_v1(provider, evidence) reads the stored copy's own fenced page text against the
+--       entries labelled "not_offered" of the existing rule key all.audience_patterns (configuration; no phrase here). In
+--       security.reader_job_admit_fees_v1 and security.reader_job_admit_intakes_v1 a reading whose course's bound page matches is held with a named
+--       reason (NOT_OFFERED_TO_INTERNATIONAL, not_offered_to_international) and never written. With no such entry for a university nothing changes.
+--     - provider types: the fixed list of provider types in the four D74 page proofs (d74_course_pages_v1, d74_candidate_pages_v1 and the two
+--       typed row selectors) becomes the pipeline setting d74.proof_provider_types (G2), registered
+--       with today's two values, so nothing changes at release; COORD-S1 adds a type on Settings with a reason.
 --   * stored_copy_identity_v1 is marked retiring (replaced_by v2); it is not dropped (paste file after hygiene.retire_after_days).
 -- Live definitions replaced or read (the migration stops if any differs):
 --   security.stored_copy_identity_v1(uuid,uuid)  definition md5 a233d9175f70873026846bd378ab384c
@@ -44,12 +52,16 @@
 --   security.d74_intake_title_identity_v1(uuid,uuid,text,text)  definition md5 e9cd01e46ff39610abc0a68d0a0cf760
 --   security.intake_fill_gate_v2(uuid,text[],text,text,boolean,text[],integer)  definition md5 603b0e66b6fd9c9c74a4201a96a4c90e
 --   security.reader_job_admit_fees_v1(uuid,jsonb)  definition md5 1974d2bda2efb8c0f9a1c1591937805b  (stage 2)
+--   security.reader_job_admit_intakes_v1(uuid,jsonb)  definition md5 9dda1210caa1402c28c74c3aa022e940  (stage 4)
+--   security.d74_course_pages_v1(uuid,uuid)  definition md5 8bd5b78a577b5da2aa3cea0e811bbd1e  (stage 4; only its provider type line changes)
 -- No catalogue value: no country, register, university, code, word or title is written here. The rule key is registered with no value.
--- G3 untouched (no consumer object). Nothing dropped or deleted. No row of catalogue data written. No job, schedule, table or setting.
+-- G3 untouched (no consumer object). Nothing dropped or deleted. No row of catalogue data written. No job, schedule or table; one setting
+-- (stage 4, d74.proof_provider_types, today's values).
 -- No temporary objects. Spend: none.
 -- Replaces: security.stored_copy_identity_v1(uuid,uuid) in its 11 callers (in place); the basis test of security.d74_deadline_companion_bound_v1;
 --   stage 2: the CRICOS scheme and 'AU' literals and security.cricos_code_ok_v1 calls in the seven functions named above (in place);
---   stage 3: the printed-code-only identity condition of security.reader_job_admit_fees_v1 (in place)
+--   stage 3: the printed-code-only identity condition of security.reader_job_admit_fees_v1 (in place);
+--   stage 4: the fixed provider type list of the four D74 page proofs (now a setting); the fee and start writers gain the audience hold (in place)
 -- Retires: security.stored_copy_identity_v1(uuid,uuid) (marked retiring; drop by paste file after the retention window)
 -- Guards: tests/uat/cf-247-s2224-identity-every-country-contract.spec.mjs; rolled-back database test supabase/tests/s2224_identity_every_country.sql
 set local lock_timeout = '10s';  -- fixed: lock wait for the function definitions
@@ -71,6 +83,9 @@ begin
   if md5(pg_get_functiondef('security.d74_intake_title_identity_v1(uuid,uuid,text,text)'::regprocedure)) <> 'e9cd01e46ff39610abc0a68d0a0cf760' then raise exception 's2224 pre-flight: security.d74_intake_title_identity_v1 differs from the definition read'; end if;
   if md5(pg_get_functiondef('security.intake_fill_gate_v2(uuid,text[],text,text,boolean,text[],integer)'::regprocedure)) <> '603b0e66b6fd9c9c74a4201a96a4c90e' then raise exception 's2224 pre-flight: security.intake_fill_gate_v2 differs from the definition read'; end if;
   if md5(pg_get_functiondef('security.reader_job_admit_fees_v1(uuid,jsonb)'::regprocedure)) <> '1974d2bda2efb8c0f9a1c1591937805b' then raise exception 's2224 pre-flight: security.reader_job_admit_fees_v1 differs from the definition read'; end if;
+  if md5(pg_get_functiondef('security.reader_job_admit_intakes_v1(uuid,jsonb)'::regprocedure)) <> '9dda1210caa1402c28c74c3aa022e940' then raise exception 's2224 pre-flight: security.reader_job_admit_intakes_v1 differs from the definition read'; end if;
+  if md5(pg_get_functiondef('security.d74_course_pages_v1(uuid,uuid)'::regprocedure)) <> '8bd5b78a577b5da2aa3cea0e811bbd1e' then raise exception 's2224 pre-flight: security.d74_course_pages_v1 differs from the definition read'; end if;
+  if not exists (select 1 from pipeline.reader_rule_keys where field = 'all' and rule_key = 'audience_patterns') then raise exception 's2224 pre-flight: rule key all.audience_patterns missing'; end if;
 end $pre$;
 
 insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind, allowed, min_items, unit, used_by, shown, sort, change_ref)
@@ -78,6 +93,15 @@ values ('all', 'register_code_absent_patterns', 'Course identity: page states th
         'Regular expressions (case ignored) over the stored page text for wording that states the course has no code on its country''s register (for example a code column that says the course has none). A page that matches is a contradiction for course identity: the exact-name step does not match it (A14). A code that is simply not printed is not a contradiction. Set per university or per country; no value means no page is read this way.',
         'regex_list', null, 0, 'patterns', 'security.course_identity_v2 (s2224)', true, 53, 'CF-247 s2224 Identity-EveryCountry (COORD-S1 releases 339, 341)')
 on conflict do nothing;
+
+-- CF-247 s2224 stage 4 (COORD-S1 release 346 §2): the provider types whose pages the D74 page proofs read, a setting (G2) with today's two values
+insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, kind, value, min_value, max_value, unit, sort, reason, section, used_by)
+values ('pipeline', 'd74.proof_provider_types', 'D74 page proofs: provider types read',
+        'Codes of ref.provider_types whose course pages the D74 start and fee page proofs read. A provider of another type has no page proof, so no start or fee is proved from its pages. Empty: no provider is read.',
+        'list', '["university", "university_college"]'::jsonb, null, null, 'provider types', 4082,
+        'CF-247 s2224 Identity-EveryCountry stage 4 (COORD-S1 release 346 §2): the fixed list in the three page proofs, moved to a setting with today''s values; COORD-S1 adds a type after S1-Acceptance passes it',
+        'D74 checks', 'security.d74_course_pages_v1, security.d74_candidate_pages_v1, security.d74_candidate_rows_pages_v1, security.d74_container_rows_pages_v1 (s2224)')
+on conflict (toolset_key, key) do nothing;
 
 create or replace function security.course_identity_title_key_v1(p_title text)
 returns text language sql immutable set search_path to ''
@@ -148,6 +172,40 @@ comment on function security.read_register_code_v1(uuid, jsonb) is 'CF-247 s2224
 comment on function security.read_register_code_list_v1(uuid, jsonb) is 'CF-247 s2224 Identity-EveryCountry stage 2: a reading''s printed register code list ("<scheme>_codes") for the provider country''s schemes.';
 comment on function security.read_prints_register_code_v1(uuid, jsonb, text) is 'CF-247 s2224 Identity-EveryCountry stage 2: whether a reading prints a code as a register code of the provider country''s schemes.';
 comment on function security.course_register_scheme_v1(uuid, text) is 'CF-247 s2224 Identity-EveryCountry stage 2: the scheme of the course''s own registration equal to a code (replaces the CRICOS-form test in the binding writers).';
+
+create or replace function security.page_audience_not_offered_v1(p_provider uuid, p_evidence uuid)
+returns text language plpgsql stable security definer set search_path to '' as $function$
+-- CF-247 s2224 stage 4 (COORD-S1 release 346 §1): the words on a stored copy's own fenced page text that match an entry labelled "not_offered" of
+-- the university's rule key all.audience_patterns ("not_offered=<regular expression>", case ignored, from a word edge, as typed-candidates.ts reads
+-- the list), or null. No entry, no page text, or a copy of another university: null (nothing is held). A pattern that is not a valid regular
+-- expression holds the reading (a gap is better than a wrong value).
+declare e record; v_t jsonb; v_list jsonb; v_e text; v_re text; v_m text[];
+begin
+  if p_provider is null or p_evidence is null then return null; end if;
+  v_list := security.reader_rule_v1(p_provider, 'all', 'audience_patterns', '[]'::jsonb);
+  if jsonb_typeof(v_list) is distinct from 'array'
+     or not exists (select 1 from jsonb_array_elements_text(v_list) x where lower(btrim(split_part(x, '=', 1))) = 'not_offered') then return null; end if;
+  select x.id, x.content_hash, x.entity_id, x.metadata into e from pipeline.evidence_artifacts x
+   where x.id = p_evidence and x.storage_path is not null and x.content_hash is not null;
+  if e.id is null or pipeline.evidence_provider_v1(e.entity_id, e.metadata, e.id) is distinct from p_provider then return null; end if;
+  select r.output into v_t from pipeline.reader_job_results r
+   where r.evidence_id = e.id and r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 = e.content_hash
+     and exists (select 1 from pipeline.reader_job_items i where i.evidence_id = r.evidence_id and i.route = r.route and i.result_reader_version = r.reader_version and i.fenced)
+   order by r.recorded_at desc limit 1;
+  if coalesce(v_t->>'text', '') = '' then return null; end if;
+  for v_e in select x from jsonb_array_elements_text(v_list) x where lower(btrim(split_part(x, '=', 1))) = 'not_offered' loop
+    v_re := btrim(substr(v_e, strpos(v_e, '=') + 1));
+    if v_re = '' then continue; end if;
+    begin
+      v_m := regexp_match(v_t->>'text', '(\y(?:' || v_re || '))', 'i');
+    exception when others then
+      return 'invalid not_offered pattern: ' || left(v_re, 120);
+    end;
+    if v_m is not null then return left(v_m[1], 200); end if;
+  end loop;
+  return null;
+end $function$;
+comment on function security.page_audience_not_offered_v1(uuid, uuid) is 'CF-247 s2224 Identity-EveryCountry stage 4 (COORD-S1 release 346 §1): the words of a stored copy''s own page text that match the university''s all.audience_patterns entries labelled not_offered, or null. The fee and start writers hold a reading whose bound page matches.';
 
 create or replace function security.course_identity_v2(p_provider uuid, p_evidence uuid)
 returns table(course_id uuid, basis text, step integer, scheme text)
@@ -571,6 +629,72 @@ begin
 end $function$;
 
 -- caller moved to v2: security.d74_candidate_pages_v1
+CREATE OR REPLACE FUNCTION security.d74_course_pages_v1(p_provider uuid, p_job uuid)
+ RETURNS TABLE(evidence_id uuid, output jsonb, content_hash text, source_url text, storage_path text, evidence_sha256 text, printed text, course_id uuid, bound boolean)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+    select result.evidence_id,result.output,e.content_hash,e.source_url,e.storage_path,
+      result.evidence_sha256,retained.printed,identity.course_id,
+      security.provider_page_host_v1(p_provider,e.source_url)='own' and (
+        exists(select from catalogue.course_links l where l.course_id=identity.course_id
+          and l.status='active' and l.link_type in ('official_course','official') and security.d74_same_course_page_v1(p_provider,l.url,e.source_url))) bound
+    from pipeline.reader_jobs job
+    join pipeline.reader_job_manifests manifest on manifest.job_id=job.id
+    cross join (select (select security.d74_shared_hosts_v1(p_provider)) hosts, nullif(current_setting('cf.d74_proof_pages', true), '') pages, (select security.provider_country_registers_v1(p_provider)) registers) scope  -- s2185 T20: registers from the country's identities  -- gold1-fix item 3: read once per call (D74 one judgement: a scalar subquery, so the planner runs it once, not once per page)
+    join catalogue.providers provider on provider.id=p_provider and provider.lifecycle_status='active'
+    join ref.provider_types provider_type on provider_type.id=provider.provider_type_id
+      and provider_type.code = any (security.pipeline_list_v1('d74.proof_provider_types', '[]'::jsonb))  -- CF-247 s2224 stage 4 (release 346 §2): setting
+    join pipeline.reader_job_item_results result on result.job_id=job.id and result.status='ok'
+    join pipeline.evidence_artifacts e on e.id=result.evidence_id
+    left join lateral (
+      select t.output->>'text' printed from pipeline.reader_job_results t  -- v7.2 close: the reading itself, not once per job item
+      where t.evidence_id=e.id and t.evidence_sha256=e.content_hash and t.route='page_text_v1'
+        and t.status='ok' and nullif(t.output->>'text','') is not null
+      order by t.recorded_at desc limit 1
+    ) retained on true
+    left join lateral (
+      with printed_code as materialized (
+        select distinct c.id course_id from catalogue.course_registrations cr
+        join catalogue.courses c on c.id=cr.course_id and c.provider_id=p_provider and c.lifecycle_status='active'
+        where lower(cr.scheme)=any(scope.registers) and upper(btrim(cr.registration_code))=upper(result.output->>'cricos')
+      ), candidates as (
+        select course_id from printed_code union all
+        select l.course_id from security.d74_official_link_recheck_identity_v1(p_provider,p_job,e.id,e.content_hash,e.source_url,
+          (select t.output->>'text' from pipeline.reader_job_results t  -- v7.2 close: the reading itself; a fenced item of it is still required
+           where t.evidence_id=e.id and t.evidence_sha256=e.content_hash and t.route='page_text_v1'
+            and t.status='ok' and nullif(btrim(t.output->>'text'),'') is not null
+            and exists(select from pipeline.reader_job_items i where i.evidence_id=t.evidence_id and i.route=t.route
+                         and i.result_reader_version=t.reader_version and i.fenced)
+           order by t.recorded_at desc limit 1)) l
+        where not exists(select from printed_code)
+        union all
+        -- s1828 (COORD-20261208-452 item 3): the university's own course code in the page address, when the job's mapping declares identity.rule
+        -- course_code: the one active course whose active official link address carries the same code (exact, case ignored)
+        select l.course_id from catalogue.course_links l
+          join catalogue.courses c2 on c2.id=l.course_id and c2.provider_id=p_provider and c2.lifecycle_status='active'
+          cross join lateral (select security.mapping_course_code_pattern_v1(p_provider) re) cc
+         where not exists(select from printed_code) and cc.re is not null
+           and l.status='active' and l.link_type in ('official_course','official')
+           and exists(select from jsonb_array_elements(case when jsonb_typeof(manifest.mappings)='array' then manifest.mappings else '[]'::jsonb end) mm
+                        join pipeline.uni_adapter_mapping_versions mv on mv.provider_id=p_provider and pg_input_is_valid(mm->>'mapping_version','integer')
+                          and mv.version=(mm->>'mapping_version')::integer
+                       where mm->>'provider_id'=p_provider::text and mv.mapping #>> '{identity,rule}'='course_code')
+           and substring(e.source_url from cc.re) is not null
+           and upper(substring(l.url from cc.re))=upper(substring(e.source_url from cc.re))
+      )
+      select (array_agg(distinct course_id))[1] course_id from candidates having count(distinct course_id)=1
+    ) identity on true
+    where job.id=p_job and job.route='fields_v1' and job.state='done'
+      and (scope.pages is null or e.id = any (string_to_array(scope.pages, ',')::uuid[]))  -- CF-247 PR L: a proof chunk's pages only (unset: every page)
+      and coalesce(job.finished_at,job.created_at)>=now()-make_interval(days=>security.pipeline_num_v1('d74.intake_lookback_days',7)::integer)
+      and exists(select from jsonb_array_elements(manifest.mappings) m where m->>'provider_id'=p_provider::text)
+      -- gold1-fix item 3 (GOLD2): only the university's own pages; on a host another university shares, only pages its mapping names
+      and security.provider_page_host_v1(p_provider,e.source_url)='own'
+      and (not security.d74_host_in_v1(e.source_url,scope.hosts) or security.d74_url_in_mapping_v1(p_provider,manifest.mappings,e.source_url))
+$function$;
+
 CREATE OR REPLACE FUNCTION security.d74_candidate_pages_v1(p_provider uuid, p_job uuid, p_field text, p_year integer)
  RETURNS TABLE(evidence_id uuid, content_hash text, source_url text, storage_path text, evidence_sha256 text, printed_exists boolean, course_id uuid, bound boolean, cand pipeline.d74_proved_candidates)
  LANGUAGE sql
@@ -605,7 +729,7 @@ AS $function$
     cross join (select (select security.d74_shared_hosts_v1(p_provider)) hosts) scope
     join catalogue.providers provider on provider.id = p_provider and provider.lifecycle_status = 'active'
     join lateral (select security.course_register_schemes_v1(p_provider) schemes) reg on cardinality(reg.schemes) > 0  -- CF-247 s2224 stage 2
-    join ref.provider_types provider_type on provider_type.id = provider.provider_type_id and provider_type.code in ('university', 'university_college')
+    join ref.provider_types provider_type on provider_type.id = provider.provider_type_id and provider_type.code = any (security.pipeline_list_v1('d74.proof_provider_types', '[]'::jsonb))  -- CF-247 s2224 stage 4: setting
     join pipeline.reader_job_item_results result on result.job_id = job.id and result.status = 'ok'
     join pipeline.evidence_artifacts e on e.id = result.evidence_id
     join pipeline.d74_proved_candidates cand on cand.evidence_id = result.evidence_id and cand.route = result.route and cand.reader_version = result.reader_version
@@ -676,7 +800,7 @@ AS $function$
     cross join (select (select security.d74_shared_hosts_v1(p_provider)) hosts) scope
     join catalogue.providers provider on provider.id = p_provider and provider.lifecycle_status = 'active'
     join lateral (select security.course_register_schemes_v1(p_provider) schemes) reg on cardinality(reg.schemes) > 0  -- CF-247 s2224 stage 2
-    join ref.provider_types provider_type on provider_type.id = provider.provider_type_id and provider_type.code in ('university', 'university_college')
+    join ref.provider_types provider_type on provider_type.id = provider.provider_type_id and provider_type.code = any (security.pipeline_list_v1('d74.proof_provider_types', '[]'::jsonb))  -- CF-247 s2224 stage 4: setting
     join pipeline.reader_job_item_results result on result.job_id = job.id and result.status = 'ok'
     join pipeline.evidence_artifacts e on e.id = result.evidence_id
     join pipeline.d74_proved_rows cand on cand.evidence_id = result.evidence_id and cand.route = result.route and cand.reader_version = result.reader_version
@@ -752,7 +876,7 @@ AS $function$
     cross join (select (select security.d74_shared_hosts_v1(p_provider)) hosts) scope
     join catalogue.providers provider on provider.id = p_provider and provider.lifecycle_status = 'active'
     join lateral (select security.course_register_schemes_v1(p_provider) schemes) reg on cardinality(reg.schemes) > 0  -- CF-247 s2224 stage 2
-    join ref.provider_types provider_type on provider_type.id = provider.provider_type_id and provider_type.code in ('university', 'university_college')
+    join ref.provider_types provider_type on provider_type.id = provider.provider_type_id and provider_type.code = any (security.pipeline_list_v1('d74.proof_provider_types', '[]'::jsonb))  -- CF-247 s2224 stage 4: setting
     join pipeline.reader_job_item_results result on result.job_id = job.id and result.status = 'ok'
     join pipeline.evidence_artifacts e on e.id = result.evidence_id
     join pipeline.d74_container_rows cand on cand.evidence_id = result.evidence_id and cand.route = result.route and cand.reader_version = result.reader_version
@@ -1100,7 +1224,10 @@ begin
                                                                        case when b.output->'fee'->>'amount' ~ '^[0-9]{1,9}([.][0-9]{1,2})?$' then (b.output->'fee'->>'amount')::numeric end) end ck,
            -- CF-247 s2182 T07 (b): the level band D74 asks (security.d74_fee_level_reason_v2); a fee outside it is held, never written
            coalesce(security.d74_fee_level_reason_v2(b.course_id, case when b.output->'fee'->>'amount' ~ '^[0-9]{1,9}([.][0-9]{1,2})?$' then (b.output->'fee'->>'amount')::numeric end,
-                                            coalesce(b.output->>'fee_period', 'year')) = 'FEE_OUTSIDE_LEVEL_BAND', false) off_level
+                                            coalesce(b.output->>'fee_period', 'year')) = 'FEE_OUTSIDE_LEVEL_BAND', false) off_level,
+           -- CF-247 s2224 stage 4 (release 346 §1): the course's bound page says the course is not offered to international students (rule key
+           -- all.audience_patterns, label not_offered; configuration): held with a named reason, never written
+           security.page_audience_not_offered_v1(b.provider_id, b.bound_evidence_id) no_offer
       from base b
   )
   select coalesce(jsonb_agg(jsonb_build_object('course_id', k.course_id, 'fee_year', (k.output->'fee'->>'year')::int, 'amount', (k.output->'fee'->>'amount')::numeric,
@@ -1113,10 +1240,11 @@ begin
                     || case when k.sy then 'indicative: the course page prints no year; year ' || (k.output->'fee'->>'year') || ' from the university''s fee list '
                                         || (k.ck->>'schedule_key') || ' (evidence ' || (k.ck->>'schedule_evidence_id') || '), which prints the same amount | ' else '' end
                     || 'reader container job ' || p_job::text || ' (' || j.reader_version || '): ' || coalesce(k.output->'fee'->>'quote', ''),
-           'year_from_schedule', case when k.sy then k.ck end)) filter (where not k.off_level and (not k.sy or coalesce((k.ck->>'ok')::boolean, false))), '[]'::jsonb),
+           'year_from_schedule', case when k.sy then k.ck end)) filter (where k.no_offer is null and not k.off_level and (not k.sy or coalesce((k.ck->>'ok')::boolean, false))), '[]'::jsonb),
          coalesce(jsonb_agg(jsonb_build_object('course_id', k.course_id, 'evidence_id', k.evidence_id, 'amount', k.output->'fee'->>'amount',
-                                               'reason', case when k.off_level then 'FEE_OUTSIDE_LEVEL_BAND' else k.ck->>'reason' end, 'detail', k.ck->>'detail'))
-                  filter (where k.off_level or k.sy and not coalesce((k.ck->>'ok')::boolean, false)), '[]'::jsonb)
+                                               'reason', case when k.no_offer is not null then 'NOT_OFFERED_TO_INTERNATIONAL' when k.off_level then 'FEE_OUTSIDE_LEVEL_BAND' else k.ck->>'reason' end,
+                                               'detail', case when k.no_offer is not null then 'bound page ' || coalesce(k.bound_evidence_id::text, '') || ' prints: ' || k.no_offer else k.ck->>'detail' end))
+                  filter (where k.no_offer is not null or k.off_level or k.sy and not coalesce((k.ck->>'ok')::boolean, false)), '[]'::jsonb)
     into v_rows, v_held
     from chk k;
   v_out := security.native_fee_admit_v1(v_rows, p_fence, 'reader_job:' || p_job::text);
@@ -1145,7 +1273,164 @@ begin
                                       from jsonb_array_elements(v_rows) w where w->>'evidence_id' is distinct from w->>'bound_evidence_id'), '[]'::jsonb));
 end $function$;
 
+CREATE OR REPLACE FUNCTION security.reader_job_admit_intakes_v1(p_job uuid, p_fence jsonb DEFAULT NULL::jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+-- the trusted caller's step after a fields job: each dated intake read on the course's own page (bound, its own CRICOS code) of a university whose
+-- intakes module is active is admitted once; a date already live is unchanged; Rule B: a month-only reading takes its calendar date only when
+-- that date falls in the month the page states (a day is never inferred from a month alone)
+declare j pipeline.reader_jobs%rowtype; r record; v_id uuid; v_campus uuid; v_res jsonb; v_out jsonb := '[]'::jsonb; v_n jsonb := '{}'::jsonb; k text; v_courses uuid[] := '{}'; v_mon int;  -- CF-247 s2123
+        v_cs text;  -- CF-247 s2127
+        v_sample int := security.pipeline_num_v1('gdam.readback_consumer_sample', 50)::int; v_pub jsonb;
+begin
+  select * into j from pipeline.reader_jobs x where x.id = p_job;
+  if j.id is null or j.route not in ('fields_v1', 'crawl_page', 'reparse') then raise exception 'INVALID_INPUT: a fields job is required' using errcode = '22023'; end if;
+  perform security.typed_job_record_v1(p_job);  -- CF-247 s1966 part 2: the typed outcomes of the job, recorded once
+  if p_fence is not null then perform security.mdg_present_v1(p_fence); end if;
+  for r in
+    select g.course_id, c.provider_id, c.course_code, res.evidence_id, x.v, case when pg_input_is_valid(x.v->>'date', 'date') then (x.v->>'date')::date end d,
+           case when pg_input_is_valid(x.v->>'year', 'integer') then (x.v->>'year')::int end y,
+           -- CF-247 s2183 T10: a start whose date or year is no date or number is held (malformed_reading), never corrected; the others go on
+           (x.v->>'date' is not null and not pg_input_is_valid(x.v->>'date', 'date')) or (x.v->>'year' is not null and not pg_input_is_valid(x.v->>'year', 'integer')) malformed,
+           nullif(btrim(x.v->>'campus'), '') campus, nullif(btrim(coalesce(x.v->>'period', '')), '') period, x.v->>'kind' kind, x.v->>'quote' quote,
+           res.output->'intakes' facts, res.output->'international_view' iv,  -- CF-247 s2126
+           x.v->'calendar_scope' cscope,  -- CF-247 s2127
+           security.d74_job_mapping_active_v1(c.provider_id, p_job, 'intakes') active,  -- CF-247 s2182 T09: read with the start dates version that is active
+           -- CF-247 s2224 stage 4 (release 346 §1): the course's bound page says the course is not offered to international students (rule key
+           -- all.audience_patterns, label not_offered; configuration)
+           security.page_audience_not_offered_v1(c.provider_id, g.bound_evidence_id) no_offer
+      from pipeline.reader_job_item_results res
+      -- CF-247 s2161 (release 142): the course's bound page, or the bound page whose switched-on intakes view this signed copy is
+      join lateral (select g0.course_id, g0.url, g0.evidence_id bound_evidence_id from pipeline.coverage_course_pages g0 where g0.evidence_id = res.evidence_id and g0.status = 'bound'
+                    union all
+                    select g1.course_id, g1.url, g1.evidence_id
+                      from (select security.intake_view_bound_course_v1(res.job_id, res.evidence_id, res.output) cid) vw
+                      join pipeline.coverage_course_pages g1 on g1.course_id = vw.cid and g1.status = 'bound') g on true
+      join catalogue.courses c on c.id = g.course_id
+      cross join lateral jsonb_array_elements(case when jsonb_typeof(res.output->'intakes') = 'array' then res.output->'intakes' else '[]'::jsonb end) with ordinality x(v, ord)
+     where res.job_id = p_job and res.status = 'ok' and res.output->>'intake_status' = 'read' and security.intake_read_names_course_v1(g.course_id, c.course_code, res.output, g.url)  -- CF-247 s2156 (release 137)
+       and (jsonb_typeof(p_fence->'scope_courses') is distinct from 'array' or p_fence->'scope_courses' ? g.course_id::text)  -- CF-247 s2117: the write scope
+       and security.typed_allows_v1(p_job, res.evidence_id, g.course_id, c.provider_id, 'intakes', x.ord::int, x.v->>'date')  -- CF-247 s1966 part 2
+  loop
+    v_res := null; v_id := null; v_campus := null;
+    -- CF-247 s2123 (release 111 §1(b)): the one calendar month the entry's own period names, if it names exactly one
+    v_mon := (select min(m) from generate_series(1, 12) m
+               where lower(coalesce(r.period, '')) ~ ('\m' || lower(to_char(make_date(2000, m, 1), 'FMMonth')) || '\M') having count(*) = 1);
+    -- CF-247 s2127 (release 115 item 1(a)): a calendar date (a month or session entry dated from the official calendar, carrying the scope its
+    -- configuration declares) stands only for a course whose study level that scope names; otherwise the date is dropped before any write and the
+    -- entry is a month-only entry (its month from its own quote when the period names none) under the month-only proofs, or held by the reason.
+    -- The stamped scope and the switched-on scope must both prove the level, the same rule as the fill gate (QA HOLD #2464 21:20)
+    v_cs := case when r.d is not null
+                 then security.intake_calendar_date_fault_v1(r.course_id, r.provider_id,
+                        jsonb_build_object('date', r.d, 'kind', r.kind, 'calendar_scope', r.cscope)) end;
+    if v_cs is not null then
+      r.d := null;
+      v_mon := coalesce(v_mon, (select min(m) from generate_series(1, 12) m
+                                 where lower(coalesce(r.quote, '')) ~ ('\m' || lower(to_char(make_date(2000, m, 1), 'FMMonth')) || '\M') having count(*) = 1));
+    end if;
+    if not r.active then v_res := jsonb_build_object('outcome', 'held', 'reason', 'module_not_active');
+    elsif r.malformed then v_res := jsonb_build_object('outcome', 'held', 'reason', 'malformed_reading');
+    -- CF-247 s2224 stage 4 (release 346 §1): a start on a course whose bound page says it is not offered to international students is held, never written
+    elsif r.no_offer is not null then v_res := jsonb_build_object('outcome', 'held', 'reason', 'not_offered_to_international', 'detail', r.no_offer);
+    -- s2185 T14: a named campus that cannot be placed is held, never written for the whole course; a date withdrawn from this very copy is held
+    elsif r.campus is not null and security.intake_named_campus_v1(r.provider_id, r.campus) is null then v_res := jsonb_build_object('outcome', 'held', 'reason', 'campus_unproved');
+    elsif r.d is not null and exists (select 1 from catalogue.course_intakes w where w.course_id = r.course_id and w.status = 'withdrawn' and w.start_date = r.d and w.evidence_id = r.evidence_id) then
+      v_res := jsonb_build_object('outcome', 'held', 'reason', 'withdrawn_from_this_copy');  -- CF-247 s2183 T10
+    -- CF-247 s2189 (Untether-Core, releases 215 §4 (iv) and 213 §2): a dated start stands on the read's international view (JSON true), as the month-only
+    -- rule below and D74 (DOMESTIC_VIEW_SELECTED, INTERNATIONAL_VIEW_UNPROVED) already require; a domestic or unproved view is held, never written
+    elsif r.d is not null and r.iv is distinct from 'true'::jsonb then
+      v_res := jsonb_build_object('outcome', 'held', 'reason', 'dated_audience_not_proved');
+    elsif v_cs is not null and (r.y is null or v_mon is null) then v_res := jsonb_build_object('outcome', 'held', 'reason', v_cs);
+    -- CF-247 s2126 (QA HOLDs #2461 18:27; release 97 §1): a month-only row stands on the read's international view (JSON true) and on the entry's own signed quote or period printing the month followed by exactly the target year, no other year
+    elsif r.d is null and r.y is not null and v_mon is not null
+          and r.iv is distinct from 'true'::jsonb then
+      v_res := jsonb_build_object('outcome', 'held', 'reason', 'month_only_audience_not_proved');
+    elsif r.d is null and r.y is not null and v_mon is not null
+          and (not (coalesce(r.quote, '') ~* ('\m' || to_char(make_date(2000, v_mon, 1), 'FMMonth') || '\M[[:space:],]{0,3}' || r.y::text || '\M')
+                    or coalesce(r.period, '') ~* ('\m' || to_char(make_date(2000, v_mon, 1), 'FMMonth') || '\M[[:space:],]{0,3}' || r.y::text || '\M'))
+               or security.intake_commencement_year_proof_v1(r.facts, r.quote, array[r.period], r.y) ? 'hold') then
+      v_res := jsonb_build_object('outcome', 'held', 'reason', 'month_only_year_not_proved');
+    elsif r.d is null and r.y is not null and v_mon is not null then
+      -- CF-247 s2123 (release 111 §1(b), 113 §2): a month-only entry is a month-only row, the month and year as printed, no day (Rule B: a day is
+      -- never inferred from a month); an active row of the same year and month (dated in it, or undated and labelled with it) is unchanged
+      if r.campus is not null then
+        v_campus := security.intake_named_campus_v1(r.provider_id, r.campus);  -- s2185 T14: the campus is found as D74 finds it
+      end if;
+      select x.id into v_id from catalogue.course_intakes x
+       where x.course_id = r.course_id and x.status = 'active' and x.intake_year = r.y
+         and (extract(month from x.start_date) = v_mon
+              or (x.start_date is null and lower(coalesce(x.intake_label, '')) ~ ('\m' || lower(to_char(make_date(2000, v_mon, 1), 'FMMonth')) || '\M')))
+         and (v_campus is null or x.campus_id is null or x.campus_id = v_campus) limit 1;
+      if v_id is not null then v_res := jsonb_build_object('outcome', 'unchanged', 'intake_id', v_id);
+      else
+        begin
+          insert into catalogue.course_intakes (course_id, intake_year, intake_label, start_date, campus_id, status, source_id, evidence_id, confidence, source_intake_key)
+          values (r.course_id, r.y, coalesce(r.period, to_char(make_date(r.y, v_mon, 1), 'FMMonth YYYY')), null, v_campus, 'active', security.coverage_sweep_source(r.provider_id),
+                  r.evidence_id, 0.9, lower(r.course_code) || ':page:month:' || r.y::text || '-' || lpad(v_mon::text, 2, '0') || ':' || coalesce(v_campus::text, 'all'))
+          on conflict (course_id, source_id, source_intake_key) where source_id is not null and source_intake_key is not null do nothing
+          returning id into v_id;
+          if v_id is null then v_res := jsonb_build_object('outcome', 'held', 'reason', 'refused_by_lock_fence_or_existing');
+          else v_res := jsonb_build_object('outcome', 'month_only', 'intake_id', v_id, 'month', v_mon, 'year', r.y); v_courses := v_courses || r.course_id;
+            -- CF-247 s2126 (QA HOLD #2461 18:27): one reversible receipt for the row on the shared insert path, whichever caller ran the writer
+            insert into pipeline.admin_control_events (area, action, target, detail)
+            values ('intakes', 'month_only_insert', v_id::text,
+                    jsonb_build_object('contract', 'pilot_write_v1', 'table', 'catalogue.course_intakes', 'field', 'intakes', 'write', 'insert', 'row_id', v_id,
+                                       'course_id', r.course_id, 'provider_id', r.provider_id, 'job', p_job, 'evidence_id', r.evidence_id, 'month', v_mon, 'year', r.y,
+                                       'period', r.period, 'quote', left(r.quote, 300), 'start_date', null, 'reversible', true,
+                                       'reverse', jsonb_build_object('deactivate', v_id),
+                                       'decision', 'COORD-S1 releases 111 §1(b) and 113 §2: a month-only entry is a month-only row, no day'));
+          end if;
+        exception when others then
+          v_res := jsonb_build_object('outcome', 'held', 'reason', left(sqlerrm, 200));
+        end;
+      end if;
+    elsif r.d is null or r.y is null then v_res := jsonb_build_object('outcome', 'held', 'reason', 'no_date');
+    elsif r.kind = 'month' and lower(coalesce(r.quote, '')) !~ ('\m' || lower(to_char(r.d, 'FMMonth')) || '\M|\m' || lower(to_char(r.d, 'Mon')) || '\M') then
+      v_res := jsonb_build_object('outcome', 'held', 'reason', 'rule_b_month_differs');
+    else
+      if r.campus is not null then
+        v_campus := security.intake_named_campus_v1(r.provider_id, r.campus);  -- s2185 T14: the campus is found as D74 finds it
+      end if;
+      select x.id into v_id from catalogue.course_intakes x
+       where x.course_id = r.course_id and x.status = 'active' and x.start_date = r.d and (v_campus is null or x.campus_id is null or x.campus_id = v_campus) limit 1;
+      if v_id is not null then v_res := jsonb_build_object('outcome', 'unchanged', 'intake_id', v_id);
+      else
+        begin
+          insert into catalogue.course_intakes (course_id, intake_year, intake_label, start_date, campus_id, status, source_id, evidence_id, confidence, source_intake_key)
+          values (r.course_id, r.y, coalesce(r.period, to_char(r.d, 'FMMonth')), r.d, v_campus, 'active', security.coverage_sweep_source(r.provider_id), r.evidence_id, 0.9,
+                  lower(r.course_code) || ':page:' || r.d::text || ':' || coalesce(v_campus::text, 'all'))
+          on conflict (course_id, source_id, source_intake_key) where source_id is not null and source_intake_key is not null do nothing
+          returning id into v_id;
+          if v_id is null then v_res := jsonb_build_object('outcome', 'held', 'reason', 'refused_by_lock_fence_or_existing');
+          else v_res := jsonb_build_object('outcome', 'admitted', 'intake_id', v_id,
+    'first_cycle_after',jsonb_build_object('course_id',r.course_id,'intake_year',r.y,
+      'intake_label',coalesce(r.period,to_char(r.d,'FMMonth')),'start_date',r.d,'campus_id',v_campus,
+      'status','active','source_id',security.coverage_sweep_source(r.provider_id),'evidence_id',r.evidence_id)); v_courses := v_courses || r.course_id; end if;
+        exception when others then
+          v_res := jsonb_build_object('outcome', 'held', 'reason', left(sqlerrm, 200));
+        end;
+      end if;
+    end if;
+    v_out := v_out || jsonb_build_array(jsonb_build_object('course_id', r.course_id, 'date', r.d, 'campus', r.campus) || v_res
+                                        || case when v_cs is not null then jsonb_build_object('calendar_date_dropped', v_cs) else '{}'::jsonb end);  -- CF-247 s2127
+    k := v_res->>'outcome' || coalesce(':' || (v_res->>'reason'), '');
+    v_n := jsonb_set(v_n, array[k], to_jsonb(coalesce((v_n->>k)::int, 0) + 1));
+  end loop;
+  v_pub := security.gdam_publish_v1(v_courses, 'courses', 'intakes');
+  return jsonb_build_object('job', p_job, 'rows', v_out, 'counts', v_n, 'publish', v_pub,
+    'readback', (select jsonb_build_object('sampled', coalesce(sum(z.n), 0), 'by_class', coalesce(jsonb_object_agg(z.c, z.n), '{}'::jsonb)) from (
+                   select coalesce(b->>'class', '?') || coalesce(':' || (b->>'reason'), '') c, count(*) n
+                     from (select security.intake_readback_v1((x->>'intake_id')::uuid) b
+                             from jsonb_array_elements(v_out) x where x->>'outcome' = 'admitted' limit v_sample) s group by 1) z));
+end $function$;
+
 insert into pipeline.component_register (kind, name, layer, area, purpose, status, replaces, introduced_in, note) values
+  ('function', 'security.page_audience_not_offered_v1', 'L2 check', 'Audience',
+   'Words of a stored copy''s page text matching the university''s all.audience_patterns not_offered entries; the fee and start writers hold such readings (s2224 stage 4)',
+   'active', '{}'::text[], 's2224', 'Identity-EveryCountry, COORD-S1 release 346 §1'),
   ('function', 'security.course_identity_v2', 'L2 check', 'Identity',
    'Course identity steps 1 to 3 on a stored copy in every country: register code of the provider country''s scheme, own code, exact name (s2224)',
    'active', array['security.stored_copy_identity_v1'], 's2224', 'Identity-EveryCountry, COORD-S1 release 341'),
@@ -1192,4 +1477,14 @@ begin
                        'course_page_bind_copy_v1', 'course_page_rebind_v1', 'reader_job_admit_fees_v1')
      and p.prosrc ~* $$'cricos'|'au'|'cricos_codes'|'cricos_code'|cricos_code_ok_v1$$;
   if v_left is not null then raise exception 's2224 read-back: CRICOS or country literal left in %', v_left; end if;
+  -- stage 4: no fixed provider type list in the three page proofs; the setting holds today's two values; both writers hold the audience
+  select string_agg(p.oid::regprocedure::text, ', ') into v_left from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'security' and p.proname in ('d74_course_pages_v1', 'd74_candidate_pages_v1', 'd74_candidate_rows_pages_v1', 'd74_container_rows_pages_v1')
+     and (p.prosrc ~ $$'university'|'university_college'$$ or p.prosrc !~ 'd74\.proof_provider_types');
+  if v_left is not null then raise exception 's2224 read-back: provider type list not read from the setting in %', v_left; end if;
+  if (select s.value from pipeline.platform_toolset_settings s where s.toolset_key = 'pipeline' and s.key = 'd74.proof_provider_types')
+     is distinct from '["university", "university_college"]'::jsonb then raise exception 's2224 read-back: d74.proof_provider_types is not today''s two values'; end if;
+  select string_agg(p.oid::regprocedure::text, ', ') into v_left from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'security' and p.proname in ('reader_job_admit_fees_v1', 'reader_job_admit_intakes_v1') and p.prosrc !~ 'page_audience_not_offered_v1';
+  if v_left is not null then raise exception 's2224 read-back: audience hold missing in %', v_left; end if;
 end $rb$;

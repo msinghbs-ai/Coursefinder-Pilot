@@ -1,4 +1,4 @@
-// Guards: CF-247 s2224 Identity-EveryCountry (COORD-S1 releases 337, 341 §1; architecture "Course identity in every country", Platform Admin 28 Dec 2026 06:09): one identity function for every country, steps 1 to 3 read from configuration (no country, register scheme or university in the function), every caller of stored_copy_identity_v1 moved to it, v1 marked retiring and not dropped. Stage 2 (release 343 §5): no CRICOS scheme or country literal, CRICOS output key or CRICOS-form test left in the seven named functions; the register is read from configuration. Stage 3 (releases 337 §2, 344 §2): the fee writer takes identity from course_identity_v2 (a bound page proved by its exact unique name gives a fee; a contradiction refuses first); step 1 returns one course only when every printed code is its registration.
+// Guards: CF-247 s2224 Identity-EveryCountry (COORD-S1 releases 337, 341 §1; architecture "Course identity in every country", Platform Admin 28 Dec 2026 06:09): one identity function for every country, steps 1 to 3 read from configuration (no country, register scheme or university in the function), every caller of stored_copy_identity_v1 moved to it, v1 marked retiring and not dropped. Stage 2 (release 343 §5): no CRICOS scheme or country literal, CRICOS output key or CRICOS-form test left in the seven named functions; the register is read from configuration. Stage 3 (releases 337 §2, 344 §2): the fee writer takes identity from course_identity_v2 (a bound page proved by its exact unique name gives a fee; a contradiction refuses first); step 1 returns one course only when every printed code is its registration. Stage 4 (release 346 §1, §2): the fee and start writers hold a reading whose bound page matches the university's all.audience_patterns entries labelled not_offered (configuration, no phrase in code); the D74 page proofs' provider types are the setting d74.proof_provider_types (today's two values).
 // Source contract on the migration (no database). The rolled-back database proof (v1 against v2 on bound pages, every difference traced) is supabase/tests/s2224_identity_every_country.sql.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
@@ -12,6 +12,7 @@ const dbt = fs.readFileSync('supabase/tests/s2224_identity_every_country.sql', '
 const dbt2 = fs.readFileSync('supabase/tests/s2224_identity_every_country_stage2.sql', 'utf8')
 const dbt3 = fs.readFileSync('supabase/tests/s2224_identity_every_country_d74_gate.sql', 'utf8')
 const dbt4 = fs.readFileSync('supabase/tests/s2224_identity_every_country_stage3.sql', 'utf8')
+const dbt5 = fs.readFileSync('supabase/tests/s2224_identity_every_country_stage4.sql', 'utf8')
 const callers = ['case_evidence_in_scope_v1', 'course_page_bind_copy_v1', 'course_page_rebind_v1', 'd74_candidate_pages_v1', 'd74_candidate_rows_pages_v1',
   'd74_container_rows_pages_v1', 'd74_deadline_companion_bound_v1', 'd74_fee_companion_bound_v1', 'd74_intake_proofs_v1', 'd74_intake_title_identity_v1', 'intake_fill_gate_v2']
 
@@ -23,8 +24,10 @@ test('housekeeping header, pre-flight on every definition read, read-back; nothi
   expect(body).toMatch(/do \$rb\$[\s\S]*still calling stored_copy_identity_v1[\s\S]*end \$rb\$/)
   expect(body).not.toMatch(/\bdelete\s+from\b|\bdrop\s+(function|table|view|trigger|column|constraint|index)\b|\btruncate\b|create\s+temp|create\s+table/i)
   expect(body).not.toMatch(/website_v2_|website_edge_|website_api_v2_|zoho_edge_|svc_website_settings_v1|\bapi\./)
-  expect(body).not.toMatch(/cron\.schedule|platform_toolset_settings/)
-  expect(body.match(/create or replace function/gi)).toHaveLength(19)
+  expect(body).not.toMatch(/cron\.schedule/)
+  // stage 4: the one setting, registered with today's values (G2)
+  expect(body.match(/insert into pipeline\.platform_toolset_settings/g)).toHaveLength(1)
+  expect(body.match(/create or replace function/gi)).toHaveLength(22)
 })
 
 test('RULE 0 §5 and §7: the identity function names no country, register scheme, university, code or word', () => {
@@ -135,4 +138,39 @@ test('stage 3 (releases 337 §2, 344 §2): the fee writer takes identity from co
   expect(dbt4).toContain("raise exception 's2224 stage 3 test FAILED")
   expect(dbt4).toContain("raise exception 'CF-DBTEST-PASSED s2224 stage 3")
   expect(dbt4).not.toMatch(/create\s+temp|create\s+table|\bcommit\b/i)
+})
+
+test('stage 4 (release 346 §1): the fee and start writers hold a reading whose bound page the not_offered entries match; no phrase in code', () => {
+  const helper = cut(sql, 'create or replace function security.page_audience_not_offered_v1(').replace(/^\s*--.*$/gm, '')
+  expect(helper).toContain("security.reader_rule_v1(p_provider, 'all', 'audience_patterns', '[]'::jsonb)")
+  expect(helper).toContain("lower(btrim(split_part(x, '=', 1))) = 'not_offered'")
+  expect(helper).toContain("r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 = e.content_hash")
+  expect(helper).not.toMatch(/international[^_]|available|visa|online|https?:|cricos/i)
+  expect(body).not.toMatch(/insert into pipeline\.reader_rule_keys[^;]*'audience_patterns'/)
+  expect(body).toMatch(/do \$pre\$[\s\S]*security\.reader_job_admit_intakes_v1\(uuid,jsonb\)[\s\S]*9dda1210caa1402c28c74c3aa022e940[\s\S]*end \$pre\$/)
+  const fee = cut(sql, 'CREATE OR REPLACE FUNCTION security.reader_job_admit_fees_v1(').replace(/^\s*--.*$/gm, '')
+  expect(fee).toContain('security.page_audience_not_offered_v1(b.provider_id, b.bound_evidence_id) no_offer')
+  expect(fee).toContain("filter (where k.no_offer is null and not k.off_level")
+  expect(fee).toContain("when k.no_offer is not null then 'NOT_OFFERED_TO_INTERNATIONAL'")
+  const st = cut(sql, 'CREATE OR REPLACE FUNCTION security.reader_job_admit_intakes_v1(').replace(/^\s*--.*$/gm, '')
+  expect(st).toContain('security.page_audience_not_offered_v1(c.provider_id, g.bound_evidence_id) no_offer')
+  expect(st).toMatch(/elsif r\.no_offer is not null then v_res := jsonb_build_object\('outcome', 'held', 'reason', 'not_offered_to_international'/)
+  expect(body).toMatch(/do \$rb\$[\s\S]*audience hold missing in[\s\S]*end \$rb\$/)
+})
+
+test('stage 4 (release 346 §2): the four D74 page proofs read their provider types from the setting, registered with today\'s two values', () => {
+  expect(body).toMatch(/insert into pipeline\.platform_toolset_settings[\s\S]*'pipeline', 'd74\.proof_provider_types'[\s\S]*'list', '\["university", "university_college"\]'::jsonb[\s\S]*on conflict \(toolset_key, key\) do nothing/)
+  expect(body).toMatch(/do \$pre\$[\s\S]*security\.d74_course_pages_v1\(uuid,uuid\)[\s\S]*8bd5b78a577b5da2aa3cea0e811bbd1e[\s\S]*end \$pre\$/)
+  for (const f of ['d74_course_pages_v1', 'd74_candidate_pages_v1', 'd74_candidate_rows_pages_v1', 'd74_container_rows_pages_v1']) {
+    const def = cut(sql, `CREATE OR REPLACE FUNCTION security.${f}(`).replace(/--.*$/gm, '')
+    expect(def).toContain("provider_type.code = any (security.pipeline_list_v1('d74.proof_provider_types', '[]'::jsonb))")
+    expect(def).not.toMatch(/'university'|'university_college'/)
+  }
+  expect(body).toMatch(/do \$rb\$[\s\S]*provider type list not read from the setting[\s\S]*end \$rb\$/)
+  expect(dbt5).toMatch(/^-- Guards: CF-247 s2224 Identity-EveryCountry stage 4/)
+  expect(dbt5).toContain('security.reader_job_admit_fees_v1(j.job_id, ')
+  expect(dbt5).toContain('security.reader_job_admit_intakes_v1(j.job_id, ')
+  expect(dbt5).toContain("raise exception 's2224 stage 4 test FAILED")
+  expect(dbt5).toContain("raise exception 'CF-DBTEST-PASSED s2224 stage 4")
+  expect(dbt5).not.toMatch(/create\s+temp|create\s+table|\bcommit\b/i)
 })
