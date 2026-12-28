@@ -57,9 +57,9 @@ begin
       select r.course_id, r.evidence_id, k.provider_id from catalogue.course_intakes r
         join catalogue.courses k on k.id = r.course_id join catalogue.providers p on p.id = k.provider_id join ref.countries kc on kc.id = p.country_id and kc.iso_alpha2 = 'AU'
        where f = 'starts' and r.status = 'active' and r.evidence_id is not null),
-    pairs as (select x.course_id, x.evidence_id, x.provider_id, count(*) n from rowsx x
-                join pipeline.evidence_artifacts e on e.id = x.evidence_id
-               where exists (select 1 from catalogue.course_links l where l.course_id = x.course_id and l.status = 'active' and l.link_type in ('official_course', 'official')
+    pairs as (select rx.course_id, rx.evidence_id, rx.provider_id, count(*) n from rowsx rx
+                join pipeline.evidence_artifacts e on e.id = rx.evidence_id
+               where exists (select 1 from catalogue.course_links l where l.course_id = rx.course_id and l.status = 'active' and l.link_type in ('official_course', 'official')
                                and lower(rtrim(l.url, '/')) = lower(rtrim(e.source_url, '/')))
                group by 1, 2, 3),
     pop as (select count(*) np, coalesce(sum(n), 0) nr from pairs),
