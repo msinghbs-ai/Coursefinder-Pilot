@@ -78,7 +78,7 @@ begin
     raise exception 's2227 (C): on the 30 manifest copies %', r3; end if;
   -- the submit lock is never taken here when (A) already sent X's first copies; X is counted against the old test before any later send
   r4 := security.page_text_ensure_v1(r.provider_id, v_x, 's2227 rolled-back test', 30);
-  if (r4->>'in_flight')::int is distinct from n_old_x + case when (r1->>'submitted')::int > 0 then (r1->>'submitted')::int else 0 end then
+  if (r4->>'in_flight')::int is distinct from n_old_x + greatest(coalesce((r1->>'submitted')::int, 0), 0) then
     raise exception 's2227 (C): on X % (old test: % in flight; (A) sent %)', r4, n_old_x, r1->>'submitted'; end if;
 
   -- (D)
