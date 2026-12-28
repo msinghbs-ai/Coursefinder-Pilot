@@ -35,11 +35,12 @@ select fx.t06('p1', 'j1', 'c1'), fx.typed_on('p1');
 -- the event date is also the approved calendar's start of a term: coinciding proves nothing
 insert into pipeline.calendar_qualify_decisions (proposal_id, provider_id, fact_source_id, rule, verdict, reason, actor, settings_fp, edition_year, quotes)
 values (fx.id('cal'), fx.id('p1'), fx.id('src'), 'fixture', 'approved', 'fixture', 'fixture', 'fx', fx.yr(), jsonb_build_array(jsonb_build_object('period', 'Term One', 'date', fx.d(1, 28), 'quote', 'Term One ' || fx.say(fx.d(1, 28)))));
-select fx.is('T06.1 Admit now, check live: two dates are admitted', fx.admit('j1'), '{"admitted": 2}');
+-- s2224 stage 5: a start the typed check does not admit is listed by name (typed_held) instead of being dropped silently; the genuine starts are as before
+select fx.is('T06.1 Admit now, check live: two dates are admitted and the two the typed check holds are named', fx.admit('j1'), '{"admitted": 2, "held:typed_held": 2}');
 select fx.is('T06.1 the genuine starts, the extra term included', fx.starts('c1'), fx.genuine());
 select fx.is('T06.2 the application and event dates are held as no start, also where the calendar has a term that day',
   (select string_agg(h->>'value' || ' ' || (h->'reasons' ? 'date_role_not_commencement'), ', ' order by h->>'value') from pipeline.typed_field_outcomes o, jsonb_array_elements(o.held) h), fx.d(1, 21) || ' true, ' || fx.d(1, 28) || ' true');
-select fx.is('T06.3 a second run changes nothing', fx.admit('j1'), '{"unchanged": 2}');
+select fx.is('T06.3 a second run changes nothing (the two held starts are named again)', fx.admit('j1'), '{"unchanged": 2, "held:typed_held": 2}');
 
 -- known, COORD-S1's configuration (release 184 §2): the check is a switch for each university, and without it all four dates are written
 select fx.t06('p2', 'j2', 'c2');
