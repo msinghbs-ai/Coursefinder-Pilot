@@ -1,4 +1,4 @@
-// Guards: CF-247 s2230 EntryGate-ProvenRowsGoLive (COORD-S1 releases 354 §2 and 380 §3; Platform Admin 26 Dec 2026 decision 9): a printed row the reader dropped, and a country left with no row, stay on the entry-matrix gate's result as named gaps and are recorded with the machine's decision, but no longer hold the rows that pass; every full stop (read not finished, not the current copy, the reader's completeness verdict, rows changed, a course not linked, one identity twice) and every row rule stay as they were.
+// Guards: CF-247 s2230 EntryGate-ProvenRowsGoLive (COORD-S1 releases 354 §2, 380 §3 and 385 §4 (the screens name the gaps); Platform Admin 26 Dec 2026 decision 9): a printed row the reader dropped, and a country left with no row, stay on the entry-matrix gate's result as named gaps and are recorded with the machine's decision, but no longer hold the rows that pass; every full stop (read not finished, not the current copy, the reader's completeness verdict, rows changed, a course not linked, one identity twice) and every row rule stay as they were.
 // Source contract on the migration (no database). The rolled-back database proof is supabase/tests/s2230_entry_gate_proven_rows.sql.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
@@ -48,4 +48,15 @@ test('the rolled-back test checks A to E on waiting reads taken by query and end
   for (const s of ['(A)', '(B)', '(C)', '(D)', '(E)']) expect(dbt).toContain(`s2230 ${s}`)
   expect(dbt).toContain("raise exception 'CF-DBTEST-PASSED s2230 entry gate: A to E;")
   expect(dbt).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/)
+})
+
+test('the screens never show a bare pass when printed rows were left out (release 385 §4): the Layer 4 card and the rule checks name the gaps', () => {
+  const inbox = fs.readFileSync('src/Layer4Inbox.jsx', 'utf8')
+  const checks = fs.readFileSync('src/AerRuleChecks.jsx', 'utf8')
+  expect(inbox).toContain(':(gate.gaps||[]).length?<div className="l4i-why" role="note" data-l4-aer-gate="complete-with-gaps"><strong>Passed, with {fmtNumber((gate.dropped_lost||[]).length)} printed row')
+  expect(inbox).toContain('<ul>{gate.gaps.map((w,n)=><li key={n}>')
+  expect(inbox).toContain('These are named gaps: they are recorded with the decision and stay unwritten.')
+  expect(checks).toContain("state:gate?(gate.complete===true?((gate.gaps||[]).length?'gaps':'pass'):'fail'):'none'")
+  expect(checks).toContain("gaps:'Passes, with named gaps'")
+  expect(fs.readFileSync('src/guide/platformGuide.js', 'utf8')).toContain('the card says "Passed, with N printed rows not taken" and lists each one as a named gap')
 })
