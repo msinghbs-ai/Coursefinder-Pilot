@@ -13,7 +13,7 @@ set local statement_timeout = '115s';  -- fixed: below the Management API's answ
 
 do $t1$
 declare
-  r record; j record; v_out jsonb; v_res jsonb := '[]'::jsonb; bad jsonb := '[]'::jsonb; x jsonb; v_row jsonb; v_held jsonb;
+  idr record; j record; v_out jsonb; v_res jsonb := '[]'::jsonb; bad jsonb := '[]'::jsonb; x jsonb; v_row jsonb; v_held jsonb;
 begin
   for j in
     with cs(code, expect) as (values ('009982F','pass'),('023939C','pass'),('029878G','pass'),('074185G','pass'),('019182M','pass'),('084691F','pass'),
@@ -31,9 +31,9 @@ begin
   loop
     -- the checks before the writer, per case
     for x in select * from jsonb_array_elements(j.cases) loop
-      select i.course_id, i.step into r from security.course_identity_v2((x->>'provider_id')::uuid, (x->>'evidence_id')::uuid) i limit 1;
+      select i.course_id, i.step into idr from security.course_identity_v2((x->>'provider_id')::uuid, (x->>'evidence_id')::uuid) i limit 1;
       v_res := v_res || (x - 'provider_id' - 'evidence_id' || jsonb_build_object('job', left(j.job_id::text, 8),
-        'identity_step', r.step, 'identity_is_course', r.course_id is not distinct from (x->>'course_id')::uuid, 'identity_other', r.course_id is not null and r.course_id <> (x->>'course_id')::uuid,
+        'identity_step', idr.step, 'identity_is_course', idr.course_id is not distinct from (x->>'course_id')::uuid, 'identity_other', idr.course_id is not null and idr.course_id <> (x->>'course_id')::uuid,
         'mapping_active', security.d74_job_mapping_active_v1((x->>'provider_id')::uuid, j.job_id, 'fees')));
     end loop;
     v_out := security.reader_job_admit_fees_v1(j.job_id, jsonb_build_object('scope_courses', (select jsonb_agg(c->>'course_id') from jsonb_array_elements(j.cases) c)));
