@@ -86,6 +86,14 @@
 --   c8d5d8a9bfb18ca3234f255222d51221, security.admit_field_candidates_v1(integer,integer) 86aa98e482adb9946763da1a2f398da4,
 --   security.admit_intake_candidates_v1(integer,integer) 61b2d186fa6ad8579a03f4f9e867fe4b, security.admit_ready_tick_v1() 90a858e183d570f2a8c0825591dd4663,
 --   security.d74_course_monitor_recheck_v1() 795b1b65799957a5d76df83fc8243fbc  (stage 5; only their provider type list changes)
+--   T20.3 (release 385 §2; one key rule, the printed code under its own scheme's key): security.d74_inactive_course_reason_v1(uuid,uuid,text)
+--   cc7159ab5649301c685e7c6e4e9da17c, security.d74_fee_proofs_v2(uuid,uuid,integer) ea3b209506564346e2d5aa5664d97a4e,
+--   security.d74_deadline_proofs_v1(uuid,uuid,integer) 1c496833d9c723f2a7b8ff2d9968486e, security.d74_english_proofs_v2(uuid,uuid,integer)
+--   093f373790438c3c80bd27cb72599717, security.d74_english_test_proofs_v1(uuid,uuid,integer) cd54b272ae50e5f868afb4261fc627fa,
+--   security.d74_extra_candidates_v1(integer,integer) f3af70a43a8412e3897e71d79e0b70bb, security.admit_cricos_courses_v1(uuid,text)
+--   f9c39691850235eec610b17ca0b6e839, security.intake_read_names_course_v1(uuid,text,jsonb,text) c73775094ea618cd0cfb67966c69368b,
+--   and admit_ready_tick_v1 as stage 5 writes it; d74_course_pages_v1 (its printed-code join) and
+--   d74_intake_proofs_v1 (its reason argument) in their definitions above. Australia's scheme is cricos, so its reads are unchanged.
 -- No catalogue value: no country, register, university, code, word or title is written here. The rule key is registered with no value.
 -- G3 untouched (no consumer object). Nothing dropped or deleted. No row of catalogue data written. No job, schedule or table; one setting
 -- (stage 4, d74.proof_provider_types, today's values); two rule keys registered with no value (register_code_absent_patterns, stage 5
@@ -97,6 +105,7 @@
 --   stage 4: the fixed provider type list of the four D74 page proofs (now a setting); the fee and start writers gain the audience hold (in place);
 --   stage 5: the identity gates of the fee and start writers (in place: the identity outcome first, the fee writer's single printed code comparison
 --   removed); the fixed provider type list of six more D74 functions (now the same setting)
+--   T20.3: the fixed CRICOS output key and scheme in D74's printed-code join, reason and candidate reads and in the ready tick's course match
 -- Retires: security.stored_copy_identity_v1(uuid,uuid) (marked retiring; drop by paste file after the retention window)
 -- Guards: tests/uat/cf-247-s2224-identity-every-country-contract.spec.mjs; rolled-back database test supabase/tests/s2224_identity_every_country.sql
 set local lock_timeout = '10s';  -- fixed: lock wait for the function definitions
@@ -123,6 +132,10 @@ begin
   if md5(pg_get_functiondef('security.reader_job_admit_intakes_v1(uuid,jsonb)'::regprocedure)) <> '9dda1210caa1402c28c74c3aa022e940' then raise exception 's2224 pre-flight: security.reader_job_admit_intakes_v1 differs from the definition read'; end if;
   if md5(pg_get_functiondef('security.d74_course_pages_v1(uuid,uuid)'::regprocedure)) <> '8bd5b78a577b5da2aa3cea0e811bbd1e' then raise exception 's2224 pre-flight: security.d74_course_pages_v1 differs from the definition read'; end if;
   if not exists (select 1 from pipeline.reader_rule_keys where field = 'all' and rule_key = 'audience_patterns') then raise exception 's2224 pre-flight: rule key all.audience_patterns missing'; end if;
+  -- T20.3 (release 385 §2): the two written in full below
+  if md5(pg_get_functiondef('security.d74_inactive_course_reason_v1(uuid,uuid,text)'::regprocedure)) <> 'cc7159ab5649301c685e7c6e4e9da17c' then raise exception 's2224 pre-flight: security.d74_inactive_course_reason_v1 differs from the definition read'; end if;
+  if md5(pg_get_functiondef('security.d74_fee_proofs_v2(uuid,uuid,integer)'::regprocedure)) <> 'ea3b209506564346e2d5aa5664d97a4e' then raise exception 's2224 pre-flight: security.d74_fee_proofs_v2 differs from the definition read'; end if;
+  if md5(pg_get_functiondef('security.intake_read_names_course_v1(uuid,text,jsonb,text)'::regprocedure)) <> 'c73775094ea618cd0cfb67966c69368b' then raise exception 's2224 pre-flight: security.intake_read_names_course_v1 differs from the definition read'; end if;
   -- stage 5 (release 348 §1): the six D74 functions whose provider type list moves to the setting
   if md5(pg_get_functiondef('security.d74_field_candidates_v1(integer,integer)'::regprocedure)) <> 'df70f574dd705c5ba97750f5e19d50e4' then raise exception 's2224 pre-flight: security.d74_field_candidates_v1 differs from the definition read'; end if;
   if md5(pg_get_functiondef('security.d74_intake_candidates_v1(integer,integer)'::regprocedure)) <> 'c8d5d8a9bfb18ca3234f255222d51221' then raise exception 's2224 pre-flight: security.d74_intake_candidates_v1 differs from the definition read'; end if;
@@ -832,7 +845,7 @@ AS $function$
       with printed_code as materialized (
         select distinct c.id course_id from catalogue.course_registrations cr
         join catalogue.courses c on c.id=cr.course_id and c.provider_id=p_provider and c.lifecycle_status='active'
-        where lower(cr.scheme)=any(scope.registers) and upper(btrim(cr.registration_code))=upper(result.output->>'cricos')
+        where lower(cr.scheme)=any(scope.registers) and upper(btrim(cr.registration_code))=upper(result.output->>lower(cr.scheme))  -- s2224 T20.3 (release 385 §2): the printed code under its own scheme's key
       ), candidates as (
         select course_id from printed_code union all
         select l.course_id from security.d74_official_link_recheck_identity_v1(p_provider,p_job,e.id,e.content_hash,e.source_url,
@@ -1185,7 +1198,7 @@ AS $function$
       when r.storage_path is null or r.content_hash is null or r.evidence_sha256 is distinct from r.content_hash
         then 'RETAINED_HASH_MISMATCH'
       when security.d74_domestic_course_url_v2(p_provider,r.source_url) then 'DOMESTIC_VIEW_SELECTED'
-      when r.bound is distinct from true then coalesce(case when r.course_id is null then security.d74_inactive_course_reason_v1(p_provider, r.evidence_id, r.output->>'cricos') end, 'OFFICIAL_COURSE_BINDING_MISSING')  -- s2180 GATE-03: a course that is not active is named
+      when r.bound is distinct from true then coalesce(case when r.course_id is null then security.d74_inactive_course_reason_v1(p_provider, r.evidence_id, security.read_register_code_v1(p_provider, r.output)) end, 'OFFICIAL_COURSE_BINDING_MISSING')  -- s2180 GATE-03: a course that is not active is named
       when r.output->'international_view' is distinct from 'true'::jsonb then 'INTERNATIONAL_VIEW_UNPROVED'
       when r.read_date is null or extract(year from r.read_date)<>p_year or r.fact->>'year' is distinct from p_year::text
         then 'TARGET_YEAR_UNPROVED'
@@ -1444,7 +1457,10 @@ begin
            -- CF-247 s2224 stage 5 (release 347 §2): the identity outcome acts first. Only "matched" for this very course goes on: a contradiction or an
            -- ambiguity is held and no proof is refused, each with its named reason; an empty identity is never matched and no single printed code is
            -- read in its place. A name or own-code match (step 2 or 3) counts only on the course's bound page itself (stage 3, release 337 §2).
-           case when idn.id_outcome is null then 'IDENTITY_REFUSED:no_identity_outcome'
+           -- T20.4 (release 385 §2): a university whose country has no active admission row goes on to the writer, which holds it
+           -- COUNTRY_NOT_CONFIGURED and writes nothing, the same reason and order as D74 (country first); identity is not read for it here
+           case when (select security.provider_country_currency_v1(c.provider_id)) is null then null
+                when idn.id_outcome is null then 'IDENTITY_REFUSED:no_identity_outcome'
                 when idn.id_outcome = 'hold' then 'IDENTITY_HELD:' || coalesce(idn.id_reason, '')
                 when idn.id_outcome is distinct from 'matched' then 'IDENTITY_REFUSED:' || coalesce(idn.id_reason, '')
                 when idn.id_course is distinct from g.course_id then 'IDENTITY_HELD:identity_names_another_course'
@@ -1746,6 +1762,196 @@ begin
   end loop;
 end $six$;
 
+-- CF-247 s2224 T20.3 (COORD-S1 release 385 §2): the three T20.3 functions that the acceptance cases load are written in full here, so the
+-- cases test this text; each is the live definition read in the pre-flight with only the named expressions changed. The reason a course is not
+-- active is named from the printed code under its own scheme's key, among the provider country's register schemes (Australia: cricos, as before);
+-- the start writer's own-code test (intake_read_names_course_v1) reads the code and code list the same way.
+CREATE OR REPLACE FUNCTION security.d74_inactive_course_reason_v1(p_provider uuid, p_evidence uuid, p_printed text DEFAULT NULL::text)
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare v text;
+begin
+  if nullif(btrim(p_printed), '') is not null then
+    select 'COURSE_' || upper(min(c.lifecycle_status)) into v
+      from catalogue.course_registrations cr
+      join catalogue.courses c on c.id = cr.course_id and c.provider_id = p_provider
+     where lower(cr.scheme) = any (security.course_register_schemes_v1(p_provider)) and upper(btrim(cr.registration_code)) = upper(btrim(p_printed))
+    having count(distinct c.id) = 1 and bool_and(c.lifecycle_status in ('suspended', 'inactive', 'archived'));
+  elsif p_evidence is not null then
+    select 'COURSE_' || upper(min(c.lifecycle_status)) into v
+      from catalogue.course_registrations cr
+      join catalogue.courses c on c.id = cr.course_id and c.provider_id = p_provider
+     where lower(cr.scheme) = any (security.course_register_schemes_v1(p_provider))
+       and upper(btrim(cr.registration_code)) in (select upper(btrim(security.read_register_code_v1(p_provider, r.output))) from pipeline.reader_job_results r  -- by its key (evidence_id first)
+                                                   where r.evidence_id = p_evidence and r.status = 'ok' and nullif(btrim(security.read_register_code_v1(p_provider, r.output)), '') is not null)
+    having count(distinct c.id) = 1 and bool_and(c.lifecycle_status in ('suspended', 'inactive', 'archived'));
+  end if;
+  return v;
+end $function$;
+
+CREATE OR REPLACE FUNCTION security.d74_fee_proofs_v2(p_provider uuid, p_job uuid, p_year integer)
+ RETURNS TABLE(evidence_id uuid, row_number bigint, course_id uuid, amount numeric, quote text, sha256 text, reason text, period text)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  -- s1801 (Platform Admin 8 Dec 2026 06:36): every vocabulary is a reader rule (security.reader_rule_v1: R1 periods, R2 basis wording, R3 AUD markers,
+  -- R4 foreign codes, R5 year sources, R6 domestic addresses, R10 on_filled); the proof checks themselves stay fixed.
+  -- PR-A A5: also returns the period the reader gave; a period outside the annual family is proved by fees.period_patterns and banded by its own
+  -- settings; a fee is compared only with live fees of its own period family (never converted). PR-A A4: the year proof has the reader job.
+  with cfg as materialized (
+    select array(select jsonb_array_elements_text(security.reader_rule_v1(p_provider, 'fees', 'allowed_periods', null))) periods,
+      security.reader_rule_regex_v1(security.reader_rule_v1(p_provider, 'fees', 'basis_patterns', null), 'words') basis_rx,
+      security.reader_rule_regex_v1(security.reader_rule_v1(p_provider, 'fees', 'aud_markers', null), 'alternation') aud_rx,
+      security.reader_rule_regex_v1(security.reader_rule_v1(p_provider, 'fees', 'foreign_currency_codes', null), 'literal_words') foreign_rx,
+      security.reader_rule_v1(p_provider, 'fees', 'year_sources', null) year_sources,
+      security.reader_rule_v1(p_provider, 'fees', 'on_filled', null) #>> '{}' on_filled
+  ), fees as (
+    select p.*,p.output->'fee' fee,p.output#>>'{fee,quote}' quote,
+      case when p.output#>>'{fee,amount}' ~ '^[0-9]{1,9}([.][0-9]{1,2})?$' then (p.output#>>'{fee,amount}')::numeric end amount,
+      coalesce(p.output#>>'{fee,period}',p.output->>'fee_period','') fee_period_read,
+      p.output#>>'{fee,period_quote}' fee_period_quote,
+      -- CF-247 s2006: the course's own fee page, configured as a companion (s1997), proving the same one course
+      (p.bound is distinct from true and security.d74_fee_companion_bound_v1(p_provider, p.evidence_id, p.source_url, p.course_id)) companion
+    from security.d74_course_pages_v1(p_provider,p_job) p
+    where jsonb_typeof(p.output->'fee')='object'
+  )
+  select f.evidence_id,1::bigint,f.course_id,f.amount,f.quote,f.content_hash,
+    case
+      when (select security.provider_country_currency_v1(p_provider)) is null then 'COUNTRY_NOT_CONFIGURED'  -- s2185 T20: the country's active row of pipeline.coverage_admission_countries
+      when f.storage_path is null or f.content_hash is null or f.evidence_sha256 is distinct from f.content_hash
+        then 'RETAINED_HASH_MISMATCH'
+      when security.d74_domestic_course_url_v2(p_provider,f.source_url) then 'DOMESTIC_VIEW_SELECTED'
+      when f.bound is distinct from true and not f.companion then coalesce(case when f.course_id is null then security.d74_inactive_course_reason_v1(p_provider, f.evidence_id, security.read_register_code_v1(p_provider, f.output)) end, 'OFFICIAL_COURSE_BINDING_MISSING')  -- s2180 GATE-03: a course that is not active is named
+      when f.output->'international_view' is distinct from 'true'::jsonb then 'INTERNATIONAL_VIEW_UNPROVED'
+      -- v7.2 writers (Platform Admin 11 Dec 2026 11:20, "Keep 2026 labelled"): the university's own international page, bound to the course, prints
+      -- only an earlier year's fee (the quote prints that year and is on the page): the reporting year is not published; the earlier value stays
+      when f.fee->>'year' ~ '^[0-9]{4}$' and (f.fee->>'year')::integer < p_year
+        and coalesce(security.gdam_printed_v1(f.quote, f.fee->>'year'), false)
+        and f.printed is not null and coalesce(security.gdam_printed_v1(f.printed, f.quote), false) then 'FEE_YEAR_NOT_PUBLISHED'
+      when f.fee->>'year' is distinct from p_year::text
+        or security.d74_quote_other_year_only_v1(f.quote,p_year)  -- s1959 F: a quote printing another year never borrows the target year
+        or (f.fee->>'year_basis' is distinct from 'fee_schedule'  -- CF-247 s2151: a page fee with no printed year takes its year from the fee list below
+            and security.d74_year_source_v2(p_provider,p_job,p_year,cfg.year_sources,f.quote,f.source_url,f.printed) is null) then 'TARGET_YEAR_UNPROVED'
+      -- CF-247 s2151 (release 115b): the year of a page fee printed with no year comes only from the university's registered fee list
+      when f.fee->>'year_basis' = 'fee_schedule' and not coalesce((security.fee_page_schedule_year_v1(p_provider,f.course_id,p_year,f.amount)->>'ok')::boolean,false)
+        then coalesce(security.fee_page_schedule_year_v1(p_provider,f.course_id,p_year,f.amount)->>'reason','TARGET_YEAR_UNPROVED')
+      -- s1823 (COORD-20261208-448): a page that says its fee is not for the target year (reader rule fees.year_disclaimer_patterns) never proves it
+      when exists(select from jsonb_array_elements_text(coalesce(security.reader_rule_v1(p_provider, 'fees', 'year_disclaimer_patterns', null), '[]'::jsonb)) dx
+        where coalesce(f.printed, '') ~* replace(dx, '{year}', p_year::text)) then 'TARGET_YEAR_UNPROVED'
+      when f.printed is null or not coalesce(security.gdam_printed_v1(f.printed,f.quote),false) then 'QUOTE_NOT_ON_PAGE'
+      when f.amount is null or f.amount<=0 or coalesce(f.quote ~* cfg.foreign_rx,false)
+        or not coalesce(replace(f.quote,',','') ~* (cfg.aud_rx||security.fee_amount_forms_rx_v1(f.amount,p_provider)),false)
+        then 'AUD_VALUE_NOT_IN_QUOTE'
+      -- CF-247 s2006: a companion amount is first-year by its own wording (s1997, s2000), or it is held
+      when f.companion and not security.d74_fee_first_year_v1(p_provider, f.quote) then 'FEE_BASIS_UNPROVED'
+      when not (f.fee_period_read = any (cfg.periods)) then 'FEE_BASIS_UNPROVED'
+      -- s1967 Engine-FirstYearFeeBasis step 1: an annual reading whose quote or period quote prints another period's wording is unproved
+      when security.fee_basis_family_v1(f.fee_period_read) is not distinct from 'annual'
+        and security.d74_fee_other_period_v1(p_provider,f.quote,f.fee_period_quote) then 'FEE_BASIS_UNPROVED'
+      -- PR-A A5: the annual family is proved by fees.basis_patterns; any other printed period by its own fees.period_patterns wording
+      -- v7.2 close item 6: or the reader's period quote (fee.period_quote), printed on the same stored page, carries the basis wording
+      when security.fee_basis_family_v1(f.fee_period_read) is not distinct from 'annual' and not coalesce(f.quote ~* cfg.basis_rx,false)
+        and not security.d74_fee_first_year_v1(p_provider, f.quote)  -- CF-247 s2006: first-year wording proves a first-year basis
+        and not coalesce(f.fee_period_quote ~* cfg.basis_rx and security.gdam_printed_v1(f.printed,f.fee_period_quote)
+          and security.d74_period_quote_owned_v1(f.printed,f.quote,f.fee_period_quote,cfg.aud_rx),false) then 'FEE_BASIS_UNPROVED'
+      when security.fee_basis_family_v1(f.fee_period_read) is distinct from 'annual'
+        and not security.d74_fee_period_proved_v1(p_provider,f.fee_period_read,f.quote,
+          case when coalesce(security.gdam_printed_v1(f.printed,f.fee_period_quote),false) and security.d74_period_quote_owned_v1(f.printed,f.quote,f.fee_period_quote,cfg.aud_rx)
+            and not coalesce(f.quote ~* cfg.basis_rx,false) then f.fee_period_quote end) then 'FEE_BASIS_UNPROVED'
+      when coalesce(cfg.on_filled,'hold')='hold' and exists(select from catalogue.course_fees row where row.course_id=f.course_id and row.status='active'
+        and row.fee_year=p_year and row.audience='international') then 'FIELD_ALREADY_FILLED'
+      -- s1805 (COORD-20261208-426 item 6): supersede_if_differs holds the same amount, and supersedes a different one once the level check passes
+      when cfg.on_filled='supersede_if_differs' and exists(select from catalogue.course_fees row where row.course_id=f.course_id and row.status='active'
+        and row.fee_year=p_year and row.audience='international' and (row.fee_type<>'provider_current_tuition' or row.amount=f.amount and trim(row.currency_code)=(select security.provider_country_currency_v1(p_provider)) and (security.fee_basis_family_v1(row.basis) is not distinct from security.fee_basis_family_v1(f.fee_period_read) or security.fee_basis_family_v1(row.basis)='total' and security.fee_basis_family_v1(f.fee_period_read)='annual' and security.course_under_a_year_v1(f.course_id)))) then 'FIELD_ALREADY_FILLED'  -- s2185 T18 (2): the same amount is filled only with the same basis and currency (C44: a course under a year keeps its whole-course fee)
+      when band.reason<>'OK' then band.reason
+      -- s1829 (COORD-20261208-460, P0); PR-A A5: a live tuition row of another period family (a course total, a semester fee) is a conflict for a
+      -- person, never a supersede
+      when cfg.on_filled='supersede_if_differs' and exists(select from catalogue.course_fees row where row.course_id=f.course_id and row.status='active'
+        and row.fee_year=p_year and row.audience='international' and row.fee_type='provider_current_tuition'
+        and (security.fee_basis_family_v1(row.basis) is distinct from security.fee_basis_family_v1(f.fee_period_read) or trim(row.currency_code)<>(select security.provider_country_currency_v1(p_provider)))) then 'FEE_BASIS_CONFLICT'
+      when cfg.on_filled='supersede_if_differs' and exists(select from catalogue.course_fees row where row.course_id=f.course_id and row.status='active'
+        and row.fee_year=p_year and row.audience='international') then 'ROW_SUPERSEDES'
+      else 'ROW_VERIFIED'
+    end,
+    -- CF-247 s2006: a stated first-year fee is first_year, never annual
+    case when security.fee_basis_family_v1(f.fee_period_read) is not distinct from 'annual' and security.d74_fee_first_year_v1(p_provider, f.quote)
+         then 'first_year' else f.fee_period_read end
+  from fees f cross join cfg cross join lateral(select security.d74_fee_level_reason_v2(f.course_id,f.amount,f.fee_period_read) reason) band
+  order by f.evidence_id
+$function$;
+
+CREATE OR REPLACE FUNCTION security.intake_read_names_course_v1(p_course uuid, p_code text, p_output jsonb, p_url text)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare v_provider uuid; v_code text; v_list jsonb;
+begin
+  if p_course is null or nullif(btrim(coalesce(p_code, '')), '') is null or p_output is null then return false; end if;
+  -- CF-247 s2224 T20.3 (release 385 §2): the printed code and code list are read under the key of the course's own register scheme
+  -- (security.read_register_code_v1 and read_register_code_list_v1; Australia: cricos and cricos_codes, the same keys as before)
+  select c.provider_id into v_provider from catalogue.courses c where c.id = p_course;
+  v_code := security.read_register_code_v1(v_provider, p_output);
+  v_list := security.read_register_code_list_v1(v_provider, p_output);
+  -- the read's primary code is the course's own: unchanged rule
+  if upper(coalesce(v_code, '')) = upper(p_code) then return true; end if;
+  -- a combined page: the course's own code is a non-blank string element of the signed cricos_codes ...
+  if jsonb_typeof(v_list) is distinct from 'array' then return false; end if;
+  if not exists (select 1 from jsonb_array_elements(v_list) x
+                  where jsonb_typeof(x) = 'string' and btrim(x #>> '{}') <> '' and upper(btrim(x #>> '{}')) = upper(btrim(p_code))) then
+    return false;
+  end if;
+  -- ... and the page identity check passes for this course and page (shared_page, unproven, level and the rest stay refusals)
+  if nullif(btrim(coalesce(p_url, '')), '') is null then return false; end if;
+  return coalesce(security.course_page_check_v1(p_course, p_url) ->> 'verdict', '') = 'pass';
+end $function$;
+
+-- CF-247 s2224 T20.3 (COORD-S1 release 385 §2): one key rule for D74 and Admit now. A reading's printed register code is read under the key named by
+-- the course's registration scheme in ref.registration_schemes ("<scheme>"), never under a fixed key, so a second country reads the same way on
+-- both paths. In Australia the scheme is cricos, so every read is the same key as before. Six more live functions, each the definition read here
+-- (md5 below; admit_ready_tick_v1 as written by stage 5 above), change only the expressions named, the expected number of times; the read-back
+-- of each equals the definition written. Reason-naming (the argument of three more callers of d74_inactive_course_reason_v1) and candidate choice
+-- (d74_extra_candidates_v1, admit_ready_tick_v1 through admit_cricos_courses_v1) only; no write rule changes. No value is written here.
+do $t203$
+declare
+  f record; v_def text; v_new text; v_n int; v_i int;
+begin
+  for f in select * from (values
+      ('security.d74_deadline_proofs_v1(uuid,uuid,integer)', '1c496833d9c723f2a7b8ff2d9968486e',
+       array[$$t.evidence_id, t.output->>'cricos')$$], array[$$t.evidence_id, security.read_register_code_v1(p_provider, t.output))$$], array[1]),
+      ('security.d74_english_proofs_v2(uuid,uuid,integer)', '093f373790438c3c80bd27cb72599717',
+       array[$$e.evidence_id, e.output->>'cricos')$$], array[$$e.evidence_id, security.read_register_code_v1(p_provider, e.output))$$], array[1]),
+      ('security.d74_english_test_proofs_v1(uuid,uuid,integer)', 'cd54b272ae50e5f868afb4261fc627fa',
+       array[$$e.evidence_id, e.output->>'cricos')$$], array[$$e.evidence_id, security.read_register_code_v1(p_provider, e.output))$$], array[1]),
+      ('security.d74_extra_candidates_v1(integer,integer)', 'f3af70a43a8412e3897e71d79e0b70bb',
+       array[$$lower(cr.scheme) = 'cricos'$$, $$upper(btrim(r.output->>'cricos'))$$],
+       array[$$lower(cr.scheme) = any (security.course_register_schemes_v1(e.provider_id))$$, $$upper(btrim(r.output->>lower(cr.scheme)))$$],
+       array[1, 1]),
+      ('security.admit_cricos_courses_v1(uuid,text)', 'f9c39691850235eec610b17ca0b6e839',
+       array[$$where lower(cr.scheme) = 'cricos' and$$], array[$$where lower(cr.scheme) = any (security.course_register_schemes_v1(p_provider)) and$$], array[1]),
+      ('security.admit_ready_tick_v1()', null,
+       array[$$security.admit_cricos_courses_v1(n.provider_id, x.output->>'cricos')$$],
+       array[$$security.admit_cricos_courses_v1(n.provider_id, security.read_register_code_v1(n.provider_id, x.output))$$], array[1])
+    ) x(fn, m, olds, news, counts)
+  loop
+    v_def := pg_get_functiondef(f.fn::regprocedure);
+    if f.m is not null and md5(v_def) <> f.m then raise exception 's2224 T20.3: % differs from the definition read', f.fn; end if;
+    v_new := v_def;
+    for v_i in 1 .. array_length(f.olds, 1) loop
+      v_n := (length(v_new) - length(replace(v_new, f.olds[v_i], ''))) / length(f.olds[v_i]);
+      if v_n <> f.counts[v_i] then raise exception 's2224 T20.3: % has % of %, expected %', f.fn, v_n, f.olds[v_i], f.counts[v_i]; end if;
+      v_new := replace(v_new, f.olds[v_i], f.news[v_i]);
+    end loop;
+    execute v_new;
+    if md5(pg_get_functiondef(f.fn::regprocedure)) <> md5(v_new) then raise exception 's2224 T20.3: % read back differs from the definition written', f.fn; end if;
+  end loop;
+end $t203$;
+
 insert into pipeline.component_register (kind, name, layer, area, purpose, status, replaces, introduced_in, note) values
   ('function', 'security.page_audience_not_offered_v1', 'L2 check', 'Audience',
    'Words of a stored copy''s page text matching the university''s all.audience_patterns not_offered entries; the fee and start writers hold such readings (s2224 stage 4)',
@@ -1831,4 +2037,12 @@ begin
     raise exception 's2224 read-back: the fee writer still compares a single printed code'; end if;
   if not exists (select 1 from pipeline.reader_rule_keys where field = 'all' and rule_key = 'identity_title_ignore_patterns') then
     raise exception 's2224 read-back: rule key all.identity_title_ignore_patterns missing'; end if;
+  -- T20.3 (release 385 §2): no D74 or Admit now identity, reason or candidate read keeps a fixed CRICOS output key or scheme
+  select string_agg(p.oid::regprocedure::text, ', ') into v_left from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'security'
+     and p.proname in ('d74_course_pages_v1', 'd74_intake_proofs_v1', 'd74_inactive_course_reason_v1', 'd74_fee_proofs_v2', 'd74_deadline_proofs_v1',
+                       'd74_english_proofs_v2', 'd74_english_test_proofs_v1', 'd74_extra_candidates_v1', 'admit_cricos_courses_v1', 'admit_ready_tick_v1',
+                       'intake_read_names_course_v1')
+     and p.prosrc ~* $$->>\s*'cricos'|scheme\)\s*=\s*'cricos'$$;
+  if v_left is not null then raise exception 's2224 read-back: fixed CRICOS key or scheme left in %', v_left; end if;
 end $rb$;

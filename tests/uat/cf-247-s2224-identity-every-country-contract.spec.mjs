@@ -3,7 +3,7 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
-const sql = fs.readFileSync('supabase/migrations/20261217229600_cf247_s2224_identity_every_country.sql', 'utf8')
+const sql = fs.readFileSync('supabase/migrations/20261217229660_cf247_s2224_identity_every_country.sql', 'utf8')
 const body = sql.replace(/^\s*--.*$/gm, '')
 const cut = (src, head) => { const i = src.indexOf(head); return src.slice(i, src.indexOf('$function$;', i)) }
 const v2 = cut(sql, 'create or replace function security.course_identity_outcome_v2(').replace(/^\s*--.*$/gm, '')  // stage 5: the steps live in the outcome function
@@ -29,7 +29,15 @@ test('housekeeping header, pre-flight on every definition read, read-back; nothi
   expect(body).not.toMatch(/cron\.schedule/)
   // stage 4: the one setting, registered with today's values (G2)
   expect(body.match(/insert into pipeline\.platform_toolset_settings/g)).toHaveLength(1)
-  expect(body.match(/create or replace function/gi)).toHaveLength(26)
+  expect(body.match(/create or replace function/gi)).toHaveLength(29)
+  // T20.3 (release 385 §2): one key rule; the printed code is read under its own scheme's key on the D74 and Admit now paths, never a fixed CRICOS key
+  for (const f of ['d74_course_pages_v1', 'd74_intake_proofs_v1', 'd74_inactive_course_reason_v1', 'd74_fee_proofs_v2', 'intake_read_names_course_v1']) {
+    expect(cut(sql, `CREATE OR REPLACE FUNCTION security.${f}(`).replace(/^\s*--.*$/gm, '')).not.toMatch(/->>\s*'cricos'|->\s*'cricos_codes'|scheme\)\s*=\s*'cricos'/)
+  }
+  expect(cut(sql, 'CREATE OR REPLACE FUNCTION security.d74_course_pages_v1(')).toContain('upper(btrim(cr.registration_code))=upper(result.output->>lower(cr.scheme))')
+  expect(cut(sql, 'CREATE OR REPLACE FUNCTION security.intake_read_names_course_v1(')).toContain('v_code := security.read_register_code_v1(v_provider, p_output);')
+  expect(body).toMatch(/do \$t203\$[\s\S]*'security\.d74_extra_candidates_v1\(integer,integer\)', 'f3af70a43a8412e3897e71d79e0b70bb'[\s\S]*'security\.admit_ready_tick_v1\(\)'[\s\S]*execute v_new;[\s\S]*end \$t203\$/)
+  expect(body).toMatch(/do \$rb\$[\s\S]*fixed CRICOS key or scheme left in[\s\S]*end \$rb\$/)
 })
 
 test('RULE 0 §5 and §7: the identity function names no country, register scheme, university, code or word', () => {
@@ -185,7 +193,8 @@ test('stage 5 (release 347 §2): identity fails closed; both writers act on the 
   expect(v2wrap).toContain("from security.course_identity_outcome_v2(p_provider, p_evidence) o where o.outcome = 'matched'")
   const fee = cut(sql, 'CREATE OR REPLACE FUNCTION security.reader_job_admit_fees_v1(').replace(/^\s*--.*$/gm, '')
   expect(fee).toContain('from security.course_identity_outcome_v2(c.provider_id, r.evidence_id) o limit 1) idn on true')
-  expect(fee).toContain("case when idn.id_outcome is null then 'IDENTITY_REFUSED:no_identity_outcome'")
+  // T20.4 (release 385 §2): a university whose country is not configured goes on to the writer's COUNTRY_NOT_CONFIGURED hold, as D74 (country first)
+  expect(fee).toContain("case when (select security.provider_country_currency_v1(c.provider_id)) is null then null\n                when idn.id_outcome is null then 'IDENTITY_REFUSED:no_identity_outcome'")
   expect(fee).toContain("when idn.id_course is distinct from g.course_id then 'IDENTITY_HELD:identity_names_another_course'")
   expect(fee).toContain('filter (where k.id_block is null and k.map_ok and k.no_offer is null')
   expect(fee).toContain("when not k.map_ok then 'MAPPING_VERSION_NOT_ACTIVE'")
