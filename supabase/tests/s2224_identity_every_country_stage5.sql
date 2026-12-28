@@ -118,9 +118,12 @@ begin
   if v_got <> array(select unnest(v_expected) order by 1) then
     bad := bad || jsonb_build_object('why', 'case set differs', 'got', to_jsonb(v_got)); end if;
 
-  -- positive control: the first pass case that identity matches, written under its own fence inside this transaction
-  for x in select * from jsonb_array_elements(v_res) e where e->>'label' in ('r340:009982F', 'r340:029878G', 'r340:069701A', 'r340:103208E', 'r340:121326E')
-                                                         and e->>'id' ~ '^matched:' and e->>'out' !~ 'IDENTITY_|MAPPING_' order by e->>'label' loop
+  -- positive control, written under its own fence inside this transaction: 000334M, whose bound page prints only its own register code (identity
+  -- step 1; chosen read-only on 28 Dec 2026). The release 340 §3 pass cases are bound by name, and the table's own identity gate
+  -- (course_fee_identity_gate, the country's tuition policy) writes them unverified with a Layer 4 item: that gate is kept, and their tries are listed.
+  for x in select * from (select jsonb_build_object('code', '000334M') e union all
+                          select e from jsonb_array_elements(v_res) e where e->>'label' in ('r340:009982F', 'r340:029878G', 'r340:069701A', 'r340:103208E', 'r340:121326E')
+                                                         and e->>'id' ~ '^matched:' and e->>'out' !~ 'IDENTITY_|MAPPING_') z order by (z.e->>'code') <> '000334M', z.e->>'code' loop
     select k.id course_id, g.evidence_id, (select r.job_id from pipeline.reader_job_item_results r where r.evidence_id = g.evidence_id and r.status = 'ok'
               and jsonb_typeof(r.output->'fee') = 'object' order by r.recorded_at desc limit 1) job_id
       into c from catalogue.courses k join pipeline.coverage_course_pages g on g.course_id = k.id and g.status = 'bound'
