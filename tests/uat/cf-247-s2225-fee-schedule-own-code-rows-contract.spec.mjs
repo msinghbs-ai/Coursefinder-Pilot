@@ -101,3 +101,23 @@ test('the operation route: own-code rows with the amount under the heading, each
   const noHeader = await run({ fee_year: 2027, fee_period: 'year', row_code: 'own_code', amount_by_header: true }, { 'fees.schedule_own_code_cell_patterns': OWN })
   expect([noHeader.refusal, noHeader.detail]).toEqual(['RULE_KEY_MISSING', 'registration amount header'])
 })
+
+// stage 2a: the database half (migration and rolled-back test)
+const MIG = fs.readFileSync('supabase/migrations/20261217229200_cf247_s2225_fee_schedule_own_code_rows.sql', 'utf8')
+const DBT = fs.readFileSync('supabase/tests/s2225_fee_schedule_own_code_rows.sql', 'utf8')
+test('stage 2a: the key and the two registration statements are registered with defaults that change nothing, and set only through the logged route', () => {
+  expect(MIG).toMatch(/insert into pipeline\.reader_rule_keys[\s\S]*?'fees', 'schedule_own_code_cell_patterns'[\s\S]*?'regex_list', null, 0,[\s\S]*?on conflict do nothing;/)
+  expect(MIG).toMatch(/add column if not exists row_code text not null default 'registry'/)
+  expect(MIG).toMatch(/add column if not exists amount_by_header boolean not null default false/)
+  expect(MIG).toMatch(/check \(row_code in \('registry', 'own_code'\)\)/)
+  // the registrations read hands each statement on only when it is stated: every other answer is as before
+  expect(MIG).toContain("'rowCode', case when r.row_code <> 'registry' then r.row_code end, 'amountByHeader', case when r.amount_by_header then true end")
+  expect(MIG).toMatch(/md5\(pg_get_functiondef\('public\.svc_fee_schedule_registrations_v2\(boolean\)'::regprocedure\)\) <> 'a534252fd6f9ff0d450f62d58a60d161'/)
+  expect(MIG).toMatch(/insert into pipeline\.admin_control_events[\s\S]*?'fee_schedule_row_reading'[\s\S]*?'reverse'/)
+  expect(MIG).toMatch(/revoke all on function security\.fee_schedule_registration_row_reading_set_v1\(text, text, boolean, text\) from public, anon, authenticated;/)
+  expect(MIG).toMatch(/^-- Replaces: /m)
+  expect(MIG).toMatch(/^-- Retires: nothing$/m)
+  // no drop, no delete, no catalogue value
+  expect(MIG).not.toMatch(/\b(drop|delete from|truncate)\b/i)
+  expect(DBT).toMatch(/raise exception 'CF-DBTEST-PASSED s2225/)
+})
