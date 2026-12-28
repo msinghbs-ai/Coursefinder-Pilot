@@ -616,8 +616,8 @@ begin
      where s.provider_id = c.provider_id and s.active_version is not null and s.module in ('intakes', 'fees', 'english')
        and jsonb_typeof(v.mapping -> 'page_view') = 'object'
        and security.page_view_kind_v1(v.mapping -> 'page_view') is not null
-     order by array_position(array['marker', 'query', 'none'], security.page_view_kind_v1(v.mapping -> 'page_view')),
-              array_position(array['intakes', 'fees', 'english'], s.module)
+     order by array_position('{marker,query,none}'::text[], security.page_view_kind_v1(v.mapping -> 'page_view')),
+              array_position('{intakes,fees,english}'::text[], s.module)
      limit 1;
     if v_pv is null then v_why := 'no_declared_view'; exit; end if;
     -- the copy: the bound address, or (a declared query) the bound address plus exactly that query; open, owned by the course or its university,
@@ -1171,7 +1171,7 @@ AS $function$
       where c.provider_id=p_provider and c.status='active' and nullif(btrim(r.fact->>'campus'),'') is not null
         and (lower(btrim(c.name))=lower(btrim(r.fact->>'campus')) or
           c.id::text = cfg.campus_aliases->>lower(btrim(r.fact->>'campus')) or  -- s1801 (R8): the provider's printed campus names
-          regexp_replace(c.name,'^[^-]+ - ','') is distinct from c.name and  -- fixed: a register name "University - Campus" keeps the campus words
+          regexp_replace(c.name,'^[^-]+ - ','') is distinct from c.name and  -- fixed: a register name "<name> - <campus>" keeps the campus words
           array(select t from regexp_split_to_table(lower(regexp_replace(c.name,'^[^-]+ - ','')),'[^[:alnum:]]+') t
             where t<>'' order by t)=array(select t from regexp_split_to_table(lower(r.fact->>'campus'),'[^[:alnum:]]+') t
             where t<>'' order by t))
