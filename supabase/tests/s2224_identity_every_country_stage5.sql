@@ -118,12 +118,13 @@ begin
   if v_got <> array(select unnest(v_expected) order by 1) then
     bad := bad || jsonb_build_object('why', 'case set differs', 'got', to_jsonb(v_got)); end if;
 
-  -- positive control, written under its own fence inside this transaction: 000334M, whose bound page prints only its own register code (identity
-  -- step 1; chosen read-only on 28 Dec 2026). The release 340 §3 pass cases are bound by name, and the table's own identity gate
+  -- positive control, written under its own fence inside this transaction: the first of 103152E, 117391H, 108360A (chosen read-only on 28 Dec 2026:
+  -- each bound page prints only the course's own register code, identity step 1, its newest reading has a 2027 fee read with the active fees
+  -- settings version, and no 2027 fee row is held for the course, so a write is a new row; no live row is changed to make room). The release 340 §3 pass cases are bound by name, and the table's own identity gate
   -- (course_fee_identity_gate, the country's tuition policy) writes them unverified with a Layer 4 item: that gate is kept, and their tries are listed.
-  for x in select * from (select jsonb_build_object('code', '000334M') e union all
-                          select e from jsonb_array_elements(v_res) e where e->>'label' in ('r340:009982F', 'r340:029878G', 'r340:069701A', 'r340:103208E', 'r340:121326E')
-                                                         and e->>'id' ~ '^matched:' and e->>'out' !~ 'IDENTITY_|MAPPING_') z order by (z.e->>'code') <> '000334M', z.e->>'code' loop
+  for x in select z.e from (select jsonb_build_object('code', v.code) e, v.o from (values ('103152E', 1), ('117391H', 2), ('108360A', 3)) v(code, o) union all
+                          select e, 9 from jsonb_array_elements(v_res) e where e->>'label' in ('r340:009982F', 'r340:029878G', 'r340:069701A', 'r340:103208E', 'r340:121326E')
+                                                         and e->>'id' ~ '^matched:' and e->>'out' !~ 'IDENTITY_|MAPPING_') z order by z.o, z.e->>'code' loop
     select k.id course_id, g.evidence_id, (select r.job_id from pipeline.reader_job_item_results r where r.evidence_id = g.evidence_id and r.status = 'ok'
               and jsonb_typeof(r.output->'fee') = 'object' order by r.recorded_at desc limit 1) job_id
       into c from catalogue.courses k join pipeline.coverage_course_pages g on g.course_id = k.id and g.status = 'bound'
@@ -131,13 +132,6 @@ begin
     v_f := security.mdg_governed_begin_v1('s2224-stage5-test:' || c.course_id, array[c.course_id], array['fees'], null);
     if not (coalesce(v_f->'claimed', '[]'::jsonb) ? c.course_id::text) then v_ctl := v_ctl || to_jsonb(x->>'code' || ' not claimed'); continue; end if;
     v_out := security.reader_job_admit_fees_v1(c.job_id, v_f || jsonb_build_object('scope_courses', jsonb_build_array(c.course_id)));
-    -- a value already live comes back unchanged: make that row inactive (inside this transaction) and write it again
-    select (w->>'fee_id')::uuid into v_fee from jsonb_array_elements(coalesce(v_out->'rows', '[]'::jsonb)) w
-     where w->>'course_id' = c.course_id::text and w->>'outcome' = 'unchanged' and w->>'fee_id' is not null limit 1;
-    if v_fee is not null then
-      update catalogue.course_fees set status = 'inactive' where id = v_fee;
-      v_out := security.reader_job_admit_fees_v1(c.job_id, v_f || jsonb_build_object('scope_courses', jsonb_build_array(c.course_id)));
-    end if;
     v_ctl := v_ctl || to_jsonb(x->>'code' || ' ' || coalesce((select string_agg(coalesce(w->>'outcome', '?') || coalesce(':' || (w->>'reason'), ''), ',')
                                    from jsonb_array_elements(coalesce(v_out->'rows', '[]'::jsonb)) w where w->>'course_id' = c.course_id::text),
                                   (select 'held:' || string_agg(h->>'reason', ',') from jsonb_array_elements(coalesce(v_out->'page_fee_year_held', '[]'::jsonb)) h
