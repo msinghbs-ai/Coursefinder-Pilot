@@ -1,0 +1,139 @@
+-- CF-247 s2226 AdmitNow-Field-AcademicEntry widened (COORD-S1 release 380 §2), rolled back.
+-- No university, course, address, code, heading or phrase is written here. The locator is proved on synthetic text built in this file; the live
+-- part takes courses by query: active courses with no live entry row at universities that hold an aer.heading_sections value, whose proofs say
+-- ROW_VERIFIED, at most two at each university and from at most four universities. Every change is rolled back.
+--   (A) the locator on synthetic text: the whole block under the start heading up to the next page heading, OR lines inside it kept and the span
+--       re-slicing; a start prefix line kept as the first line; closed by a stop heading; closed by a skip line;
+--   (B) refused by name: a menu (every line a link text), a fee line (a currency pattern), an English line only (a skip line first), a credit or
+--       recognition rule (no prior_qualification phrase), a block never closed, a start printed twice under boundaries=unique, a block over
+--       max_lines, audience=domestic, no start in the value, a pattern that does not compile;
+--   (C) inputs: a short reason, no courses, more courses than admit_now.entry_courses_per_call;
+--   (D) live: the writer admits the proven courses through course_entry_clause_submit_v1: one active prior_qualification row each whose
+--       description is the page text's own span (start and length), one receipt (area entry), both feeds read back (matched, lag or
+--       not_in_feed; never other text); an outcome the submit route sends to Layer 4 opens one item and writes no row;
+--   (E) again: ENTRY_ALREADY_LIVE, nothing written;
+--   (F) a course at a university with no aer.heading_sections value: NO_ENTRY_SECTION_RULE (when one is found in the sample);
+--   (G) nothing deleted in the table; the writer closed to anon and authenticated.
+-- Ends by raising CF-DBTEST-PASSED with the rows written per university. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
+set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
+do $t$
+declare
+  m jsonb := '{"section":{"start":["head s"],"start_prefix":["pre p"],"stop":["head x"],"kinds":[{"kind":"prior_qualification","contains":["qual q"]}],"connectors":{"or":["or"]}},"skip_text_contains":["skip k"]}';
+  h jsonb := '[{"text":"Head S","level":2},{"text":"Head N","level":2}]';
+  t text; r jsonb; v_res jsonb; v_err text; v_n0 bigint; v_n1 bigint; v_ids uuid[]; v_other uuid[]; x jsonb; v_row record; v_tx text; v_report text := '';
+  v_admitted int := 0; v_l4 int := 0;
+begin
+  -- (A) found
+  t := E'Intro line\nHead S\nOR\nA line with qual q one\nOR\nAnother route two\nHead N\nAfter';
+  r := security.entry_clause_locate_v1(t, h, '[]', m, '[]');
+  if r->>'reason' <> 'CLAUSE_FOUND' or r->>'clause' <> E'A line with qual q one\nOR\nAnother route two' or r->>'closed_by' <> 'heading' then raise exception 's2226e (A1): %', r; end if;
+  if substr(t, (r->>'start')::int, (r->>'length')::int) <> r->>'clause' then raise exception 's2226e (A1): the span does not re-slice: %', r; end if;
+  r := security.entry_clause_locate_v1(E'x\nPre P route qual q\nmore\nHead X\ny', h, '[]', m, '[]');
+  if r->>'reason' <> 'CLAUSE_FOUND' or r->>'clause' <> E'Pre P route qual q\nmore' or r->>'closed_by' <> 'stop' then raise exception 's2226e (A2): %', r; end if;
+  r := security.entry_clause_locate_v1(E'Head S\nqual q here\nskip k line\nlater', h, '[]', m, '[]');
+  if r->>'reason' <> 'CLAUSE_FOUND' or r->>'clause' <> 'qual q here' or r->>'closed_by' <> 'skip' then raise exception 's2226e (A3): %', r; end if;
+  -- (B) refused by name
+  r := security.entry_clause_locate_v1(E'Head S\nMenu one\nMenu two qual q\nHead N', h, '[{"text":"Menu one"},{"text":"Menu two qual q"}]', m, '[]');
+  if r->>'reason' <> 'MENU_NOT_CLAUSE' then raise exception 's2226e (B menu): %', r; end if;
+  r := security.entry_clause_locate_v1(E'Head S\nqual q costs ZZ$ 100\nHead N', h, '[]', m, '["ZZZ=ZZ[$]"]');
+  if r->>'reason' <> 'FEE_LINE_NOT_ENTRY' then raise exception 's2226e (B fee): %', r; end if;
+  r := security.entry_clause_locate_v1(E'Head S\nskip k test score\nHead N', h, '[]', m, '[]');
+  if r->>'reason' <> 'NO_ENTRY_CLAUSE' then raise exception 's2226e (B english only): %', r; end if;
+  r := security.entry_clause_locate_v1(E'Head S\nPrior study may count towards the course\nHead N', h, '[]', m, '[]');
+  if r->>'reason' <> 'NO_ENTRY_CLAUSE' then raise exception 's2226e (B credit rule): %', r; end if;
+  r := security.entry_clause_locate_v1(E'Head S\nqual q\nno close', h, '[]', m, '[]');
+  if r->>'reason' <> 'BLOCK_NOT_CLOSED' then raise exception 's2226e (B not closed): %', r; end if;
+  r := security.entry_clause_locate_v1(E'Head S\nqual q\nHead N\nHead S\nqual q\nHead N', h, '[]', m || '{"boundaries":"unique"}', '[]');
+  if r->>'reason' <> 'START_NOT_UNIQUE' then raise exception 's2226e (B unique): %', r; end if;
+  r := security.entry_clause_locate_v1(E'Head S\nqual q\nb\nc\nHead N', h, '[]', jsonb_set(m, '{section,max_lines}', '2'), '[]');
+  if r->>'reason' <> 'BLOCK_OVER_MAX_LINES' then raise exception 's2226e (B max lines): %', r; end if;
+  r := security.entry_clause_locate_v1(t, h, '[]', m || '{"audience":"domestic"}', '[]');
+  if r->>'reason' <> 'AUDIENCE_DOMESTIC' then raise exception 's2226e (B domestic): %', r; end if;
+  r := security.entry_clause_locate_v1(t, h, '[]', '{"section":{"kinds":[{"kind":"prior_qualification","contains":["qual q"]}]}}', '[]');
+  if r->>'reason' <> 'NO_ENTRY_SECTION_RULE' then raise exception 's2226e (B no rule): %', r; end if;
+  r := security.entry_clause_locate_v1(t, h, '[]', m, '["ZZZ=(["]');
+  if r->>'reason' <> 'RULE_PATTERN_INVALID' then raise exception 's2226e (B pattern): %', r; end if;
+  if security.entry_clause_locate_v1(E'Head S\nnone here\nHead N', h, '[]', m, '[]')->>'reason' <> 'NO_ENTRY_CLAUSE' then raise exception 's2226e (B no kind)'; end if;
+
+  -- (C) inputs
+  begin perform security.admit_now_entry_clause_v1(array[gen_random_uuid()], 'short'); v_err := null; exception when sqlstate '22023' then v_err := sqlerrm; end;
+  if v_err is null then raise exception 's2226e (C): a short reason was not refused'; end if;
+  begin perform security.admit_now_entry_clause_v1('{}', 'rolled-back test s2226e'); v_err := null; exception when sqlstate '22023' then v_err := sqlerrm; end;
+  if v_err is null then raise exception 's2226e (C): no courses was not refused'; end if;
+  update pipeline.platform_toolset_settings set value = '1'::jsonb where toolset_key = 'pipeline' and key = 'admit_now.entry_courses_per_call';
+  begin perform security.admit_now_entry_clause_v1(array[gen_random_uuid(), gen_random_uuid()], 'rolled-back test s2226e'); v_err := null;
+  exception when sqlstate '22023' then v_err := sqlerrm; end;
+  if v_err is null or v_err not like '%admit_now.entry_courses_per_call%' then raise exception 's2226e (C): the per-call limit was not applied (%)', v_err; end if;
+  update pipeline.platform_toolset_settings set value = '50'::jsonb where toolset_key = 'pipeline' and key = 'admit_now.entry_courses_per_call';
+
+  -- (D) live: proven courses at configured universities, at most two each, from at most four universities
+  with cand as (
+    select c.id, c.provider_id, row_number() over (partition by c.provider_id order by c.id) k
+      from catalogue.courses c
+     where c.lifecycle_status = 'active'
+       and exists (select 1 from pipeline.reader_rules rr where rr.scope = 'provider' and rr.provider_id = c.provider_id and rr.field = 'aer'
+                     and rr.rule_key = 'heading_sections' and rr.state = 'active' and rr.retired_at is null)
+       and not exists (select 1 from catalogue.course_entry_requirements q where q.course_id = c.id and q.status = 'active')
+       and exists (select 1 from pipeline.coverage_course_pages g where g.course_id = c.id and g.status = 'bound')),
+  sample as (select id from cand where k <= 10),  -- fixed: a sample of each university to choose from
+  proven as (select p.course_id, p.provider_id, row_number() over (partition by p.provider_id order by p.course_id) k
+               from security.admit_now_entry_clause_proofs_v1((select array_agg(id) from sample)) p where p.reason = 'ROW_VERIFIED'),
+  unis as (select provider_id from proven group by provider_id order by count(*) desc, provider_id limit 4)  -- fixed: four universities in the proof
+  select array_agg(course_id order by provider_id, course_id) into v_ids from proven where k <= 2 and provider_id in (select provider_id from unis);
+  if coalesce(cardinality(v_ids), 0) = 0 then raise exception 's2226e (D): no proven course found at a configured university'; end if;
+  select count(*) into v_n0 from catalogue.course_entry_requirements;
+  v_res := security.admit_now_entry_clause_v1(v_ids, 'rolled-back test s2226e (release 380 §2)');
+  for x in select * from jsonb_array_elements(v_res->'rows') loop
+    if x->>'outcome' = 'ADMITTED' then
+      v_admitted := v_admitted + 1;
+      select q.* into v_row from catalogue.course_entry_requirements q where q.id = (x->>'row_id')::uuid;
+      if v_row.status <> 'active' or v_row.kind <> 'prior_qualification' or v_row.audience <> 'international' or v_row.country_id is not null
+         or v_row.evidence_id <> (x->>'evidence_id')::uuid then raise exception 's2226e (D): row %', to_jsonb(v_row); end if;
+      select o.output->>'text' into v_tx from pipeline.reader_job_results o where o.job_id = (x->>'reading')::uuid;
+      if substr(v_tx, (v_row.provenance->>'start')::int, (v_row.provenance->>'length')::int) is distinct from v_row.description then
+        raise exception 's2226e (D): the row is not the page text''s own span (course %)', x->>'course_id'; end if;
+      if not exists (select 1 from pipeline.admin_control_events e where e.area = 'entry' and e.action = 'course_entry_clause_submit' and e.target = x->>'row_id') then
+        raise exception 's2226e (D): no receipt for row %', x->>'row_id'; end if;
+      if x->>'consumer_v2' not in ('matched', 'lag', 'not_in_feed') or x->>'consumer_v3' not in ('matched', 'lag', 'not_in_feed') then
+        raise exception 's2226e (D): feeds %', x; end if;
+    elsif x->>'outcome' like 'LAYER4_%' then
+      v_l4 := v_l4 + 1;
+      if not exists (select 1 from pipeline.layer4_review_items i where i.entity_id = (x->>'course_id')::uuid and i.field_code = 'course_entry_clause' and i.status = 'pending') then
+        raise exception 's2226e (D): % with no pending item', x; end if;
+      if exists (select 1 from catalogue.course_entry_requirements q where q.course_id = (x->>'course_id')::uuid and q.status = 'active') then
+        raise exception 's2226e (D): % wrote a row', x; end if;
+    else raise exception 's2226e (D): a proven course ended %', x;
+    end if;
+  end loop;
+  if v_admitted = 0 then raise exception 's2226e (D): nothing admitted (%)', v_res->'counts'; end if;
+  select count(*) into v_n1 from catalogue.course_entry_requirements;
+  if v_n1 <> v_n0 + v_admitted then raise exception 's2226e (D/G): % rows before, % after, % admitted', v_n0, v_n1, v_admitted; end if;
+  select string_agg(u || ' ' || n, ', ' order by u) into v_report
+    from (select left(coalesce(p.short_name, p.canonical_name), 40) u, count(*) n
+            from jsonb_array_elements(v_res->'rows') y join catalogue.providers p on p.id = (y->>'provider_id')::uuid
+           where y->>'outcome' = 'ADMITTED' group by 1) s;
+
+  -- (E) again
+  v_res := security.admit_now_entry_clause_v1(v_ids, 'rolled-back test s2226e again');
+  if coalesce((v_res->'counts'->>'ADMITTED')::int, 0) <> 0 or coalesce((v_res->'counts'->>'ENTRY_ALREADY_LIVE')::int, 0) <> v_admitted then
+    raise exception 's2226e (E): %', v_res->'counts'; end if;
+
+  -- (F) a course at a university with no aer.heading_sections value
+  select array_agg(c.id) into v_other from (
+    select c.id from catalogue.courses c
+     where c.lifecycle_status = 'active'
+       and not exists (select 1 from pipeline.reader_rules rr where rr.provider_id = c.provider_id and rr.field = 'aer' and rr.rule_key = 'heading_sections' and rr.state = 'active' and rr.retired_at is null)
+       and not exists (select 1 from catalogue.course_entry_requirements q where q.course_id = c.id and q.status = 'active')
+       and exists (select 1 from pipeline.coverage_course_pages g where g.course_id = c.id and g.status = 'bound')
+     order by c.id limit 20) c;  -- fixed: a sample to choose from
+  if v_other is not null and exists (select 1 from security.admit_now_entry_clause_proofs_v1(v_other) p where p.reason not in
+       ('NO_ENTRY_SECTION_RULE', 'IDENTITY_NOT_THIS_COURSE', 'PAGE_TEXT_NOT_READ', 'NO_BOUND_PAGE', 'RETAINED_HASH_MISMATCH', 'LINK_NOT_OWN_HOST', 'MANUAL_LOCK', 'LAYER4_PENDING')) then
+    raise exception 's2226e (F): a course with no rule value was located'; end if;
+
+  -- (G) closed to anon and authenticated
+  if has_function_privilege('anon', 'security.admit_now_entry_clause_v1(uuid[],text)', 'execute')
+     or has_function_privilege('authenticated', 'security.admit_now_entry_clause_v1(uuid[],text)', 'execute')
+     or has_function_privilege('authenticated', 'security.admit_now_entry_clause_proofs_v1(uuid[])', 'execute') then
+    raise exception 's2226e (G): open'; end if;
+  raise exception 'CF-DBTEST-PASSED s2226e entry clause writer: A to G; % proven named, % admitted, % to Layer 4; admitted by university: %', cardinality(v_ids), v_admitted, v_l4, v_report;
+end $t$;

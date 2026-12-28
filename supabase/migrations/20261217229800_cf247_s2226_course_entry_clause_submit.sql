@@ -24,7 +24,7 @@
 --   * the same clause already live for the course: already (nothing written);
 --   * preview: every check run, nothing written, the result says what would happen.
 -- Service only. G3 untouched (no consumer object changed; the route writes the catalogue rows the consumers already read). Nothing dropped or deleted.
--- No new table, setting or job. No temporary objects. Spend: none. Nothing goes live before step 1 (release 354): this is a draft.
+-- No new table, setting or job. No temporary objects. Spend: none. Renumbered above the live head (release 378 §2 order; release 380 §2 brings it forward, not waiting for step 1).
 -- Replaces: nothing
 -- Retires: nothing
 -- Guards: tests/uat/cf-247-s2226-course-entry-clause-submit-contract.spec.mjs; rolled-back database test supabase/tests/s2226_course_entry_clause_submit.sql
@@ -167,7 +167,7 @@ begin
   values ('entry', 'course_entry_clause_submit', v_row->>'id',
           jsonb_build_object('contract', 'course_entry_clause_submit_v1', 'table', 'catalogue.course_entry_requirements', 'row_id', v_row->>'id', 'course_id', c.id,
                              'after', v_row, 'reason', v_reason, 'evidence_id', e.id, 'basis', v_basis, 'reading', v_job,
-                             'reverse', 'security.course_entry_row_withdraw_v1(array[<row id>], <reason>, <actor>, <evidence id>)',
+                             'reverse', 'security.course_entry_row_withdraw_v1(array[<row id>], <reason>, <actor>, <evidence id>, <approved ref>)',
                              'decision', 'COORD-S1 release 354 §1 (B6 AdmitNow-Field-AcademicEntry); Platform Admin 26 Dec 2026 decision 9'),
           auth.uid())
   returning id into v_event;

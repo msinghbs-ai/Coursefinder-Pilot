@@ -1,0 +1,72 @@
+// Guards: CF-247 s2226 AdmitNow-Field-AcademicEntry widened (COORD-S1 release 380 §2; approved name B6; RULE 0 §3 and §5): any named course whose bound own page prints its own entry clause is written through the one governed route (course_entry_clause_submit_v1), on the description writer's terms: identity on the bound copy names exactly this course, a complete page text reading of the same bytes, the whole block under the university's own configured start heading as one span of that text, menus, fee lines, English-only and credit lines refused by name, receipt and reverse, both feeds read back; every heading, phrase and pattern comes from configuration.
+// Source contract on the migration (no database). The rolled-back database proof is supabase/tests/s2226_admit_now_entry_clause.sql.
+import { test, expect } from '@playwright/test'
+import fs from 'node:fs'
+
+const sql = fs.readFileSync('supabase/migrations/20261217229810_cf247_s2226_admit_now_entry_clause.sql', 'utf8')
+const body = sql.replace(/^--.*$/gm, '')
+const dbt = fs.readFileSync('supabase/tests/s2226_admit_now_entry_clause.sql', 'utf8')
+const part = (name) => { const i = body.indexOf(`create or replace function ${name}(`); return i < 0 ? '' : body.slice(i, body.indexOf('$f$;', i)) }
+const locate = part('security.entry_clause_locate_v1')
+const proofs = part('security.admit_now_entry_clause_proofs_v1')
+const writer = part('security.admit_now_entry_clause_v1')
+
+test('housekeeping header, pre-flight, grants, read-back; nothing dropped, deleted or temporary; no catalogue value (RULE 0 §5)', () => {
+  expect(locate && proofs && writer).toBeTruthy()
+  expect(sql).toMatch(/^-- Replaces: nothing$/m)
+  expect(sql).toMatch(/^-- Retires: nothing$/m)
+  expect(body).toMatch(/do \$pre\$[\s\S]*s2226 entry pre-flight[\s\S]*end \$pre\$/)
+  expect(body).toMatch(/do \$rb\$[\s\S]*s2226 entry read-back[\s\S]*end \$rb\$/)
+  for (const sig of ['security.entry_clause_locate_v1(text, jsonb, jsonb, jsonb, jsonb)', 'security.admit_now_entry_clause_proofs_v1(uuid[])', 'security.admit_now_entry_clause_v1(uuid[], text)']) {
+    expect(body).toContain(`revoke all on function ${sig} from public, anon, authenticated;`)
+    expect(body).toContain(`grant execute on function ${sig} to service_role;`)
+  }
+  expect(body).not.toMatch(/\bdelete\s+from\b|\bdrop\s+(function|table|trigger|column)\b|\btruncate\b|create\s+temp|alter\s+table|create\s+table/i)
+  expect(body).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b\d{6}[A-Z]\b|https?:\/\//i)
+  // the only words the locator compares come from its arguments: no quoted heading, phrase or pattern in its body
+  expect(locate.replace(/--[^\n]*$/gm, '').replace(/'[A-Z_]+'|'(?:section|start|start_prefix|stop|kinds|kind|contains|connectors|or|and|skip_text_contains|max_lines|boundaries|audience|text|reason|clause|length|lines|closed_by|starts|heading|skip|domestic|unique|prior_qualification|array|=|)'|E'\\n'|'\^\[0-9\]\+\$'|'\[\]'|'\{\}'/g, '')).not.toMatch(/'[^']*'/)
+})
+
+test('the locator: start heading or prefix, the block to a stop, the page\'s next heading or a skip line, whole lines as one span; named refusals; no guessed length', () => {
+  expect(locate).toContain('immutable')
+  expect(locate).toContain("lk = any (v_start) or exists (select 1 from unnest(v_prefix) x where left(lk, length(x)) = x)")
+  expect(locate).toContain("lk = any (v_stop) or lk = any (v_heads)")
+  expect(locate).toContain("strpos(lk, x) > 0) then v_end := i; v_closed_by := 'skip'")
+  expect(locate).toContain("where not (lower(btrim(v_lines[x])) = any (v_conn))")
+  expect(locate).toContain("'clause', substr(p_text, v_pos[a], v_pos[z] + length(v_lines[z]) - v_pos[a])")
+  for (const r of ['NO_ENTRY_SECTION_RULE', 'AUDIENCE_DOMESTIC', 'NO_START_HEADING', 'START_NOT_UNIQUE', 'BLOCK_NOT_CLOSED', 'BLOCK_OVER_MAX_LINES', 'NO_ENTRY_CLAUSE', 'MENU_NOT_CLAUSE', 'FEE_LINE_NOT_ENTRY', 'RULE_PATTERN_INVALID']) {
+    expect(locate).toContain(`'${r}'`)
+  }
+  expect(locate).not.toMatch(/coalesce\([^)]*max_lines[^)]*,\s*\d+\)/)
+})
+
+test('proofs: active, no live entry row, no lock, no pending item, bound retained own-host copy, identity names exactly this course, complete page text of the same bytes, the university\'s own configuration', () => {
+  for (const r of ['COURSE_UNKNOWN', 'COURSE_NOT_ACTIVE', 'ENTRY_ALREADY_LIVE', 'MANUAL_LOCK', 'LAYER4_PENDING', 'NO_BOUND_PAGE', 'RETAINED_HASH_MISMATCH', 'LINK_NOT_OWN_HOST', 'IDENTITY_NOT_THIS_COURSE', 'PAGE_TEXT_NOT_READ', 'ROW_VERIFIED']) {
+    expect(proofs).toContain(`'${r}'`)
+  }
+  expect(proofs).toContain("m.field in ('entry_requirements', 'all')")
+  expect(proofs).toContain('security.stored_copy_identity_v1(r.pid, r.ev)')
+  expect(proofs).toContain("t.evidence_sha256 is not distinct from r.content_hash")
+  expect(proofs).toContain("security.reader_rule_v1(r.pid, 'aer', 'heading_sections', null)")
+  expect(proofs).toContain("security.reader_rule_v1(r.pid, 'fees', 'currency_patterns', null)")
+})
+
+test('writer: service only, per-call limit a setting, the unchanged submit route, both feeds read back, a mismatch keeps nothing', () => {
+  expect(writer).toContain("if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then")
+  expect(writer).toContain("security.pipeline_num_v1('admit_now.entry_courses_per_call', 50)")
+  expect(body).toMatch(/insert into pipeline\.platform_toolset_settings[\s\S]*'admit_now\.entry_courses_per_call'[\s\S]*'security\.admit_now_entry_clause_v1'/)
+  expect(writer).toContain('security.course_entry_clause_submit_v1(item.course_id, item.evidence_id, item.start_at, item.clause_length, item.clause, btrim(p_reason), false)')
+  expect(writer).not.toMatch(/insert into catalogue\.|update catalogue\./)
+  expect(writer).toContain("public.website_v2_course(c.stable_key)")
+  expect(writer).toContain("public.website_v3_course(c.stable_key)")
+  expect(writer).toContain("v2->'item'->'entry'->>'requirements_note'")
+  expect(writer).toContain("raise exception 'aentry:CONSUMER_MISMATCH")
+})
+
+test('the rolled-back test proves the locator, the refusals, the limit and live admissions, and ends by raising the pass marker', () => {
+  for (const s of ['(A1)', '(A2)', '(A3)', '(B menu)', '(B fee)', '(B english only)', '(B credit rule)', '(B not closed)', '(B unique)', '(B max lines)', '(B domestic)', '(B no rule)', '(B pattern)', '(C)', '(D)', '(E)', '(F)', '(G)']) {
+    expect(dbt).toContain(`s2226e ${s}`)
+  }
+  expect(dbt).toContain("raise exception 'CF-DBTEST-PASSED s2226e")
+  expect(dbt).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\b\d{6}[A-Z]\b|https?:\/\//i)
+})
