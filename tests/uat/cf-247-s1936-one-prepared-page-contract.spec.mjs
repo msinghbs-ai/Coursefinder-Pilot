@@ -10,7 +10,8 @@ const s = fs.readFileSync('supabase/migrations/20261216210000_cf247_s1936_one_pr
 test('the container prepares the page once, proves on it, and returns it with the unchanged reading', () => {
   expect(c).toContain('const prepared = j.prepared === true || (j.proof && typeof j.proof === "object") ? readPageText(page, j.url || null, j.page_text || {}) : null')
   expect(c).toContain('d74Proof(fields, prepared.text, j.url || null, j.proof)')
-  expect(c).toContain('...(j.prepared === true && prepared && !isPdf ? { prepared_page: prepared } : {})')
+  // s2233: the prepared page carries the page_source note when a labelled noscript key is in use (nothing else changes)
+  expect(c).toContain('...(j.prepared === true && prepared && !isPdf ? { prepared_page: { ...prepared, ...pageSourceNote(ps) } } : {})')
   expect(c).toContain('const fields = { ...readFields(text, j.mapping || {}, year, j.url || null, page) }')
 })
 
