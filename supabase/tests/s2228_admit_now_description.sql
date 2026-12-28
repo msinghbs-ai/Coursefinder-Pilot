@@ -47,7 +47,9 @@ begin
               where q.route = 'description_v1' and q.status = 'ok' order by q.evidence_id, q.recorded_at desc)
   select g.course_id into v_meta from x join pipeline.coverage_course_pages g on g.evidence_id = x.evidence_id and g.status = 'bound'
     join catalogue.courses k2 on k2.id = g.course_id and k2.lifecycle_status = 'active' and nullif(btrim(coalesce(k2.description, '')), '') is null
-   where x.output->>'status' = 'read_meta' order by g.course_id limit 1;
+   where x.output->>'status' = 'read_meta'
+     and (select count(*) = 1 and bool_and(i.course_id = g.course_id) from security.stored_copy_identity_v1(k2.provider_id, g.evidence_id) i)
+   order by g.course_id limit 1;
   if v_filled is null or v_meta is null then raise exception 's2228 setup: controls not found (filled %, read_meta %)', v_filled, v_meta; end if;
 
   -- the proofs, before the write, kept for the checks

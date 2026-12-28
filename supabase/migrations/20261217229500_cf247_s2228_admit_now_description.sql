@@ -133,9 +133,8 @@ as $f$
   checked as (
     select l.*, case when l.ld->>'text' is not null then security.description_text_check_v1('course', l.ld->>'text') end shape
       from lead l)
-  select k.course_id, k.provider_id, k.evidence_id, nullif(k.rd->>'job_id', '')::uuid, k.source_url, k.content_hash, k.storage_path, k.captured_at,
-         k.ld->>'text', coalesce(k.ld->'sentences', '[]'::jsonb),
-         case
+  decided as (
+    select k.*, case
            when k.provider_id is null then 'COURSE_UNKNOWN'
            when k.lifecycle_status is distinct from 'active' then 'COURSE_NOT_ACTIVE'
            when k.cur is not null then 'FIELD_ALREADY_FILLED'
@@ -157,13 +156,19 @@ as $f$
            when not coalesce((k.shape->>'ok')::boolean, false) then 'DESCRIPTION_SHAPE'
            when exists (select 1 from catalogue.courses o where o.provider_id = k.provider_id and o.id <> k.course_id and o.lifecycle_status = 'active'
                           and lower(btrim(o.description)) = lower(k.ld->>'text')) then 'DUPLICATE_TEXT'
-           else 'ROW_VERIFIED' end,
+           else 'ROW_VERIFIED' end reason
+      from checked k)
+  select d.course_id, d.provider_id, d.evidence_id, nullif(d.rd->>'job_id', '')::uuid, d.source_url, d.content_hash, d.storage_path, d.captured_at,
+         d.ld->>'text', coalesce(d.ld->'sentences', '[]'::jsonb), d.reason,
          case
-           when coalesce((k.ident->>'n')::int, 0) <> 1 or (k.ident->>'this')::boolean is distinct from true then 'identity rows ' || coalesce(k.ident->>'n', '0')
-           when k.shape is not null and not coalesce((k.shape->>'ok')::boolean, false) then k.shape->>'problems'
-           when k.ld is not null then 'sentences kept ' || coalesce(k.ld->>'kept', '0') || ' of ' || coalesce(k.ld->>'available', '0')
+           when d.reason = 'IDENTITY_NOT_THIS_COURSE' then 'identity rows ' || coalesce(d.ident->>'n', '0') || case when (d.ident->>'this')::boolean is false then ', names another course' else '' end
+           when d.reason in ('DESCRIPTION_SHAPE', 'DESCRIPTION_POLICY') then d.shape->>'problems'
+           when d.reason in ('ROW_VERIFIED', 'DUPLICATE_TEXT', 'QUOTE_NOT_ON_PAGE', 'PAGE_TEXT_TRUNCATED')
+             then 'sentences kept ' || coalesce(d.ld->>'kept', '0') || ' of ' || coalesce(d.ld->>'available', '0')
+           when d.reason in ('DESCRIPTION_FIRST_SENTENCE_OVER_LIMIT', 'DESCRIPTION_NO_SENTENCES', 'DESCRIPTION_NOT_OPENING')
+             then 'sentences in the passage ' || coalesce(d.ld->>'available', '0')
          end
-    from checked k
+    from decided d
 $f$;
 
 comment on function security.admit_now_description_proofs_v1(uuid[]) is
