@@ -145,7 +145,7 @@ begin
     bad := bad || jsonb_build_object('why', 'd74.proof_provider_types is not today''s two values'); end if;
 
   if jsonb_array_length(bad) > 0 then
-    raise exception 's2224 stage 4 test FAILED · %', jsonb_build_object('bad', bad, 'start_fixture_word', v_word, 'starts', st, 'fees', fee, 'part2', jsonb_build_object('pages', v_n, 'matched', v_hits))::text;
+    raise exception 's2224 stage 4 test FAILED · start fixture word % · starts % · bad % · fees % · part2 %', coalesce(v_word, 'none'), st::text, bad::text, fee::text, jsonb_build_object('pages', v_n, 'matched', v_hits)::text;
   end if;
   raise exception 'CF-DBTEST-PASSED s2224 stage 4 · %', jsonb_build_object('fees', fee, 'starts', st, 'start_fixture_word', v_word, 'part2', jsonb_build_object('pages', v_n, 'matched', 0))::text;
 end $t$;
