@@ -47,7 +47,7 @@ test('(b) the three decisions of every queue are its own server choices; the res
   const hook = decisionsFor('course_english', [{ key: 'search_again' }, { key: 'reject_evidence' }, { key: 'correct_value' }, { key: 'return_technical' }])
   expect([hook.yes.key, hook.no.key, hook.resubmit.key, hook.more.map((c) => c.key)]).toEqual(['correct_value', 'reject_evidence', 'search_again', ['return_technical']])
   expect(lockable('provider_description', 'edit_approve')).toBe(true); expect(lockable('course_link', 'use')).toBe(false)   // D4
-  expect(holdHintOf('aer:gate_incomplete').example).toContain('8 countries'); expect(holdHintOf('nothing:known').title).toBe('Held by a check')
+  expect(holdHintOf('aer:gate_incomplete').example).toContain('incomplete'); expect(holdHintOf('aer:gate_incomplete').means).toContain('named gap');  // s2230 (release 385 §4): a dropped printed row is a named gap, not a hold expect(holdHintOf('nothing:known').title).toBe('Held by a check')
   expect(DESC_PART).toEqual({ course: 'Course description', university: 'University description' })       // fix 2
   expect(descPartOf({ key: 'cd:identity_margin_thin' })).toBe('course'); expect(descPartOf({ key: 'provider_description:held' })).toBe('university')
   // s932 (live check 21 Nov 2026): with no part chosen the queue is named by what it holds, never "University description" for course descriptions
