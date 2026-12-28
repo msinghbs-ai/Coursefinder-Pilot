@@ -17,6 +17,14 @@
 --       none holding a prior_qualification phrase: an English line only, a credit or recognition rule the university marks skip),
 --       MENU_NOT_CLAUSE (every line is a link text of the page: a menu), FEE_LINE_NOT_ENTRY (a line carries an amount by the university's
 --       fees.currency_patterns), RULE_PATTERN_INVALID (a configured pattern does not compile).
+--     Refusals inside the block (COORD-S1 releases 384 §4 and 385 §5; narrowing inside B6, no line is ever joined):
+--       HEADING_INSIDE_BLOCK (the value names stop headings and another page heading is met once the block holds a line that is not a link
+--       text, connector or skip line: the block closes only on a stop heading, so a condition under a later heading is never cut off; a
+--       heading before any such line still closes an empty or menu block), SKIP_LINE_INSIDE_BLOCK (a skip line after the clause has begun is
+--       followed by a further line), CLAUSE_REPEATED (the clause printed twice: under two starts, or its text twice on the page),
+--       CURRENCY_RULE_NOT_SET (no fees.currency_patterns value for the university: a fee line cannot be told apart, so a gap, never a pass).
+--       A heading or skip line held under any start holds the whole page. A footnote mark whose explanation is outside the clause (385 §5 (c))
+--       is not refused here: no rule key names a footnote mark, and none is written into code (RULE 0 §4, §5).
 --   * security.admit_now_entry_clause_proofs_v1(courses): one row per named course, ROW_VERIFIED or the named reason. The course is active,
 --     has no live entry row, no entry lock and no pending course_entry_clause item; its page is bound to a retained own-host copy; identity on
 --     that copy names exactly this course (security.stored_copy_identity_v1, as the description writer; a copy printed under another course's
@@ -69,7 +77,7 @@ declare
   v_heads text[]; v_links text[]; v_start text[]; v_prefix text[]; v_stop text[]; v_skip text[]; v_kind text[]; v_conn text[]; v_cur text[];
   v_intl text[]; v_dom text[]; v_starts int[] := '{}'; v_max int; v_mlines int; v_per_course boolean;
   v_body int[]; v_clause int[]; v_closed_by text; a int; z int; v_any_kind boolean; v_all_menu boolean; v_any_fee boolean; v_dom_hit boolean; v_intl_hit boolean;
-  v_res jsonb; v_found jsonb := '[]'::jsonb; v_held jsonb := '[]'::jsonb;
+  v_res jsonb; v_found jsonb := '[]'::jsonb; v_held jsonb := '[]'::jsonb; v_content boolean; v_is_skip boolean; v_after_skip boolean; v_clause_text text;
 begin
   if p_text is null or p_text = '' then return jsonb_build_object('reason', 'PAGE_TEXT_NOT_READ'); end if;
   select coalesce(array_agg(lower(btrim(x->>'text'))) filter (where btrim(coalesce(x->>'text', '')) <> ''), '{}') into v_heads
@@ -96,6 +104,8 @@ begin
   if cardinality(v_start) + cardinality(v_prefix) = 0 or cardinality(v_kind) = 0 then return jsonb_build_object('reason', 'NO_ENTRY_SECTION_RULE'); end if;
   if lower(coalesce(p_mapping->>'audience', '')) = 'domestic' then return jsonb_build_object('reason', 'AUDIENCE_DOMESTIC'); end if;
   if v_per_course and cardinality(v_intl) = 0 then return jsonb_build_object('reason', 'NO_ENTRY_SECTION_RULE'); end if;
+  -- release 385 §5 (d): with no fees.currency_patterns value for the university a fee line cannot be told from an entry line: a gap, never a pass
+  if cardinality(v_cur) = 0 then return jsonb_build_object('reason', 'CURRENCY_RULE_NOT_SET'); end if;
   v_lines := string_to_array(p_text, E'\n'); n := coalesce(array_length(v_lines, 1), 0);
   for i in 1 .. n loop v_pos[i] := p; p := p + length(v_lines[i]) + 1; end loop;
   -- every start: a line equal to a start heading (the block follows it), or one opening with a start prefix (kept as the clause's first line)
@@ -109,28 +119,47 @@ begin
   begin
     foreach v_s in array v_starts loop
       v_open := case when lower(btrim(v_lines[v_s])) = any (v_start) then v_s + 1 else v_s end;
-      v_body := '{}'; v_closed_by := null; v_res := null;
-      -- the block: up to a stop heading or one of the page's own headings
+      v_body := '{}'; v_closed_by := null; v_res := null; v_content := false;
+      -- the block: up to a stop heading, or one of the page's own headings when the value names no stop heading. Release 384 §4: where the
+      -- value names stop headings, the block closes only on one of them; any other page heading met once the block holds a line that is not
+      -- a link text, connector or skip line holds the page (HEADING_INSIDE_BLOCK), so a condition printed under a later heading is never cut
+      -- off. A heading met before any such line still closes an empty or menu block (an in-page menu repeating the start: release 381 §3).
       for i in v_open .. n loop
         lk := lower(btrim(v_lines[i]));
         if lk = '' then continue; end if;
-        if i > v_s and (lk = any (v_stop) or lk = any (v_heads)) then v_closed_by := case when lk = any (v_stop) then 'stop' else 'heading' end; exit; end if;
+        if i > v_s and lk = any (v_stop) then v_closed_by := 'stop'; exit; end if;
+        if i > v_s and lk = any (v_heads) then
+          if cardinality(v_stop) = 0 or not v_content then v_closed_by := 'heading'; exit; end if;
+          v_res := jsonb_build_object('reason', 'HEADING_INSIDE_BLOCK', 'start_line', v_s, 'heading_line', i); exit;
+        end if;
+        if not (lk = any (v_links) or lk = any (v_conn) or exists (select 1 from unnest(v_skip) x where strpos(lk, x) > 0)) then v_content := true; end if;
         v_body := v_body || i;
         if v_max is not null and cardinality(v_body) > v_max then v_res := jsonb_build_object('reason', 'BLOCK_OVER_MAX_LINES', 'max_lines', v_max); exit; end if;
       end loop;
       if v_res is null and v_closed_by is null then v_res := jsonb_build_object('reason', 'BLOCK_NOT_CLOSED', 'lines', cardinality(v_body)); end if;
       if v_res is null then
         -- the clause: skip and connector lines before it set aside; it ends before the next skip line; connector lines after it set aside
-        v_clause := '{}';
+        -- release 385 §5 (a): a skip line after the clause has begun ends it only when nothing but skip or connector lines follows in the
+        -- block; a further line after it holds the page (SKIP_LINE_INSIDE_BLOCK), so a clause is never written without its later lines
+        v_clause := '{}'; v_after_skip := false;
         foreach i in array v_body loop
           lk := lower(btrim(v_lines[i]));
-          if exists (select 1 from unnest(v_skip) x where strpos(lk, x) > 0) then
-            if exists (select 1 from unnest(v_clause) c where not (lower(btrim(v_lines[c])) = any (v_conn))) then exit; else v_clause := '{}'; continue; end if;
+          v_is_skip := exists (select 1 from unnest(v_skip) x where strpos(lk, x) > 0);
+          if v_after_skip then
+            if not v_is_skip and not (lk = any (v_conn)) then
+              v_res := jsonb_build_object('reason', 'SKIP_LINE_INSIDE_BLOCK', 'closed_by', v_closed_by, 'start_line', v_s, 'line', i); exit; end if;
+            continue;
+          end if;
+          if v_is_skip then
+            if exists (select 1 from unnest(v_clause) c where not (lower(btrim(v_lines[c])) = any (v_conn))) then v_after_skip := true; else v_clause := '{}'; end if;
+            continue;
           end if;
           v_clause := v_clause || i;
         end loop;
-        select min(x), max(x) into a, z from unnest(v_clause) x where not (lower(btrim(v_lines[x])) = any (v_conn));
-        if a is null then v_res := jsonb_build_object('reason', 'NO_ENTRY_CLAUSE', 'closed_by', v_closed_by, 'lines', 0); end if;
+        if v_res is null then
+          select min(x), max(x) into a, z from unnest(v_clause) x where not (lower(btrim(v_lines[x])) = any (v_conn));
+          if a is null then v_res := jsonb_build_object('reason', 'NO_ENTRY_CLAUSE', 'closed_by', v_closed_by, 'lines', 0); end if;
+        end if;
       end if;
       if v_res is null then
         v_any_kind := false; v_all_menu := true; v_any_fee := false; v_dom_hit := false; v_intl_hit := false;
@@ -164,8 +193,18 @@ begin
   -- one clause: exactly one distinct clause over every start; a domestic marking anywhere in the starts' blocks holds the page
   if exists (select 1 from jsonb_array_elements(v_held) h where h->>'reason' = 'AUDIENCE_DOMESTIC') then
     return jsonb_build_object('reason', 'AUDIENCE_DOMESTIC', 'starts', cardinality(v_starts)); end if;
+  -- releases 384 §4 and 385 §5 (a): a heading or a skip line inside any start's block holds the page; nothing is written
+  if exists (select 1 from jsonb_array_elements(v_held) h where h->>'reason' in ('HEADING_INSIDE_BLOCK', 'SKIP_LINE_INSIDE_BLOCK')) then
+    return (select h from jsonb_array_elements(v_held) with ordinality t(h, o) where h->>'reason' in ('HEADING_INSIDE_BLOCK', 'SKIP_LINE_INSIDE_BLOCK') order by o limit 1)
+           || jsonb_build_object('starts', cardinality(v_starts)); end if;
   if (select count(distinct f->>'clause') from jsonb_array_elements(v_found) f) > 1 then
     return jsonb_build_object('reason', 'CLAUSES_DIFFER', 'starts', cardinality(v_starts), 'clauses', jsonb_array_length(v_found)); end if;
+  -- release 385 §5 (b): the same clause printed twice (under two starts, or its text twice on the page) is held, never written once
+  if jsonb_array_length(v_found) > 0 then
+    v_clause_text := v_found->0->>'clause';
+    if jsonb_array_length(v_found) > 1 or (length(p_text) - length(replace(p_text, v_clause_text, ''))) / greatest(length(v_clause_text), 1) > 1 then
+      return jsonb_build_object('reason', 'CLAUSE_REPEATED', 'starts', cardinality(v_starts), 'clauses', jsonb_array_length(v_found)); end if;
+  end if;
   if jsonb_array_length(v_found) > 0 then return (v_found->0) || jsonb_build_object('starts', cardinality(v_starts)); end if;
   -- nothing found: the most telling reason among the starts' blocks
   return coalesce((select h from jsonb_array_elements(v_held) with ordinality t(h, o)
@@ -305,8 +344,12 @@ begin
   if has_function_privilege('anon', 'security.admit_now_entry_clause_v1(uuid[],text)', 'execute')
      or has_function_privilege('authenticated', 'security.admit_now_entry_clause_v1(uuid[],text)', 'execute') then
     raise exception 's2226 entry read-back: the writer is open'; end if;
-  if (security.entry_clause_locate_v1(E'h\nS\nL1\nT', '[{"text":"T"}]', '[]', '{"section":{"start":["s"],"kinds":[{"kind":"prior_qualification","contains":["l1"]}]}}', '[]')->>'clause') is distinct from 'L1' then
+  if (security.entry_clause_locate_v1(E'h\nS\nL1\nT', '[{"text":"T"}]', '[]', '{"section":{"start":["s"],"kinds":[{"kind":"prior_qualification","contains":["l1"]}]}}', '["ZZZ=ZZ[$]"]')->>'clause') is distinct from 'L1' then
     raise exception 's2226 entry read-back: the locator does not cut the block between its start and the next heading'; end if;
+  if (security.entry_clause_locate_v1(E'h\nS\nL1\nT', '[{"text":"T"}]', '[]', '{"section":{"start":["s"],"kinds":[{"kind":"prior_qualification","contains":["l1"]}]}}', '[]')->>'reason') is distinct from 'CURRENCY_RULE_NOT_SET' then
+    raise exception 's2226 entry read-back: a clause passes with no currency rule'; end if;
+  if (security.entry_clause_locate_v1(E'S\nL1\nT\nL2\nX', '[{"text":"T"}]', '[]', '{"section":{"start":["s"],"stop":["x"],"kinds":[{"kind":"prior_qualification","contains":["l1"]}]}}', '["ZZZ=ZZ[$]"]')->>'reason') is distinct from 'HEADING_INSIDE_BLOCK' then
+    raise exception 's2226 entry read-back: a heading inside a block with stop headings does not hold the page'; end if;
   if not exists (select 1 from pipeline.platform_toolset_settings where toolset_key = 'pipeline' and key = 'admit_now.entry_courses_per_call') then
     raise exception 's2226 entry read-back: the setting is missing'; end if;
 end $rb$;
