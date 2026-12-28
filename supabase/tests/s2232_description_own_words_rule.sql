@@ -9,9 +9,9 @@
 --       reason) and proved again: the new text is its first sentence only, or the course is held by name;
 --   (D) live load: blank candidates at the three universities with the most; every ROW_VERIFIED text holds no held word and every pair of
 --       its sentences is printed together; the writer admits through the unchanged route and each description equals its proof's text;
---   (F) the writer's in-call duplicate check is per university (release 398 §2, 399 §3), on live blank candidates chosen by query: two
---       universities whose proofs give one text, in one call, are both written; one university whose proofs give one text for two of its
---       courses, in one call, has the first written and the second held DUPLICATE_TEXT;
+--   (F) the writer's in-call duplicate check is per university (release 398 §2, 399 §3), on live courses chosen by query: two descriptions
+--       this writer wrote with one text at two universities are reversed and proved again, then written in one call: both written; one
+--       university whose proofs give one text for two of its blank courses, in one call: the first written, the second held DUPLICATE_TEXT;
 --   (E) the validator's qualified set, the D74 build key and the active jobs are unchanged.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '110s';  -- fixed: below the Management API's answer limit
@@ -20,7 +20,7 @@ do $t$
 declare
   v jsonb; w text; v_courses uuid[]; v_out jsonb; r jsonb; p record; v_one uuid; v_w jsonb; v_held int := 0; v_cut int := 0; v_adm int := 0;
   v_vmd5 text := security.pilot_write_validator_md5_v1(); v_bkey text := security.d74_build_key_v1(); v_cron bigint; v_reasons text; v_c text; v_proof jsonb := '{}'::jsonb;
-  v_pair uuid[]; v_f1 text; v_f2 text; gr record; p1 record; p2 record;
+  v_pair uuid[]; v_f1 text; v_f2 text; gr record; v_grp uuid[]; p1 record; p2 record;
   ok text := 'This course gives an innovative, vibrant and excellent grounding for people who want to learn how the field works.';
 begin
   select count(*) into v_cron from cron.job where active;
@@ -117,21 +117,27 @@ begin
   if v_adm = 0 then raise exception 's2232 (D): nothing admitted: %', v_out->'counts'; end if;
   select string_agg(key || ' ' || value, ', ' order by key) into v_reasons from jsonb_each_text(v_out->'counts');
 
-  -- (F) the in-call duplicate check is per university; candidates are blank courses whose description_v1 leads are equal
+  -- (F) the in-call duplicate check is per university. (F1) two universities whose own pages print one text: two descriptions this writer wrote
+  -- with one text at two universities (found by query) are reversed (named person, reason) and proved again, then written in one call
   for gr in
-    with x as (select distinct on (q.evidence_id) q.evidence_id, q.output from pipeline.reader_job_results q
-                where q.route = 'description_v1' and q.status = 'ok' order by q.evidence_id, q.recorded_at desc),
-         c as (select k.id, k.provider_id, lower(security.description_passage_lead_v1(x.output->>'passage')->>'text') t from x
-                 join pipeline.coverage_course_pages gg on gg.evidence_id = x.evidence_id and gg.status = 'bound'
-                 join catalogue.courses k on k.id = gg.course_id and k.lifecycle_status = 'active' and nullif(btrim(coalesce(k.description, '')), '') is null
-                where x.output->>'status' = 'read' and x.output->>'source' = 'section')
-    select (select array_agg(m.id order by m.provider_id, m.id) from (select distinct on (c2.provider_id) c2.id, c2.provider_id from c c2 where c2.t = c.t order by c2.provider_id, c2.id) m) ids
-      from c where c.t is not null group by c.t having count(distinct c.provider_id) > 1 order by c.t limit 8  -- fixed: groups tried
+    select array[(a.detail->>'course_id')::uuid, (b.detail->>'course_id')::uuid] ids
+      from pipeline.admin_control_events a
+      join pipeline.admin_control_events b on b.action = a.action and b.detail->>'by' = 'AdmitNow' and b.detail->>'field' = 'description'
+                                         and b.detail->>'provider_id' > a.detail->>'provider_id'
+                                         and lower(b.detail->'after'->>'description') = lower(a.detail->'after'->>'description')
+      join catalogue.courses ca on ca.id = (a.detail->>'course_id')::uuid and ca.description = a.detail->'after'->>'description'
+      join catalogue.courses cb on cb.id = (b.detail->>'course_id')::uuid and cb.description = b.detail->'after'->>'description'
+     where a.action = 'pilot_write_v1' and a.detail->>'by' = 'AdmitNow' and a.detail->>'field' = 'description'
+     order by a.id, b.id limit 6  -- fixed: pairs tried
   loop
+    v_w := security.course_description_machine_withdraw_v1(gr.ids[1], 's2232 rolled-back reverse (F1)', gen_random_uuid());
+    if coalesce((v_w->>'ok')::boolean, false) is not true then continue; end if;
+    v_w := security.course_description_machine_withdraw_v1(gr.ids[2], 's2232 rolled-back reverse (F1)', gen_random_uuid());
+    if coalesce((v_w->>'ok')::boolean, false) is not true then continue; end if;
     select * into p1 from security.admit_now_description_proofs_v1(gr.ids[1:1]);
     select * into p2 from security.admit_now_description_proofs_v1(gr.ids[2:2]);
     if p1.reason = 'ROW_VERIFIED' and p2.reason = 'ROW_VERIFIED' and lower(p1.description) = lower(p2.description) and p1.provider_id <> p2.provider_id then
-      v_pair := gr.ids[1:2]; exit; end if;
+      v_pair := gr.ids; exit; end if;
   end loop;
   if v_pair is null then raise exception 's2232 (F1) setup: no two universities whose proofs give one text'; end if;
   v_out := security.admit_now_description_v1(v_pair, 's2232 rolled-back (F1) two universities, one text (release 399 §3)');
@@ -139,6 +145,7 @@ begin
     raise exception 's2232 (F1): two universities printing one text are not both written: %', v_out->'rows'; end if;
   v_f1 := 'two universities, one text: both written';
   v_pair := null;
+  -- (F2) one university whose own pages print one text for two blank courses (groups found by query; the first two the proofs verify)
   for gr in
     with x as (select distinct on (q.evidence_id) q.evidence_id, q.output from pipeline.reader_job_results q
                 where q.route = 'description_v1' and q.status = 'ok' order by q.evidence_id, q.recorded_at desc),
@@ -146,13 +153,14 @@ begin
                  join pipeline.coverage_course_pages gg on gg.evidence_id = x.evidence_id and gg.status = 'bound'
                  join catalogue.courses k on k.id = gg.course_id and k.lifecycle_status = 'active' and nullif(btrim(coalesce(k.description, '')), '') is null
                 where x.output->>'status' = 'read' and x.output->>'source' = 'section')
-    select array_agg(c.id order by c.id) ids from c where c.t is not null group by c.provider_id, c.t having count(distinct c.id) > 1
-     order by min(c.id::text) limit 12  -- fixed: groups tried
+    select array_agg(c.id order by c.id) ids from c where c.t is not null group by c.provider_id, c.t having count(distinct c.id) > 1 order by min(c.id::text)
   loop
-    select * into p1 from security.admit_now_description_proofs_v1(gr.ids[1:1]);
-    select * into p2 from security.admit_now_description_proofs_v1(gr.ids[2:2]);
-    if p1.reason = 'ROW_VERIFIED' and p2.reason = 'ROW_VERIFIED' and lower(p1.description) = lower(p2.description) and p1.provider_id = p2.provider_id then
-      v_pair := gr.ids[1:2]; exit; end if;
+    select array_agg(q.course_id order by q.course_id) into v_grp from security.admit_now_description_proofs_v1(gr.ids) q where q.reason = 'ROW_VERIFIED';
+    if coalesce(cardinality(v_grp), 0) >= 2 then
+      select * into p1 from security.admit_now_description_proofs_v1(v_grp[1:1]);
+      select * into p2 from security.admit_now_description_proofs_v1(v_grp[2:2]);
+      if lower(p1.description) = lower(p2.description) and p1.provider_id = p2.provider_id then v_pair := v_grp[1:2]; exit; end if;
+    end if;
   end loop;
   if v_pair is null then raise exception 's2232 (F2) setup: no university whose proofs give one text for two courses'; end if;
   v_out := security.admit_now_description_v1(v_pair, 's2232 rolled-back (F2) one university, one text twice (release 399 §3)');
