@@ -14,6 +14,9 @@ begin
   insert into pipeline.coverage_admission_countries (country_id, currency_code, identities, approved_ref) values (fx.id('country'), 'AUD',
     '{"tuition": ["cricos_code", "adapter_code", "manual"], "intakes": ["adapter_code", "cricos_code", "exact_title", "manual"]}', 'fixture') on conflict do nothing;
   insert into ref.provider_types (id, code, name) values (fx.id('type'), 'university', 'University') on conflict do nothing;
+  -- s2224 (Identity-EveryCountry): the fixture country's course register, and the provider types the D74 page proofs read (the setting's value)
+  insert into ref.registration_schemes (scheme, kind, country_code, authority, label) values ('cricos', 'course_registration', 'AU', 'Fixture authority', 'Fixture course code') on conflict do nothing;
+  insert into pipeline.platform_toolset_settings (toolset_key, key, label, kind, value) values ('pipeline', 'd74.proof_provider_types', 'Fixture', 'list', '["university", "university_college"]'::jsonb) on conflict do nothing;
   insert into catalogue.providers (id, stable_key, canonical_name, country_id, provider_type_id, website)
   values (fx.id(k), 'fx-' || k, 'Fixture provider ' || k, fx.id('country'), fx.id('type'), 'https://' || k || '.example.test');
   insert into pipeline.uni_adapter_mapping_versions (provider_id, version, mapping, state, reason) values (fx.id(k), 1, '{}', 'active', 'fixture');
