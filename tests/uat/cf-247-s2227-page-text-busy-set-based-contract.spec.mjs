@@ -40,6 +40,7 @@ test('the rolled-back test covers speed, in flight, the old test copy by copy an
                    'security.page_text_ensure_v1(r.provider_id, v_ev,', 'm.items @> jsonb_build_array(jsonb_build_object(\'evidence_id\', u))'])
     expect(dbt).toContain(k)
   expect(dbt).toMatch(/if ms1 > 20000 then raise exception/)
-  expect(dbt).toMatch(/\(r2->>'in_flight'\)::int is distinct from \(r1->>'in_flight'\)::int \+ 3/)
+  expect(dbt).toMatch(/\(r1->>'in_flight'\)::int is distinct from cardinality\(v_need\) - 30 \+ n_old_x/)
+  expect(dbt).toContain("perform set_config('lock_timeout', '1s', true);  -- fixed:")
   expect(dbt).not.toMatch(/create\s+temp/i)
 })
