@@ -13,7 +13,7 @@ test('housekeeping header, guarded body, post checks; nothing dropped, deleted o
   expect(sql).toMatch(/^-- Replaces: the per-course consumer refresh recheck loop of security\.reconciler_tick_v1$/m)
   expect(sql).toMatch(/^-- Retires: nothing$/m)
   expect(body).toMatch(/do \$guard\$[\s\S]*08da7bab78e36cc81a1f460a9bf39db8[\s\S]*end \$guard\$/)
-  expect(body).toMatch(/do \$post\$[\s\S]*c3f72659c98149fe38fc2f84e5901d51[\s\S]*the validator qualified set moved[\s\S]*the D74 build key moved[\s\S]*the active jobs moved[\s\S]*end \$post\$/)
+  expect(body).toMatch(/do \$post\$[\s\S]*f1d6fc4f4ef78fe58598a57d9e5a32c3[\s\S]*the validator qualified set moved[\s\S]*the D74 build key moved[\s\S]*the active jobs moved[\s\S]*end \$post\$/)
   expect(body).not.toMatch(/\bdelete\s+from\b|\bdrop\s+(function|table|view|trigger|column|constraint|index)\b|\btruncate\b|create\s+temp|create\s+table|create\s+index/i)
   expect(body).not.toMatch(/website_v2_|website_edge_|website_api_v2_|zoho_edge_|svc_website_settings_v1|\bapi\./)
   expect(body).not.toMatch(/cron\.schedule/)
@@ -57,6 +57,7 @@ test('the rolled-back test covers speed, the same flags as the old recheck, rows
 
 test('the release mismatch re-flag period is a G2 setting, not a literal (s32)', () => {
   expect(body).toContain("'reconciler.release_mismatch_reflag_hours', 'Reconciler: hours before a release mismatch is flagged again'")
-  expect(body).toContain("make_interval(hours => greatest(1, ceil(security.pipeline_num_v1('reconciler.release_mismatch_reflag_hours', 24))::int))")
+  expect(body).toContain("v_reflag int := greatest(1, ceil(security.pipeline_num_v1('reconciler.release_mismatch_reflag_hours', 24))::int);")
+  expect(body).toContain("a2.at > now() - make_interval(hours => v_reflag)) then")
   expect(body).not.toContain("now() - interval '1 day'")
 })

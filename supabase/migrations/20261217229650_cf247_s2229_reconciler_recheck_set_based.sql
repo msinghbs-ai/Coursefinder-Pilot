@@ -15,7 +15,7 @@
 --   * Not changed: the refresh selection and its request (s1680), the other four rules, the daily cycle call, the lock, the role check,
 --     the answer's keys (one key, `deferred`, is added only when something was deferred). No row is written, withdrawn or moved here.
 -- Live definition replaced (read 29 Dec 2026 01:2x AEDT; the migration stops if it differs):
---   security.reconciler_tick_v1()  prosrc md5 08da7bab78e36cc81a1f460a9bf39db8  (functiondef md5 d410b6e7; new body md5 c3f72659c98149fe38fc2f84e5901d51)
+--   security.reconciler_tick_v1()  prosrc md5 08da7bab78e36cc81a1f460a9bf39db8  (functiondef md5 d410b6e7; new body md5 f1d6fc4f4ef78fe58598a57d9e5a32c3)
 -- G3 untouched (no consumer object). Nothing dropped or deleted. No temporary objects. No table.
 -- Replaces: the per-course consumer refresh recheck loop of security.reconciler_tick_v1
 -- Retires: nothing
@@ -47,7 +47,7 @@ CREATE OR REPLACE FUNCTION security.reconciler_tick_v1()
 AS $function$
 -- s1680 (D62): job reconciler. Each rule that is on, inside reconciler.tick_seconds_max; every action is kept in pipeline.recovery_actions.
 -- s2229 (Reconciler-RecheckSetBased): the consumer refresh recheck is read once for all open requests; the budget is also checked inside it.
-declare t0 timestamptz := clock_timestamp(); v_max numeric := security.pipeline_num_v1('reconciler.tick_seconds_max', 45); rr record; q record; v_out jsonb := '{}'::jsonb;
+declare t0 timestamptz := clock_timestamp(); v_max numeric := security.pipeline_num_v1('reconciler.tick_seconds_max', 45); v_reflag int := greatest(1, ceil(security.pipeline_num_v1('reconciler.release_mismatch_reflag_hours', 24))::int); rr record; q record; v_out jsonb := '{}'::jsonb;
         v_n int; v_ids uuid[]; v_cap int; v_age int; a jsonb; v_def jsonb := '[]'::jsonb;
   -- one flag per scope (the flag function itself folds repeats into one row)
 begin
@@ -135,7 +135,7 @@ begin
       end loop;
     elsif rr.rule_key = 'release_record_mismatch' then
       for q in select x->>'release' release, x->'mismatches' mm from jsonb_array_elements(security.release_verify_v1(null)) x where not (x->>'ok')::boolean loop
-        if not exists (select 1 from pipeline.recovery_actions a2 where a2.rule_key = rr.rule_key and a2.scope_key = q.release and a2.at > now() - make_interval(hours => greatest(1, ceil(security.pipeline_num_v1('reconciler.release_mismatch_reflag_hours', 24))::int))) then
+        if not exists (select 1 from pipeline.recovery_actions a2 where a2.rule_key = rr.rule_key and a2.scope_key = q.release and a2.at > now() - make_interval(hours => v_reflag)) then
           perform security.flag_raise_v1('release', q.release, null, 'deploy', 'release_record_mismatch', left(q.mm::text, 500), 'hard', 'reconciler', 'auto', jsonb_build_object('rule', rr.rule_key, 'mismatches', q.mm), null, null);
           insert into pipeline.recovery_actions (rule_key, scope_key, action, result) values (rr.rule_key, q.release, 'raise_flag', jsonb_build_object('mismatches', q.mm));
           v_n := v_n + 1;
@@ -152,7 +152,7 @@ end $function$
 
 do $post$
 begin
-  if (select md5(prosrc) from pg_proc where oid = 'security.reconciler_tick_v1()'::regprocedure) is distinct from 'c3f72659c98149fe38fc2f84e5901d51' then
+  if (select md5(prosrc) from pg_proc where oid = 'security.reconciler_tick_v1()'::regprocedure) is distinct from 'f1d6fc4f4ef78fe58598a57d9e5a32c3' then
     raise exception 's2229: security.reconciler_tick_v1 is not the body written'; end if;
   if security.pilot_write_validator_md5_v1() is distinct from current_setting('s2229.validator_md5', true) then
     raise exception 's2229: the validator qualified set moved'; end if;
