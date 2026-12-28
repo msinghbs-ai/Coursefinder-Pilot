@@ -48,7 +48,7 @@ end $pre$;
 insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, kind, value, min_value, max_value, unit, sort, section, used_by, reason)
 values ('pipeline', 'admit_now.description_courses_per_call', 'Admit now descriptions: courses in one call',
         'The most courses one call of the Admit now description writer takes. A longer list is sent in several calls.',
-        'number', 200, '1', '1000', 'courses', 627, 'Descriptions', 'security.admit_now_description_v1',
+        'number', '200'::jsonb, '1', '1000', 'courses', 627, 'Descriptions', 'security.admit_now_description_v1',
         'CF-247 s2228 AdmitNow-Field-Description (COORD-S1 release 370 §1)')
 on conflict do nothing;
 
