@@ -1,11 +1,12 @@
 -- Guards: CF-247 s2224 Identity-EveryCountry stage 3 (COORD-S1 releases 337 §2 and §5, 344 §2). Run after the migration, then rolled back.
 -- security.reader_job_admit_fees_v1 takes identity from security.course_identity_v2: with no register code printed, the course's bound page
 -- must prove the course (step 2 or 3); a printed code must still be the course's own; a copy whose identity names another course refuses first.
--- Part 1, the release 337 §5 cases (their codes are named here as test cases only; the migration names none): for each, the newest fields
+-- Part 1, the release 337 §5 cases as corrected by 340 §3 (codes named here as test cases only; the migration names none): for each, the newest fields
 -- reading with a fee on the course's bound page, and the writer itself run on that job scoped to the case courses. Each case reports its
 -- identity (v2 course, step), whether the fees settings version was active, the typed check, and the writer's outcome.
 --   pass cases: identity must name the course (a pass case refused at identity fails the test); the writer's other checks decide the rest;
---   refuse cases: none may be admitted. Monash's two must be refused at identity (their link is another faculty's page).
+--   refuse and held cases: none may reach the write (admitted, unchanged, or stopped only by the write fence, as this test holds no claim).
+--   Monash's two must be refused at identity (their link is another faculty's page).
 -- Part 2, Australia with a printed code: on a sample of fee readings that print a register code, the new identity condition equals the old
 -- one (printed code = course code) except where the copy's identity names another course (a contradiction, counted and listed).
 -- Everything is rolled back (scripts/ci/db-test.sh). No temporary objects: part 1's result is carried to part 2 in a transaction setting.
@@ -16,10 +17,11 @@ declare
   idr record; j record; v_out jsonb; v_res jsonb := '[]'::jsonb; bad jsonb := '[]'::jsonb; x jsonb; v_row jsonb; v_held jsonb;
 begin
   for j in
-    with cs(code, expect) as (values ('009982F','pass'),('023939C','pass'),('029878G','pass'),('074185G','pass'),('019182M','pass'),('084691F','pass'),
-                                     ('008426J','pass'),('108337M','pass'),('096442B','pass'),('069701A','pass'),('099037B','pass'),('022342G','pass'),
-                                     ('103208E','pass'),('121326E','pass'),('061457F','refuse'),('079150M','refuse'),('092696A','refuse'),
-                                     ('078847G','refuse'),('076916E','refuse')),
+    -- release 340 §3 (corrects 337 §5 and 339 §4): 6 pass, 7 must be refused, 6 held
+    with cs(code, expect) as (values ('009982F','pass'),('029878G','pass'),('069701A','pass'),('099037B','pass'),('103208E','pass'),('121326E','pass'),
+                                     ('061457F','refuse'),('079150M','refuse'),('092696A','refuse'),('078847G','refuse'),('076916E','refuse'),
+                                     ('096442B','refuse'),('022342G','refuse'),
+                                     ('023939C','held'),('019182M','held'),('074185G','held'),('084691F','held'),('008426J','held'),('108337M','held')),
     k as (select cs.code, cs.expect, c.id course_id, c.provider_id, g.evidence_id,
                  (select r.job_id from pipeline.reader_job_item_results r where r.evidence_id = g.evidence_id and r.status = 'ok'
                      and jsonb_typeof(r.output->'fee') = 'object' order by r.recorded_at desc limit 1) job_id
@@ -48,7 +50,9 @@ begin
   end loop;
   for x in select * from jsonb_array_elements(v_res) loop
     if x->>'expect' = 'pass' and not (x->>'identity_is_course')::boolean then bad := bad || jsonb_build_object('case', x->>'code', 'why', 'pass case refused at identity'); end if;
-    if x->>'expect' = 'refuse' and x->>'outcome' ~ '(^|,)admitted' then bad := bad || jsonb_build_object('case', x->>'code', 'why', 'refuse case admitted'); end if;
+    -- a refused or held case must not reach the write: admitted, unchanged, or stopped only by the write fence (this test claims nothing)
+    if x->>'expect' in ('refuse', 'held') and x->>'outcome' ~ '(^|,)(admitted|unchanged)|UNFENCED_GOVERNED_WRITE' then
+      bad := bad || jsonb_build_object('case', x->>'code', 'why', x->>'expect' || ' case reaches the write'); end if;
     if x->>'code' in ('078847G', '076916E') and (x->>'identity_is_course')::boolean then bad := bad || jsonb_build_object('case', x->>'code', 'why', 'identity names the course'); end if;
   end loop;
   if jsonb_array_length(v_res) < 19 then bad := bad || jsonb_build_object('why', 'cases found ' || jsonb_array_length(v_res) || ' of 19'); end if;
