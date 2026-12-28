@@ -344,14 +344,37 @@ export function splitBlockRead(R: FeeRules, lines: string[], feeYear: number) {
   return out;
 }
 
-// row_code and amount_by_header (s2225, release 287 §1 and §2) are each stated by the registration; absent, the reading is today's
-export type Schedule = { fee_year: number; fee_period?: string; codes?: string[]; amount_header?: string; row_code?: "own_code"; amount_by_header?: true };
+// row_code and amount_by_header (s2225, release 287 §1 and §2) and table_heading (s2234) are each stated by the registration; absent, the reading is today's
+export type Schedule = { fee_year: number; fee_period?: string; codes?: string[]; amount_header?: string; row_code?: "own_code"; amount_by_header?: true; table_heading?: string };
+
 /**
  * The whole read of one schedule (the fee-schedule-etl dry run's reading, without any database call):
  * rows are the table rows; heading rows are the document's text lines (the same as rows for a PDF). retained: the read is of a stored copy.
  */
-export function readSchedule(R: FeeRules, rows: string[], headingRows: string[], sc: Schedule, retained: boolean, resolve = true) {
+export function readSchedule(R: FeeRules, rows: string[], headingRows: string[], sc: Schedule, retained: boolean, resolve = true, named?: NamedTable) {
   const period = sc.fee_period || "year";
+  // s2234: a registration that names its table reads that table only, with its amount column named too; unproved, the list is refused by name
+  if (sc.table_heading !== undefined) {
+    if (!retained) return { ok: false as const, reason: "FEE_SCHEDULE_NAMED_TABLE_UNPROVED", detail: "not_retained" };
+    if (!sc.amount_by_header || !sc.amount_header) return { ok: false as const, reason: "FEE_SCHEDULE_NAMED_TABLE_UNPROVED", detail: "amount_column_not_named" };
+    if (!named || named.hold !== null) return { ok: false as const, reason: "FEE_SCHEDULE_NAMED_TABLE_UNPROVED", detail: named?.hold ?? "not_located" };
+    const all = parseRows(R, rows);
+    const tableCodes = new Set([...named.lines].flatMap((l) => codesIn(R, rows[l] ?? "")));
+    const inTable = scheduleRules(R, { rows: all.rows.filter((r) => named.lines.has(r.line)), rejected: all.rejected.filter((x) => named.lines.has(x.line)),
+      held: all.held.filter((h) => h.codes.some((c) => tableCodes.has(c))) }, period, resolve);
+    const yearOk = yearsIn(named.header.join("\n")).includes(String(sc.fee_year));
+    const ctx0 = yearContext(R, headingRows, sc, sc.amount_header);
+    const context = ctx0.context ?? (yearOk ? named.header.join("\n") : null);
+    if (!context) return { ok: false as const, reason: "FEE_SCHEDULE_YEAR_OR_AUDIENCE_UNPROVED", detail: "named_table" };
+    const only = sc.codes ? new Set(sc.codes) : null;
+    const usable = inTable.rows.filter((r) => !named.excluded.includes(r.code));
+    const kept = only ? usable.filter((r) => only.has(r.code)) : usable;
+    const parkedAll = only ? usable.filter((r) => !only.has(r.code)).map((r) => r.code) : [];
+    return { ok: true as const, period, year_context: context, table: named.table, amount_header: sc.amount_header,
+      rows: kept, rejected: inTable.rejected,
+      skipped: { ...inTable.skipped, held_identity: [...inTable.skipped.held_identity, ...(named.excluded.length ? [{ codes: named.excluded, reason: "CODE_NOT_UNIQUE_IN_TABLE" }] : [])] },
+      parked: resolve ? parkedAll : [...new Set(parkedAll)] };
+  }
   const split = retained && R.split ? splitBlockRead(R, rows, sc.fee_year) : null;
   if (split && !split.context) return { ok: false as const, reason: "FEE_SCHEDULE_YEAR_OR_AUDIENCE_UNPROVED", detail: split.reason };
   let parsed = split ? scheduleRules(R, { rows: split.rows, rejected: split.rejected, held: split.held }, period, resolve) : scheduleRules(R, parseRows(R, rows), period, resolve);
@@ -608,4 +631,67 @@ export function headerAbove(R: FeeRules, rows: string[], line: number): string |
   for (let k = i - 1; k >= 0 && !isRow(R, rows[k]) && !titleLine(R, rows[k]) && rows[k].includes(" | ") && rows[k].split(" | ").length === width; k--) stack.unshift(rows[k].split(" | "));
   if (stack.length === 1) return rows[i];
   return stack[0].map((_, c) => stack.map((cells) => cells[c].trim()).filter(Boolean).join(" ")).join(" | ");
+}
+
+/**
+ * CF-247 s2234 FeeSchedule-NamedTableAndColumn (approved by name by COORD-S1 under item 2 of the Platform Admin's delegation list, release 370 §4;
+ * release 400 §2). A list that prints several tables under one repeated heading (or one table per faculty under the same column heading) is read only
+ * when its registration names the one table it reads, by the words printed above it (table_heading), and the amount column, by its header words
+ * (amount_header with amount_by_header). Without both proved on the copy the list is refused, as before. The words are found once in the copy's text
+ * lines (a heading line, or up to three consecutive heading lines read together; never a data line); found nowhere or more than once, the list is
+ * refused by name. The table is the first one after those words: for a web page, the one table whose first data row follows them, with no other table
+ * between (TABLE_HEADING_NOT_ADJACENT); for a PDF or Markdown row stream, the rows from the first data row after them to the next table end, a heading
+ * of another audience or year, or the same heading form again (as tableScope ends a table). A listed code printed other than once there is held
+ * (CODE_NOT_UNIQUE_IN_TABLE). Every row is then bound to its own proven heading by bindRows as before, with its amount under the named column
+ * (amountUnderHeading): a code with two different amounts is skipped and never read as one fee. No heading, word, code or amount is written here.
+ */
+export type NamedTable = { hold: string; lines?: undefined; header?: undefined; table?: undefined; excluded?: undefined }
+  | { hold: null; lines: Set<number>; header: string[]; table: string; excluded: string[] };
+export type NamedPlacement = { rows: string[]; headings: string[]; place: (rowLine: number) => number; tableOf?: (rowLine: number) => number | undefined;
+  tableHeads?: { start: number; end: number; head?: number; skipped?: true }[] };
+export function namedTable(R: FeeRules, P: NamedPlacement, sc: Schedule): NamedTable {
+  const low = (x: string) => String(x || "").replace(/\s+/g, " ").trim().toLowerCase();
+  const want = low(sc.table_heading ?? "");
+  if (want.length < 4) return { hold: "table_heading_too_short" };  // fixed: the registration's own lower bound on a heading, as on an amount header
+  const H = P.headings;
+  let hits: { at: number; w: number }[] = [];
+  for (let w = 1; w <= 3 && !hits.length; w++) {
+    for (let i = 0; i + w <= H.length; i++) {
+      const block = H.slice(i, i + w);
+      if (block.some((l) => isRow(R, l)) || !low(block.join(" ")).includes(want)) continue;
+      // the smallest window: the words are not already printed inside a shorter one (each place is counted once)
+      if (w > 1 && (low(H.slice(i, i + w - 1).join(" ")).includes(want) || low(H.slice(i + 1, i + w).join(" ")).includes(want))) continue;
+      hits.push({ at: i, w });
+    }
+  }
+  if (!hits.length) return { hold: "table_heading_not_found" };
+  if (hits.length > 1) return { hold: "table_heading_not_unique" };
+  const after = hits[0].at + hits[0].w - 1;
+  const dataRows = P.rows.map((_, l) => l).filter((l) => dataLine(R, P.rows[l]) && P.place(l) > after);
+  if (!dataRows.length) return { hold: "no_rows" };
+  const first = dataRows[0];
+  let lines: number[];
+  if (P.tableOf) {
+    // a web page: the one table whose first data row follows the words, and no other table (read or not) begins between them and it
+    const t = P.tableOf(first);
+    if (t === undefined) return { hold: "table_not_placed" };
+    lines = dataRows.filter((l) => P.tableOf!(l) === t);
+    const heads = P.tableHeads ?? [];
+    const own = heads.filter((b) => !b.skipped && b.start <= P.place(first)).reduce((m, b) => (m === null || b.start > m.start ? b : m), null as null | { start: number });
+    if (!own) return { hold: "table_not_placed" };
+    if (heads.some((b) => b !== own && b.start > after && b.start < own.start)) return { hold: "table_heading_not_adjacent" };
+  } else {
+    // a row stream (PDF, Markdown): from the first data row to the next table end, a heading of another audience or year, or the same heading form again
+    const year = String(sc.fee_year), want2 = sc.fee_period || "year", period = periodRx(R, want2);
+    const bad = (t: string) => R.otherAudience.some((p) => p.test(t)) || yearsIn(t).some((y) => y !== year);
+    const sameForm = (t: string) => !!period && period.test(t) && R.headFee.some((p) => p.test(t)) && yearsIn(t).includes(year);
+    let end = first;
+    while (end < P.rows.length && (dataLine(R, P.rows[end]) || !(R.tableEnd.some((p) => p.test(P.rows[end])) || bad(P.rows[end]) || sameForm(P.rows[end])))) end++;
+    lines = dataRows.filter((l) => l >= first && l < end);
+  }
+  const header = H.slice(hits[0].at, Math.max(after + 1, P.place(first)));
+  const counts = new Map<string, number>();
+  for (const l of lines) for (const c of codesIn(R, P.rows[l])) counts.set(c, (counts.get(c) ?? 0) + 1);
+  const excluded = (sc.codes ?? []).filter((c) => (counts.get(c) ?? 0) !== 1);
+  return { hold: null, lines: new Set(lines), header, table: H.slice(hits[0].at, after + 1).join("\n"), excluded };
 }

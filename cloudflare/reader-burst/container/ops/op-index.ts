@@ -84,12 +84,13 @@ export async function runOp(req: OpRequest, ctx: OpContext): Promise<OpAnswer> {
   return refuse("RULE_KEY_UNKNOWN", { detail: "operation" });
 }
 
-type Reg = { fee_year: number; fee_period?: string; codes?: string[]; amount_header?: string; header?: string; bare_amounts?: boolean; row_code?: string; amount_by_header?: boolean };
+type Reg = { fee_year: number; fee_period?: string; codes?: string[]; amount_header?: string; header?: string; bare_amounts?: boolean; row_code?: string; amount_by_header?: boolean; table_heading?: string };
 type FeeOut = Omit<OpAnswer, "op" | "op_version" | "evidence_sha256" | "rule_digest" | "build" | "request">;
 /** What feeScheduleBlock reads before binding (release 212 §3: exported so the equivalence proof walks the same rows, headings and header rows): the
  *  compiled rules, the schedule, the verified period proof and the row streams of the stored copy; or the refusal the operation answers with. */
 export type FeeReadContext = { R: ReturnType<typeof fee.compileRules>; sc: fee.Schedule; proof: fee.PeriodProof; rows: string[]; headings: string[];
-  place: (l: number) => number; header: (l: number) => string | null; page: (l: number) => number | undefined; tableHeads: { start: number; end: number; head?: number; skipped?: true }[] };
+  place: (l: number) => number; header: (l: number) => string | null; page: (l: number) => number | undefined; tableHeads: { start: number; end: number; head?: number; skipped?: true }[];
+  tableOf?: (l: number) => number | undefined };  // s2234: a web page row's own table (htmlRows), for a registration that names its table
 export async function feeReadContext(req: OpRequest, bytes: Uint8Array, ctx: OpContext): Promise<{ ok: true; c: FeeReadContext } | { ok: false; out: FeeOut }> {
   const keys = req.rules.keys || {};
   let R = fee.compileRules(keys);
@@ -111,11 +112,17 @@ export async function feeReadContext(req: OpRequest, bytes: Uint8Array, ctx: OpC
     if (!sc.amount_header) return { ok: false, out: { ok: false, refusal: "RULE_KEY_MISSING", detail: "registration amount header" } };
     sc.amount_by_header = true;
   }
+  // s2234 FeeSchedule-NamedTableAndColumn (release 370 §4, 400 §2): a named table is read only with its amount column named as well
+  if (reg.table_heading != null && reg.table_heading !== "") {
+    if (typeof reg.table_heading !== "string") return { ok: false, out: { ok: false, refusal: "RULE_VALUE_INVALID", detail: "registration table heading" } };
+    if (sc.amount_by_header !== true) return { ok: false, out: { ok: false, refusal: "RULE_KEY_MISSING", detail: "registration amount column" } };
+    sc.table_heading = reg.table_heading;
+  }
   // QA-1 11:14: a pinned period proof counts only with a defined source and the digest recomputed for this registration, year and period
   const proof = await fee.verifiedPeriodProof(input.period_proof, String(input.identity), sc);
   const type = String(req.evidence.content_type || "").toLowerCase().split(";")[0].trim();
   let rows: string[], headings: string[], place: (l: number) => number, header: (l: number) => string | null, page: (l: number) => number | undefined = () => undefined;
-  let tableHeads: { start: number; end: number; head?: number; skipped?: true }[] = [];  // release 226 §3: a web table's own header blocks (htmlRows), and a skipped table's header cells (release 230 §2); none for PDF or Markdown
+  let tableHeads: { start: number; end: number; head?: number; skipped?: true }[] = [], tableOf: ((l: number) => number | undefined) | undefined;  // release 226 §3: a web table's own header blocks (htmlRows), and a skipped table's header cells (release 230 §2); none for PDF or Markdown
   if (type === "text/markdown") {
     const text = new TextDecoder().decode(bytes);
     const m = markdownRowsAt(text);
@@ -130,7 +137,7 @@ export async function feeReadContext(req: OpRequest, bytes: Uint8Array, ctx: OpC
       barePrefix: String((keys["fees.schedule_bare_amount_prefix"] as string[] | undefined)?.[0] ?? "") });
     if (!h.tablesRead) return { ok: false, out: { ok: false, refusal: "NO_MATCH", detail: "no table with the registration header" } };
     if (reg.bare_amounts && !(keys["fees.schedule_bare_amount_patterns"] as unknown[] | undefined)?.length) return { ok: false, out: { ok: false, refusal: "RULE_KEY_MISSING", key: "fees.schedule_bare_amount_patterns" } };
-    rows = h.rows; headings = htmlTextLines(text); place = (l) => h.at[l]; header = (l) => h.header[l] ?? null; tableHeads = [...h.blocks, ...h.others];
+    rows = h.rows; headings = htmlTextLines(text); place = (l) => h.at[l]; header = (l) => h.header[l] ?? null; tableHeads = [...h.blocks, ...h.others]; tableOf = (l) => h.table[l];
   } else if (type === "application/pdf") {
     if (!ctx.pdf) return { ok: false, out: { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED" } };
     if (!(ctx.maxPages >= 1)) return { ok: false, out: { ok: false, refusal: "TRUNCATED", detail: "no page allowance" } };
@@ -140,14 +147,15 @@ export async function feeReadContext(req: OpRequest, bytes: Uint8Array, ctx: OpC
     rows = d.pages.flatMap((p) => p.rows); headings = rows; place = (l) => l; header = (l) => fee.headerAbove(R, rows, l);
     const pageOf = d.pages.flatMap((p) => p.rows.map(() => p.page)); page = (l) => pageOf[l];
   } else return { ok: false, out: { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED" } };
-  return { ok: true, c: { R, sc, proof, rows, headings, place, header, page, tableHeads } };
+  return { ok: true, c: { R, sc, proof, rows, headings, place, header, page, tableHeads, ...(tableOf ? { tableOf } : {}) } };
 }
 async function feeScheduleBlock(req: OpRequest, bytes: Uint8Array, ctx: OpContext): Promise<FeeOut> {
   const got = await feeReadContext(req, bytes, ctx);
   if (!got.ok) return got.out;
-  const { R, sc, proof, rows, headings, place, header, page, tableHeads } = got.c;
+  const { R, sc, proof, rows, headings, place, header, page, tableHeads, tableOf } = got.c;
   // QA-1 11:14 scope before conflicts: every candidate row is bound to its own proven heading first; conflicts are decided among the bound rows only
-  const read = fee.readSchedule(R, rows, headings, sc, true, false);
+  const named = sc.table_heading !== undefined ? fee.namedTable(R, { rows, headings, place, ...(tableOf ? { tableOf } : {}), tableHeads }, sc) : undefined;  // s2234
+  const read = fee.readSchedule(R, rows, headings, sc, true, false, named);
   const rowsDigest = await sha256(rows.join("\n"));
   if (!read.ok) return { ok: false, refusal: "NO_MATCH", detail: read.reason + (read.detail ? `:${read.detail}` : ""), rows_digest: rowsDigest };
   const binding = fee.bindRows(R, read.rows, { rows, headings, place, header, tableHeads }, sc, proof);
