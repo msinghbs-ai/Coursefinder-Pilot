@@ -1,4 +1,4 @@
--- Guards: CF-247 s2224 Identity-EveryCountry stage 4 (COORD-S1 release 346 §1 and §2). Run after the migration, then rolled back.
+-- Guards: CF-247 s2224 Identity-EveryCountry stage 4 (COORD-S1 release 346 §1 and §2; stage 6, release 349 §1: each writer must hold at least one case by audience). Run after the migration, then rolled back.
 -- Part 1, audience before a write: for every university whose all.audience_patterns has entries labelled not_offered (configuration), its bound
 -- pages that security.page_audience_not_offered_v1 matches; on the newest fields reading of each such page with a fee, and the newest with a read
 -- start, the fee writer and the start writer themselves run scoped to those courses. None of those courses may reach the write (admitted,
@@ -69,8 +69,17 @@ begin
   end loop;
   for x in select * from jsonb_array_elements(st) loop
     if x->>'outcome' ~ '(^|,)(admitted|unchanged|month_only)' then bad := bad || jsonb_build_object('start', x->>'code', 'why', 'reaches the write: ' || (x->>'outcome')); end if;
-    if x->>'outcome' <> 'not_in_writer' and x->>'outcome' !~ 'not_offered_to_international' then bad := bad || jsonb_build_object('start', x->>'code', 'why', 'not held by audience: ' || (x->>'outcome')); end if;
+    -- stage 6 (release 349 §1): identity and the read's own register code act before the audience check (release 347 §2), so a start refused there
+    -- by name is not reaching the write either; every other outcome must be the audience hold
+    if x->>'outcome' <> 'not_in_writer' and x->>'outcome' !~ 'not_offered_to_international'
+       and x->>'outcome' !~ '^(refused|held):(identity_|read_does_not_name_course$|no_identity_outcome$)' then
+      bad := bad || jsonb_build_object('start', x->>'code', 'why', 'not held by audience: ' || (x->>'outcome')); end if;
   end loop;
+  -- stage 6: both writers must be exercised, each with at least one audience hold
+  if not exists (select 1 from jsonb_array_elements(st) e where e->>'outcome' ~ 'not_offered_to_international') then
+    bad := bad || jsonb_build_object('why', 'no start held by the audience check: the start writer not exercised'); end if;
+  if not exists (select 1 from jsonb_array_elements(fee) e where e->>'outcome' ~ 'NOT_OFFERED_TO_INTERNATIONAL') then
+    bad := bad || jsonb_build_object('why', 'no fee held by the audience check: the fee writer not exercised'); end if;
   if jsonb_array_length(fee) = 0 and jsonb_array_length(st) = 0 then bad := bad || jsonb_build_object('why', 'no matched page with a fee or start reading: part 1 not exercised'); end if;
 
   -- part 2: universities with no not_offered entry: nothing matches
