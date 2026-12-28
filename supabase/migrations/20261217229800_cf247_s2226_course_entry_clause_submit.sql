@@ -181,7 +181,7 @@ revoke all on function security.course_entry_clause_submit_v1(uuid, uuid, intege
 grant execute on function security.course_entry_clause_submit_v1(uuid, uuid, integer, integer, text, text, boolean) to service_role;
 
 do $rb$
-declare f text := pg_get_functiondef('security.course_entry_clause_submit_v1(uuid,uuid,integer,integer,text,text,boolean)'::regprocedure);
+declare f text := (select p.prosrc from pg_proc p where p.oid = 'security.course_entry_clause_submit_v1(uuid,uuid,integer,integer,text,text,boolean)'::regprocedure);
 begin
   if has_function_privilege('anon', 'security.course_entry_clause_submit_v1(uuid,uuid,integer,integer,text,text,boolean)', 'execute')
      or has_function_privilege('authenticated', 'security.course_entry_clause_submit_v1(uuid,uuid,integer,integer,text,text,boolean)', 'execute') then
