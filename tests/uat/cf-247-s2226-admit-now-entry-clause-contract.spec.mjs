@@ -62,7 +62,7 @@ test('proofs: active, no live entry row, no lock, no pending item, bound retaine
     expect(proofs).toContain(`'${r}'`)
   }
   expect(proofs).toContain("m.field in ('entry_requirements', 'all')")
-  expect(proofs).toContain('security.stored_copy_identity_v1(r.pid, r.ev)')
+  expect(proofs).toContain('security.course_identity_v2(r.pid, r.ev)')
   expect(proofs).toContain("t.evidence_sha256 is not distinct from r.content_hash")
   expect(proofs).toContain("security.reader_rule_v1(r.pid, 'aer', 'heading_sections', null)")
   expect(proofs).toContain("security.reader_rule_v1(r.pid, 'fees', 'currency_patterns', null)")

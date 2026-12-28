@@ -32,7 +32,7 @@
 --     S3-FieldConfig sets the values through security.reader_rule_set_v1 (configuration, RULE 0 §2).
 --   * security.admit_now_entry_clause_proofs_v1(courses): one row per named course, ROW_VERIFIED or the named reason. The course is active,
 --     has no live entry row, no entry lock and no pending course_entry_clause item; its page is bound to a retained own-host copy; identity on
---     that copy names exactly this course (security.stored_copy_identity_v1, as the description writer; a copy printed under another course's
+--     that copy names exactly this course (security.course_identity_v2, s2224, as the description writer; a copy printed under another course's
 --     code names no course or the other one, so it is held IDENTITY_NOT_THIS_COURSE: release 381 §2); a complete page_text_v1 reading of the
 --     same bytes; then the locator.
 --   * security.admit_now_entry_clause_v1(courses, reason): service role only, at most admit_now.entry_courses_per_call courses (G2, new).
@@ -52,7 +52,7 @@ begin
   -- security.course_entry_clause_submit_v1 comes from 20261217229800 in the same release; plpgsql resolves it when the writer runs
   if to_regprocedure('security.aer_heading_section_mapping_v1(jsonb)') is null
      or to_regprocedure('security.reader_rule_v1(uuid,text,text,jsonb)') is null
-     or to_regprocedure('security.stored_copy_identity_v1(uuid,uuid)') is null
+     or to_regprocedure('security.course_identity_v2(uuid,uuid)') is null
      or to_regprocedure('security.page_text_complete_v1(uuid,text)') is null
      or to_regprocedure('security.provider_page_host_v1(uuid,text)') is null
      or to_regprocedure('public.website_v2_course(text)') is null
@@ -308,7 +308,7 @@ begin
       when security.provider_page_host_v1(r.pid, r.source_url) is distinct from 'own' then 'LINK_NOT_OWN_HOST'
     end;
     if v_reason is null then
-      select jsonb_build_object('n', count(*), 'this', bool_and(i.course_id = r.id)) into v_ident from security.stored_copy_identity_v1(r.pid, r.ev) i;
+      select jsonb_build_object('n', count(*), 'this', bool_and(i.course_id = r.id)) into v_ident from security.course_identity_v2(r.pid, r.ev) i;
       if coalesce((v_ident->>'n')::int, 0) <> 1 or (v_ident->>'this')::boolean is distinct from true then v_reason := 'IDENTITY_NOT_THIS_COURSE'; end if;
     end if;
     if v_reason is null then

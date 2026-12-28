@@ -265,7 +265,7 @@ begin
      where c.lifecycle_status = 'active'
        and exists (select 1 from pipeline.reader_rules rr where rr.scope = 'provider' and rr.provider_id = c.provider_id and rr.field = 'aer' and rr.rule_key = 'heading_sections' and rr.state = 'active' and rr.retired_at is null)
        and not exists (select 1 from catalogue.course_entry_requirements q where q.course_id = c.id and q.status = 'active')
-       and not exists (select 1 from security.stored_copy_identity_v1(c.provider_id, g.evidence_id) i where i.course_id = c.id)
+       and not exists (select 1 from security.course_identity_v2(c.provider_id, g.evidence_id) i where i.course_id = c.id)
      order by c.id limit 3) c;  -- fixed: a few to prove the hold
   if v_other is not null and exists (select 1 from security.admit_now_entry_clause_proofs_v1(v_other) p where p.reason = 'ROW_VERIFIED') then
     raise exception 's2226e (H): a copy that does not name the course was proven'; end if;
