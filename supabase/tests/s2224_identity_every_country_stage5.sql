@@ -19,76 +19,28 @@ declare
   c record; v_out jsonb; v_res jsonb := '[]'::jsonb; bad jsonb := '[]'::jsonb; x jsonb; o record; v_oc text; v_f jsonb; v_fee uuid; v_n int;
   v_expected text[]; v_got text[];
 begin
-  -- the signed cases chosen from what the pages print (the newest fee reading on each active course's bound page)
-  for c in
-    with rd as materialized (
-      select g.course_id, g.evidence_id, k.provider_id, upper(k.course_code) code, ri.job_id, ri.output
-        from pipeline.coverage_course_pages g join catalogue.courses k on k.id = g.course_id and k.lifecycle_status = 'active'
-        cross join lateral (select r.job_id, r.output from pipeline.reader_job_item_results r where r.evidence_id = g.evidence_id and r.status = 'ok'
-                             and jsonb_typeof(r.output->'fee') = 'object' order by r.recorded_at desc limit 1) ri
-       where g.status = 'bound' and g.evidence_id is not null and jsonb_typeof(ri.output->'cricos_codes') = 'array'),
-    pr as (select rd.*, upper(btrim(p)) pc from rd cross join lateral jsonb_array_elements_text(rd.output->'cricos_codes') p
-            where exists (select 1 from jsonb_array_elements_text(rd.output->'cricos_codes') q where upper(btrim(q)) = rd.code)),
-    cl as (select pr.*,
-             case when pr.pc = pr.code then 'own'
-                  when exists (select 1 from catalogue.course_registrations cr join catalogue.courses k2 on k2.id = cr.course_id
-                                where k2.provider_id = pr.provider_id and upper(btrim(cr.registration_code)) = pr.pc and cr.course_id <> pr.course_id
-                                  and cr.status = 'active' and k2.lifecycle_status = 'active') then 'other_active'
-                  when not exists (select 1 from catalogue.course_registrations cr join catalogue.courses k2 on k2.id = cr.course_id
-                                    where k2.provider_id = pr.provider_id and upper(btrim(cr.registration_code)) = pr.pc) then 'unmatched' end cls
-             from pr),
-    oa as (select distinct on (course_id) * from cl where cls = 'other_active'
-            and not exists (select 1 from cl c2 where c2.course_id = cl.course_id and c2.cls is distinct from 'own' and c2.cls is distinct from 'other_active') order by course_id, code),
-    um as (select distinct on (course_id) * from cl where cls = 'unmatched'
-            and not exists (select 1 from cl c2 where c2.course_id = cl.course_id and c2.cls is distinct from 'own' and c2.cls is distinct from 'unmatched') order by course_id, code)
-    select 'own_plus_active' label, (select code from oa order by code limit 1) code union all
-    select 'own_plus_inactive', (select code from oa order by code offset 1 limit 1) union all
-    select 'own_plus_unmatched', (select code from um order by code limit 1)
-  loop
-    v_res := v_res || jsonb_build_object('label', c.label, 'code', c.code);
-  end loop;
-  -- the shared code page: prints only the course's own code, the course has no own-code identifier, and no title, level-1 heading or breadcrumb
-  -- item of the page's signed page text is the course's exact name
-  v_res := v_res || jsonb_build_object('label', 'shared_code', 'code', (
-    select upper(k.course_code)
-      from pipeline.coverage_course_pages g join catalogue.courses k on k.id = g.course_id and k.lifecycle_status = 'active'
-      join pipeline.evidence_artifacts e on e.id = g.evidence_id
-      join lateral (select r.output from pipeline.reader_job_item_results r where r.evidence_id = g.evidence_id and r.status = 'ok'
-                     and jsonb_typeof(r.output->'fee') = 'object' order by r.recorded_at desc limit 1) ri on true
-      join lateral (select r.output from pipeline.reader_job_results r where r.evidence_id = e.id and r.route = 'page_text_v1' and r.status = 'ok'
-                     and r.evidence_sha256 = e.content_hash order by r.recorded_at desc limit 1) pt on true
-     where g.status = 'bound' and upper(btrim(ri.output->>'cricos')) = upper(k.course_code)
-       and coalesce(jsonb_array_length(case when jsonb_typeof(ri.output->'cricos_codes') = 'array' then ri.output->'cricos_codes' end), 1) = 1
-       and exists (select 1 from catalogue.course_registrations cr where cr.course_id = k.id and cr.status = 'active' and upper(btrim(cr.registration_code)) = upper(k.course_code))
-       and not exists (select 1 from catalogue.course_identifiers ci where ci.course_id = k.id)
-       and not exists (select 1 from (select pt.output->>'title' t union all select split_part(pt.output->>'title', ' | ', 1)
-                                      union all select h->>'text' from jsonb_array_elements(case when jsonb_typeof(pt.output->'headings') = 'array' then pt.output->'headings' else '[]'::jsonb end) h) z
-                        where security.course_identity_title_key_v1(z.t) = security.course_identity_title_key_v1(k.canonical_title))
-       and not exists (select 1 from jsonb_path_query(coalesce(pt.output->'json_ld', 'null'::jsonb), 'lax $.** ? (@."@type" == "BreadcrumbList")') b)
-       and exists (select 1 from catalogue.courses k2 where k2.provider_id = k.provider_id and k2.lifecycle_status = 'active' and k2.id <> k.id)
-     order by k.course_code limit 1));
-
+  -- the release 347 §3 signed cases: real pages, chosen read-only on 28 Dec 2026 by what their newest fee reading prints (cricos_codes):
+  --   055178G prints its own code and 088320A (another active course's registration at the same university);
+  --   117342F prints its own code and 117343E (another active course's registration; made inactive below, inside this transaction);
+  --   0102134 prints its own code and 1086779 (on no course of the university);
+  --   000443F prints only its own code (its own-code identifier is shorter than the token floor); below, inside this transaction, the same code is
+  --   also registered to a second active course of the university with the same name, so the code is shared and steps 2 and 3 cannot resolve it
+  v_res := jsonb_build_array(jsonb_build_object('label', 'own_plus_active', 'code', '055178G'), jsonb_build_object('label', 'own_plus_inactive', 'code', '117342F'),
+                             jsonb_build_object('label', 'own_plus_unmatched', 'code', '0102134'), jsonb_build_object('label', 'shared_code', 'code', '000443F'));
   -- fixtures (inside this transaction only)
-  -- own plus an inactive code: the other courses' registrations of the extra codes made inactive
   update catalogue.course_registrations cr set status = 'inactive'
-   where cr.status = 'active' and cr.course_id <> (select k.id from catalogue.courses k where upper(k.course_code) = (select e->>'code' from jsonb_array_elements(v_res) e where e->>'label' = 'own_plus_inactive') and k.lifecycle_status = 'active')
-     and upper(btrim(cr.registration_code)) in (
-       select upper(btrim(p)) from catalogue.courses k
-         join pipeline.coverage_course_pages g on g.course_id = k.id and g.status = 'bound'
-         cross join lateral (select r.output from pipeline.reader_job_item_results r where r.evidence_id = g.evidence_id and r.status = 'ok'
-                              and jsonb_typeof(r.output->'fee') = 'object' order by r.recorded_at desc limit 1) ri
-         cross join lateral jsonb_array_elements_text(ri.output->'cricos_codes') p
-        where upper(k.course_code) = (select e->>'code' from jsonb_array_elements(v_res) e where e->>'label' = 'own_plus_inactive') and k.lifecycle_status = 'active'
-          and upper(btrim(p)) <> upper(k.course_code))
-     and exists (select 1 from catalogue.courses k2 where k2.id = cr.course_id and k2.provider_id =
-                   (select k.provider_id from catalogue.courses k where upper(k.course_code) = (select e->>'code' from jsonb_array_elements(v_res) e where e->>'label' = 'own_plus_inactive') and k.lifecycle_status = 'active'));
-  -- a shared code: the course's own registration also on a second active course of the same university
+   where cr.status = 'active' and upper(btrim(cr.registration_code)) = '117343E'
+     and cr.course_id in (select k.id from catalogue.courses k where upper(k.course_code) = '117343E' and k.lifecycle_status = 'active');
+  get diagnostics v_n = row_count;
+  if v_n <> 1 then bad := bad || jsonb_build_object('c', 'own_plus_inactive', 'why', 'fixture: registrations made inactive ' || v_n); end if;
+  with a as (select k.id, k.provider_id, k.canonical_title from catalogue.courses k where upper(k.course_code) = '000443F' and k.lifecycle_status = 'active'),
+       b as (select k2.id from catalogue.courses k2, a where k2.provider_id = a.provider_id and k2.lifecycle_status = 'active' and k2.id <> a.id order by k2.course_code limit 1),
+       t as (update catalogue.courses k set canonical_title = a.canonical_title from a, b where k.id = b.id returning k.id)
   insert into catalogue.course_registrations (course_id, scheme, registration_code, country_id, status)
-  select (select k2.id from catalogue.courses k2 where k2.provider_id = k.provider_id and k2.lifecycle_status = 'active' and k2.id <> k.id order by k2.course_code limit 1),
-         cr.scheme, cr.registration_code, cr.country_id, 'active'
-    from catalogue.courses k join catalogue.course_registrations cr on cr.course_id = k.id and cr.status = 'active' and upper(btrim(cr.registration_code)) = upper(k.course_code)
-   where upper(k.course_code) = (select e->>'code' from jsonb_array_elements(v_res) e where e->>'label' = 'shared_code') and k.lifecycle_status = 'active'
-   limit 1;
+  select t.id, cr.scheme, cr.registration_code, cr.country_id, 'active'
+    from t, a join catalogue.course_registrations cr on cr.course_id = a.id and cr.status = 'active' and upper(btrim(cr.registration_code)) = '000443F';
+  get diagnostics v_n = row_count;
+  if v_n <> 1 then bad := bad || jsonb_build_object('c', 'shared_code', 'why', 'fixture: shared registrations added ' || v_n); end if;
 
   -- the release 340 §3 cases and their named outcome (346 §1: Sunshine Coast 099037B held at the band)
   v_res := v_res || (select jsonb_agg(jsonb_build_object('label', 'r340:' || v.code, 'code', v.code)) from (values

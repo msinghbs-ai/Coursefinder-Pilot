@@ -287,7 +287,7 @@ as $function$
 --   4 (several attributes) is never decided here: it is a COORD-S1 decision.
 declare
   e record; v_f jsonb; v_t jsonb; v_country text; v_schemes text[]; v_codes text[]; v_text text; v_ids uuid[]; v_pool uuid[];
-  v_tokens text[]; v_titles text[]; v_absent boolean := false; v_scheme text; v_ign jsonb; v_raw text[]; v_tkeys text[];
+  v_tokens text[]; v_titles text[]; v_absent boolean := false; v_scheme text; v_ign jsonb; v_raw text[]; v_tkeys text[]; v_ncand int := 0;
 begin
   select x.id, x.content_hash, x.entity_id, x.metadata, x.source_url into e from pipeline.evidence_artifacts x
    where x.id = p_evidence and x.storage_path is not null and x.content_hash is not null;
@@ -378,7 +378,7 @@ begin
       return query select 'matched'::text, null::text, v_ids[1], 'own_code'::text, 2, v_scheme; return;
     end if;
     if cardinality(v_ids) > 1 then
-      return query select 'hold'::text, 'ambiguous_own_code'::text, null::uuid, null::text, null::integer, null::text; return;
+      return query select 'hold'::text, case when v_pool is null then 'ambiguous_own_code' else 'ambiguous_shared_code' end::text, null::uuid, null::text, null::integer, null::text; return;
     end if;
   end if;
 
@@ -429,16 +429,18 @@ begin
          where c.provider_id = p_provider and c.lifecycle_status = 'active'
            and security.course_identity_title_key_v1(security.identity_title_strip_v1(c.canonical_title, v_ign)) = any (v_tkeys)
            and (v_pool is null or c.id = any (v_pool)))
-      select array(select cand.id from cand
+      select (select count(*) from cand)::int,
+             array(select cand.id from cand
                     where (select count(*) from cand) = 1
                        or (cand.parts is not null
                            and exists (select 1 from unnest(cand.parts) pt, unnest(v_raw) t where strpos(security.course_identity_title_key_v1(t), pt) > 0)))
-        into v_ids;
+        into v_ncand, v_ids;
     exception when invalid_regular_expression then
       return query select 'hold'::text, 'invalid_title_ignore_pattern'::text, null::uuid, null::text, null::integer, null::text; return;
     end;
     if cardinality(v_ids) = 1 then return query select 'matched'::text, null::text, v_ids[1], 'exact_title_parts_ignored'::text, 3, null::text; return; end if;
-    if cardinality(v_ids) > 1 then
+    -- several courses left and the page prints the part of none, or of more than one: no match, held as an ambiguity
+    if v_ncand > 1 then
       return query select 'hold'::text, case when v_pool is null then 'ambiguous_title_parts_ignored' else 'ambiguous_shared_code' end::text, null::uuid, null::text, null::integer, null::text;
       return;
     end if;
