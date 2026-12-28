@@ -70,6 +70,11 @@ begin
   r := security.entry_clause_locate_v1(t, h, '[]', m, '["ZZZ=(["]', fn);
   if r->>'reason' <> 'RULE_PATTERN_INVALID' then raise exception 's2226e (B pattern): %', r; end if;
   if security.entry_clause_locate_v1(E'Head S\nnone here\nHead N', h, '[]', m, cur, fn)->>'reason' <> 'NO_ENTRY_CLAUSE' then raise exception 's2226e (B no kind)'; end if;
+  -- release 399 §1 (B): with nothing found, the first held reason in page order is reported (no ranking of reason codes)
+  r := security.entry_clause_locate_v1(E'Head S\nnone here\nHead N\nHead S\nqual q costs ZZ$ 100\nHead N', h, '[]', m, '["ZZZ=ZZ[$]"]', fn);
+  if r->>'reason' <> 'NO_ENTRY_CLAUSE' or (r->>'starts')::int <> 2 then raise exception 's2226e (B page order): %', r; end if;
+  r := security.entry_clause_locate_v1(E'Head S\nqual q costs ZZ$ 100\nHead N\nHead S\nnone here\nHead N', h, '[]', m, '["ZZZ=ZZ[$]"]', fn);
+  if r->>'reason' <> 'FEE_LINE_NOT_ENTRY' or (r->>'starts')::int <> 2 then raise exception 's2226e (B page order, fee first): %', r; end if;
   r := security.entry_clause_locate_v1(E'Head S\nqual q one\nHead N\nHead S\nqual q two\nHead N', h, '[]', m, cur, fn);
   if r->>'reason' <> 'CLAUSES_DIFFER' then raise exception 's2226e (B two clauses): %', r; end if;
   r := security.entry_clause_locate_v1(E'Head S\nqual q route\nmark d only\nHead N', h, '[]', m || '{"domestic_marker":["mark d"]}', cur, fn);

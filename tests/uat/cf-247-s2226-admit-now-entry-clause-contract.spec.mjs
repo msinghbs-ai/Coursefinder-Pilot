@@ -55,6 +55,10 @@ test('the locator: start heading or prefix, the block to a stop, the page\'s nex
     expect(locate).toContain(`'${r}'`)
   }
   expect(locate).not.toMatch(/coalesce\([^)]*max_lines[^)]*,\s*\d+\)/)
+  // release 399 §1 (B): nothing found reports the first held reason in page order; no ranked list of reason codes
+  expect(locate).toContain("-- nothing found: the first held reason in page order (release 399 §1 (B))")
+  expect(locate).not.toMatch(/array_position\(/)
+  expect(dbt).toContain("'s2226e (B page order): %'")
 })
 
 test('proofs: active, no live entry row, no lock, no pending item, bound retained own-host copy, identity names exactly this course, complete page text of the same bytes, the university\'s own configuration', () => {

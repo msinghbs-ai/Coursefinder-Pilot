@@ -269,9 +269,9 @@ begin
       return jsonb_build_object('reason', 'CLAUSE_REPEATED', 'starts', cardinality(v_starts), 'clauses', jsonb_array_length(v_found)); end if;
   end if;
   if jsonb_array_length(v_found) > 0 then return (v_found->0) || jsonb_build_object('starts', cardinality(v_starts)); end if;
-  -- nothing found: the most telling reason among the starts' blocks
+  -- nothing found: the first held reason in page order (release 399 §1 (B))
   return coalesce((select h from jsonb_array_elements(v_held) with ordinality t(h, o)
-                    order by array_position(array['FEE_LINE_NOT_ENTRY', 'INTERNATIONAL_NOT_MARKED', 'BLOCK_OVER_MAX_LINES', 'BLOCK_NOT_CLOSED', 'NO_ENTRY_CLAUSE', 'MENU_NOT_CLAUSE'], h->>'reason'), o
+                    order by o
                     limit 1), jsonb_build_object('reason', 'NO_ENTRY_CLAUSE')) || jsonb_build_object('starts', cardinality(v_starts));
 end $f$;
 
