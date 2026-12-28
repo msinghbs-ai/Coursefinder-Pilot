@@ -16,7 +16,7 @@ declare
   v_max int := 12;       -- fixed: courses per writer in this test (one statement under the time limit)
   v_sample int := 400;   -- fixed: bound pages sampled for part 2
   j record; v_out jsonb; fee jsonb := '[]'::jsonb; st jsonb := '[]'::jsonb; bad jsonb := '[]'::jsonb; x jsonb; v_hits int := 0; v_n int := 0;
-  v_def text; v_word text; v_wprov uuid;
+  v_def text; v_word text; v_wprov uuid; v_wev uuid;
 begin
   -- part 1 (fees)
   for j in
@@ -58,7 +58,7 @@ begin
                       where lower(btrim(split_part(e, '=', 1))) = 'not_offered')
          and security.page_audience_not_offered_v1(c.provider_id, g.evidence_id) is not null
          and security.d74_job_mapping_active_v1(c.provider_id, q.job_id, 'intakes')) then
-    select m[1], k.provider_id into v_word, v_wprov
+    select m[1], k.provider_id, g.evidence_id into v_word, v_wprov, v_wev
       from pipeline.reader_rules r
       join catalogue.courses k on k.provider_id = r.provider_id and k.lifecycle_status = 'active'
       join pipeline.coverage_course_pages g on g.course_id = k.id and g.status = 'bound'
@@ -92,7 +92,8 @@ begin
                            and ri.output->>'intake_status' = 'read' order by ri.recorded_at desc limit 1) job_id
               from pg where security.page_audience_not_offered_v1(pg.provider_id, pg.evidence_id) is not null),
     -- read with the settings version that is active, so the audience check is the hold this part shows (29 Dec 2026, release 385 §2)
-    pick as (select * from hit where job_id is not null and security.d74_job_mapping_active_v1(provider_id, job_id, 'intakes') order by course_code limit v_max)
+    pick as (select * from hit where job_id is not null and security.d74_job_mapping_active_v1(provider_id, job_id, 'intakes')
+              order by (evidence_id is not distinct from v_wev) desc, course_code limit v_max)  -- the fixture page first, when there is one
     select p.job_id, jsonb_agg(jsonb_build_object('code', p.course_code, 'course_id', p.course_id)) cases from pick p group by p.job_id
   loop
     v_out := security.reader_job_admit_intakes_v1(j.job_id, jsonb_build_object('scope_courses', (select jsonb_agg(c->>'course_id') from jsonb_array_elements(j.cases) c)));
@@ -144,7 +145,7 @@ begin
     bad := bad || jsonb_build_object('why', 'd74.proof_provider_types is not today''s two values'); end if;
 
   if jsonb_array_length(bad) > 0 then
-    raise exception 's2224 stage 4 test FAILED · %', jsonb_build_object('bad', bad, 'fees', fee, 'starts', st, 'part2', jsonb_build_object('pages', v_n, 'matched', v_hits))::text;
+    raise exception 's2224 stage 4 test FAILED · %', jsonb_build_object('bad', bad, 'start_fixture_word', v_word, 'starts', st, 'fees', fee, 'part2', jsonb_build_object('pages', v_n, 'matched', v_hits))::text;
   end if;
   raise exception 'CF-DBTEST-PASSED s2224 stage 4 · %', jsonb_build_object('fees', fee, 'starts', st, 'start_fixture_word', v_word, 'part2', jsonb_build_object('pages', v_n, 'matched', 0))::text;
 end $t$;
