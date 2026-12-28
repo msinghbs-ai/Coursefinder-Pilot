@@ -132,7 +132,7 @@ as $f$
       from judged j),
   checked as (
     select l.*, case when l.ld->>'text' is not null then security.description_text_check_v1('course', l.ld->>'text') end shape
-      from lead l)
+      from lead l),
   decided as (
     select k.*, case
            when k.provider_id is null then 'COURSE_UNKNOWN'
