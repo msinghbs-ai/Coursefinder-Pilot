@@ -61,19 +61,22 @@ end $t1$;
 
 do $t2$
 declare
-  v_per int := 400;   -- fixed: sample of Australian fee readings that print a register code
+  v_pages int := 1500;   -- fixed: sample of bound Australian pages (about a fifth hold a fee reading that prints a register code)
   r record; n int := 0; same int := 0; contra jsonb := '[]'::jsonb; other jsonb := '[]'::jsonb; v_new boolean; v_old boolean; v_idc uuid;
   v1 jsonb := current_setting('s2224.stage3_cases')::jsonb;
 begin
   for r in
-    select x.evidence_id, x.output, g.course_id, c.provider_id, c.course_code
-      from (select distinct on (ri.evidence_id) ri.evidence_id, ri.output from pipeline.reader_job_item_results ri
-             where ri.status = 'ok' and jsonb_typeof(ri.output->'fee') = 'object' and nullif(btrim(ri.output->>'cricos'), '') is not null
-             order by ri.evidence_id, ri.recorded_at desc) x
-      join pipeline.coverage_course_pages g on g.evidence_id = x.evidence_id and g.status = 'bound'
-      join catalogue.courses c on c.id = g.course_id
-      join catalogue.providers p on p.id = c.provider_id join ref.countries kc on kc.id = p.country_id and kc.iso_alpha2 = 'AU'
-     order by md5(x.evidence_id::text) limit v_per
+    select g.evidence_id, x.output, g.course_id, g.provider_id, g.course_code
+      from (select g0.evidence_id, g0.course_id, c.provider_id, c.course_code
+              from pipeline.coverage_course_pages g0
+              join catalogue.courses c on c.id = g0.course_id
+              join catalogue.providers p on p.id = c.provider_id join ref.countries kc on kc.id = p.country_id and kc.iso_alpha2 = 'AU'
+             where g0.status = 'bound' and g0.evidence_id is not null
+             order by md5(g0.evidence_id::text) limit v_pages) g
+      cross join lateral (select ri.output from pipeline.reader_job_item_results ri
+                           where ri.evidence_id = g.evidence_id and ri.status = 'ok' and jsonb_typeof(ri.output->'fee') = 'object'
+                           order by ri.recorded_at desc limit 1) x
+     where nullif(btrim(x.output->>'cricos'), '') is not null
   loop
     n := n + 1;
     v_old := upper(r.output->>'cricos') = upper(r.course_code);
