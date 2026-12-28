@@ -28,8 +28,7 @@ const slice = (text, s) => text.slice(s.start, s.end).replace(/<[^>]+>/g, ' ').r
 
 test('the operation is registered for the fields that read sections, with its closed key set', () => {
   expect(O.ops.OPERATIONS.accordion).toEqual({ version: 1, field: ['aer', 'english', 'intakes', 'fees'],
-    keys: [{ key: 'all.section_heading_patterns', kind: 'pattern_list', required: false }, { key: 'aer.heading_sections', kind: 'text_list', required: false },
-      { key: 'all.section_plain_headings', kind: 'enum_list', required: false }] })
+    keys: [{ key: 'all.section_heading_patterns', kind: 'pattern_list', required: false }, { key: 'aer.heading_sections', kind: 'text_list', required: false }] })
 })
 
 test('AC1: a collapsed panel is read exactly as the same panel open, and a hidden ARIA panel as a shown one', async () => {
@@ -263,57 +262,4 @@ test('QA 07:31: an attribute value with ">" in it is never part of a section hea
   expect(view(nested)).toEqual([['Fees', 'Z$30,000 per year', 1]])
   // positive control: printed in the body, the amount is read
   expect(view(await read(page('<div id="x">Z$10,000 <span>Z$99,000 per year</span></div>')))[0]).toEqual(['Fees', 'Z$10,000 Z$99,000 per year', 1])
-})
-
-// Guards: COORD-S1 release 354 §1 (AdmitNow-Field-AcademicEntry run 2, s2226): a course's own entry clause printed under a plain heading (h2 to h6 or a
-// bold line) is a section only when the rule key all.section_plain_headings names that kind; without the key every answer is exactly as before.
-const PLAIN = { ...HEADING_RULES, 'all.section_plain_headings': ['h2', 'h3'] }
-const plainPage = page('<main><h2>Overview</h2><p>About the course.</p><h2>Entry requirements</h2><p>Completion of an example certificate.</p>'
-  + '<h3>Other qualifications</h3><p>Equivalent studies are assessed.</p><h2>How to apply</h2><p>Apply online.</p></main><footer><p>Footer words.</p></footer>')
-
-test('plain headings: off when the key is absent, the answer is the same as before, byte for byte', async () => {
-  const off = await answer(req(plainPage)), none = await answer(req(plainPage, HEADING_RULES))
-  expect(off.result).toEqual(none.result)
-  expect(off.result.sections).toEqual([])
-  expect(off.result.hold).toBe('no_sections')
-  // every existing case answers exactly as it did, with the key absent
-  for (const [id, h] of CASES) expect((await answer(req(h))).result, id).toEqual((await answer(req(h, HEADING_RULES))).result)
-})
-
-test('plain headings: a named heading kind is a section up to the next heading of the same or a higher level, nested headings as children', async () => {
-  const a = await answer(req(plainPage, PLAIN))
-  expect(a.ok).toBe(true)
-  expect(a.result.sections.map((s) => [s.kind, s.heading, s.body_text, s.level, s.parent])).toEqual([
-    ['heading', 'Overview', 'About the course.', 1, null],
-    ['heading', 'Entry requirements', 'Completion of an example certificate. Other qualifications Equivalent studies are assessed.', 1, null],
-    ['heading', 'Other qualifications', 'Equivalent studies are assessed.', 2, 'sec1'],
-    ['heading', 'How to apply', 'Apply online.', 1, null]])
-  // the last block ends at the close of the element that holds the heading, never in the footer
-  expect(a.result.sections[3].body_text).not.toContain('Footer')
-  expect(a.result.matched).toEqual(['sec1'])
-  expect(a.unbacked_values).toEqual([])
-  for (const sp of a.spans) expect(slice(plainPage, sp)).toBe(sp.text)
-  // only the kinds named: h3 alone reads only the h3 block, and an h2 still ends it
-  const h3 = await answer(req(plainPage, { ...HEADING_RULES, 'all.section_plain_headings': ['h3'] }))
-  expect(h3.result.sections.map((s) => [s.heading, s.body_text])).toEqual([['Other qualifications', 'Equivalent studies are assessed.']])
-})
-
-test('plain headings: a bold line is a heading only when it is the whole paragraph; it ends at the next bold line or any heading', async () => {
-  const h = page('<div><p><strong>Entry requirements</strong></p><p>Completion of an example certificate.</p><p>A second line.</p>'
-    + '<p>Some <b>bold</b> words inside a sentence.</p><p><b>Other notes</b></p><p>Kept apart.</p><h4>Later</h4><p>After.</p></div>')
-  const a = await answer(req(h, { ...HEADING_RULES, 'all.section_plain_headings': ['bold'] }))
-  expect(a.result.sections.map((s) => [s.heading, s.body_text])).toEqual([
-    ['Entry requirements', 'Completion of an example certificate. A second line. Some bold words inside a sentence.'], ['Other notes', 'Kept apart.']])
-  expect(a.result.matched).toEqual(['sec0'])
-  for (const sp of a.spans) expect(slice(h, sp)).toBe(sp.text)
-})
-
-test('plain headings: a value outside the registered kinds is refused; a plain block inside a panel is that panel\'s child', async () => {
-  const bad = await answer(req(plainPage, { ...HEADING_RULES, 'all.section_plain_headings': ['h2', 'p'] }))
-  expect(bad).toMatchObject({ ok: false, refusal: 'RULE_VALUE_INVALID', key: 'all.section_plain_headings' })
-  const inPanel = page(det('Admission', '<h3>Entry requirements</h3><p>Inner clause.</p>'))
-  const a = await answer(req(inPanel, PLAIN))
-  expect(a.result.sections.map((s) => [s.kind, s.heading, s.body_text, s.level, s.parent])).toEqual([
-    ['details', 'Admission', 'Entry requirements Inner clause.', 1, null], ['heading', 'Entry requirements', 'Inner clause.', 2, 'sec0']])
-  expect(a.result.matched).toEqual(['sec1'])
 })
