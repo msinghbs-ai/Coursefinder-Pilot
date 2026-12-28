@@ -177,7 +177,7 @@ security definer
 set search_path = ''
 as $f$
 declare
-  item record; c catalogue.courses%rowtype; v_item uuid; v_dec uuid; v_receipt bigint; v_adm bigint; n int; v_msg text; v_disp text;
+  item record; c catalogue.courses%rowtype; v_item uuid; v_dec uuid; v_receipt bigint; v_adm uuid; n int; v_msg text; v_disp text;
   v_max int := greatest(1, security.pipeline_num_v1('admit_now.description_courses_per_call', 200)::int);
   v_sys uuid := 'c0ffee00-0000-4000-8000-000000000150';  -- fixed: the system automation account that records machine-rule Layer 4 decisions
   v_rule constant text := 'admitnow-description-v1';
