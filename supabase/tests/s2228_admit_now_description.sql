@@ -48,7 +48,10 @@ begin
               where q.route = 'description_v1' and q.status = 'ok' order by q.evidence_id, q.recorded_at desc),
        m as materialized (select g.course_id, g.evidence_id, k2.provider_id from x join pipeline.coverage_course_pages g on g.evidence_id = x.evidence_id and g.status = 'bound'
                             join catalogue.courses k2 on k2.id = g.course_id and k2.lifecycle_status = 'active' and nullif(btrim(coalesce(k2.description, '')), '') is null
-                           where x.output->>'status' = 'read_meta' and k2.provider_id = any (v_provs) order by g.course_id limit 20)
+                           where x.output->>'status' = 'read_meta' and k2.provider_id = any (v_provs)
+                             and not exists (select 1 from pipeline.layer4_review_items i where i.entity_type = 'course' and i.entity_id = k2.id and i.field_code = 'course_description_first_read' and i.status = 'pending')
+                             and not exists (select 1 from pipeline.manual_locks l where l.entity = 'course' and l.entity_id = k2.id and l.field in ('description', 'course_description', 'all'))
+                           order by g.course_id limit 20)
   select m.course_id into v_meta from m
    where (select count(*) = 1 and bool_and(i.course_id = m.course_id) from security.stored_copy_identity_v1(m.provider_id, m.evidence_id) i)
    order by m.course_id limit 1;
