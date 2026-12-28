@@ -2092,6 +2092,21 @@ create table ref.provider_types (
   UNIQUE (code),
   PRIMARY KEY (id)
 );
+create table ref.registration_schemes (
+  scheme text not null,
+  kind text not null,
+  country_code character(2) not null,
+  authority text not null,
+  label text not null,
+  never_mixed_with text[] default '{}'::text[] not null,
+  status text default 'active'::text not null,
+  created_at timestamp with time zone default now() not null,
+  CHECK (((country_code)::text = upper((country_code)::text))),
+  CHECK ((kind = ANY (ARRAY['course_registration'::text, 'provider_registration'::text, 'field_of_study'::text, 'work_eligibility'::text]))),
+  CHECK ((scheme = lower(scheme))),
+  CHECK ((status = ANY (ARRAY['active'::text, 'planned'::text, 'retired'::text]))),
+  PRIMARY KEY (scheme, kind, country_code)
+);
 create table ref.study_levels (
   id uuid default extensions.gen_random_uuid() not null,
   code text not null,
