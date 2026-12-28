@@ -3,7 +3,7 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
-const sql = fs.readFileSync('supabase/migrations/20261217229100_cf247_s2224_identity_every_country.sql', 'utf8')
+const sql = fs.readFileSync('supabase/migrations/20261217229600_cf247_s2224_identity_every_country.sql', 'utf8')
 const body = sql.replace(/^\s*--.*$/gm, '')
 const cut = (src, head) => { const i = src.indexOf(head); return src.slice(i, src.indexOf('$function$;', i)) }
 const v2 = cut(sql, 'create or replace function security.course_identity_outcome_v2(').replace(/^\s*--.*$/gm, '')  // stage 5: the steps live in the outcome function
@@ -15,10 +15,11 @@ const dbt3 = fs.readFileSync('supabase/tests/s2224_identity_every_country_d74_ga
 const dbt4 = fs.readFileSync('supabase/tests/s2224_identity_every_country_stage3.sql', 'utf8')
 const dbt5 = fs.readFileSync('supabase/tests/s2224_identity_every_country_stage4.sql', 'utf8')
 const callers = ['case_evidence_in_scope_v1', 'course_page_bind_copy_v1', 'course_page_rebind_v1', 'd74_candidate_pages_v1', 'd74_candidate_rows_pages_v1',
-  'd74_container_rows_pages_v1', 'd74_deadline_companion_bound_v1', 'd74_fee_companion_bound_v1', 'd74_intake_proofs_v1', 'd74_intake_title_identity_v1', 'intake_fill_gate_v2']
+  'd74_container_rows_pages_v1', 'd74_deadline_companion_bound_v1', 'd74_fee_companion_bound_v1', 'd74_intake_proofs_v1', 'd74_intake_title_identity_v1', 'intake_fill_gate_v2',
+  'admit_now_description_proofs_v1']
 
 test('housekeeping header, pre-flight on every definition read, read-back; nothing dropped, deleted or temporary; G3 untouched', () => {
-  expect(sql).toMatch(/^-- Replaces: security\.stored_copy_identity_v1\(uuid,uuid\) in its 11 callers/m)
+  expect(sql).toMatch(/^-- Replaces: security\.stored_copy_identity_v1\(uuid,uuid\) in its 12 callers/m)
   expect(sql).toMatch(/^-- Retires: security\.stored_copy_identity_v1\(uuid,uuid\) \(marked retiring/m)
   expect(body).toMatch(/do \$pre\$[\s\S]*a233d9175f70873026846bd378ab384c[\s\S]*end \$pre\$/)
   for (const c of callers) expect(body).toMatch(new RegExp(`do \\$pre\\$[\\s\\S]*security\\.${c}\\(`))
@@ -28,7 +29,7 @@ test('housekeeping header, pre-flight on every definition read, read-back; nothi
   expect(body).not.toMatch(/cron\.schedule/)
   // stage 4: the one setting, registered with today's values (G2)
   expect(body.match(/insert into pipeline\.platform_toolset_settings/g)).toHaveLength(1)
-  expect(body.match(/create or replace function/gi)).toHaveLength(25)
+  expect(body.match(/create or replace function/gi)).toHaveLength(26)
 })
 
 test('RULE 0 §5 and §7: the identity function names no country, register scheme, university, code or word', () => {

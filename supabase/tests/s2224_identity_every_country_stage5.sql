@@ -11,6 +11,15 @@
 --   one positive control: a pass case written under its own fence inside this transaction (outcome admitted, its fee row read back).
 -- The exact set of distinct requested cases is asserted; a case with no course, page or job fails the test (left joins, never skipped).
 -- Part 2 (release 348 §1): the six D74 functions read d74.proof_provider_types and keep no fixed list; the setting holds today's two values.
+-- Release 372 §2 (COORD-S1 28 Dec 2026 23:05, S1-Acceptance 22:50 (7)): five cases rest on configuration that is not live before merge, so each
+-- is given a fixture value inside this transaction only and named fixture-proved in the result ("fixtures"):
+--   ANU 096442B and Southern Cross 022342G: all.register_code_absent_patterns (registered by this migration, so no live row can exist yet), one
+--   pattern each over the wording its own bound page prints (a "CRICOS code" heading followed by "NO CRICOS"; an annual-fees table whose CRICOS
+--   column reads N/A);
+--   Swinburne 079150M and 092696A, Sydney 108337M: an all.audience_patterns not_offered entry over the sentence the bound page prints, added only
+--   when the university's live entries do not already hold the page (then the case is named configuration-proved, not fixture-proved).
+-- 019182M is read on its newest fee reading made under an active fees settings version (its newest reading of all is under a retired version,
+-- which 061457F already covers).
 -- Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
 
@@ -18,6 +27,7 @@ do $t$
 declare
   c record; v_out jsonb; v_res jsonb := '[]'::jsonb; bad jsonb := '[]'::jsonb; x jsonb; o record; v_oc text; v_f jsonb; v_fee uuid; v_n int;
   v_expected text[]; v_got text[]; v_ctl jsonb := '[]'::jsonb;
+  v_fix jsonb := '[]'::jsonb; v_cfg jsonb := '[]'::jsonb; f record; v_cur jsonb;
 begin
   -- the release 347 §3 signed cases: real pages, chosen read-only on 28 Dec 2026 by what their newest fee reading prints (cricos_codes):
   --   055178G prints its own code and 088320A (another active course's registration at the same university);
@@ -42,6 +52,29 @@ begin
   get diagnostics v_n = row_count;
   if v_n <> 1 then bad := bad || jsonb_build_object('c', 'shared_code', 'why', 'fixture: shared registrations added ' || v_n); end if;
 
+  -- release 372 §2 fixtures (inside this transaction only): the wording each case's own bound page prints
+  for f in select * from (values
+      ('096442B', 'register_code_absent_patterns', 'CRICOS[[:space:]]+code[[:space:]]+NO[[:space:]]+CRICOS'),
+      ('022342G', 'register_code_absent_patterns', 'Fees[[:blank:]]+CRICOS[[:blank:]]*\r?\n[^\n]*[[:blank:]]N/A[[:blank:]]*\r?\n'),
+      ('079150M', 'audience_patterns', 'not_offered=This[[:space:]]+course[[:space:]]+is[[:space:]]+only[[:space:]]+available[[:space:]]+for[[:space:]]+domestic[[:space:]]+students'),
+      ('092696A', 'audience_patterns', 'not_offered=not[[:space:]]+available[[:space:]]+to[[:space:]]+on-shore[[:space:]]+international[[:space:]]+students'),
+      ('108337M', 'audience_patterns', 'not_offered=Not[[:space:]]+available[[:space:]]+to[[:space:]]+student[[:space:]]+visa[[:space:]]+holders')) v(code, rule_key, pat)
+  loop
+    select k.provider_id, g.evidence_id into c from catalogue.courses k join pipeline.coverage_course_pages g on g.course_id = k.id and g.status = 'bound'
+     where upper(k.course_code) = f.code and k.lifecycle_status = 'active' limit 1;
+    if c.provider_id is null then bad := bad || jsonb_build_object('c', f.code, 'why', 'fixture: no course or bound page'); continue; end if;
+    if f.rule_key = 'audience_patterns' and security.page_audience_outcome_v1(c.provider_id, c.evidence_id)->>'outcome' = 'not_offered' then
+      v_cfg := v_cfg || to_jsonb(f.code); continue;
+    end if;
+    v_cur := security.reader_rule_v1(c.provider_id, 'all', f.rule_key, '[]'::jsonb);
+    if jsonb_typeof(v_cur) is distinct from 'array' then v_cur := '[]'::jsonb; end if;
+    update pipeline.reader_rules r set state = 'retired', retired_at = now()
+     where r.scope = 'provider' and r.provider_id = c.provider_id and r.field = 'all' and r.rule_key = f.rule_key and r.state = 'active';
+    insert into pipeline.reader_rules (scope, provider_id, field, rule_key, value, state, reason)
+    values ('provider', c.provider_id, 'all', f.rule_key, v_cur || to_jsonb(f.pat), 'active', 's2224 stage 5 test fixture, release 372 §2 (rolled back)');
+    v_fix := v_fix || to_jsonb(f.code);
+  end loop;
+
   -- the release 340 §3 cases and their named outcome (346 §1: Sunshine Coast 099037B held at the band)
   v_res := v_res || (select jsonb_agg(jsonb_build_object('label', 'r340:' || v.code, 'code', v.code)) from (values
     ('009982F'),('029878G'),('069701A'),('103208E'),('121326E'),('099037B'),('061457F'),('079150M'),('092696A'),('078847G'),('076916E'),
@@ -51,7 +84,9 @@ begin
   for x in select * from jsonb_array_elements(v_res) loop
     select k.id course_id, k.provider_id, g.evidence_id,
            (select r.job_id from pipeline.reader_job_item_results r where r.evidence_id = g.evidence_id and r.status = 'ok'
-              and jsonb_typeof(r.output->'fee') = 'object' order by r.recorded_at desc limit 1) job_id,
+              and jsonb_typeof(r.output->'fee') = 'object'
+              and (x->>'code' <> '019182M' or security.d74_job_mapping_active_v1(k.provider_id, r.job_id, 'fees'))
+            order by r.recorded_at desc limit 1) job_id,
            (select count(*) from catalogue.courses k3 where upper(k3.course_code) = x->>'code' and k3.lifecycle_status = 'active') n
       into c
       from (select 1) one
@@ -155,7 +190,7 @@ begin
     bad := bad || jsonb_build_object('why', 'd74.proof_provider_types is not today''s two values'); end if;
 
   if jsonb_array_length(bad) > 0 then
-    raise exception 's2224 stage 5 test FAILED · %', jsonb_build_object('ctl', v_ctl, 'bad', bad, 'cases', (select jsonb_agg(replace(e->>'label', 'r340:', '') || '=' || (e->>'id') || '>' || left(replace(e->>'out', 'IDENTITY_', 'ID_'), 50)) from jsonb_array_elements(v_res) e))::text;
+    raise exception 's2224 stage 5 test FAILED · %', jsonb_build_object('fixtures', v_fix, 'configuration', v_cfg, 'ctl', v_ctl, 'bad', bad, 'cases', (select jsonb_agg(replace(e->>'label', 'r340:', '') || '=' || (e->>'id') || '>' || left(replace(e->>'out', 'IDENTITY_', 'ID_'), 50)) from jsonb_array_elements(v_res) e))::text;
   end if;
-  raise exception 'CF-DBTEST-PASSED s2224 stage 5 · %', jsonb_build_object('cases', v_res)::text;
+  raise exception 'CF-DBTEST-PASSED s2224 stage 5 · %', jsonb_build_object('fixtures', v_fix, 'configuration', v_cfg, 'cases', v_res)::text;
 end $t$;

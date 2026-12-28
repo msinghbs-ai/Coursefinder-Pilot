@@ -11,7 +11,8 @@
 --         (catalogue.courses.course_code of no named scheme is no longer read);
 --     (5) titles compare by security.course_identity_title_key_v1 ("&" and "and" ignored) and the breadcrumb's last item is read.
 --     Basis names are the scheme's own code ("<scheme>_code", so Australia's stays cricos_code), own_code and exact_title; step says which.
---   * Callers (12 live functions name stored_copy_identity_v1, read 28 Dec 2026 09:2x AEDT): 11 move to v2 here, unchanged otherwise except
+--   * Callers (12 live functions name stored_copy_identity_v1, read 28 Dec 2026 09:2x AEDT; 13 with security.admit_now_description_proofs_v1,
+--     s2228, read 29 Dec 2026 00:3x AEDT): 12 move to v2 here, unchanged otherwise except
 --     security.d74_deadline_companion_bound_v1, whose printed-code-only test reads step = 1 instead of basis = 'cricos_code'.
 --     security.course_page_rebind_v2 names v1 only in its comments and calls security.course_page_bind_copy_v1, which moves: not redefined.
 --   * Stage 2 (COORD-S1 release 343 §5): the remaining CRICOS and 'AU' joins inside callers (d74_candidate_pages_v1,
@@ -90,7 +91,7 @@
 -- (stage 4, d74.proof_provider_types, today's values); two rule keys registered with no value (register_code_absent_patterns, stage 5
 -- identity_title_ignore_patterns).
 -- No temporary objects. Spend: none.
--- Replaces: security.stored_copy_identity_v1(uuid,uuid) in its 11 callers (in place); the basis test of security.d74_deadline_companion_bound_v1;
+-- Replaces: security.stored_copy_identity_v1(uuid,uuid) in its 12 callers (in place); the basis test of security.d74_deadline_companion_bound_v1;
 --   stage 2: the CRICOS scheme and 'AU' literals and security.cricos_code_ok_v1 calls in the seven functions named above (in place);
 --   stage 3: the printed-code-only identity condition of security.reader_job_admit_fees_v1 (in place);
 --   stage 4: the fixed provider type list of the four D74 page proofs (now a setting); the fee and start writers gain the audience hold (in place);
@@ -104,6 +105,8 @@ do $pre$
 begin
   if md5(pg_get_functiondef('security.stored_copy_identity_v1(uuid,uuid)'::regprocedure)) <> 'a233d9175f70873026846bd378ab384c' then
     raise exception 's2224 pre-flight: security.stored_copy_identity_v1 differs from the definition read'; end if;
+  if md5(pg_get_functiondef('security.admit_now_description_proofs_v1(uuid[])'::regprocedure)) <> '01e245c44663147d0f0821763e2d092b' then
+    raise exception 's2224 pre-flight: security.admit_now_description_proofs_v1 differs from the definition read'; end if;
   if md5(pg_get_functiondef('security.case_evidence_in_scope_v1(uuid,text,uuid)'::regprocedure)) <> '52fbc657ec9125c4caefbbe09646a3ad' then raise exception 's2224 pre-flight: security.case_evidence_in_scope_v1 differs from the definition read'; end if;
   if md5(pg_get_functiondef('security.course_page_bind_copy_v1(uuid,uuid,text,text)'::regprocedure)) <> 'e2627100b093d81fff7e64a6054e9dc3' then raise exception 's2224 pre-flight: security.course_page_bind_copy_v1 differs from the definition read'; end if;
   if md5(pg_get_functiondef('security.course_page_rebind_v1(uuid,text,text,text)'::regprocedure)) <> 'd6a411435394069449d21bba9c4f079e' then raise exception 's2224 pre-flight: security.course_page_rebind_v1 differs from the definition read'; end if;
@@ -1343,6 +1346,80 @@ begin
   end if;
   return v_res;
 end $function$;
+
+-- caller moved to v2: security.admit_now_description_proofs_v1 (s2228, merged after the caller list was first read; S1-Build 28 Dec 2026
+-- 23:43 AEDT): unchanged except the identity call, which reads course_id and basis only
+CREATE OR REPLACE FUNCTION security.admit_now_description_proofs_v1(p_courses uuid[])
+ RETURNS TABLE(course_id uuid, provider_id uuid, evidence_id uuid, job_id uuid, url text, sha256 text, storage_path text, captured_at timestamp with time zone, description text, sentences jsonb, reason text, detail text)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  with req as materialized (
+    select distinct x id from unnest(coalesce(p_courses, '{}'::uuid[])) x where x is not null),
+  base as materialized (
+    select r.id course_id, c.provider_id, c.lifecycle_status, nullif(btrim(coalesce(c.description, '')), '') cur,
+           g.status bind_status, g.evidence_id,
+           e.source_url, e.content_hash, e.storage_path, e.captured_at
+      from req r
+      left join catalogue.courses c on c.id = r.id
+      left join pipeline.coverage_course_pages g on g.course_id = r.id and g.status = 'bound'
+      left join pipeline.evidence_artifacts e on e.id = g.evidence_id),
+  judged as materialized (
+    select b.*,
+           (select jsonb_build_object('n', count(*), 'this', bool_and(i.course_id = b.course_id), 'basis', min(i.basis))
+              from security.course_identity_v2(b.provider_id, b.evidence_id) i where b.evidence_id is not null) ident,
+           (select jsonb_build_object('job_id', q.job_id, 'output', q.output) from pipeline.reader_job_results q
+             where q.evidence_id = b.evidence_id and q.route = 'description_v1' and q.status = 'ok' and q.evidence_sha256 is not distinct from b.content_hash
+             order by q.recorded_at desc limit 1) rd,
+           (select t.output from pipeline.reader_job_results t
+             where t.evidence_id = b.evidence_id and t.route = 'page_text_v1' and t.status = 'ok' and t.evidence_sha256 is not distinct from b.content_hash
+             order by t.recorded_at desc limit 1) pt
+      from base b),
+  lead as materialized (
+    select j.*, case when j.rd->'output'->>'status' = 'read' and j.rd->'output'->>'source' = 'section'
+                     then security.description_passage_lead_v1(j.rd->'output'->>'passage') end ld
+      from judged j),
+  checked as materialized (
+    select l.*, case when l.ld->>'text' is not null then security.description_text_check_v1('course', l.ld->>'text') end shape
+      from lead l),
+  decided as materialized (
+    select k.*, case
+           when k.provider_id is null then 'COURSE_UNKNOWN'
+           when k.lifecycle_status is distinct from 'active' then 'COURSE_NOT_ACTIVE'
+           when k.cur is not null then 'FIELD_ALREADY_FILLED'
+           when exists (select 1 from pipeline.manual_locks m where m.entity = 'course' and m.entity_id = k.course_id and m.field in ('description', 'course_description', 'all')) then 'MANUAL_LOCK'
+           when exists (select 1 from pipeline.layer4_review_items i where i.entity_type = 'course' and i.entity_id = k.course_id
+                          and i.field_code = 'course_description_first_read' and i.status = 'pending') then 'LAYER4_PENDING'
+           when k.evidence_id is null then 'NO_BOUND_PAGE'
+           when k.storage_path is null or k.content_hash is null then 'RETAINED_HASH_MISMATCH'
+           when security.provider_page_host_v1(k.provider_id, k.source_url) is distinct from 'own' then 'LINK_NOT_OWN_HOST'
+           when coalesce((k.ident->>'n')::int, 0) <> 1 or (k.ident->>'this')::boolean is distinct from true then 'IDENTITY_NOT_THIS_COURSE'
+           when k.rd is null then 'DESCRIPTION_NOT_READ'
+           when k.rd->'output'->>'status' is distinct from 'read' then 'DESCRIPTION_' || upper(coalesce(k.rd->'output'->>'status', 'no_status'))
+           when k.rd->'output'->>'source' is distinct from 'section' then 'DESCRIPTION_SOURCE_' || upper(coalesce(k.rd->'output'->>'source', 'none'))
+           when k.ld->>'text' is null then coalesce(k.ld->>'reason', 'DESCRIPTION_NO_SENTENCES')
+           when k.pt is null or coalesce(k.pt->>'text', '') = '' or not coalesce(security.page_text_complete_v1(k.evidence_id, k.content_hash), false) then 'PAGE_TEXT_NOT_READ'
+           when exists (select 1 from jsonb_array_elements_text(k.ld->'sentences') s where not coalesce(security.gdam_printed_v1(k.pt->>'text', s), false))
+             then case when coalesce((k.pt->>'text_truncated')::boolean, false) then 'PAGE_TEXT_TRUNCATED' else 'QUOTE_NOT_ON_PAGE' end
+           when coalesce(jsonb_array_length(k.shape->'banned'), 0) > 0 then 'DESCRIPTION_POLICY'
+           when not coalesce((k.shape->>'ok')::boolean, false) then 'DESCRIPTION_SHAPE'
+           when exists (select 1 from catalogue.courses o where o.provider_id = k.provider_id and o.id <> k.course_id and o.lifecycle_status = 'active'
+                          and lower(btrim(o.description)) = lower(k.ld->>'text')) then 'DUPLICATE_TEXT'
+           else 'ROW_VERIFIED' end reason
+      from checked k)
+  select d.course_id, d.provider_id, d.evidence_id, nullif(d.rd->>'job_id', '')::uuid, d.source_url, d.content_hash, d.storage_path, d.captured_at,
+         d.ld->>'text', coalesce(d.ld->'sentences', '[]'::jsonb), d.reason,
+         case
+           when d.reason = 'IDENTITY_NOT_THIS_COURSE' then 'identity rows ' || coalesce(d.ident->>'n', '0') || case when (d.ident->>'this')::boolean is false then ', names another course' else '' end
+           when d.reason in ('DESCRIPTION_SHAPE', 'DESCRIPTION_POLICY') then d.shape->>'problems'
+           when d.reason in ('ROW_VERIFIED', 'DUPLICATE_TEXT', 'QUOTE_NOT_ON_PAGE', 'PAGE_TEXT_TRUNCATED')
+             then 'sentences kept ' || coalesce(d.ld->>'kept', '0') || ' of ' || coalesce(d.ld->>'available', '0')
+           when d.reason in ('DESCRIPTION_FIRST_SENTENCE_OVER_LIMIT', 'DESCRIPTION_NO_SENTENCES', 'DESCRIPTION_NOT_OPENING')
+             then 'sentences in the opening read ' || coalesce(d.ld->>'available', '0')
+         end
+    from decided d
+$function$;
 
 -- stage 2: security.reader_job_admit_fees_v1 (the printed register code of the provider country's scheme, not the CRICOS key)
 CREATE OR REPLACE FUNCTION security.reader_job_admit_fees_v1(p_job uuid, p_fence jsonb DEFAULT NULL::jsonb)
