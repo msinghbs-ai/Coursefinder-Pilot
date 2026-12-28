@@ -3,7 +3,7 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
-const sql = fs.readFileSync('supabase/migrations/20261217229550_cf247_s2229_reconciler_recheck_set_based.sql', 'utf8')
+const sql = fs.readFileSync('supabase/migrations/20261217229650_cf247_s2229_reconciler_recheck_set_based.sql', 'utf8')
 const body = sql.replace(/^\s*--.*$/gm, '')
 const fn = (() => { const i = sql.indexOf('CREATE OR REPLACE FUNCTION security.reconciler_tick_v1('); return sql.slice(i, sql.indexOf('end $function$', i)) })()
 const rule = fn.slice(fn.indexOf("if rr.rule_key = 'validator_consumer_stale_refresh' then"), fn.indexOf("elsif rr.rule_key = 'rollup_target_overdue' then"))
