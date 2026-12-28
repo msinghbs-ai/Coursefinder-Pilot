@@ -20,7 +20,7 @@ do $t$
 declare
   v jsonb; w text; v_courses uuid[]; v_out jsonb; r jsonb; p record; v_one uuid; v_w jsonb; v_held int := 0; v_cut int := 0; v_adm int := 0;
   v_vmd5 text := security.pilot_write_validator_md5_v1(); v_bkey text := security.d74_build_key_v1(); v_cron bigint; v_reasons text; v_c text; v_proof jsonb := '{}'::jsonb;
-  v_pair uuid[]; v_f1 text; v_f2 text; g record; p1 record; p2 record;
+  v_pair uuid[]; v_f1 text; v_f2 text; gr record; p1 record; p2 record;
   ok text := 'This course gives an innovative, vibrant and excellent grounding for people who want to learn how the field works.';
 begin
   select count(*) into v_cron from cron.job where active;
@@ -118,7 +118,7 @@ begin
   select string_agg(key || ' ' || value, ', ' order by key) into v_reasons from jsonb_each_text(v_out->'counts');
 
   -- (F) the in-call duplicate check is per university; candidates are blank courses whose description_v1 leads are equal
-  for g in
+  for gr in
     with x as (select distinct on (q.evidence_id) q.evidence_id, q.output from pipeline.reader_job_results q
                 where q.route = 'description_v1' and q.status = 'ok' order by q.evidence_id, q.recorded_at desc),
          c as (select k.id, k.provider_id, lower(security.description_passage_lead_v1(x.output->>'passage')->>'text') t from x
@@ -128,10 +128,10 @@ begin
     select (select array_agg(m.id order by m.provider_id, m.id) from (select distinct on (c2.provider_id) c2.id, c2.provider_id from c c2 where c2.t = c.t order by c2.provider_id, c2.id) m) ids
       from c where c.t is not null group by c.t having count(distinct c.provider_id) > 1 order by c.t limit 8  -- fixed: groups tried
   loop
-    select * into p1 from security.admit_now_description_proofs_v1(g.ids[1:1]);
-    select * into p2 from security.admit_now_description_proofs_v1(g.ids[2:2]);
+    select * into p1 from security.admit_now_description_proofs_v1(gr.ids[1:1]);
+    select * into p2 from security.admit_now_description_proofs_v1(gr.ids[2:2]);
     if p1.reason = 'ROW_VERIFIED' and p2.reason = 'ROW_VERIFIED' and lower(p1.description) = lower(p2.description) and p1.provider_id <> p2.provider_id then
-      v_pair := g.ids[1:2]; exit; end if;
+      v_pair := gr.ids[1:2]; exit; end if;
   end loop;
   if v_pair is null then raise exception 's2232 (F1) setup: no two universities whose proofs give one text'; end if;
   v_out := security.admit_now_description_v1(v_pair, 's2232 rolled-back (F1) two universities, one text (release 399 §3)');
@@ -139,7 +139,7 @@ begin
     raise exception 's2232 (F1): two universities printing one text are not both written: %', v_out->'rows'; end if;
   v_f1 := 'two universities, one text: both written';
   v_pair := null;
-  for g in
+  for gr in
     with x as (select distinct on (q.evidence_id) q.evidence_id, q.output from pipeline.reader_job_results q
                 where q.route = 'description_v1' and q.status = 'ok' order by q.evidence_id, q.recorded_at desc),
          c as (select k.id, k.provider_id, lower(security.description_passage_lead_v1(x.output->>'passage')->>'text') t from x
@@ -149,10 +149,10 @@ begin
     select array_agg(c.id order by c.id) ids from c where c.t is not null group by c.provider_id, c.t having count(distinct c.id) > 1
      order by min(c.id::text) limit 12  -- fixed: groups tried
   loop
-    select * into p1 from security.admit_now_description_proofs_v1(g.ids[1:1]);
-    select * into p2 from security.admit_now_description_proofs_v1(g.ids[2:2]);
+    select * into p1 from security.admit_now_description_proofs_v1(gr.ids[1:1]);
+    select * into p2 from security.admit_now_description_proofs_v1(gr.ids[2:2]);
     if p1.reason = 'ROW_VERIFIED' and p2.reason = 'ROW_VERIFIED' and lower(p1.description) = lower(p2.description) and p1.provider_id = p2.provider_id then
-      v_pair := g.ids[1:2]; exit; end if;
+      v_pair := gr.ids[1:2]; exit; end if;
   end loop;
   if v_pair is null then raise exception 's2232 (F2) setup: no university whose proofs give one text for two courses'; end if;
   v_out := security.admit_now_description_v1(v_pair, 's2232 rolled-back (F2) one university, one text twice (release 399 §3)');
