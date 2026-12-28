@@ -17,7 +17,7 @@ set local statement_timeout = '115s';  -- fixed: below the Management API's answ
 do $t$
 declare
   c record; v_out jsonb; v_res jsonb := '[]'::jsonb; bad jsonb := '[]'::jsonb; x jsonb; o record; v_oc text; v_f jsonb; v_fee uuid; v_n int;
-  v_expected text[]; v_got text[];
+  v_expected text[]; v_got text[]; v_ctl jsonb := '[]'::jsonb;
 begin
   -- the release 347 §3 signed cases: real pages, chosen read-only on 28 Dec 2026 by what their newest fee reading prints (cricos_codes):
   --   055178G prints its own code and 088320A (another active course's registration at the same university);
@@ -126,7 +126,7 @@ begin
       into c from catalogue.courses k join pipeline.coverage_course_pages g on g.course_id = k.id and g.status = 'bound'
      where upper(k.course_code) = x->>'code' and k.lifecycle_status = 'active';
     v_f := security.mdg_governed_begin_v1('s2224-stage5-test:' || c.course_id, array[c.course_id], array['fees'], null);
-    if not (coalesce(v_f->'claimed', '[]'::jsonb) ? c.course_id::text) then continue; end if;
+    if not (coalesce(v_f->'claimed', '[]'::jsonb) ? c.course_id::text) then v_ctl := v_ctl || to_jsonb(x->>'code' || ' not claimed'); continue; end if;
     v_out := security.reader_job_admit_fees_v1(c.job_id, v_f || jsonb_build_object('scope_courses', jsonb_build_array(c.course_id)));
     -- a value already live comes back unchanged: make that row inactive (inside this transaction) and write it again
     select (w->>'fee_id')::uuid into v_fee from jsonb_array_elements(coalesce(v_out->'rows', '[]'::jsonb)) w
@@ -135,6 +135,10 @@ begin
       update catalogue.course_fees set status = 'inactive' where id = v_fee;
       v_out := security.reader_job_admit_fees_v1(c.job_id, v_f || jsonb_build_object('scope_courses', jsonb_build_array(c.course_id)));
     end if;
+    v_ctl := v_ctl || to_jsonb(x->>'code' || ' ' || coalesce((select string_agg(coalesce(w->>'outcome', '?') || coalesce(':' || (w->>'reason'), ''), ',')
+                                   from jsonb_array_elements(coalesce(v_out->'rows', '[]'::jsonb)) w where w->>'course_id' = c.course_id::text),
+                                  (select 'held:' || string_agg(h->>'reason', ',') from jsonb_array_elements(coalesce(v_out->'page_fee_year_held', '[]'::jsonb)) h
+                                    where h->>'course_id' = c.course_id::text), 'none'));
     select (w->>'fee_id')::uuid into v_fee from jsonb_array_elements(coalesce(v_out->'rows', '[]'::jsonb)) w
      where w->>'course_id' = c.course_id::text and w->>'outcome' = 'admitted' and w->>'fee_id' is not null limit 1;
     if v_fee is not null and exists (select 1 from catalogue.course_fees f where f.id = v_fee and f.course_id = c.course_id and f.status = 'active' and f.evidence_id is not null) then
@@ -143,7 +147,7 @@ begin
     end if;
   end loop;
   if not exists (select 1 from jsonb_array_elements(v_res) e where e->>'label' = 'control') then
-    bad := bad || jsonb_build_object('why', 'positive control wrote no fee row'); end if;
+    bad := bad || jsonb_build_object('why', 'positive control wrote no fee row', 'tries', v_ctl); end if;
 
   -- part 2 (release 348 §1): the six D74 functions read the setting
   select count(*) into v_n from pg_proc p where p.pronamespace = 'security'::regnamespace
@@ -154,7 +158,7 @@ begin
     bad := bad || jsonb_build_object('why', 'd74.proof_provider_types is not today''s two values'); end if;
 
   if jsonb_array_length(bad) > 0 then
-    raise exception 's2224 stage 5 test FAILED · %', jsonb_build_object('bad', bad, 'cases', (select jsonb_agg(replace(e->>'label', 'r340:', '') || '=' || (e->>'id') || '>' || left(replace(e->>'out', 'IDENTITY_', 'ID_'), 50)) from jsonb_array_elements(v_res) e))::text;
+    raise exception 's2224 stage 5 test FAILED · %', jsonb_build_object('ctl', v_ctl, 'bad', bad, 'cases', (select jsonb_agg(replace(e->>'label', 'r340:', '') || '=' || (e->>'id') || '>' || left(replace(e->>'out', 'IDENTITY_', 'ID_'), 50)) from jsonb_array_elements(v_res) e))::text;
   end if;
   raise exception 'CF-DBTEST-PASSED s2224 stage 5 · %', jsonb_build_object('cases', v_res)::text;
 end $t$;
