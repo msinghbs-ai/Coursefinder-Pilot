@@ -6,6 +6,10 @@
 // Baseline: provider-document-structure.ts (its <details> accordions, which refuse a nested panel), entry-chunks.ts (the accordion label as context) and
 // policy.ts (one accordion item per test). The printed text is provider-document-structure's own reading (tags to spaces, &nbsp; and &amp;, spaces
 // collapsed). No heading, word or pattern of any university is written here.
+// AdmitNow-Field-AcademicEntry run 2 (s2226, COORD-S1 release 354 §1): when the rule key all.section_plain_headings names plain heading kinds (h2 to h6,
+// or "bold": a paragraph whose only content is one <strong> or <b>), each such heading is a section too (kind "heading"): its block runs from the end of
+// the heading to the next h1 to h6 (or bold line, when "bold" is named) of the same or a higher level, or to the end of the element that holds the
+// heading, whichever comes first. The key is optional and off when absent: a page read without it gives the same answer as before, byte for byte.
 import type { KeySpec, OpRequest, Span } from "./op-contract.ts";
 import { closeOf as closeTag, stripTags, tagList, type Tag } from "./op-html.ts";
 
@@ -15,7 +19,14 @@ export const FIELDS = ["aer", "english", "intakes", "fees"];
 export const KEYS: KeySpec[] = [
   { key: "all.section_heading_patterns", kind: "pattern_list", required: false },  // NEW: headings that select a section (C1 spec §11)
   { key: "aer.heading_sections", kind: "text_list", required: false },             // start=, start_prefix=, stop= heading lines (live key)
+  { key: "all.section_plain_headings", kind: "enum_list", required: false },        // s2226: plain heading kinds read as sections (off when absent)
 ];
+/** The registered values of all.section_plain_headings (fixed: HTML heading element names and "bold"; pipeline.reader_rule_keys.allowed). */
+export const PLAIN_HEADING_KINDS = ["h2", "h3", "h4", "h5", "h6", "bold"];
+/** Elements with no end tag (fixed: the HTML standard's void elements); they never open a block. */
+const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
+const HEADING_LEVEL: Record<string, number> = { h1: 1, h2: 2, h3: 3, h4: 4, h5: 5, h6: 6 };
+const BOLD_LEVEL = 7;  // fixed: a bold line ranks below every h1 to h6
 
 /** provider-document-structure.ts printed(): the words a browser shows, as today's accordion reader takes them, with each tag ending where the HTML
  *  tokeniser ends it (op-html.ts, S3-Build QA 21 Dec 07:31): words inside an attribute value are never printed text. */
@@ -53,7 +64,7 @@ export function masked(html: string): string {
   return html.replace(/<!--[\s\S]*?-->|<(script|style|template|noscript)\b[^>]*>[\s\S]*?<\/\1>/gi, (m) => " ".repeat(m.length));
 }
 
-export type Section = { id: string; kind: "details" | "aria"; heading: string; body: string; level: number; parent: string | null; children: string[];
+export type Section = { id: string; kind: "details" | "aria" | "heading"; heading: string; body: string; level: number; parent: string | null; children: string[];
   head: [number, number]; bodyAt: [number, number] };
 
 /** The elements an ARIA accordion control may be (fixed: HTML element names, not a catalogue value). */
@@ -71,7 +82,53 @@ function closeOf(tags: Tag[], at: number): { innerStart: number; innerEnd: numbe
   return open ? closeTag(tags, open) : null;
 }
 
-export function readSections(raw: string): { sections: Section[]; unclosed: number; duplicate_targets: string[] } {
+/**
+ * s2226: the plain heading sections of a (masked) page for the kinds named. A heading is an h2 to h6 of a named kind, or (with "bold") a <p> whose only
+ * content, white space aside, is one <strong> or <b>. Its block ends at the first later h1 to h6, or bold line when "bold" is named, of the same or a
+ * higher level, or at the close of the element that holds the heading, whichever comes first.
+ */
+export function plainSections(src: string, all: Tag[], kinds: string[]): { kind: "heading"; heading: string; body: string; head: [number, number]; bodyAt: [number, number] }[] {
+  const want = new Set(kinds), bold = want.has("bold"), out: { kind: "heading"; heading: string; body: string; head: [number, number]; bodyAt: [number, number] }[] = [];
+  // every heading on the page (h1 to h6 always, bold lines when named): [index in all, level, heading inner start, inner end, element end, selected]
+  const heads: { i: number; level: number; hs: number; he: number; end: number; sel: boolean }[] = [];
+  all.forEach((t, i) => {
+    if (t.close || t.name === "!") return;
+    if (HEADING_LEVEL[t.name]) {
+      const c = closeTag(all, t);
+      if (c) heads.push({ i, level: HEADING_LEVEL[t.name], hs: c.innerStart, he: c.innerEnd, end: c.end, sel: want.has(t.name) });
+      return;
+    }
+    if (bold && t.name === "p") {
+      const c = closeTag(all, t);
+      if (!c) return;
+      const inner = all.filter((x) => x.at >= c.innerStart && x.at < c.innerEnd);
+      const first = inner[0];
+      if (!first || first.close || (first.name !== "strong" && first.name !== "b") || src.slice(c.innerStart, first.at).trim() !== "") return;
+      const bc = closeTag(all, first);
+      if (!bc || src.slice(bc.end, c.innerEnd).trim() !== "") return;
+      heads.push({ i, level: BOLD_LEVEL, hs: bc.innerStart, he: bc.innerEnd, end: c.end, sel: true });
+    }
+  });
+  for (const h of heads) {
+    if (!h.sel) continue;
+    // the close of the element that holds the heading: the first close tag after it that no element opened after the heading accounts for
+    let depth = 0, holder = src.length;
+    for (let j = h.i + 1; j < all.length; j++) {
+      const t = all[j];
+      if (t.at < h.end || t.name === "!") continue;
+      if (!t.close) { if (!t.self && !VOID.has(t.name)) depth++; continue; }
+      if (depth > 0) { depth--; continue; }
+      holder = t.at; break;
+    }
+    const next = heads.find((o) => o.hs > h.he && all[o.i].at >= h.end && o.level <= h.level);
+    const stop = Math.min(holder, next ? all[next.i].at : src.length);
+    const heading = printed(src.slice(h.hs, h.he)), body = stop > h.end ? printed(src.slice(h.end, stop)) : "";
+    if (heading && body) out.push({ kind: "heading", heading, body, head: [h.hs, h.he], bodyAt: [h.end, stop] });
+  }
+  return out;
+}
+
+export function readSections(raw: string, plain: string[] = []): { sections: Section[]; unclosed: number; duplicate_targets: string[] } {
   const src = masked(raw), found: Omit<Section, "id" | "level" | "parent" | "children">[] = [], duplicates = new Set<string>();
   const all = tagList(src);
   let unclosed = 0;
@@ -109,6 +166,7 @@ export function readSections(raw: string): { sections: Section[]; unclosed: numb
     const heading = printed(src.slice(ctl.innerStart, ctl.innerEnd)), body = printed(src.slice(panel.innerStart, panel.innerEnd));
     if (heading && body) found.push({ kind: "aria", heading, body, head: [ctl.innerStart, ctl.innerEnd], bodyAt: [panel.innerStart, panel.innerEnd] });
   }
+  if (plain.length) found.push(...plainSections(src, all, plain));
   found.sort((a, b) => a.head[0] - b.head[0] || a.kind.localeCompare(b.kind));
   const sections: Section[] = found.map((f, i) => ({ ...f, id: `sec${i}`, level: 1, parent: null, children: [] }));
   // nesting: a section whose heading sits inside another section's body is its child (the innermost such section is its parent)
@@ -143,8 +201,11 @@ export function answer(req: OpRequest, bytes: Uint8Array): Record<string, unknow
   const lines = (keys["aer.heading_sections"] as string[]) ?? [];
   const bad = lines.map(headingLineProblem).find((x) => x !== null);
   if (bad) return { ok: false, refusal: "RULE_VALUE_INVALID", key: "aer.heading_sections", detail: bad };
+  const plain = ((keys["all.section_plain_headings"] as string[]) ?? []).map(String);
+  const odd = plain.find((k) => !PLAIN_HEADING_KINDS.includes(k));
+  if (odd !== undefined) return { ok: false, refusal: "RULE_VALUE_INVALID", key: "all.section_plain_headings", detail: `one of ${PLAIN_HEADING_KINDS.join(", ")}` };
   const raw = new TextDecoder().decode(bytes);
-  const { sections, unclosed, duplicate_targets } = readSections(raw);
+  const { sections, unclosed, duplicate_targets } = readSections(raw, [...new Set(plain)]);
   const matched = matchSections(sections, keys);
   const spans: Span[] = [], unbacked: unknown[] = [];
   const out = sections.map((s) => {

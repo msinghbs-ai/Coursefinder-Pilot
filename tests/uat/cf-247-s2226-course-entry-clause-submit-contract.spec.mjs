@@ -77,3 +77,20 @@ test('the rolled-back database proof covers A to J and ends with the marker', ()
   expect(dbt).toContain("raise exception 'CF-DBTEST-PASSED s2226")
   expect(dbt).not.toMatch(/^\s*(begin|commit|rollback)\s*;/im)
 })
+
+// Guards: CF-247 s2226 run 2 (COORD-S1 release 354 §1): the rule key all.section_plain_headings is registered with its allowed heading kinds and no
+// value, so a plain heading's block is read by the accordion operation only where a university's configuration names a kind (RULE 0 §2, §5).
+test('run 2: the plain heading key is registered by migration with its allowed kinds and no value, and matches the operation', () => {
+  const k = fs.readFileSync('supabase/migrations/20261217229400_cf247_s2226_plain_heading_key.sql', 'utf8'), kb = k.replace(/^--.*$/gm, '')
+  expect(k).toMatch(/^-- Replaces: nothing$/m)
+  expect(k).toMatch(/^-- Retires: nothing$/m)
+  expect(kb).toContain("select 'all', 'section_plain_headings',")
+  expect(kb).toContain(`'enum_list', '["h2", "h3", "h4", "h5", "h6", "bold"]'::jsonb, 0,`)
+  expect(kb).toMatch(/do \$rb\$[\s\S]*s2226 read-back[\s\S]*a value was set by migration[\s\S]*end \$rb\$/)
+  expect(kb).not.toMatch(/insert into pipeline\.reader_rules\b|\bdelete\s+from\b|\bdrop\s|\btruncate\b|create\s+temp|alter\s+table/i)
+  expect(kb).not.toMatch(/website_v2_|website_edge_|website_api_v2_|zoho_edge_|svc_website_settings_v1|\bapi\./)
+  const op = fs.readFileSync('cloudflare/reader-burst/container/ops/op-accordion.ts', 'utf8')
+  expect(op).toContain('export const PLAIN_HEADING_KINDS = ["h2", "h3", "h4", "h5", "h6", "bold"];')
+  expect(op).toContain('{ key: "all.section_plain_headings", kind: "enum_list", required: false }')
+  expect(op).toContain('export const OP_VERSION = 1;')
+})
