@@ -4,11 +4,13 @@
 --   under the fixed actor, and put back to the byte by its reverse; (D) clear on 083580K, and on another live link whose page prints another course's code, and the reverse of each; (E) refused by name: a fee list or guide, a
 --   shared page (077776D's), an older copy, a quote without the code, a person's lock, a claimed item, a settled item, 020827B (its present page prints no course code), two universities
 --   in one call, the switch off, a second and a stale reverse; (F) no fee, start, score or entry row of any of the courses changes; the actor cannot sign in and holds no role.
+--   (G) release 483 section 4: the item "not open to international students" of 0101676, opened here with its words set for its university: accepted, put back, rejected, put back; other words, another
+--       copy and a settled item are refused; no value changes.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
 do $t$
 declare
-  c record; r jsonb; v jsonb; v_s0 jsonb; v_course uuid; v_ids uuid[]; v_facts text; v_facts2 text; rc bigint; v_n int := 0; v_item text; v_ok boolean; v_dlg text := 'rolled-back proof of s2289'; v_why jsonb := '{}'; v_clear text; v_actor uuid; v_o uuid; v_pub text;
+  c record; r jsonb; v jsonb; v_s0 jsonb; v_course uuid; v_ids uuid[]; v_facts text; v_facts2 text; rc bigint; v_n int := 0; v_item text; v_ok boolean; v_dlg text := 'rolled-back proof of s2289'; v_why jsonb := '{}'; v_clear text; v_other text; v_actor uuid; v_o uuid; v_pub text; v_p uuid; v_t pipeline.course_not_international_statements;
   function_facts text := $q$select md5(coalesce((select string_agg(to_jsonb(f)::text, ',' order by f.id) from catalogue.course_fees f where f.course_id = any ($1)), '') || coalesce((select string_agg(to_jsonb(i)::text, ',' order by i.id) from catalogue.course_intakes i where i.course_id = any ($1)), '')
      || coalesce((select string_agg(to_jsonb(e)::text, ',' order by e.id) from catalogue.course_english_requirements e where e.course_id = any ($1)), ''))$q$;
 begin
@@ -71,12 +73,12 @@ begin
   update catalogue.course_links l set label = v->'links'->0->>'label' where l.id = (v->'links'->0->>'id')::uuid;
   r := security.delegated_course_link_reverse_v1(rc, 's2289 reverse', v_dlg);
   if (r#>'{after,state}') is distinct from v_s0 then raise exception 's2289 (D): the reverse gives %, before %', r->'after', v_s0; end if;
-  v_clear := c.course_code || ' (its page prints ' || c.other || ')';
+  v_other := c.course_code || ' (its page prints ' || c.other || ')';
 
   select x.id into v_course from catalogue.courses x where x.course_code = '083580K' and x.lifecycle_status = 'active'; v_s0 := security.delegated_course_link_state_v1(v_course);
   r := security.delegated_course_link_decide_v1('clear', jsonb_build_array(jsonb_build_object('course_id', v_course, 'rule', 2, 'evidence_id', (select e.id from pipeline.evidence_artifacts e where e.id::text like 'df6d0c81%'),
          'quote', (select substring(t.output->>'text' from '[^\n]{0,60}\n?[^\n]{0,60}121180G') from pipeline.reader_job_results t where t.evidence_id::text like 'df6d0c81%' and t.route = 'page_text_v1' and t.status = 'ok' order by t.recorded_at desc limit 1))), 's2289 proof of clear', v_dlg);
-  if (r->>'decided')::int <> 1 or exists (select 1 from catalogue.course_links l where l.course_id = v_course and l.link_type = 'official_course' and l.status = 'active') then raise exception 's2289 (D): clear on 083580K answers %', r; end if;
+  if (r->>'decided')::int <> 1 or exists (select 1 from catalogue.course_links l join pipeline.evidence_artifacts e on e.id::text like 'df6d0c81%' and security.course_link_norm_v1(e.source_url) = security.course_link_norm_v1(l.url) where l.course_id = v_course and l.link_type = 'official_course' and l.status = 'active') then raise exception 's2289 (D): clear on 083580K answers %', r; end if;
   r := security.delegated_course_link_reverse_v1((r#>>'{items,0,receipt}')::bigint, 's2289 reverse', v_dlg);
   if (r#>'{after,state}') is distinct from v_s0 then raise exception 's2289 (D): 083580K is put back as %', r->'after'; end if;
 
@@ -92,6 +94,27 @@ begin
     if (r->>'refused')::int <> 1 or r#>>'{items,0,reason}' not like 'REFUSED: ' || c.want then raise exception 's2289 (E): % answers %', c.name, r; end if;
     v_why := v_why || jsonb_build_object(c.name, substr(r#>>'{items,0,reason}', 10, 90));
   end loop;
+  -- (G)
+  select x.id, x.provider_id into v_course, v_p from catalogue.courses x where x.course_code = '0101676' and x.lifecycle_status = 'active'; execute function_facts into v_pub using array[v_course];
+  perform security.reader_rule_set_v1('provider', v_p, 'all', 'not_international_statements', '["international=course is not available for entry to international students", "student_visa=not available for international students intending to study on a student visa", "international=offered to domestic students only", "international=limited to domestic students only"]'::jsonb, 's2289 rolled-back proof');
+  r := security.course_not_international_open_v1(v_p, array[v_course], 's2289 rolled-back proof');
+  select s.* into v_t from pipeline.course_not_international_statements s join pipeline.course_not_international_items i on i.id = s.item_id where i.course_id = v_course and i.status = 'open' order by s.id limit 1;
+  if v_t.id is null then raise exception 's2289 (G): no item opened: %', r; end if;
+  v := jsonb_build_array(jsonb_build_object('item_id', v_t.item_id, 'rule', 2, 'evidence_id', v_t.evidence_id, 'quote', v_t.quote));
+  if security.delegated_not_international_decide_v1('accept', jsonb_build_array(v->0 || '{"quote": "other words than the item holds"}'), 's2289 words', v_dlg)#>>'{items,0,reason}' not like 'REFUSED: NOT_THE_WORDS_OF_THE_ITEM%' then raise exception 's2289 (G): other words are taken'; end if;
+  if security.delegated_not_international_decide_v1('accept', jsonb_build_array(v->0 || jsonb_build_object('evidence_id', (select e.id from pipeline.evidence_artifacts e where e.id::text like 'c161445a%'))), 's2289 copy', v_dlg)#>>'{items,0,reason}' not like 'REFUSED: NOT_THE_WORDS_OF_THE_ITEM%' then raise exception 's2289 (G): another copy is taken'; end if;
+  foreach v_clear in array array['accept', 'reject'] loop
+    r := security.delegated_not_international_decide_v1(v_clear, v, 's2289 proof of ' || v_clear, v_dlg);
+    if (r->>'decided')::int <> 1 or not exists (select 1 from pipeline.course_not_international_items i where i.id = v_t.item_id and i.status = v_clear || 'ed' and i.decided_by = v_actor) then raise exception 's2289 (G): % answers %', v_clear, r; end if;
+    if security.delegated_not_international_decide_v1(v_clear, v, 's2289 twice', v_dlg)#>>'{items,0,reason}' not like 'REFUSED: ITEM_NOT_WAITING%' then raise exception 's2289 (G): a settled item is decided again'; end if;
+    rc := (r#>>'{items,0,receipt}')::bigint; perform security.delegated_not_international_reverse_v1(rc, 's2289 reverse', v_dlg);
+    if (select i.status from pipeline.course_not_international_items i where i.id = v_t.item_id) <> 'open' then raise exception 's2289 (G): the item does not wait again'; end if;
+    v_ok := false; begin perform security.delegated_not_international_reverse_v1(rc, 's2289 reverse twice', v_dlg); exception when sqlstate '22023' then v_ok := sqlerrm like 'REFUSED: STALE%'; end;
+    if not v_ok then raise exception 's2289 (G): a decision is put back twice'; end if;
+  end loop;
+  execute function_facts into v_facts2 using array[v_course]; if v_facts2 is distinct from v_pub then raise exception 's2289 (G): a value changed'; end if;
+  v_why := v_why || '{"not open item": "accept and reject, each put back; other words and another copy refused"}';
+
   -- a person's lock, a claim, two universities, the switch
   select i.id::text, i.entity_id into v_item, v_course from pipeline.layer4_review_items i where i.id::text like 'a0d8a23b%';
   v := jsonb_build_array(jsonb_build_object('item_id', v_item, 'rule', 2, 'evidence_id', (select e.id from pipeline.evidence_artifacts e where e.id::text like 'c161445a%'), 'quote', 'any quote of a few words'));
@@ -108,5 +131,5 @@ begin
   if not v_ok then raise exception 's2289 (E): the route works with its switch off'; end if;
   execute function_facts into v_facts2 using v_ids;
   if v_facts2 is distinct from v_facts then raise exception 's2289 (F): a fee, start or score changed'; end if;
-  raise exception 'CF-DBTEST-PASSED s2289: % decisions (keep, accept, replace) settled and put back; cleared and put back: 083580K, %; refused: %; also a person''s lock, a claim, a settled item, two universities, the switch, a second and a stale reverse; no fee, start or score changed; published %', v_n, v_clear, v_why, v_pub;
+  raise exception 'CF-DBTEST-PASSED s2289: % decisions (keep, accept, replace) settled and put back; cleared and put back: 083580K, %; refused: %; also a person''s lock, a claim, a settled item, two universities, the switch, a second and a stale reverse; no fee, start or score changed', v_n, v_other, v_why;
 end $t$;

@@ -22,6 +22,12 @@ test('accept and replace use the reviewer\'s own writer after every refusal; cle
   expect(D.match(/insert into catalogue\./g)).toBeNull(); expect(D).toContain("if p_action = 'keep' then v_act := 'reject'; v_status := 'rejected';")
 })
 
+test('the not-open item (release 483 section 4): the words and copy of the item itself, the outcome only, one receipt and one reverse', () => {
+  const N = fn('delegated_not_international_decide_v1'), V = fn('delegated_not_international_reverse_v1')
+  for (const s of ['REFUSED: NOT_THE_WORDS_OF_THE_ITEM', 'e.content_hash = t.content_hash', 'REFUSED: ITEM_NOT_WAITING', "'layer4.delegated_decision_on'", 'one call decides items of one university', "'live_values_against', v_conf"]) expect(N).toContain(s)
+  expect(V).toContain('REFUSED: STALE'); expect(N + V).not.toMatch(/insert into catalogue|update catalogue/)
+})
+
 test('only the item and the link: no fee, start, score or entry table is written; nothing is deleted', () => {
   const code = M.replace(/^\s*--.*$/gm, '')
   expect(code).not.toMatch(/course_fees|course_intakes|course_english|course_entry|\bdelete\s+from\b|\btruncate\b|\bdrop\b|create\s+temp/i)

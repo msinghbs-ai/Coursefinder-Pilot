@@ -1,4 +1,4 @@
--- CF-247 s2289 Layer4-DelegatedDecision, course links part (Platform Admin 28 Dec 2026 06:08; COORD-S1 releases 289 §2, 336, 340 §1, 377 §4, 379, 476 §3; author lane S1-Build-3; S1-Build numbers, merges and deploys).
+-- CF-247 s2289 Layer4-DelegatedDecision, course links part (Platform Admin 28 Dec 2026 06:08; COORD-S1 releases 289 §2, 336, 340 §1, 377 §4, 379, 476 §3, 483 §4; author lane S1-Build-3; S1-Build numbers, merges and deploys).
 -- Generic engine: no country, university, address, course or code.
 --   The deciding function of a Layer 4 course link item needs a signed-in person. COORD-S1 holds the delegation and no login, so the items wait. This adds the link kind to the delegated route of
 --   s2212, in the same frame: service role only, the switch layer4.delegated_decision_on, at most layer4.delegated_decision_max items of one university a call, the rule number, a stored copy and its
@@ -10,6 +10,8 @@
 --   "The own code and no other" is the platform's one identity function (security.course_identity_outcome_v2, step 1). A shared page, a fee list and a guide print several codes and are refused.
 --   accept and replace also refuse a page that a person refused or blocked, a standing automatic refusal other than the one the item itself asks about, a domestic address and a course under a binding hold, and use the reviewer's own writer.
 --   A decision changes the item and the link only: no fee, start, score or other value.
+--   Release 483 §4: the same frame takes the item "not open to international students" (s2292, pipeline.course_not_international_items): accept or reject, on the very words and stored copy the item
+--   holds, with one receipt and one reverse. As for a person, it records the outcome only; no live value is written or taken down, and the live values the words contradict are listed on the receipt.
 --   The decisions' actor is one fixed id, named in one register row (Settings, layer4.delegated_actor); it is no login and holds no role: the route stops if it ever is one.
 -- Consumer API: untouched (G3). No table, job or schedule; one register row; no other setting. Nothing dropped or deleted. No temporary objects. Spend: none. No live link or item is changed here.
 -- Replaces: nothing
@@ -22,6 +24,7 @@ begin
   if to_regprocedure('security.page_refusal_disproof_v1(uuid,text)') is null or to_regprocedure('security.delegated_quote_problem_v1(uuid,text,uuid)') is null
      or (select md5(prosrc) from pg_proc where oid = 'security.layer4_course_link_apply_impl(uuid,uuid,jsonb,text)'::regprocedure) is distinct from '2997f537765cf548ddd0ec0262c8be4a' then
     raise exception 's2289 pre-flight: the reviewer''s link writer is not the one this route was read against, or s2212 or s2279 is not live'; end if;
+  if to_regprocedure('security.course_not_international_conflicts_v1(bigint)') is null then raise exception 's2289 pre-flight: s2292 is not live'; end if;
 end $pre$;
 
 insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, kind, value, sort, reason, section, used_by, updated_at)
@@ -226,12 +229,87 @@ begin
   return jsonb_build_object('reversed', p_receipt, 'receipt', v_id, 'after', v_res);
 end $function$;
 
+create or replace function security.delegated_not_international_decide_v1(p_choice text, p_items jsonb, p_reason text, p_delegation text)
+ returns jsonb language plpgsql security definer set search_path to ''
+as $function$
+-- CF-247 s2289 (release 483 §4): the item "not open to international students" of s2292, decided under the delegation. p_items: [{item_id, evidence_id, quote, rule}]. The words and the copy named must
+-- be the ones the item holds, and the copy must still be held with the same bytes. It records the outcome; it writes and takes down no value
+declare
+  v_name constant text := 'COORD-S1 (delegated)'; v_max int := greatest(1, security.pipeline_num_v1('layer4.delegated_decision_max', 20)::int); v_actor uuid; v_n int; v_bad int; it jsonb; i pipeline.course_not_international_items; v_rule int;
+  v_quote text; v_problem text; v_ev uuid; v_old bigint; v_conf jsonb; v_receipt bigint; v_out jsonb := '[]'::jsonb; v_done int := 0; v_refused int := 0;
+begin
+  if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
+  if security.pipeline_num_v1('layer4.delegated_decision_on', 1) < 1 then raise exception 'DELEGATED_ROUTE_OFF: the delegated decision route is switched off' using errcode = '22023'; end if;
+  if p_choice is null or not p_choice in ('accept', 'reject') then raise exception 'INVALID_INPUT: choice is accept or reject' using errcode = '22023'; end if;
+  if length(btrim(coalesce(p_reason, ''))) < 5 or coalesce(btrim(p_delegation), '') = '' then raise exception 'INVALID_INPUT: give a reason and the delegation' using errcode = '22023'; end if;
+  if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) = 0 then raise exception 'INVALID_INPUT: give the items as a list' using errcode = '22023'; end if;
+  if jsonb_array_length(p_items) > v_max then raise exception 'INVALID_INPUT: at most % items in one call (layer4.delegated_decision_max)', v_max using errcode = '22023'; end if;
+  select (s.value #>> '{}')::uuid into v_actor from pipeline.platform_toolset_settings s where s.toolset_key = 'pipeline' and s.key = 'layer4.delegated_actor';
+  if v_actor is null or exists (select 1 from auth.users u where u.id = v_actor) then raise exception 'DELEGATED_ACTOR_INVALID: the register row names no id, or one that can sign in' using errcode = '22023'; end if;
+  select count(distinct x.provider_id), count(*) filter (where x.id is null) into v_n, v_bad from jsonb_array_elements(p_items) e(j) left join pipeline.course_not_international_items x on x.id::text = e.j->>'item_id';
+  if v_bad > 0 then raise exception 'INVALID_INPUT: an item is not held' using errcode = '22023'; end if;
+  if v_n <> 1 then raise exception 'INVALID_INPUT: one call decides items of one university' using errcode = '22023'; end if;
+  for it in select j from jsonb_array_elements(p_items) e(j) loop
+    begin
+      v_rule := case when coalesce(it->>'rule', '') ~ '^[1-5]$' then (it->>'rule')::int end; v_old := null;
+      if v_rule is null then raise exception 'INVALID_INPUT: rule number 1 to 5' using errcode = '22023'; end if;
+      select * into strict i from pipeline.course_not_international_items x where x.id = (it->>'item_id')::bigint for update;
+      if i.status <> 'open' then raise exception 'REFUSED: ITEM_NOT_WAITING (%)', i.status using errcode = '22023'; end if;
+      v_ev := (it->>'evidence_id')::uuid; v_quote := btrim(regexp_replace(coalesce(it->>'quote', ''), '\s+', ' ', 'g'));
+      if v_quote = '' or not exists (select 1 from pipeline.course_not_international_statements t join pipeline.evidence_artifacts e on e.id = t.evidence_id and e.content_hash = t.content_hash
+                                      where t.item_id = i.id and t.evidence_id = v_ev and btrim(regexp_replace(t.quote, '\s+', ' ', 'g')) = v_quote) then
+        raise exception 'REFUSED: NOT_THE_WORDS_OF_THE_ITEM (the quote and the copy must be the ones the item holds, with the same bytes)' using errcode = '22023'; end if;
+      v_problem := security.delegated_quote_problem_v1(v_ev, null, i.provider_id);
+      if v_problem is not null then raise exception 'REFUSED: %', v_problem using errcode = '22023'; end if;
+      v_conf := security.course_not_international_conflicts_v1(i.id);
+      if p_choice = 'accept' then  -- an earlier accepted outcome on other words gives way to this one, as for a person
+        update pipeline.course_not_international_items x set status = 'superseded', reason = 'replaced by item ' || i.id where x.course_id = i.course_id and x.status = 'accepted' returning x.id into v_old;
+      end if;
+      insert into pipeline.admin_control_events (area, action, target, detail)
+      values ('layer4', 'delegated_decision', i.course_id::text, jsonb_build_object('kind', 'course_not_international', 'action', p_choice, 'item_id', i.id, 'course_id', i.course_id, 'provider_id', i.provider_id, 'actor', v_name, 'actor_id', v_actor,
+              'delegation', left(btrim(p_delegation), 500), 'rule', v_rule, 'evidence_id', v_ev, 'quote', v_quote, 'reason', left(btrim(p_reason), 1000), 'outcome', case when p_choice = 'accept' then security.course_not_international_line_v1(i.id) else 'the words do not apply' end,
+              'live_values_against', v_conf, 'before', jsonb_build_object('status', i.status, 'reason', i.reason, 'replaced_item', v_old), 'by', 'CF-247 s2289 Layer4-DelegatedDecision',
+              'reverse', 'security.delegated_not_international_reverse_v1(<this receipt>, reason, delegation)')) returning id into v_receipt;
+      update pipeline.course_not_international_items x set status = case p_choice when 'accept' then 'accepted' else 'rejected' end, decided_by = v_actor, decided_at = now(), reason = left(v_name || ': ' || btrim(p_reason), 1000), event_id = v_receipt where x.id = i.id;
+      v_out := v_out || jsonb_build_object('item_id', i.id, 'course_id', i.course_id, 'outcome', 'decided', 'receipt', v_receipt, 'live_values_against', v_conf); v_done := v_done + 1;
+    exception when others then
+      v_out := v_out || jsonb_build_object('item_id', it->>'item_id', 'outcome', 'refused', 'reason', case when sqlstate in ('22023', '22P02', 'P0002') then sqlerrm else 'REFUSED: ' || sqlstate || ' ' || left(sqlerrm, 300) end);
+      v_refused := v_refused + 1;
+    end;
+  end loop;
+  return jsonb_build_object('choice', p_choice, 'actor', v_name, 'decided', v_done, 'refused', v_refused, 'items', v_out);
+end $function$;
+
+create or replace function security.delegated_not_international_reverse_v1(p_receipt bigint, p_reason text, p_delegation text)
+ returns jsonb language plpgsql security definer set search_path to ''
+as $function$
+-- CF-247 s2289 (release 483 §4): the item waits again, and the outcome the decision replaced stands again. Refused when the item was settled otherwise since, or a newer item is open
+declare r pipeline.admin_control_events; i pipeline.course_not_international_items; v_id bigint;
+begin
+  if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
+  if security.pipeline_num_v1('layer4.delegated_decision_on', 1) < 1 then raise exception 'DELEGATED_ROUTE_OFF: the delegated decision route is switched off' using errcode = '22023'; end if;
+  if length(btrim(coalesce(p_reason, ''))) < 5 or coalesce(btrim(p_delegation), '') = '' then raise exception 'INVALID_INPUT: give a reason and the delegation' using errcode = '22023'; end if;
+  select * into r from pipeline.admin_control_events e where e.id = p_receipt and e.area = 'layer4' and e.action = 'delegated_decision' and e.detail->>'kind' = 'course_not_international';
+  if r.id is null then raise exception 'INVALID_INPUT: no delegated decision receipt % of this kind', p_receipt using errcode = '22023'; end if;
+  select * into i from pipeline.course_not_international_items x where x.id = (r.detail->>'item_id')::bigint for update;
+  if i.event_id is distinct from p_receipt or i.status is distinct from (case r.detail->>'action' when 'accept' then 'accepted' else 'rejected' end)
+     or exists (select 1 from pipeline.course_not_international_items x where x.course_id = i.course_id and x.id <> i.id and x.status = 'open') then raise exception 'REFUSED: STALE (the item changed after this decision, or was put back already)' using errcode = '22023'; end if;
+  insert into pipeline.admin_control_events (area, action, target, detail)
+  values ('layer4', 'delegated_decision_reverse', r.target, jsonb_build_object('reverses', p_receipt::text, 'kind', 'course_not_international', 'action', r.detail->>'action', 'item_id', i.id, 'course_id', i.course_id, 'actor', r.detail->>'actor',
+          'delegation', left(btrim(p_delegation), 500), 'reason', left(btrim(p_reason), 1000), 'by', 'CF-247 s2289 Layer4-DelegatedDecision')) returning id into v_id;
+  update pipeline.course_not_international_items x set status = 'open', decided_by = null, decided_at = null, reason = r.detail#>>'{before,reason}', event_id = v_id where x.id = i.id;
+  update pipeline.course_not_international_items x set status = 'accepted', reason = 'stands again: the decision that replaced it was put back' where x.id = (r.detail#>>'{before,replaced_item}')::bigint and x.status = 'superseded';
+  return jsonb_build_object('reversed', p_receipt, 'receipt', v_id, 'item_id', i.id, 'status', 'open');
+end $function$;
+
 comment on function security.delegated_course_link_decide_v1(text, jsonb, text, text) is 'CF-247 s2289 Layer4-DelegatedDecision, course links part: keep, accept, replace or clear a course''s official page under the Platform Admin''s delegation to COORD-S1; one receipt each.';
 comment on function security.delegated_course_link_reverse_v1(bigint, text, text) is 'CF-247 s2289: puts one delegated course link decision back, from its receipt.';
+comment on function security.delegated_not_international_decide_v1(text, jsonb, text, text) is 'CF-247 s2289 Layer4-DelegatedDecision (release 483 §4): accept or reject an item "not open to international students" under the delegation; no value is written or taken down.';
+comment on function security.delegated_not_international_reverse_v1(bigint, text, text) is 'CF-247 s2289: puts one delegated decision on such an item back, from its receipt.';
 revoke all on function security.delegated_course_link_state_v1(uuid), security.delegated_course_link_copy_problem_v1(uuid, uuid, uuid, text, boolean), security.delegated_course_link_decide_v1(text, jsonb, text, text),
-  security.delegated_course_link_reverse_v1(bigint, text, text) from public, anon, authenticated;
+  security.delegated_course_link_reverse_v1(bigint, text, text), security.delegated_not_international_decide_v1(text, jsonb, text, text), security.delegated_not_international_reverse_v1(bigint, text, text) from public, anon, authenticated;
 grant execute on function security.delegated_course_link_state_v1(uuid), security.delegated_course_link_copy_problem_v1(uuid, uuid, uuid, text, boolean), security.delegated_course_link_decide_v1(text, jsonb, text, text),
-  security.delegated_course_link_reverse_v1(bigint, text, text) to service_role;
+  security.delegated_course_link_reverse_v1(bigint, text, text), security.delegated_not_international_decide_v1(text, jsonb, text, text), security.delegated_not_international_reverse_v1(bigint, text, text) to service_role;
 
 do $post$
 declare v uuid := (select (s.value #>> '{}')::uuid from pipeline.platform_toolset_settings s where s.toolset_key = 'pipeline' and s.key = 'layer4.delegated_actor');
