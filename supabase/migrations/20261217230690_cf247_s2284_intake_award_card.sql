@@ -3,6 +3,7 @@
 --   Some course pages print several awards, each in its own card with its own start line and its own registration code. The page check (E16) rightly refuses such a page as a whole, so none of
 --   the awards got a start. A new rule key, intakes.award_cards, names the shape of a card. Where it is set and the course's own code stands in exactly one card of the page's international
 --   block, the calendar planner and the fill gate take the identity and the start wording from that card and from nothing else on the page.
+--   The card proves identity and wording only (release 467 §2): the copy's own signed reading of the international view is asked for as before, and without it the row stays held.
 --   Refused: a card without this course's code; the same code in two cards; a card in the domestic block; a card whose edges, start line or code are not exactly one. A neighbour's month is
 --   never read. Unchanged: the calendar, the official link, the audience words, the year rules, withdrawn values, locks. No value in the key: no change at all, byte for byte.
 -- Consumer API: untouched (G3). One rule key is registered with no value. No table, job, schedule or setting. Nothing dropped or deleted. No temporary objects. Spend: none.
@@ -240,16 +241,6 @@ $a$;
 $b$;
   if (length(d) - length(replace(d, a, ''))) <> length(a) then raise exception 's2284: a statement to change is not found exactly once'; end if;
   d := replace(d, a, b);
-  a := $a$  if v_out->'international_view' is distinct from 'true'::jsonb then return jsonb_build_object('hold', 'INTERNATIONAL_VIEW_UNPROVED'); end if;
-$a$;
-  b := $b$  -- CF-247 s2284: or the course's own card stands in the page's international block and no reading of this copy says otherwise
-  if v_out->'international_view' is distinct from 'true'::jsonb
-     and not (v_card->>'state' = 'own' and not exists (select 1 from pipeline.reader_job_item_results z where z.evidence_id = i.evidence_id and z.status = 'ok'
-                                                          and z.output->'international_view' = 'false'::jsonb)) then
-    return jsonb_build_object('hold', 'INTERNATIONAL_VIEW_UNPROVED'); end if;
-$b$;
-  if (length(d) - length(replace(d, a, ''))) <> length(a) then raise exception 's2284: a statement to change is not found exactly once'; end if;
-  d := replace(d, a, b);
   execute d;
 end $edit$;
 
@@ -261,7 +252,7 @@ begin
     ('security.intake_page_wording_v2(uuid,uuid,text)', '8529d392dadb9dffeea7b925956b9543'),
     ('security.intake_wording_fp_v1(uuid,uuid)', '3f1eb82b2ec4b2f0b502568daa43c074'),
     ('security.intake_dates_plan_v3(uuid[],integer)', '7d5a4f09b98106e96192d147049ed96e'),
-    ('security.intake_fill_gate_v2(uuid,text[],text,text,boolean,text[],integer)', '3cee9943dbf6e02f901b7efc70e39bbb')
+    ('security.intake_fill_gate_v2(uuid,text[],text,text,boolean,text[],integer)', '7423d5ead09f99c58678203387da2d12')
   ) q(sig, m) loop
     if (select md5(prosrc) from pg_proc where oid = r.sig::regprocedure) is distinct from r.m then raise exception 's2284 read-back: % is not the definition of this change', r.sig; end if;
   end loop;

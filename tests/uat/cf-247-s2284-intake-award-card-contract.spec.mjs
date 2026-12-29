@@ -23,7 +23,7 @@ for (const [k, f] of Object.entries(KEYS)) {
 }
 
 test('five live definitions are edited in place, each checked by md5 before and after', () => {
-  expect(count).toEqual({ chk: 1, word: 1, fp: 1, plan: 3, gate: 3 })
+  expect(count).toEqual({ chk: 1, word: 1, fp: 1, plan: 3, gate: 2 })
   for (const [k, f] of Object.entries(KEYS)) {
     expect(pre).toMatch(new RegExp(`security\\.${f}\\([^)]*\\)', '${md5(fs.readFileSync(`${F}/${k}.before.sql`, 'utf8'))}'`))
     expect(post).toMatch(new RegExp(`security\\.${f}\\([^)]*\\)', '${md5(now[k])}'`))
@@ -38,12 +38,14 @@ test('planner: the own card stands in only for doubts about which course the pag
   expect(now.plan.indexOf('security.page_refused_v1(r.course_id, v_url)')).toBeLessThan(now.plan.indexOf('v_card := security.intake_award_card_v1('))
 })
 
-test('gate: code, wording and audience from the card; variant, official link, excluded audience and year rules stay', () => {
+test('gate: code and wording from the card; variant, official link, the signed international view, excluded audience and year rules stay', () => {
   const g = now.gate, at = (s) => { expect(g.split(s).length).toBe(2); return g.indexOf(s) }
   expect(at("return jsonb_build_object('hold', 'AWARD_CARD_NOT_PROVED')")).toBeLessThan(at("return jsonb_build_object('hold', 'VARIANT_MISMATCH')"))
   expect(at("v_code := v_card->>'code'; p_page_text := left(v_card->>'wording', 600);")).toBeLessThan(at("return jsonb_build_object('hold', 'VARIANT_MISMATCH')"))
   for (const s of ['OFFICIAL_COURSE_BINDING_MISSING', 'AUDIENCE_DOMESTIC_VIEW', 'INTERNATIONAL_VIEW_UNPROVED', 'AUDIENCE_INTERNATIONAL_EXCLUDED', 'TERM_FAMILY_NOT_BOUND']) at(`'${s}'`)
-  expect(g).toContain("and z.output->'international_view' = 'false'::jsonb))")
+  // release 467 §2: the card never stands in for the copy's signed international view
+  expect(g).toContain("  if v_out->'international_view' is distinct from 'true'::jsonb then return jsonb_build_object('hold', 'INTERNATIONAL_VIEW_UNPROVED'); end if;")
+  expect(edit.slice(edit.indexOf("d := pg_get_functiondef('security.intake_fill_gate_v2(")).replace(/^\s*--.*$/gm, '')).not.toContain('international_view')
 })
 
 test('wording: the own card and nothing else, no wording where the cards refuse; the copy\'s own signed bytes', () => {
