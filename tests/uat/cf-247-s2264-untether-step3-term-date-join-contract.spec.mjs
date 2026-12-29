@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { loadOps } from '../../cloudflare/reader-burst/test/c1/fee-compare.mjs'
 
-const sql = fs.readFileSync('supabase/migrations/20261217229860_cf247_s2264_untether_step3_term_date_join.sql', 'utf8')
+const sql = fs.readFileSync('supabase/migrations/20261217230601_cf247_s2264_untether_step3_term_date_join.sql', 'utf8')
 const code = sql.replace(/^\s*--.*$/gm, '')
 const md5 = (s) => crypto.createHash('md5').update(s).digest('hex')
 const KEY = 'test-signing-key-'.padEnd(40, 'x'), BUILD = 'aaaabbbbcccc', PROVIDER = '11111111-1111-4111-8111-111111111111', EV = '22222222-2222-4222-8222-222222222222'
