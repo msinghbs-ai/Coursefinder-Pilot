@@ -42,9 +42,8 @@ test('the reading refuses by name: a cut code, a pattern without exactly one gro
 
 test('the route and the gateway carry the rule only where a university has one; a PDF copy is read as before', () => {
   const sv = fs.readFileSync('cloudflare/reader-burst/container/server.ts', 'utf8'), gw = fs.readFileSync('cloudflare/reader-burst/src/index.ts', 'utf8')
-  expect(sv).toContain('j.own_code_labels.length && !isPdf ? j.own_code_labels : null')
+  expect(sv).toContain('const own = prepared && !isPdf ? ownCodeLabels(prepared.text, j.own_code_labels) : null')
   expect(sv).toContain('...(own ? { own_label: own } : {})')
-  expect(sv.indexOf('const isPdf = raw[0] === 0x25')).toBeLessThan(sv.indexOf('const labels = Array.isArray(j.own_code_labels)'))
   expect(gw).toContain('m.settings?.own_code_labels?.[it.provider_id] ? { own_code_labels: m.settings.own_code_labels[it.provider_id] } : {}')
   expect(fs.readFileSync('cloudflare/reader-burst/container/Dockerfile', 'utf8')).toContain('COPY cloudflare/reader-burst/container/ops/op-own-code-label.ts ./reader/')
 })
