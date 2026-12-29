@@ -283,7 +283,8 @@
   "security.write_receipt_reverse_readback_v1": "a5811a8d883549d4fd5e43c98d75eaf0",
   "security.write_receipt_reverse_v1": "be377cbc1b762b8e16374de162b8bb7f",
   "security.zoho_v2_course_extra_v1": "95d188d374b3edbf0b5cdcdc910c2e1a",
-  "security.zoho_v2_provider_cricos_v1": "1f778e86c1cacdb24c6c713a098d848a"
+  "security.zoho_v2_provider_cricos_v1": "1f778e86c1cacdb24c6c713a098d848a",
+  "security.intake_read_names_course_v2": "not-live-s2240"
  },
  "cases": {
   "gate-03": [
@@ -683,6 +684,7 @@
    "security.intake_commencement_years_v1",
    "security.intake_named_campus_v1",
    "security.intake_read_names_course_v1",
+   "security.intake_read_names_course_v2",
    "security.intake_view_bound_course_v1",
    "security.intakes_calendar_scope_v1",
    "security.manual_fact_guard",
@@ -1269,6 +1271,7 @@
    "security.intake_commencement_years_v1",
    "security.intake_named_campus_v1",
    "security.intake_read_names_course_v1",
+   "security.intake_read_names_course_v2",
    "security.intake_start_date_status_v1",
    "security.intake_view_bound_course_v1",
    "security.intakes_calendar_scope_v1",
@@ -1664,6 +1667,7 @@
    "security.intake_commencement_years_v1",
    "security.intake_named_campus_v1",
    "security.intake_read_names_course_v1",
+   "security.intake_read_names_course_v2",
    "security.intake_start_date_status_v1",
    "security.intake_view_bound_course_v1",
    "security.intakes_calendar_scope_v1",
@@ -1881,6 +1885,7 @@
    "security.intake_commencement_years_v1",
    "security.intake_named_campus_v1",
    "security.intake_read_names_course_v1",
+   "security.intake_read_names_course_v2",
    "security.intake_start_date_status_v1",
    "security.intake_view_bound_course_v1",
    "security.intakes_calendar_scope_v1",
@@ -2489,6 +2494,7 @@
    "security.intake_commencement_years_v1",
    "security.intake_named_campus_v1",
    "security.intake_read_names_course_v1",
+   "security.intake_read_names_course_v2",
    "security.intake_start_date_status_v1",
    "security.intake_view_bound_course_v1",
    "security.intakes_calendar_scope_v1",
@@ -2701,6 +2707,7 @@
    "security.intake_commencement_years_v1",
    "security.intake_named_campus_v1",
    "security.intake_read_names_course_v1",
+   "security.intake_read_names_course_v2",
    "security.intake_start_date_status_v1",
    "security.intake_view_bound_course_v1",
    "security.intakes_calendar_scope_v1",
