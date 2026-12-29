@@ -53,6 +53,8 @@ jobs:
         with:
           fetch-depth: 0
       - name: Wait for this run's turn (one dry run at a time, none cancelled)
+        env:
+          DRY_RUN_TURN_JOBLESS_SECONDS: ${{ vars.DRY_RUN_TURN_JOBLESS_SECONDS || '1800' }}  # s2262: a queued run with no job this long is passed over
         run: scripts/ci/dry-run-turn.sh
       - name: Load gate (no dry run while the database is under load; s1561)
         run: |
@@ -93,6 +95,8 @@ jobs:
           fetch-depth: 0
       - name: Wait for this run's turn (one dry run at a time, none cancelled)
         id: turn
+        env:
+          DRY_RUN_TURN_JOBLESS_SECONDS: ${{ vars.DRY_RUN_TURN_JOBLESS_SECONDS || '1800' }}  # s2262: a queued run with no job this long is passed over
         run: |
           if ! scripts/ci/dry-run-turn.sh; then
             echo "::warning::Rehearsal did not get its turn within the wait limit; start it again when the queue is free"
