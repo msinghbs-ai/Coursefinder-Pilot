@@ -153,8 +153,8 @@ begin
         raise exception 's2251 (E): receipt % of % is not on the trace of %', r.id, r.fld, r.course_id; end if;
       v_lines := v_lines + 1;
     end if;
-    if exists (select 1 from jsonb_array_elements(n->'attempts') a join jsonb_array_elements(n->'writes'->'receipts') w on w->'receipt_id' = a->'receipt_id'
-                where a->>'state' = 'filled' or (a->>'state' = 'written') is distinct from (coalesce(w->>'write', '') not in ('withdraw', 'reverse') and ((w->>'held')::boolean or w->>'table' = 'catalogue.courses'))) then
+    if exists (select 1 from jsonb_array_elements(n->'attempts') ln(j) join jsonb_array_elements(n->'writes'->'receipts') wr(j) on wr.j->'receipt_id' = ln.j->'receipt_id'
+                where ln.j->>'state' = 'filled' or (ln.j->>'state' = 'written') is distinct from (coalesce(wr.j->>'write', '') not in ('withdraw', 'reverse') and ((wr.j->>'held')::boolean or wr.j->>'table' = 'catalogue.courses'))) then
       raise exception 's2251 (E): a line of % % has the wrong word: %', r.course_id, r.fld, n->'attempts'; end if;
   end loop;
   if v_fields < 100 then raise exception 's2251 (E): only % receipts to check', v_fields; end if;
