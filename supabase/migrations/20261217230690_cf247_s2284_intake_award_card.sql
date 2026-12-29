@@ -28,7 +28,7 @@ end $pre$;
 
 insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind, allowed, min_items, unit, used_by, shown, sort, change_ref)
 values ('intakes', 'award_cards', 'Award cards: several awards on one page',
-        'The shape of the cards on a page that prints several awards, each with its own start line and registration code. One line per part: "part=regular expression" (case ignored, matched on one printed line). start: the start label line. code: the label of the line that prints the registration code (the code follows it, or is the next line). end: the last line of a card. international: a line of the card, or the heading of its block, that shows it is for international students. Optional: domestic (a line only a domestic card prints), block (the heading that opens a block of cards; one domestic card makes the whole block domestic), stop (a line that ends the start wording early). The start is then read only from the one international card with the course''s own code. Set per university; with no value nothing changes.',
+        'The shape of the cards on a page that prints several awards, each with its own start line and registration code. One line per part: "part=regular expression" (case ignored, matched on one printed line). start: the start label line. code: the label of the line that prints the registration code (the code follows it, or is the next line). end: the last line of a card. international: a line of the card, or the heading of its block, that shows it is for international students. Optional: domestic (a line only a domestic card prints), block (the heading that opens a block of cards; one domestic card makes the whole block domestic), stop (a line that ends the start wording early). The start is then read only from the one international card with the course''s own code. Set per university only; with no value nothing changes.',
         'text_list', null, 1, 'lines', 'security.intake_award_card_v1: security.intake_page_wording_v2, security.intake_dates_plan_v3, security.intake_fill_gate_v2 (s2284 Intakes-OwnAwardCard)', true, 77,
         'CF-247 s2284 Intakes-OwnAwardCard (COORD-S1 release 464 section 2)')
 on conflict (field, rule_key) do nothing;
@@ -125,13 +125,14 @@ end $function$;
 create or replace function security.intake_award_card_v1(p_course uuid, p_evidence uuid)
 returns jsonb language plpgsql stable security definer set search_path to ''
 as $function$
--- CF-247 s2284: security.intake_award_card_read_v1 for one course and one stored copy: the signed reading of the copy's own bytes. No value in intakes.award_cards: none.
-declare v_prov uuid; v_code text; v_rule jsonb; v_text text;
+-- CF-247 s2284: security.intake_award_card_read_v1 for one course and one stored copy: the signed reading of the copy's own bytes. intakes.award_cards is set per university only
+-- (security.reader_rule_check_v1 refuses it elsewhere), so the university's own row is read here at once: the planner asks this for every undated start. No value: none.
+declare v_code text; v_rule jsonb; v_text text;
 begin
-  select c.provider_id, c.course_code into v_prov, v_code from catalogue.courses c where c.id = p_course;
-  if v_prov is null or p_evidence is null then return jsonb_build_object('state', 'none'); end if;
-  v_rule := security.reader_rule_v1(v_prov, 'intakes', 'award_cards', null);
-  if v_rule is null or jsonb_typeof(v_rule) <> 'array' or v_rule = '[]'::jsonb then return jsonb_build_object('state', 'none'); end if;
+  select c.course_code, r.value into v_code, v_rule
+    from catalogue.courses c join pipeline.reader_rules r on r.provider_id = c.provider_id and r.scope = 'provider' and r.field = 'intakes' and r.rule_key = 'award_cards' and r.state = 'active'
+   where c.id = p_course;
+  if p_evidence is null or v_rule is null or jsonb_typeof(v_rule) <> 'array' or v_rule = '[]'::jsonb then return jsonb_build_object('state', 'none'); end if;
   select (array_agg(t.output->>'text' order by t.recorded_at desc))[1] into v_text
     from pipeline.reader_job_results t join pipeline.evidence_artifacts e on e.id = t.evidence_id and e.content_hash = t.evidence_sha256
    where t.evidence_id = p_evidence and t.route = 'page_text_v1' and t.status = 'ok' and nullif(t.output->>'text', '') is not null;
@@ -152,6 +153,7 @@ begin
   a := $a$  elsif k.value_kind = 'text_list' and p_field = 'aer' and p_key = 'course_country_rows' then  -- CF-247 s2269
 $a$;
   b := $b$  elsif k.value_kind = 'text_list' and p_field = 'intakes' and p_key = 'award_cards' then  -- CF-247 s2284
+    if p_provider is null then raise exception '%.% is set per university', p_field, p_key using errcode = '22023'; end if;
     x := security.intake_award_cards_rule_v1(p_value) ->> 'problem';
     if x is not null then raise exception '%.%: %', p_field, p_key, x using errcode = '22023'; end if;
   elsif k.value_kind = 'text_list' and p_field = 'aer' and p_key = 'course_country_rows' then  -- CF-247 s2269
@@ -255,7 +257,7 @@ do $post$
 declare r record;
 begin
   for r in select * from (values
-    ('security.reader_rule_check_v1(text,text,jsonb,uuid)', 'b330ae397a13b78feae77a5587113bc0'),
+    ('security.reader_rule_check_v1(text,text,jsonb,uuid)', 'ae0a59fa98d99fc39e6b0536d6ca4d1d'),
     ('security.intake_page_wording_v2(uuid,uuid,text)', '8529d392dadb9dffeea7b925956b9543'),
     ('security.intake_wording_fp_v1(uuid,uuid)', '3f1eb82b2ec4b2f0b502568daa43c074'),
     ('security.intake_dates_plan_v3(uuid[],integer)', '7d5a4f09b98106e96192d147049ed96e'),
