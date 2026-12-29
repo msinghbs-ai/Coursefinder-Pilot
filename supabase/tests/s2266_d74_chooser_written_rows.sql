@@ -1,24 +1,26 @@
 -- Guards: CF-247 s2266 D74-ChooserOwnField, S1-Acceptance's condition of 29 December 2026 21:53 section 7 and COORD-S1 release 439 section 3. Run after s2260 and
--- s2266 in one transaction, then rolled back. The tick picks a few jobs at a time; here every closing-date job the field's own rule passes and the older rule
--- refuses is given to the real closing-date writer, to the end of its rows, as the tick would do over time.
+-- s2266 in one transaction, then rolled back. The tick picks a few jobs at a time; here every closing-date job of the four
+-- universities S1-Acceptance counted new readings for, that passes the field's own rule, is given to the real writer to the end of its rows, as the tick
+-- would do over time.
 --   (A) the domestic pages of read 3d02d36a and course 031945E get no closing date;
 --   (B) every date written is on a page of the course's own, with its receipt; the message lists each university's count and what was held, by reason.
--- The course and the read are named as test data only. Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
+-- The universities, the course and the read are named as test data only. Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
 do $t$
-declare v_year int := security.d74_reporting_year_v1(); v_max bigint; c record; b jsonb; v_jobs int := 0; i int; v_bad int; v_no_receipt int; v_out jsonb; v_held jsonb; v_t timestamptz := clock_timestamp(); v_left int := 0; v_g int; v_seen int; v_b0 timestamptz := clock_timestamp();
+declare v_ps text[] := array['36086f5e-9fe0-4878-aa40-1897a7d8cb24', 'de6d32b0-f91b-4dd0-a3da-a542f1aba5f2', '9cc8ef21-52ec-4c18-849a-598ba1072459', '8e1adb6c-e069-43db-9584-bd054255e702'];
+        v_year int := security.d74_reporting_year_v1(); v_max bigint; c record; b jsonb; v_jobs int := 0; i int; v_bad int; v_no_receipt int; v_out jsonb; v_held jsonb; v_t timestamptz := clock_timestamp(); v_left int := 0; v_g int; v_seen int; v_b0 timestamptz := clock_timestamp();
 begin
   select coalesce(max(id), 0) into v_max from pipeline.admin_control_events;
   for c in
-    select q.pid, q.jid, q.fin from (
+    with j0 as materialized (
       select distinct (map ->> 'provider_id')::uuid pid, j.id jid, coalesce(j.finished_at, j.created_at) fin
-        from pipeline.reader_job_manifests m join pipeline.reader_jobs j on j.id = m.job_id cross join lateral jsonb_array_elements(m.mappings) map
-       where j.state = 'done' and j.route = 'fields_v1' and m.fee_year = v_year and pg_input_is_valid(map ->> 'provider_id', 'uuid')
+        from pipeline.reader_jobs j join pipeline.reader_job_manifests m on m.job_id = j.id cross join lateral jsonb_array_elements(m.mappings) map
+       where j.state = 'done' and j.route = 'fields_v1' and m.fee_year = v_year
          and coalesce(j.finished_at, j.created_at) >= now() - make_interval(days => security.pipeline_num_v1('d74.intake_lookback_days', 7)::integer)
-         and exists (select 1 from pipeline.reader_job_item_results r where r.job_id = j.id and r.status = 'ok' and jsonb_typeof(r.output -> 'closing_date') = 'object') offset 0) q
-     where security.d74_job_mapping_qualified_v1(q.pid, q.jid, (select s.module from pipeline.mapping_module_state s where s.provider_id = q.pid and s.module = 'intakes'))
-       and not security.d74_job_mapping_qualified_v1(q.pid, q.jid)
-     order by (q.jid::text like '3d02d36a%') desc, q.fin desc, q.jid
+         and map ->> 'provider_id' = any (v_ps)),
+    j1 as materialized (select j0.* from j0 where exists (select 1 from (select 1 from pipeline.reader_job_item_results r where r.job_id = j0.jid and r.status = 'ok'
+                                                            and jsonb_typeof(r.output -> 'closing_date') = 'object' limit 1) h))
+    select j1.* from j1 where security.d74_job_mapping_qualified_v1(j1.pid, j1.jid, 'intakes') order by (j1.jid::text like '3d02d36a%') desc, j1.fin desc, j1.jid
   loop
     if clock_timestamp() > v_t + interval '85 seconds' then v_left := v_left + 1; continue; end if;
     v_jobs := v_jobs + 1;
