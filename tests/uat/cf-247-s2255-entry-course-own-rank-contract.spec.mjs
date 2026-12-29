@@ -49,14 +49,14 @@ test('the row: kind other, no score or grade, the band of the same university\'s
   expect(w).toContain('arank:READ_BACK')
   const p = bodyOf(sql, 'security.admit_now_course_rank_proofs_v1')
   expect(p).toContain('security.course_rank_bands_v1(r.id)')
-  expect(bodyOf(sql, 'security.course_rank_bands_v1')).toContain('m.provider_id = c.provider_id')
+  expect(bodyOf(sql, 'security.course_rank_bands_v1')).toContain('t.provider_id = c.provider_id')
   for (const k of ['MANUAL_LOCK', 'COPY_NOT_OPEN', 'LINK_NOT_OWN_HOST', 'ADDRESS_OF_ANOTHER_YEAR', 'IDENTITY_NOT_THIS_COURSE', 'PAGE_TEXT_NOT_READ', 'RANK_NOT_ON_OWN_TABLE', 'BAND_ALREADY_LIVE', 'ANOTHER_BAND_LIVE', 'RANK_WITHDRAWN_BEFORE']) expect(p).toContain(k)
   // a withdrawn rank never comes back by itself, every check is made again behind the lock, and both feeds are read back for every country of the table
   expect(p).toMatch(/q\.status <> 'active' and q\.provenance->>'contract' = 's2255' and q\.benchmark_band = v_bands\[1\]/)
   expect(p).toContain("m.entity = 'provider' and m.entity_id = r.pid")
   expect(w.indexOf('pg_advisory_xact_lock')).toBeLessThan(w.indexOf('if again is distinct from item'))
   expect(w.indexOf('if again is distinct from item')).toBeLessThan(w.indexOf('insert into catalogue.course_entry_requirements'))
-  for (const k of ['public.website_v3_course(c.stable_key, v_cc)', 'public.zoho_v3_course(c.stable_key, v_cc)', 'arank:CONSUMER_MISMATCH']) expect(w).toContain(k)
+  for (const k of ['public.website_v3_course(c.stable_key, v_cc)', 'public.zoho_v3_course(c.stable_key, v_cc)', 'arank:CONSUMER_MISMATCH', 'NOT_REACHED']) expect(w).toContain(k)
   for (const k of ['NO_SIGNED_READING', 'SIGNED_READING_NOT_ON_COPY', 'PAGE_OF_ANOTHER_YEAR', 'RANK_OF_ANOTHER_YEAR']) expect(p).toContain(k)
 })
 

@@ -101,14 +101,15 @@ create or replace function security.course_rank_bands_v1(p_course uuid)
 returns text[] language sql stable security definer set search_path to ''
 as $function$
   -- the plain ranks that key the same university's own table for this course's level, as the resolver reads the level; null when it has no such table
-  select array_agg(distinct m.benchmark_band)
-    from catalogue.courses c left join ref.study_levels l on l.id = c.study_level_id
-    cross join lateral (select array_remove(array[c.study_level_id] || array(select l2.id from jsonb_array_elements_text(coalesce(security.toolset_setting('pipeline', 'entry.level_equivalents'), '[]'::jsonb)) p
-                                                                              join ref.study_levels l2 on l2.short_code = split_part(p, '=', 2) where split_part(p, '=', 1) = l.short_code), null) ids) v
-    join catalogue.provider_entry_matrix m on m.provider_id = c.provider_id and m.status = 'active' and m.course_id is null and m.matrix_kind in ('band_ladder', 'rank_band')
-     and coalesce(m.audience, 'international') in ('international', 'all') and (m.study_level_id = any (v.ids) or security.entry_label_levels_v1(m.level_label) && v.ids)
-     and m.benchmark_band ~ '^[0-9]{1,2}(\.[0-9]{1,2})?$'
-   where c.id = p_course
+  -- (each level label of the table is read once, not once a row)
+  with c as materialized (select x.provider_id, array_remove(array[x.study_level_id] || array(
+                            select l2.id from jsonb_array_elements_text(coalesce(security.toolset_setting('pipeline', 'entry.level_equivalents'), '[]'::jsonb)) p
+                              join ref.study_levels l2 on l2.short_code = split_part(p, '=', 2) where split_part(p, '=', 1) = l.short_code), null) ids
+                            from catalogue.courses x left join ref.study_levels l on l.id = x.study_level_id where x.id = p_course),
+  m as materialized (select distinct t.study_level_id, t.level_label, t.benchmark_band from c join catalogue.provider_entry_matrix t on t.provider_id = c.provider_id and t.status = 'active' and t.course_id is null
+                      where t.matrix_kind in ('band_ladder', 'rank_band') and coalesce(t.audience, 'international') in ('international', 'all') and t.benchmark_band ~ '^[0-9]{1,2}(\.[0-9]{1,2})?$'),
+  lv as materialized (select z.level_label, security.entry_label_levels_v1(z.level_label) ids from (select distinct m.level_label from m) z)
+  select array_agg(distinct m.benchmark_band) from c cross join m join lv on lv.level_label is not distinct from m.level_label where m.study_level_id = any (c.ids) or lv.ids && c.ids
 $function$;
 comment on function security.course_rank_bands_v1(uuid) is 'CF-247 s2255: the ranks that key the same university''s own entry table for a course''s level.';
 
@@ -220,7 +221,7 @@ as $w$
 -- CF-247 s2255: the entry rank of each named course's own page, one row a course, live when proven; every other course is answered with its reason
 declare
   item record; again record; v_feed jsonb; v_seen jsonb; v_k int; v_row jsonb; v_event bigint; v_disp text; v_msg text; v_id uuid; v_rows jsonb := '[]'; v_counts jsonb := '{}'; v_done uuid[] := '{}'; v_pub jsonb; v_cc text; v_ans jsonb;
-  v_max int := greatest(1, security.pipeline_num_v1('admit_now.entry_courses_per_call', 50)::int);
+  v_max int := greatest(1, security.pipeline_num_v1('admit_now.entry_courses_per_call', 50)::int); v_t0 timestamptz := clock_timestamp();
   v_now int := extract(year from now() at time zone 'Australia/Melbourne')::int;
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
@@ -234,6 +235,8 @@ begin
   end if;
   for item in select * from security.admit_now_course_rank_proofs_v1(p_courses, p_year) loop
     v_disp := item.reason; v_msg := null; v_id := null; v_event := null;
+    -- reading both feeds back for every country takes seconds a course: a call takes no new course after this time; the rest are named for the next call
+    if v_disp = 'ROW_VERIFIED' and clock_timestamp() - v_t0 > interval '60 seconds' then v_disp := 'NOT_REACHED'; end if;  -- fixed: inside the callers' own time-out
     if v_disp = 'ROW_VERIFIED' then
       begin
         -- one writer a course: every check is made again behind the lock (locks, copy, signed reading, table, live and withdrawn rows)
