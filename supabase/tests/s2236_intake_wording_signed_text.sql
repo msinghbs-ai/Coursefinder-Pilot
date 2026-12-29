@@ -7,7 +7,8 @@
 --       university's approved calendar; without the words nothing changes;
 --   (C) wording from the signed text (407): at the university of release 407, with label patterns set, the planner looks at more rows again (the
 --       fingerprint takes the source), every wording it reads is a label line of the signed reading of the intake's own copy, and the Rule B
---       qualification trial gives one date for each month;
+--       qualification trial gives one date for each month; release 412 §1 trial: with blank lines after a label skipped, the rows whose wording
+--       gains a line (the reader before 412 §1 is followed inline for the comparison), and no row loses wording;
 --   (D) a row whose wording comes from intake_context keeps its fingerprint; an intake whose own copy has no signed reading takes no wording from
 --       another copy of the same course;
 --   (F) #2646: through the gate, on real intakes whose reading carries no page-wide year list, with the words set a year beside the start wording
@@ -23,6 +24,8 @@ declare
   yd uuid; wl uuid; v_fams text[]; v_ids uuid[]; r record; v_gate jsonb; ph text;
   b_fill int := 0; b_pass int := 0; b_year int := 0; a_fill int := 0; a_pass int := 0; a_year int := 0; a_badcal int := 0;
   w_before int; w_after int; w_signed int := 0; w_notlabel int := 0; q jsonb; m text; v_n int; v_c record;
+  v_lab text; v_aft int; v_sig text; v_ol text[]; v_oo text[]; v_ob text; o_n int; oi int; oj int; m_old text; m_new text;
+  w_rows int := 0; w_gain int := 0; w_lost int := 0; w_lab_old int := 0; w_lab_new int := 0;
   labels jsonb := '["^\\s*intake( periods)?\\s*$", "^\\s*starting dates\\s*$"]';
   f_y int; f_sel int := 0; f_provs uuid[] := '{}'; f_g1 jsonb; f_g2 jsonb;
   words jsonb := '["\\mintake", "\\mcommencement", "\\mstart", "\\msemester", "\\mtrimester", "\\mterm\\M", "\\mstudy period"]';
@@ -41,6 +44,12 @@ begin
     raise exception 's2236 (A5): with no words the page-wide list no longer refuses as before'; end if;
   if security.intake_wording_signed_lines_v1(E'Intake\nFebruary and July\nDuration\n3 years', '^\s*intake\s*$', 1) is distinct from 'Intake February and July' then
     raise exception 's2236 (A6): the label line and the line under it are not the wording'; end if;
+  -- release 412 §1: label, blank lines, value (the blanks are skipped); label, value, blank, next label (the blank ends the block after the value)
+  if security.intake_wording_signed_lines_v1(E'Intake\n\n \nFebruary and July\nDuration\n3 years', '^\s*intake\s*$', 1) is distinct from 'Intake February and July' then
+    raise exception 's2236 (A7): blank lines after the label are not skipped before the first value line'; end if;
+  if security.intake_wording_signed_lines_v1(E'Intake\nFebruary\n\nStarting dates\nJuly\nDuration', '^\s*intake\s*$|^\s*starting dates\s*$', 3)
+       is distinct from 'Intake February | Starting dates July' then
+    raise exception 's2236 (A8): a blank line after a value line does not end the block, or the next label does not open its own'; end if;
 
   select id into yd from catalogue.providers where canonical_name = 'The University of Notre Dame Australia';
   select id into wl from catalogue.providers where canonical_name = 'The University of Western Australia';
@@ -79,9 +88,35 @@ begin
   select count(*) into w_before from security.intake_dates_plan_v3(v_ids, 5000);
   perform security.reader_rule_set_v1('provider', wl, 'intakes', 'wording_label_patterns', labels, 's2236 rolled-back test');
   select count(*) into w_after from security.intake_dates_plan_v3(v_ids, 5000);
+  v_lab := security.mapping_autobuild_alt_v1(security.reader_rule_v1(wl, 'intakes', 'wording_label_patterns', '[]'::jsonb));
+  v_aft := security.pipeline_num_v1('intake_dates.wording_lines_after_label', 1)::int;
   for v_c in select i.id, i.course_id, i.evidence_id, e.source_url, e.content_hash from catalogue.course_intakes i join catalogue.courses c on c.id = i.course_id
                join pipeline.evidence_artifacts e on e.id = i.evidence_id where c.provider_id = wl and i.status = 'active' loop
     select w.wording into m from security.intake_page_wording_v2(v_c.course_id, v_c.evidence_id, v_c.source_url) w where w.source = 'signed_text';
+    -- release 412 §1 trial: the same signed reading through the block reader now and through the reader before 412 §1 (followed inline)
+    select (array_agg(t.output->>'text' order by t.recorded_at desc))[1] into v_sig from pipeline.reader_job_results t
+     where t.evidence_id = v_c.evidence_id and t.route = 'page_text_v1' and t.evidence_sha256 = v_c.content_hash and t.status = 'ok' and nullif(t.output->>'text', '') is not null;
+    if v_sig is not null then
+      w_rows := w_rows + 1;
+      m_new := security.intake_wording_signed_lines_v1(v_sig, v_lab, v_aft);
+      v_ol := regexp_split_to_array(v_sig, E'\r?\n'); o_n := coalesce(array_length(v_ol, 1), 0); v_oo := '{}';
+      for oi in 1 .. o_n loop
+        if btrim(v_ol[oi]) <> '' and v_ol[oi] ~* v_lab then
+          v_ob := btrim(v_ol[oi]); oj := oi + 1;
+          while oj <= least(o_n, oi + v_aft) loop
+            exit when btrim(v_ol[oj]) = '' or v_ol[oj] ~* v_lab;
+            v_ob := v_ob || ' ' || btrim(v_ol[oj]); oj := oj + 1;
+          end loop;
+          v_ob := regexp_replace(v_ob, '\s+', ' ', 'g');
+          if not (v_ob = any (v_oo)) then v_oo := v_oo || v_ob; end if;
+        end if;
+      end loop;
+      m_old := nullif(array_to_string(v_oo, ' | '), '');
+      if m_new is distinct from m_old then w_gain := w_gain + 1; end if;
+      if (m_old is not null and m_new is null) or length(coalesce(m_new, '')) < length(coalesce(m_old, '')) then w_lost := w_lost + 1; end if;
+      if m_old is not null and not exists (select 1 from unnest(string_to_array(m_old, ' | ')) x where x !~* v_lab) then w_lab_old := w_lab_old + 1; end if;
+      if m_new is not null and not exists (select 1 from unnest(string_to_array(m_new, ' | ')) x where x !~* v_lab) then w_lab_new := w_lab_new + 1; end if;
+    end if;
     if m is not null then
       w_signed := w_signed + 1;
       if not exists (select 1 from pipeline.reader_job_results t where t.evidence_id = v_c.evidence_id and t.route = 'page_text_v1' and t.evidence_sha256 = v_c.content_hash and t.status = 'ok'
@@ -91,6 +126,11 @@ begin
   q := security.intake_rule_b_qualify_one_v1(wl);
   select count(*) into v_n from jsonb_each(coalesce(q->'dates', '{}'::jsonb)) d where (select count(*) from jsonb_object_keys(d.value)) <> 1;
   raise notice 's2236 (C): planner rows % -> %; signed wordings %; Rule B trial months %', w_before, w_after, w_signed, q->'dates';
+  raise notice 's2236 (C, 412 §1): active intakes with a signed reading %; wording gains a line %; label alone before % -> after %; rows losing wording %',
+    w_rows, w_gain, w_lab_old, w_lab_new, w_lost;
+  if w_lost > 0 or w_gain = 0 or w_lab_new >= w_lab_old then
+    raise exception 's2236 (C, 412 §1): skipping blank lines after a label did not add wording only: rows %, gained %, label alone % -> %, lost %',
+      w_rows, w_gain, w_lab_old, w_lab_new, w_lost; end if;
   if w_after <= w_before or w_signed = 0 or w_notlabel > 0 or v_n > 0 or jsonb_typeof(q->'dates') <> 'object' or (select count(*) from jsonb_object_keys(q->'dates')) = 0 then
     raise exception 's2236 (C): the signed wording is not read as release 407 asks: rows % -> %, signed %, not from the own copy %, months with more than one date %', w_before, w_after, w_signed, w_notlabel, v_n; end if;
 
@@ -159,6 +199,6 @@ begin
      or (select md5(prosrc) from pg_proc where oid = 'security.intake_dates_plan_v3(uuid[],integer)'::regprocedure) is distinct from v_plan
      or (select count(*) from cron.job where active) <> v_cron then
     raise exception 's2236 (E): the validator, the D74 build key, the planner or the active jobs changed'; end if;
-  raise exception 'CF-DBTEST-PASSED s2236: (B) fills % passed % -> %, year holds % -> %; (C) planner rows % -> %, signed wordings %, Rule B months %; (F) no-list intakes %',
-    a_fill, b_pass, a_pass, b_year, a_year, w_before, w_after, w_signed, q->'dates', f_sel;
+  raise exception 'CF-DBTEST-PASSED s2236: (B) fills % passed % -> %, year holds % -> %; (C) planner rows % -> %, signed wordings %, Rule B months %; (C 412) rows % gained % label alone % -> % lost %; (F) no-list intakes %',
+    a_fill, b_pass, a_pass, b_year, a_year, w_before, w_after, w_signed, q->'dates', w_rows, w_gain, w_lab_old, w_lab_new, w_lost, f_sel;
 end $t$;

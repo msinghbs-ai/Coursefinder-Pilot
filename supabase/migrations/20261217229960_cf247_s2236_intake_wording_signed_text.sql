@@ -7,7 +7,8 @@
 --       security.intake_page_wording_v2, which returns the wording and its source. Only when there is no such wording, v2 takes the start lines
 --       from the signed page_text_v1 reading of the intake's own copy (the same evidence and the same content hash; no other copy is read): every
 --       line that a label pattern of the new rule key intakes.wording_label_patterns matches, with the lines under it, up to the setting
---       intake_dates.wording_lines_after_label (G2) and never past a blank line or the next label line (pure security.intake_wording_signed_lines_v1).
+--       intake_dates.wording_lines_after_label (G2) and never past the next label line; blank lines straight after the label are skipped, and a
+--       blank line ends the block only after at least one line under the label (release 412 §1; pure security.intake_wording_signed_lines_v1).
 --       No label pattern: no wording, a gap as today. v1 keeps its signature and returns v2's wording, so the planner's other-date, general-wording
 --       and rolling checks run on it unchanged. The wording fingerprint (security.intake_wording_fp_v1) takes the source with the text when the
 --       source is the signed reading, so those rows are looked at again; a row whose wording comes from intake_context keeps its fingerprint.
@@ -50,7 +51,7 @@ end $pre$;
 
 insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, kind, value, min_value, max_value, unit, sort, section, used_by, reason)
 values ('pipeline', 'intake_dates.wording_lines_after_label', 'Start wording: lines read under a label',
-        'When a course page has no stored intake wording, the start wording is taken from the signed page text of the intake''s own copy: each line a label pattern (rule key intakes.wording_label_patterns) matches, with this many lines under it. Reading stops earlier at a blank line or the next label line. 0 reads the label line alone.',
+        'When a course page has no stored intake wording, the start wording is taken from the signed page text of the intake''s own copy: each line a label pattern (rule key intakes.wording_label_patterns) matches, with this many lines under it. Blank lines straight after the label are skipped; after a line under the label is read, reading stops earlier at a blank line, and always at the next label line. 0 reads the label line alone.',
         'number', '1'::jsonb, '0', '10', 'lines', 1031, 'Intake dates', 'security.intake_page_wording_v2 (s2236)',
         'CF-247 s2236 IntakeWording-FromSignedText (COORD-S1 release 407 §1)')
 on conflict do nothing;
@@ -73,7 +74,7 @@ language plpgsql
 immutable
 set search_path = ''
 as $f$
-declare v_lines text[]; n int; i int; j int; v_blk text; v_out text[] := '{}';
+declare v_lines text[]; n int; i int; j int; k int; v_blk text; v_out text[] := '{}';
 begin
   if p_text is null or p_labels is null or btrim(p_labels) = '' then return null; end if;
   v_lines := regexp_split_to_array(p_text, E'\r?\n');
@@ -81,10 +82,16 @@ begin
   for i in 1 .. n loop
     if btrim(v_lines[i]) <> '' and v_lines[i] ~* p_labels then
       v_blk := btrim(v_lines[i]);
-      j := i + 1;
-      while j <= least(n, i + greatest(coalesce(p_after, 0), 0)) loop
-        exit when btrim(v_lines[j]) = '' or v_lines[j] ~* p_labels;  -- a blank line ends the block; the next label opens its own
+      j := i + 1; k := 0;
+      while j <= n and k < greatest(coalesce(p_after, 0), 0) loop
+        if btrim(v_lines[j]) = '' then
+          exit when k > 0;  -- release 412 §1: a blank line ends the block only after a line under the label; blank lines before the first are skipped
+          j := j + 1;
+          continue;
+        end if;
+        exit when v_lines[j] ~* p_labels;  -- the next label opens its own block
         v_blk := v_blk || ' ' || btrim(v_lines[j]);
+        k := k + 1;
         j := j + 1;
       end loop;
       v_blk := regexp_replace(v_blk, '\s+', ' ', 'g');
@@ -335,12 +342,15 @@ begin
     raise exception 's2236 read-back: security.intake_fill_gate_v2 is not the definition written'; end if;
   if (select md5(prosrc) from pg_proc where oid = 'security.intake_dates_plan_v3(uuid[],integer)'::regprocedure) is distinct from current_setting('s2236.plan_md5') then
     raise exception 's2236 read-back: the planner changed'; end if;
-  -- (a) pure: one label line and the line under it; a blank line and the next label end a block; a repeated block is kept once; no label: nothing
+  -- (a) pure: one label line and the line under it; blank lines straight after a label are skipped (412 §1); a blank line after a line under the
+  -- label and the next label end a block; a repeated block is kept once; no label: nothing
   if security.intake_wording_signed_lines_v1(E'Lead\nLABEL\nVALUE ONE\nOther\nLABEL\nVALUE ONE', '^LABEL$', 1) is distinct from 'LABEL VALUE ONE' then
     raise exception 's2236 read-back: the label line and the line under it are not taken once'; end if;
-  if security.intake_wording_signed_lines_v1(E'LABEL\n\nVALUE', '^LABEL$', 3) is distinct from 'LABEL'
-     or security.intake_wording_signed_lines_v1(E'LABEL\nLABEL\nVALUE', '^LABEL$', 3) is distinct from 'LABEL | LABEL VALUE' then
-    raise exception 's2236 read-back: a blank line or the next label does not end a block'; end if;
+  if security.intake_wording_signed_lines_v1(E'LABEL\n\n\nVALUE\nMORE', '^LABEL$', 1) is distinct from 'LABEL VALUE'
+     or security.intake_wording_signed_lines_v1(E'LABEL\n \nVALUE\n\nOTHER', '^LABEL$', 3) is distinct from 'LABEL VALUE'
+     or security.intake_wording_signed_lines_v1(E'LABEL\n\nLABEL\nVALUE', '^LABEL$', 3) is distinct from 'LABEL | LABEL VALUE'
+     or security.intake_wording_signed_lines_v1(E'LABEL\n\nVALUE', '^LABEL$', 0) is distinct from 'LABEL' then
+    raise exception 's2236 read-back: blank lines after a label are not skipped, or a blank line after a value or the next label does not end a block'; end if;
   if security.intake_wording_signed_lines_v1(E'LABEL\nVALUE', null, 1) is not null or security.intake_wording_signed_lines_v1(E'A\nB', '^LABEL$', 1) is not null then
     raise exception 's2236 read-back: no label or no label line still gives wording'; end if;
   -- (b) pure: a year on the word's line or the line next to it, never one further away
