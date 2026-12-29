@@ -150,21 +150,21 @@ language plpgsql
 stable
 set search_path = ''
 as $p$
-declare r record; pg record; v_ident jsonb; v_loc jsonb; v_reason text; v_keys jsonb; v_bands text[]; v_live text[]; v_build text := security.reader_build_intended_v1() ->> 'build';
+declare r record; pg record; v_ident jsonb; v_loc jsonb; v_reason text; v_keys jsonb; v_bands text[]; v_live text[]; v_back jsonb; v_build text := security.reader_build_intended_v1() ->> 'build';
 begin
   for r in
     select x.id rid, c.id, c.provider_id pid, c.lifecycle_status
       from (select distinct u id from unnest(coalesce(p_courses, '{}'::uuid[])) u where u is not null) x left join catalogue.courses c on c.id = x.id
      order by c.provider_id, x.id
   loop
-    v_loc := null; v_ident := null; v_bands := null; v_live := null; pg := null;
+    v_loc := null; v_ident := null; v_bands := null; v_live := null; v_back := null; pg := null;
     v_keys := security.untether_course_entry_rank_keys_v1(r.pid);
     select z.* into pg from security.course_rank_page_v1(r.pid, r.id, v_keys) z;
     v_reason := case
       when r.id is null then 'COURSE_UNKNOWN'
       when r.lifecycle_status is distinct from 'active' then 'COURSE_NOT_ACTIVE'
       when v_keys is null then 'RANK_RULES_NOT_SET'
-      when exists (select 1 from pipeline.manual_locks m where m.entity = 'course' and m.entity_id = r.id and m.field in ('entry_requirements', 'all')) then 'MANUAL_LOCK'
+      when exists (select 1 from pipeline.manual_locks m where (m.entity = 'course' and m.entity_id = r.id or m.entity = 'provider' and m.entity_id = r.pid) and m.field in ('entry_requirements', 'all')) then 'MANUAL_LOCK'
       when pg.evidence_id is null then 'NO_BOUND_PAGE'
       when pg.storage_path is null or coalesce(pg.content_hash, '') !~ '^[0-9a-f]{64}$' or (pg.valid_to is not null and pg.valid_to <= now()) then 'COPY_NOT_OPEN'
       when security.provider_page_host_v1(r.pid, pg.source_url) is distinct from 'own' then 'LINK_NOT_OWN_HOST'
@@ -195,13 +195,17 @@ begin
       else
         select array_agg(distinct q.benchmark_band) into v_live from catalogue.course_entry_requirements q
          where q.course_id = r.id and q.status = 'active' and q.benchmark_band is not null and q.audience in ('international', 'all');
-        v_reason := case when v_live is null then 'ROW_VERIFIED' when v_live = v_bands then 'BAND_ALREADY_LIVE' else 'ANOTHER_BAND_LIVE' end;
+        -- a rank taken back stays out, on this copy and on any other: it comes back only by the restore route, which is a decision with its own receipt.
+        -- Another rank printed later is another reading and is judged on its own
+        select jsonb_agg(q.id order by q.updated_at desc) into v_back from catalogue.course_entry_requirements q
+         where q.course_id = r.id and q.status <> 'active' and q.provenance->>'contract' = 's2255' and q.benchmark_band = v_bands[1];
+        v_reason := case when v_live = v_bands then 'BAND_ALREADY_LIVE' when v_live is not null then 'ANOTHER_BAND_LIVE' when v_back is not null then 'RANK_WITHDRAWN_BEFORE' else 'ROW_VERIFIED' end;
       end if;
     end if;
     course_id := r.rid; provider_id := r.pid; evidence_id := pg.evidence_id; job_id := pg.job_id; url := pg.source_url;
     start_at := (v_loc->>'start')::int; quote_length := (v_loc->>'length')::int; quote := v_loc->>'quote'; printed_rank := v_loc->>'rank'; band := case when cardinality(v_bands) = 1 then v_bands[1] end;
     audience := v_loc->>'audience'; reason := v_reason;
-    detail := case when v_reason = 'IDENTITY_NOT_THIS_COURSE' then v_ident when v_reason = 'ANOTHER_BAND_LIVE' then jsonb_build_object('live', to_jsonb(v_live))
+    detail := case when v_reason = 'IDENTITY_NOT_THIS_COURSE' then v_ident when v_reason = 'ANOTHER_BAND_LIVE' then jsonb_build_object('live', to_jsonb(v_live)) when v_reason = 'RANK_WITHDRAWN_BEFORE' then jsonb_build_object('withdrawn_rows', v_back)
                    when v_loc is not null then (v_loc - 'quote') || jsonb_build_object('answer', pg.ref || jsonb_build_object('operation', 'course_entry_rank', 'reader_build', v_build)) end;
     return next;
   end loop;
@@ -215,7 +219,7 @@ set search_path = ''
 as $w$
 -- CF-247 s2255: the entry rank of each named course's own page, one row a course, live when proven; every other course is answered with its reason
 declare
-  item record; v_row jsonb; v_event bigint; v_disp text; v_msg text; v_id uuid; v_rows jsonb := '[]'; v_counts jsonb := '{}'; v_done uuid[] := '{}'; v_pub jsonb; v_cc text; v_ans jsonb;
+  item record; again record; v_feed jsonb; v_seen jsonb; v_k int; v_row jsonb; v_event bigint; v_disp text; v_msg text; v_id uuid; v_rows jsonb := '[]'; v_counts jsonb := '{}'; v_done uuid[] := '{}'; v_pub jsonb; v_cc text; v_ans jsonb;
   v_max int := greatest(1, security.pipeline_num_v1('admit_now.entry_courses_per_call', 50)::int);
   v_now int := extract(year from now() at time zone 'Australia/Melbourne')::int;
 begin
@@ -232,7 +236,11 @@ begin
     v_disp := item.reason; v_msg := null; v_id := null; v_event := null;
     if v_disp = 'ROW_VERIFIED' then
       begin
+        -- one writer a course: every check is made again behind the lock (locks, copy, signed reading, table, live and withdrawn rows)
         perform pg_advisory_xact_lock(hashtextextended('course_rank:' || item.course_id::text, 0));
+        select * into again from security.admit_now_course_rank_proofs_v1(array[item.course_id], p_year);
+        if again is distinct from item then v_disp := case when again.reason = 'ROW_VERIFIED' then 'CHANGED_WHILE_WRITING' else again.reason end; end if;
+        if v_disp = 'ROW_VERIFIED' then
         insert into catalogue.course_entry_requirements as x (course_id, kind, audience, country_id, description, benchmark_band, quote, source_url, evidence_id, as_at, status, provenance)
         select item.course_id, 'other', item.audience, null, item.quote, item.band, item.quote, item.url, item.evidence_id, coalesce(e.captured_at::date, current_date), 'active',
                jsonb_build_object('route', 'security.admit_now_course_rank_v1', 'contract', 's2255', 'field', 'entry_requirements', 'basis', 'bound_copy', 'reading', item.job_id,
@@ -242,7 +250,9 @@ begin
            and not exists (select 1 from catalogue.course_entry_requirements q where q.course_id = item.course_id and q.status = 'active' and q.benchmark_band is not null
                               and q.audience in ('international', 'all'))
         returning to_jsonb(x) into v_row;
-        if v_row is null then v_disp := 'NOT_WRITTEN';  -- the write fence holds the course for another owner, or a band went live meanwhile
+        end if;
+        if v_disp <> 'ROW_VERIFIED' then null;  -- held behind the lock, by its reason
+        elsif v_row is null then v_disp := 'NOT_WRITTEN';  -- the write fence holds the course for another owner, or a band went live meanwhile
         else
           v_id := (v_row->>'id')::uuid;
           insert into pipeline.admin_control_events (area, action, target, detail, actor)
@@ -263,18 +273,33 @@ begin
     end if;
     v_ans := null;
     if v_disp = 'ADMITTED' then
-      -- read back through the resolver, for the first country the university's table holds at this band: the band it answers with is the band written
-      select min(m.country_code) into v_cc from catalogue.provider_entry_matrix m
-       where m.provider_id = item.provider_id and m.status = 'active' and m.course_id is null and m.matrix_kind in ('band_ladder', 'rank_band') and m.benchmark_band = item.band;
-      v_ans := security.entry_resolve_v3(item.course_id, v_cc);
-      if v_ans->>'rule' = 'band_ladder' and v_ans->>'band' is distinct from item.band then
-        raise exception 'arank:READ_BACK: the resolver answers course % with band %, not %; nothing was kept', item.course_id, v_ans->>'band', item.band;
-      end if;
+      -- read back for every country the university's table holds at this band: the resolver, and what the website and Zoho feeds serve that country's
+      -- student, row by row (qualification, mark, band). A feed that says anything else stops the whole call, so nothing is kept
+      v_seen := '{}';
+      for v_cc in select distinct m.country_code from catalogue.provider_entry_matrix m where m.provider_id = item.provider_id and m.status = 'active' and m.course_id is null
+                     and m.matrix_kind in ('band_ladder', 'rank_band') and m.benchmark_band = item.band and m.country_code is not null order by 1 loop
+        v_ans := security.entry_resolve_v3(item.course_id, v_cc);
+        if v_ans->>'rule' = 'band_ladder' and v_ans->>'band' is distinct from item.band then
+          raise exception 'arank:READ_BACK: the resolver answers course % with band %, not %, for %; nothing was kept', item.course_id, v_ans->>'band', item.band, v_cc;
+        end if;
+        for v_k in 1 .. 2 loop  -- fixed: the two consumer feeds
+          begin
+            select case v_k when 1 then public.website_v3_course(c.stable_key, v_cc) else public.zoho_v3_course(c.stable_key, v_cc) end into v_feed from catalogue.courses c where c.id = item.course_id;
+          exception when others then v_feed := null;
+          end;
+          if v_feed is null or v_feed ? 'error' or v_feed #> '{item,entry,resolution}' is null then v_seen := v_seen || jsonb_build_object(v_cc || case v_k when 1 then '_website' else '_zoho' end, 'not_in_feed');
+          elsif (v_feed #>> '{item,entry,resolution,rule}', v_feed #>> '{item,entry,resolution,band}') is distinct from (v_ans->>'rule', v_ans->>'band')
+             or (select jsonb_agg(jsonb_build_array(z->'qualification', z->'min_grade', z->'band') order by o) from jsonb_array_elements(v_feed #> '{item,entry,resolution,rows}') with ordinality t(z, o))
+                is distinct from (select jsonb_agg(jsonb_build_array(z->'qualification', z->'min_grade', z->'band') order by o) from jsonb_array_elements(v_ans->'rows') with ordinality t(z, o)) then
+            raise exception 'arank:CONSUMER_MISMATCH: the % feed answers another entry minimum for course % and %; nothing was kept', case v_k when 1 then 'website' else 'Zoho' end, item.course_id, v_cc;
+          else v_seen := v_seen || jsonb_build_object(v_cc || case v_k when 1 then '_website' else '_zoho' end, v_ans->>'rule'); end if;
+        end loop;
+      end loop;
     end if;
     v_counts := jsonb_set(v_counts, array[v_disp], to_jsonb(coalesce((v_counts->>v_disp)::int, 0) + 1));
     v_rows := v_rows || jsonb_build_object('course_id', item.course_id, 'provider_id', item.provider_id, 'outcome', v_disp, 'evidence_id', item.evidence_id, 'reading', item.job_id,
                                            'printed_rank', item.printed_rank, 'band', item.band, 'audience', item.audience, 'row_id', v_id, 'receipt_id', v_event,
-                                           'answer', case when v_ans is not null then jsonb_build_object('country', v_cc, 'rule', v_ans->>'rule', 'step', v_ans->>'step') end,
+                                           'answers', case when v_disp = 'ADMITTED' then v_seen end,
                                            'detail', case when v_disp = 'WRITE_REFUSED' then to_jsonb(left(v_msg, 300)) else item.detail end);  -- fixed: display width of a refusal message
   end loop;
   if cardinality(v_done) > 0 then v_pub := security.gdam_publish_v1(v_done, 'courses', 'entry'); end if;

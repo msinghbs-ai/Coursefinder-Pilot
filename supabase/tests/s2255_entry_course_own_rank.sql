@@ -11,14 +11,15 @@
 --   (D) again, a lock, a past year asked, a changed rule row, a signed hold, a page of another year, a quote that is not on the copy, a rank that the table
 --       does not hold: held by name, nothing written;
 --   (E) the entry clause writer does not take the row for the course's entry requirements;
---   (F) the reverse gives the answer before the write back.
+--   (F) the reverse gives the answer before the write back; the same proof is then refused (RANK_WITHDRAWN_BEFORE) and the rank comes back only by the restore
+--       route; an audience of domestic applicants only cannot be set.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '95s';  -- fixed: below the Management API's answer limit
 do $t$
 declare
   v_t0 timestamptz := clock_timestamp(); v_unis uuid[]; v_pool uuid[]; v_ids uuid[]; v_done uuid[] := '{}'; r jsonb; x jsonb; q catalogue.course_entry_requirements%rowtype; c record; u record;
   v_n int; v_cmp int := 0; v_counts text; v_id uuid; v_cc text; v_before jsonb := '{}'; v_note jsonb := '{}'; v_after jsonb; v_step3 int := 0; v_year int; v_row uuid; v_def text; f text; v_old jsonb; v_new jsonb; v_kinds text; v_ev uuid;
-  v_build text := security.reader_build_intended_v1() ->> 'build'; v_asked int := 0; v_stored int := 0; v_m text[]; v_g text; v_k int; v_pid uuid; v_step int; v_want text; v_ans jsonb;
+  v_build text := security.reader_build_intended_v1() ->> 'build'; v_asked int := 0; v_stored int := 0; v_m text[]; v_g text; v_k int; v_pid uuid; v_step int; v_want text; v_ans jsonb; v_spare uuid; v_held int; v_seen int := 0; v_ord int := 0;
 begin
   -- a year inside the accepted range that the most stored pages of these universities can be asked for: the coming one
   v_year := extract(year from now() at time zone 'Australia/Melbourne')::int + 1;
@@ -35,19 +36,20 @@ begin
     execute v_def;
   end loop;
   for c in
-    select z.id, k.cc from (
-        select distinct e.course_id id, co.provider_id from catalogue.course_entry_requirements e join catalogue.courses co on co.id = e.course_id
+    select z.id, k.cc, z.live from (
+        select distinct e.course_id id, co.provider_id, true live from catalogue.course_entry_requirements e join catalogue.courses co on co.id = e.course_id
          where e.status = 'active' and e.benchmark_band is not null
         union
-        select y.id, y.provider_id from (select co.id, co.provider_id, row_number() over (partition by co.provider_id order by co.id) n from catalogue.courses co
+        select y.id, y.provider_id, false from (select co.id, co.provider_id, row_number() over (partition by co.provider_id order by co.id) n from catalogue.courses co
                                           where co.provider_id = any (v_unis) and co.lifecycle_status = 'active') y where y.n <= 12) z  -- fixed: a small sample of each
       cross join lateral (select m.country_code cc from catalogue.provider_entry_matrix m where m.provider_id = z.provider_id and m.status = 'active' and m.country_code is not null
-                           group by 1 order by (bool_or(m.matrix_kind = 'rank_band')) desc, 1 limit 3) k loop
+                           group by 1 order by (bool_or(m.matrix_kind = 'rank_band')) desc, 1 limit 3) k order by z.live desc, z.id, k.cc loop
     v_old := security.s2255_before_v3(c.id, c.cc); v_new := security.entry_resolve_v3(c.id, c.cc); v_cmp := v_cmp + 1;
     if v_old is distinct from v_new or security.s2255_before_v1(c.id, c.cc) is distinct from security.entry_resolve_v1(c.id, c.cc) then
       raise exception 's2255 (A): course % answers another way for %: % / %', c.id, c.cc, v_old->>'rule', v_new->>'rule'; end if;
-    exit when clock_timestamp() - v_t0 > interval '15 seconds';
+    if c.live then v_seen := v_seen + 1; elsif clock_timestamp() - v_t0 > interval '15 seconds' then exit; end if;  -- every course that holds a band today, then the sample
   end loop;
+  select count(distinct e.course_id) into v_held from catalogue.course_entry_requirements e where e.status = 'active' and e.benchmark_band is not null;
 
   -- (B)
   select array_agg(id order by n, id) into v_pool from (
@@ -86,6 +88,7 @@ begin
   select array_agg(y.course_id order by y.k, y.course_id) into v_ids from (select p.course_id, row_number() over (partition by p.provider_id order by p.course_id) k
      from security.admit_now_course_rank_proofs_v1(v_pool, v_year) p where p.reason = 'ROW_VERIFIED') y where y.k <= 6;  -- fixed: at most six a university
   if coalesce(cardinality(v_ids), 0) < 2 then raise exception 's2255 setup: fewer than two proven courses to test with: %', v_counts; end if;
+  v_spare := v_ids[1]; v_ids := v_ids[2:];  -- one proven course is left unwritten for the holds of (D)
   for c in select p.* from security.admit_now_course_rank_proofs_v1(v_ids, v_year) p loop
     select min(m.country_code) into v_cc from catalogue.provider_entry_matrix m join catalogue.courses co on co.id = c.course_id
      where m.provider_id = c.provider_id and m.status = 'active' and m.course_id is null and m.matrix_kind in ('band_ladder', 'rank_band') and m.benchmark_band = c.band and m.study_level_id = co.study_level_id;
@@ -134,8 +137,16 @@ begin
   r := security.course_entry_row_withdraw_v1(array[v_row], 'rolled-back test s2255', 's2255 test', v_ev, null);
   if r->>'withdrawn' is distinct from '1' or security.entry_resolve_v1(v_id, v_cc) is distinct from v_before->(v_id::text)->'v1' or security.entry_resolve_v3(v_id, v_cc) is distinct from v_before->(v_id::text)->'v3' then
     raise exception 's2255 (F): the reverse does not give the answer before back: %', r; end if;
-  -- (D) the holds, on the course just taken back
-  if (select y.reason from security.admit_now_course_rank_proofs_v1(array[v_id], v_year) y) is distinct from 'ROW_VERIFIED' then raise exception 's2255 (D): after the reverse the course is not open'; end if;
+  if (select y.reason from security.admit_now_course_rank_proofs_v1(array[v_id], v_year) y) is distinct from 'RANK_WITHDRAWN_BEFORE' then raise exception 's2255 (F): a withdrawn rank is proved again from the same copy'; end if;
+  r := security.course_entry_row_restore_v1(array[(r #>> '{rows,0,receipt_id}')::bigint], 'rolled-back test s2255', 's2255 test');
+  if r->>'restored' is distinct from '1' or (select y.reason from security.admit_now_course_rank_proofs_v1(array[v_id], v_year) y) is distinct from 'BAND_ALREADY_LIVE' then raise exception 's2255 (F): the restore route does not bring the rank back: %', r; end if;
+  begin
+    perform security.reader_rule_set_v1('provider', (select co.provider_id from catalogue.courses co where co.id = v_id), 'aer', 'course_rank_audience', '"domestic"'::jsonb, 'rolled-back test s2255');
+    raise exception 's2255 (F): a rank for domestic applicants only can be configured';
+  exception when sqlstate '22023' then null;
+  end;
+  -- (D) the holds, on the proven course left unwritten
+  v_id := v_spare;
   select co.provider_id into v_pid from catalogue.courses co where co.id = v_id;
   -- each step changes a rule row, so the reading before no longer counts; then a stand-in answer for the new rows
   for v_step, v_want in select * from (values (1, 'RANK_REFUSED_WORDING'), (2, 'PAGE_OF_ANOTHER_YEAR'), (3, 'RANK_OF_ANOTHER_YEAR'), (4, 'SIGNED_READING_NOT_ON_COPY')) x(o, w) order by o loop
@@ -152,8 +163,9 @@ begin
     if (select y.reason from security.admit_now_course_rank_proofs_v1(array[v_id], v_year) y) is distinct from v_want then raise exception 's2255 (D): step % is not held as %', v_step, v_want; end if;
   end loop;
   perform security.reader_rule_set_v1('provider', v_pid, 'aer', 'course_rank_refuse_patterns', '["(?!)"]'::jsonb, 'rolled-back test s2255: the first value again');
+  select y.band into v_g from security.admit_now_course_rank_proofs_v1(array[v_id], v_year) y;
   update catalogue.provider_entry_matrix m set status = 'inactive' where m.provider_id = v_pid and m.status = 'active' and m.course_id is null and m.matrix_kind in ('band_ladder', 'rank_band')
-     and m.benchmark_band = (select e.benchmark_band from catalogue.course_entry_requirements e where e.id = v_row);
+     and m.benchmark_band = v_g;
   if (select y.reason from security.admit_now_course_rank_proofs_v1(array[v_id], v_year) y) is distinct from 'RANK_NOT_ON_OWN_TABLE' then raise exception 's2255 (D): a rank its table does not hold is not held'; end if;
   insert into pipeline.manual_locks (entity, entity_id, field, mode) values ('course', v_id, 'entry_requirements', 'value');
   if (select y.reason from security.admit_now_course_rank_proofs_v1(array[v_id], v_year) y) is distinct from 'MANUAL_LOCK' then raise exception 's2255 (D): a manual lock does not hold'; end if;
@@ -162,6 +174,6 @@ begin
     raise exception 's2255 (D): a past year is accepted';
   exception when sqlstate '22023' then null;
   end;
-  raise exception 'CF-DBTEST-PASSED s2255: % answers equal to the definitions before; % universities with a rank table; % courses in the sample, % readings asked, % stand-in answers stored: % | % written (tables %), % answered from the university''s own row; no rule, no signed answer, again, changed rule rows, a signed hold, another year, a quote off the copy, a rank off the table, a lock, a past year, the clause writer and the reverse as written; % s',
-    v_cmp, cardinality(v_unis), cardinality(v_pool), v_asked, v_stored, v_counts, cardinality(v_done), v_kinds, v_step3, round(extract(epoch from clock_timestamp() - v_t0));
+  raise exception 'CF-DBTEST-PASSED s2255: % answers equal to the definitions before, the % courses that hold a band today first; % universities with a rank table; % courses in the sample, % readings asked, % stand-in answers stored: % | % written (tables %), % answered from the university''s own row; no rule, no signed answer, again, changed rule rows, a signed hold, another year, a quote off the copy, a rank off the table, a lock, a past year, the clause writer, the reverse, a withdrawn rank refused and restored as written; % s',
+    v_cmp, v_held, cardinality(v_unis), cardinality(v_pool), v_asked, v_stored, v_counts, cardinality(v_done), v_kinds, v_step3, round(extract(epoch from clock_timestamp() - v_t0));
 end $t$;
