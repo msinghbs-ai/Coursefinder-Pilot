@@ -21,7 +21,7 @@ end $pre$;
 insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind, allowed, min_items, unit, used_by, shown, sort, change_ref)
 values ('all', 'pdf_page_scope_patterns', 'PDF pages that hold the tables',
         'Regular expressions (case ignored) for words printed in the top lines of the page where the tables start. Used only when a stored PDF cannot be read whole: the reader then takes that page, if it draws a ruled table, and each next page that draws one. Set per university; with no value only the standard entry table title is known.',
-        'pattern_list', null, 1, 'patterns', 'reader container entry_tables_v1 through security.aer_container_submit_v1; container operation pdf_cell_grid (s2276)', true, 641, 'CF-247 s2276 (COORD-S1 release 443 section 5)')
+        'regex_list', null, 1, 'patterns', 'reader container entry_tables_v1 through security.aer_container_submit_v1; container operation pdf_cell_grid (s2276)', true, 641, 'CF-247 s2276 (COORD-S1 release 443 section 5)')
 on conflict (field, rule_key) do nothing;
 
 do $edit$

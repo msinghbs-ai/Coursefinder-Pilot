@@ -58,7 +58,12 @@ test('the migration: the key without a value, four places of the live submit edi
   try {
     pg.sql(`create schema security; create schema pipeline; create table pipeline.reader_rule_keys(field text, rule_key text, label text, help text, value_kind text, allowed jsonb, min_items int, unit text, used_by text, shown boolean, sort int, change_ref text, primary key (field, rule_key)); create table pipeline.reader_rules(field text, rule_key text);`)
     pg.sql(`set check_function_bodies = off;\n${fs.readFileSync('tests/fixtures/s2276/aer_container_submit_v1.after-s2241.sql', 'utf8')};\nbegin;\n${M}\ncommit;`)
-    expect(pg.sql("select count(*) from pipeline.reader_rule_keys where rule_key = 'pdf_page_scope_patterns' and value_kind = 'pattern_list'")).toBe('1')
+    expect(pg.sql("select count(*) from pipeline.reader_rule_keys where rule_key = 'pdf_page_scope_patterns' and value_kind = 'regex_list'")).toBe('1')
+    // the live rule check saves such a value (a pattern_list value must name {n}, so that kind could never hold a page title) and refuses a broken pattern
+    pg.sql(fs.readFileSync('tests/fixtures/s2276/reader_rule_check_v1.live.sql', 'utf8'))
+    const save = (v) => `select security.reader_rule_check_v1('all', 'pdf_page_scope_patterns', '${JSON.stringify(v)}'::jsonb, null)`
+    pg.sql(save(['^schedule[[:space:]]+of', 'entry requirements$']))
+    expect(() => pg.sql(save(['^schedule[[:space:]+of']))).toThrow(/not a valid regular expression/)
     expect(pg.sql("select (length(prosrc) - length(replace(prosrc, 'page_scope_patterns', ''))) / length('page_scope_patterns') from pg_proc where proname = 'aer_container_submit_v1'")).toBe('2')
   } finally { pg.stop() }
 })
