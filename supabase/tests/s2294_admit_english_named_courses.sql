@@ -14,7 +14,7 @@ set local statement_timeout = '95s';  -- fixed: below the Management API's answe
 do $t$
 declare
   c_case constant text := '117557B';  -- the case of release 471 section 4
-  v_t0 timestamptz := clock_timestamp(); v_ids uuid[]; v_live uuid[]; v_old jsonb; v_same int := 0; v_case uuid; v_pool uuid[]; v_ok uuid[]; r jsonb; d jsonb; x record; y jsonb; v_all text; v_n int; v_id uuid; v_row uuid; v_ev uuid; v_req uuid; v_unit uuid; v_say text[] := '{}'; v_valid int := 0; v_first text; v_g text; v_steps int := 0; v_u pipeline.admit_now_units;
+  v_t0 timestamptz := clock_timestamp(); v_ids uuid[]; v_live uuid[]; v_old jsonb; v_same int := 0; v_case uuid; v_pool uuid[]; v_ok uuid[]; r jsonb; d jsonb; x record; y jsonb; v_all text; v_n int; v_id uuid; v_row uuid; v_ev uuid; v_req uuid; v_unit uuid; v_say text[] := '{}'; v_valid int := 0; v_first text; v_g text; v_steps int := 0; v_u pipeline.admit_now_units; v_pr jsonb;
   v_batch text := md5(pg_get_functiondef('security.d74_english_batch_v1(uuid,uuid,integer,integer)'::regprocedure));
 begin
   select c.id into v_case from catalogue.course_registrations z join catalogue.courses c on c.id = z.course_id and c.lifecycle_status = 'active' where z.registration_code = c_case and z.status = 'active';
@@ -24,12 +24,14 @@ begin
   j as (select distinct on (c.id) c.id, c.provider_id from c join pipeline.evidence_artifacts e on e.id = c.evidence_id
           join pipeline.reader_job_item_results s on s.evidence_id = c.evidence_id and s.route = 'fields_v1' and s.status = 'ok' and s.evidence_sha256 = e.content_hash and s.recorded_at > now() - interval '6 days'
            and s.output #>> '{ielts,overall}' is not null order by c.id)
-  select array_agg(z.id) into v_ids from (select j.id, row_number() over (partition by j.provider_id order by j.id) n from j) z where z.n <= 4;  -- fixed: a few of each university
+  select array_agg(z.id) into v_ids from (select j.id, row_number() over (partition by j.provider_id order by j.id) n from j order by md5(j.id::text)) z where z.n <= 1;  -- fixed: one of each university
+  v_ids := v_ids[1:10];  -- fixed: the time limit
   -- courses whose live score the university route wrote from the same page: the score is set aside inside this test and must come back the same
   select array_agg(z.course_id), jsonb_object_agg(z.course_id, z.old) into v_live, v_old from (select q.course_id, jsonb_build_object('overall', q.overall_score, 'parts', q.component_scores) old, row_number() over (partition by c.provider_id order by q.course_id) n
       from catalogue.course_english_requirements q join catalogue.courses c on c.id = q.course_id and c.lifecycle_status = 'active' join pipeline.coverage_course_pages g on g.course_id = c.id and g.status = 'bound' and g.evidence_id = q.evidence_id
       join ref.english_tests e on e.id = q.english_test_id and e.code = 'IELTS'
-     where q.status = 'active' and q.source_requirement_key like 'd74:%' and exists (select 1 from pipeline.reader_job_item_results i where i.evidence_id = g.evidence_id and i.route = 'fields_v1' and i.status = 'ok' and i.recorded_at > now() - interval '6 days')) z where z.n <= 3;  -- fixed: a few of each university
+     where q.status = 'active' and q.source_requirement_key like 'd74:%' and exists (select 1 from pipeline.reader_job_item_results i where i.evidence_id = g.evidence_id and i.route = 'fields_v1' and i.status = 'ok' and i.recorded_at > now() - interval '6 days')) z where z.n <= 1;  -- fixed: one of each university
+  v_live := v_live[1:12];  -- fixed: the time limit
   v_ids := array(select distinct u from unnest(v_live || v_ids || v_case) u);
   select md5(string_agg(q::text, '|' order by q.id)) into v_all from catalogue.course_english_requirements q where not q.course_id = any (v_ids);
 
@@ -58,15 +60,16 @@ begin
     insert into pipeline.mapping_module_state (provider_id, module, active_version) values (x.pid, 'english', x.ver) on conflict (provider_id, module) do update set active_version = excluded.active_version;
   end loop;
   select string_agg(s.reason || ' ' || s.n, ', ' order by s.n desc, s.reason) into v_g from (select p.reason, count(*) n from security.admit_now_english_proofs_v1(array_remove(v_ids, v_case)) p where not p.course_id = any (v_live) group by 1) s;
+  select coalesce(jsonb_agg(to_jsonb(p)), '[]'::jsonb) into v_pr from security.admit_now_english_proofs_v1(v_live || v_case) p;
   v_say := v_say || format('%s courses with no score judged: %s', (select count(*) from unnest(v_ids) i where not i = any (v_live)) - 1, v_g);
-  select string_agg(s.reason || ' ' || s.n, ', ' order by s.n desc, s.reason) into v_g from (select p.reason, count(*) n from security.admit_now_english_proofs_v1(v_live) p group by 1) s;
+  select string_agg(s.reason || ' ' || s.n, ', ' order by s.n desc, s.reason) into v_g from (select p.value->>'reason' reason, count(*) n from jsonb_array_elements(v_pr) p group by 1) s;
   v_say := v_say || format('%s courses whose live score was set aside: %s', cardinality(v_live), v_g);
-  for x in select p.* from security.admit_now_english_proofs_v1(v_live) p where p.reason = 'ROW_VERIFIED' and p.test_code = 'IELTS' loop
-    if x.overall is distinct from (v_old #>> array[x.course_id::text, 'overall'])::numeric or x.components is distinct from v_old #> array[x.course_id::text, 'parts'] then
-      raise exception '(C) another score than the live one: % / %', to_jsonb(x), v_old->(x.course_id::text); end if;
+  for x in select p.value->>'course_id' course_id, (p.value->>'overall')::numeric overall, p.value->'components' components from jsonb_array_elements(v_pr) p where p.value->>'reason' = 'ROW_VERIFIED' and p.value->>'test_code' = 'IELTS' and p.value->>'course_id' <> v_case::text loop
+    if x.overall is distinct from (v_old #>> array[x.course_id, 'overall'])::numeric or x.components is distinct from v_old #> array[x.course_id, 'parts'] then
+      raise exception '(C) another score than the live one: % / %', to_jsonb(x), v_old->x.course_id; end if;
     v_same := v_same + 1;
   end loop;
-  v_ok := array(select distinct p.course_id from security.admit_now_english_proofs_v1(v_live || v_case) p where p.reason = 'ROW_VERIFIED');
+  v_ok := array(select distinct (p.value->>'course_id')::uuid from jsonb_array_elements(v_pr) p where p.value->>'reason' = 'ROW_VERIFIED');
   if not v_case = any (v_ok) then raise exception '(C) the named case is not proved: %', (select jsonb_agg(to_jsonb(p)) from security.admit_now_english_proofs_v1(array[v_case]) p); end if;
   if cardinality(v_ok) < 3 then raise exception 's2294 setup: fewer than three proved courses: %', v_g; end if;
   v_ok := (v_case || array_remove(v_ok, v_case))[1:8];
