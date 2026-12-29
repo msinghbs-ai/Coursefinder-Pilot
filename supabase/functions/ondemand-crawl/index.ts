@@ -45,11 +45,11 @@ import { checkProfiles, fcClient, fcFailed, type FcProfiles, type ScrapeProfile 
 import { htmlToText, pageDataItems, robotsAllows } from "../coverage-sweep/extract.ts";
 import { challengeMarker, landingHostRefusal, pageActions, pageIsEnglish, readableType, sameAddress } from "./page.ts";  // s2170: landingHostRefusal  // v7.2 close items 4 and 8: readableType, pageActions
 import { providerDocumentStructure } from "../coverage-sweep/provider-document-structure.ts";
-import { readProviderDocument, retainedDocumentBytes } from "./provider-document.ts";
+import { isSpreadsheet, readProviderDocument, retainedDocumentBytes } from "./provider-document.ts";
 import { pageScripts } from "./scripts.ts";  // s1673  // s1614; s1647 challengeMarker
 
 // s1677 (6 Dec 2026, COORD-20261206-213): v1.4.0 deploys with s1677; s1673's Deploy on merge stopped at its migration, before any edge function.
-const VERSION = "ondemand-crawl-v1.14.0";  // CF-247 s2170 (COORD-S1 release 160 P0): a read that ends on another host is checked against that host's robots.txt before anything is stored
+const VERSION = "ondemand-crawl-v1.15.0";  // CF-247 s2273 (COORD-S1 release 441 section 2 ): original_file stores a spreadsheet as the file itself // v1.14.0: CF-247 s2170 (COORD-S1 release 160 P0): a read that ends on another host is checked against that host's robots.txt before anything is stored
 // was v1.13.0:  // CF-247 s1930 (part A, Platform Admin 12 Dec 2026 07:38 and 07:59): a page capture asks Firecrawl for what its capture lane's format profile says (lanes capture_<via>, or the lane the database names); a screenshot the profile asks for is fetched at once and kept beside the stored page, never a value source
 // was v1.12.0:  // v7.2 close (Platform Admin 10 Dec 2026 07:52): a direct read keeps JSON and plain text; declared Firecrawl steps
 // was v1.11.0 (s1819, COORD-20261208-440): one read order for every capture (reader rule all.read_order; Firecrawl first by default)
@@ -71,7 +71,7 @@ const UA = "CourseFinder-Pilot/ondemand-page-1.1";
 const ACCEPT = "text/html, application/json;q=0.9, text/plain;q=0.8";  // v7.2 close item 4: a page, a course data address, or plain text
 
 type Outcome = { ok: boolean; code?: string; credits?: number; [k: string]: unknown };
-type Capture = { pdf?: Uint8Array; html: string; markdown: string; via: "direct" | "firecrawl"; credits: number; finalUrl: string; error?: string;
+type Capture = { pdf?: Uint8Array; sheet?: Uint8Array; html: string; markdown: string; via: "direct" | "firecrawl"; credits: number; finalUrl: string; error?: string;
                  screenshot?: string | null; fc?: Record<string, unknown> | null };  // CF-247 s1930: the screenshot link Firecrawl returned (24 hours) and the request it answered
 
 const ownHost = (target: string, hosts: string[]): boolean => {
@@ -207,7 +207,7 @@ async function readOriginal(c: any, url: string, provider: string, hosts: string
       via = "direct";
       let directError = "";
       try {
-        const doc = await readProviderDocument(url, hosts, maxBytes, DIRECT_TIMEOUT_MS, COOKIE_MAX_HOPS, UA);
+        const doc = await readProviderDocument(url, hosts, maxBytes, DIRECT_TIMEOUT_MS, COOKIE_MAX_HOPS, UA, fetch, true);
         return { ...doc, markdown: "", via: "direct", credits };
       } catch (error) {
         directError = (error instanceof Error ? error.message : "DIRECT_FAILED").slice(0, 120);
@@ -233,6 +233,7 @@ async function readOriginal(c: any, url: string, provider: string, hosts: string
       if (bytes.length > maxBytes) return fail("DOCUMENT_SIZE");
       const finalUrl = String(r?.finalUrl || url);
       if (isPdf(bytes)) return { html: "", pdf: bytes, markdown: "", via: "firecrawl", credits, finalUrl };
+      if (isSpreadsheet(bytes)) return { html: "", sheet: bytes, markdown: "", via: "firecrawl", credits, finalUrl };  // s2273
       if (!/html/i.test(String(r.content_type || ""))) { errors.push(`FIRECRAWL_DOCUMENT_TYPE:${String(r.content_type || "unknown").slice(0, 40)}`); continue }
       const html = new TextDecoder().decode(bytes);
       const mark = challengeMarker(html);
@@ -297,9 +298,9 @@ async function capturePage(c: any, b: any): Promise<Outcome> {
 }
 
 async function storePage(c: any, cap: Capture, job: string, crawl: string, provider: string, url: string, fail: (code: string) => Promise<Outcome>): Promise<Outcome> {
-  const bytes = cap.pdf ? new Uint8Array(cap.pdf) : new TextEncoder().encode(cap.html);
+  const file = cap.pdf ?? cap.sheet, bytes = file ? new Uint8Array(file) : new TextEncoder().encode(cap.html);
   const sha = hex(await crypto.subtle.digest("SHA-256", bytes));
-  const path = `layer2/AU/ondemand-crawl/${provider}/${crawl}/${sha}.${cap.pdf ? "pdf" : "html"}.gz`;
+  const path = `layer2/AU/ondemand-crawl/${provider}/${crawl}/${sha}.${cap.pdf ? "pdf" : cap.sheet ? "xlsx" : "html"}.gz`;
   const up = await c.storage.from("evidence").upload(path, await gzip(bytes), { contentType: "application/gzip", upsert: true });
   const upMd = cap.markdown ? await c.storage.from("evidence").upload(path.replace(/\.html\.gz$/, ".md.gz"), await gzip(cap.markdown), { contentType: "application/gzip", upsert: true }) : { error: null };
   if (up.error || upMd.error) return await fail("STORAGE_REFUSED");  // C31: a refused storage write is not recorded
