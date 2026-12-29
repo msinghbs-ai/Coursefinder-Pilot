@@ -99,8 +99,8 @@ begin
           'table', 'catalogue.course_intakes', 'row_id', v_rows[1], 'write', 'fill', 'after', '{}'::jsonb, 'evidence', jsonb_build_object('id', gen_random_uuid())));
       elsif v_case = 'both rows taken down' then
         insert into pipeline.admin_control_events (area, action, target, detail)
-        select 's2251', 's2251_test', r.id::text, jsonb_build_object('contract', 'pilot_write_v1', 'table', 'catalogue.course_intakes', 'row_id', r.id, 'write', 'withdraw',
-               'after', jsonb_build_object('status', 'inactive'), 'evidence_id', r.evidence_id) from catalogue.course_intakes r where r.id = any (v_rows);
+        select 's2251', 's2251_test', ci.id::text, jsonb_build_object('contract', 'pilot_write_v1', 'table', 'catalogue.course_intakes', 'row_id', ci.id, 'write', 'withdraw',
+               'after', jsonb_build_object('status', 'inactive'), 'evidence_id', ci.evidence_id) from catalogue.course_intakes ci where ci.id = any (v_rows);
       else
         insert into pipeline.pilot_write_outcomes (receipt_event_id, state, reason, area, action, validator_version) select x, 'invalid', 's2251 test', 's2251', 's2251_test', 's2251' from unnest(v_ids) x;
       end if;
