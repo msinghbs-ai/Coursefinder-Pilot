@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import crypto from 'node:crypto'
 
-const sql = fs.readFileSync('supabase/migrations/20261217229872_cf247_s2266_d74_chooser_own_field.sql', 'utf8')
+const sql = fs.readFileSync('supabase/migrations/20261217229864_cf247_s2266_d74_chooser_own_field.sql', 'utf8')
 const code = sql.replace(/^\s*--.*$/gm, '')
 const fn = sql.match(/CREATE OR REPLACE FUNCTION security\.d74_extra_candidates_v1\([\s\S]*?AS \$function\$([\s\S]*?)\$function\$/)[1]
 

@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import crypto from 'node:crypto'
 
-const sql = fs.readFileSync('supabase/migrations/20261217229860_cf247_s2260_deadline_writer_own_field.sql', 'utf8')
+const sql = fs.readFileSync('supabase/migrations/20261217229852_cf247_s2260_deadline_writer_own_field.sql', 'utf8')
 const body = sql.replace(/^\s*--.*$/gm, '')
 const dbt = fs.readFileSync('supabase/tests/s2260_deadline_writer_own_field.sql', 'utf8')
 const HELD = "then return jsonb_build_object('state','held','reason','MAPPING_VERSION_NOT_QUALIFIED'); end if;"
