@@ -52,5 +52,5 @@ test('the writer: preview by default, service role, one receipt for each row, pu
 })
 
 test('the database proof covers the holds, the write, the second run and the reverse, and ends rolled back', () => {
-  for (const s of ['MARK_CUT', 'TWO_MARKS_FOR_ONE_LABEL', 'YEAR_AMBIGUOUS', 'WITHDRAWN_FROM_THIS_COPY', 'entry_matrix_row_withdraw_v1', 'CF-DBTEST-PASSED s2269']) expect(dbt).toContain(s)
+  for (const s of ['MARK_CUT', 'TWO_MARKS_FOR_ONE_LABEL', 'YEAR_AMBIGUOUS', 'note aside', 'no course verified', 'WITHDRAWN_FROM_THIS_COPY', 'entry_matrix_row_withdraw_v1', 'CF-DBTEST-PASSED s2269']) expect(dbt).toContain(s)
 })

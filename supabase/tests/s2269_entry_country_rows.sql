@@ -3,7 +3,8 @@
 --   (A) the locator on invented texts: mark below and beside; two marks for one label, half a number, a word, a range, a wrong sign or scale, a year not
 --       printed or printed twice, and lines that do not fit the format are each held by name;
 --   (B) the rule check refuses a bad value; with no value every course is held RULE_NOT_SET;
---   (C) the proofs on every bound page of three universities whose pages print the label (counts by outcome); each verified quote is the page text's own span;
+--   (C) the proofs on every bound page of three universities whose pages print the label (counts by outcome); each verified quote is the page text's own span, and
+--       each of the three verifies at least one course;
 --   (D) the preview writes nothing; the writer adds exactly the verified rows, one receipt each, and the entry answer for the country gives them; no other table
 --       row changes; a second run writes nothing (ALREADY); the reverse withdraws one row, after which the same copy is held WITHDRAWN_FROM_THIS_COPY;
 --   (E) the functions are closed to anon and authenticated; a short reason and too many courses are refused.
@@ -19,6 +20,9 @@ begin
 ('below',E'x\nLabel A\n\n 60 %\n','["row:AA|percentage|below|A=Label A"]'::jsonb,'60 %'),
  ('two same',E'Label A\n60\nLabel A\n60%','["row:AA|percentage|below|A=Label A"]','60'),
  ('two marks',E'Label A\n60\nLabel A\n61','["row:AA|percentage|below|A=Label A"]','TWO_MARKS_FOR_ONE_LABEL'),
+ ('note aside',E'Label A\n60\nLabel A\nHow it is worked out','["row:AA|percentage|below|A=Label A","note=How it is .*"]','60'),
+ ('note only',E'Label A\nHow it is worked out','["row:AA|percentage|below|A=Label A","note=How it is .*"]','LABEL_NOT_PRINTED'),
+ ('not a note',E'Label A\n60\nLabel A\nMust be complete','["row:AA|percentage|below|A=Label A","note=How it is .*"]','MARK_NOT_READ'),
  ('last line',E'Label A','["row:AA|percentage|below|A=Label A"]','MARK_NOT_READ'),
  ('words',E'Label A\nPass','["row:AA|percentage|below|A=Label A"]','MARK_NOT_READ'),
  ('range',E'Label A\n60-70%','["row:AA|percentage|below|A=Label A"]','MARK_NOT_READ'),
@@ -49,7 +53,7 @@ begin
   if v_n <> 0 then raise exception 's2269 (B): a course without the rule was not held'; end if;
   -- (C) and (D)
   for p in select * from (values
-      ('543b87b8-f0dd-4bc7-80d6-76252cfaabec'::uuid, 'All India Senior School Certificate Examination', '["row:IN|percentage|below|All India Senior School Certificate Examination=All India Senior School Certificate Examination","row:IN|percentage|below|Indian School Certificate Examination=Indian School Certificate Examination","year=Entry Score - ([0-9]{4}) intake"]'::jsonb),
+      ('543b87b8-f0dd-4bc7-80d6-76252cfaabec'::uuid, 'All India Senior School Certificate Examination', '["row:IN|percentage|below|All India Senior School Certificate Examination=All India Senior School Certificate Examination","row:IN|percentage|below|Indian School Certificate Examination=Indian School Certificate Examination","year=Entry Score - ([0-9]{4}) intake","note=Overall average of .*"]'::jsonb),
       ('2c4f515c-c146-4e90-ba8a-294130aa1f40'::uuid, 'All India Senior School Certificate', '["row:IN|percentage|beside|All India Senior School Certificate (CBSE)=All India Senior School Certificate[^\\n]{0,80}\\(CBSE\\) with an overall average of ([0-9.]+%?)"]'::jsonb),
       ('982fb12f-41ed-4358-9d1b-d7422b3089dd'::uuid, 'India (CBSE and ISC)', '["row:IN|percentage|below|CBSE and ISC=India \\(CBSE and ISC\\)(?: %)?","row:IN|percentage|below|HSC=India \\(HSC\\)(?: %)?"]'::jsonb)) v(pid, label, rule) loop
     perform security.reader_rule_set_v1('provider', p.pid, 'aer', 'course_country_rows', p.rule, 's2269 rolled-back proof');
@@ -71,7 +75,7 @@ begin
     end loop;
     if v_bad > 0 then raise exception 's2269 (C): % quotes are not the page text', v_bad; end if;
     v_out := v_out || format(' | %s: %s of %s pages judged %s, %s courses verified', (select left(z.display_name, 22) from catalogue.providers z where z.id = p.pid), v_co, cardinality(v_ids), v_cnt, cardinality(v_take));
-    v_pick := v_take[1:4]; continue when coalesce(cardinality(v_pick), 0) = 0;
+    v_pick := v_take[1:4]; if coalesce(cardinality(v_pick), 0) = 0 then raise exception 's2269 (C): no course verified%', v_out; end if;
     select count(*) into v_c0 from catalogue.provider_entry_matrix; select coalesce(max(id), 0) into v_max from pipeline.admin_control_events;
     r := security.admit_now_country_rows_v1(v_pick, 's2269 rolled-back proof');
     if (select count(*) from catalogue.provider_entry_matrix) <> v_c0 or (r ->> 'admitted')::int <> 0 or not (r ->> 'preview')::boolean then raise exception 's2269 (D): the preview wrote: %', r; end if;

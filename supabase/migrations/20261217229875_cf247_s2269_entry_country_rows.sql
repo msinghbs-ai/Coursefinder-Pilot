@@ -3,7 +3,7 @@
 --   Some universities print the entry mark of a country's qualification on each course's own page (a label with its mark below it, or in one sentence). The
 --   entry matrix already holds course rows by country and both v3 feeds take them first, but only a prospectus table could fill them.
 --   (1) rule key aer.course_country_rows: which labels a university prints, each with its country, scale and where the mark stands; optionally the wording
---       that prints the intake year. No value: the university is not read.
+--       that prints the intake year, and the explanation lines under a repeated label that state no mark. No value: the university is not read.
 --   (2) security.entry_country_rows_rule_v1 (reads and checks the value) and security.entry_country_rows_locate_v1 (pure: finds each label and its mark in a
 --       text). One mark for each label on the page; two different marks, a mark that is no plain number or only part of one, or a sign that contradicts the scale is held.
 --   (3) security.admit_now_country_rows_proofs_v1: read only. The course's bound page on the university's own site, its identity exactly this course (GOLD2), a
@@ -27,7 +27,7 @@ end $pre$;
 
 insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind, allowed, min_items, unit, used_by, shown, sort, change_ref)
 values ('aer', 'course_country_rows', 'Entry marks by country on course pages',
-        'The qualification labels the university prints on its own course pages with their entry marks. One line per label: "row:<country code>|<scale>|<below or beside>|<qualification name>=<regular expression>" (scale: percentage, points, aggregate, gpa or rank). below: the expression is the whole label line and the mark is the whole next line. beside: label and mark are on one line and the first capture group is the mark. Optional "year=<regular expression>": its first capture group is the intake year the marks are printed for; a page printing another year, or none, is held. Two different marks for one label hold the page. No value: the university is not read.',
+        'The qualification labels the university prints on its own course pages with their entry marks. One line per label: "row:<country code>|<scale>|<below or beside>|<qualification name>=<regular expression>" (scale: percentage, points, aggregate, gpa or rank). below: the expression is the whole label line and the mark is the whole next line. beside: label and mark are on one line and the first capture group is the mark. Optional "year=<regular expression>": its first capture group is the intake year the marks are printed for; a page printing another year, or none, is held. Optional "note=<regular expression>": a whole line that explains a label printed above it (how an average is worked out) and states no mark; that place is set aside. Any other line that is no number, and two different marks for one label, hold the page. No value: the university is not read.',
         'text_list', null, 1, 'lines', 'security.admit_now_country_rows_proofs_v1 (s2269 Entry-CountryRowsOnCoursePage)', true, 93, 'CF-247 s2269 Entry-CountryRowsOnCoursePage (COORD-S1 release 439 section 4)')
 on conflict (field, rule_key) do nothing;
 
@@ -35,7 +35,7 @@ create or replace function security.entry_country_rows_rule_v1(p_rule jsonb)
 returns jsonb language plpgsql immutable set search_path to ''
 as $function$
 -- the value of aer.course_country_rows read into its rows and year wording; problem names the first line that does not fit the format
-declare x text; v_role text; v_re text; f text[]; v_rows jsonb := '[]'::jsonb; v_years jsonb := '[]'::jsonb; v_bad text;
+declare x text; v_role text; v_re text; f text[]; v_rows jsonb := '[]'::jsonb; v_years jsonb := '[]'::jsonb; v_notes jsonb := '[]'::jsonb; v_bad text;
 begin
   if jsonb_typeof(p_rule) is distinct from 'array' then return jsonb_build_object('problem', 'a list of lines is needed'); end if;
   for x in select e from jsonb_array_elements_text(p_rule) e loop
@@ -46,6 +46,7 @@ begin
     end if;
     if v_bad is null and v_role = 'year' then
       if v_re !~ '\((?!\?)' then v_bad := 'the year needs a capture group'; else v_years := v_years || to_jsonb(v_re); end if;
+    elsif v_bad is null and v_role = 'note' then v_notes := v_notes || to_jsonb(v_re);
     elsif v_bad is null and left(v_role, 4) = 'row:' then
       f := array(select btrim(y) from unnest(string_to_array(substr(v_role, 5), '|')) with ordinality u(y, o) order by u.o);
       if cardinality(f) <> 4 then v_bad := 'a row names country|scale|place|qualification';
@@ -55,11 +56,11 @@ begin
       elsif f[4] = '' then v_bad := 'the qualification has a name';
       elsif f[3] = 'beside' and v_re !~ '\((?!\?)' then v_bad := 'a mark beside its label needs a capture group';
       else v_rows := v_rows || jsonb_build_object('country', f[1], 'scale', f[2], 'place', f[3], 'qualification', f[4], 're', v_re); end if;
-    elsif v_bad is null then v_bad := 'the role is row:... or year'; end if;
+    elsif v_bad is null then v_bad := 'the role is row:..., year or note'; end if;
     if v_bad is not null then return jsonb_build_object('problem', left(x, 120) || ': ' || v_bad); end if;
   end loop;
   if jsonb_array_length(v_rows) = 0 then return jsonb_build_object('problem', 'at least one row line is needed'); end if;
-  return jsonb_build_object('rows', v_rows, 'years', v_years);
+  return jsonb_build_object('rows', v_rows, 'years', v_years, 'notes', v_notes);
 end $function$;
 comment on function security.entry_country_rows_rule_v1(jsonb) is 'CF-247 s2269: reads and checks a value of the rule key aer.course_country_rows. Pure.';
 
@@ -100,6 +101,8 @@ begin
           k := i + 1;
           while k <= n and btrim(ln[k]) = '' loop k := k + 1; end loop;
           v_raw := case when k <= n then btrim(ln[k]) end;
+          -- the label again, as the heading of an explanation the university's own configuration names: no mark is stated there
+          continue when exists (select 1 from jsonb_array_elements_text(v_rule -> 'notes') w where v_raw ~* ('^(?:' || w || ')$'));
           v_start := at[i] + strpos(ln[i], btrim(ln[i])) - 1;
           v_quote := case when k <= n then substr(p_text, v_start, at[k] + strpos(ln[k], v_raw) - 1 + length(v_raw) - v_start) else btrim(ln[i]) end;
         else
