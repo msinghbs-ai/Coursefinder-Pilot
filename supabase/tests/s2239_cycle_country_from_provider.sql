@@ -32,7 +32,7 @@ begin
         v_a := security.mdg_cycle_start_v1(array[p], 's2239 rolled-back trial', v_build, case when i = 1 then v_fixed end);
         select jsonb_build_object('country', y.country_id, 'pages', v_a->'pages', 'modules', v_a->'modules', 'sources', v_a->'sources',
                                   'by_field', (select jsonb_object_agg(k, jsonb_build_object('n', jsonb_array_length(v),
-                                                 'md5', md5((select string_agg(e #>> '{}', ',' order by e #>> '{}') from jsonb_array_elements(v) e)))))
+                                                 'md5', md5((select string_agg(e #>> '{}', ',' order by e #>> '{}') from jsonb_array_elements(v) e))))
                                                  from jsonb_each(coalesce(y.report->'pages_by_field', '{}'::jsonb)) f(k, v)))
           into v_m from pipeline.mdg_cycles y where y.id = (v_a->>'cycle')::uuid;
         raise exception using errcode = 'P0001', message = 'S2239-UNDO', detail = v_m::text;
