@@ -809,7 +809,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
           skipped: { ranges: [], differing_fees: [], held_identity: [...gr.held, ...[...byReason].map(([reason, codes]) => ({ codes: codes.sort(), reason }))] } } as unknown as typeof parsedAll;
       }
       // CF-247 s2288 FeeSchedule-OwnCodeProvedByCoursePage (release 476 §1): a list keyed by the university's own course code: each row takes the registry code of the one course whose own bound
-      // page prints both codes together (the database proves it, and proves it again before the write); any other row is held with its reason, never matched by name
+      // page prints both codes together (read in the container; the database checks the signed readings, and again before the write); any other row is held with its reason, never matched by name
       if (reg[t(body.schedule)]?.rowCode === "own_code") {
         if (!core || sc.codes?.length) return j({ ok: false, mode, reason: "FEE_SCHEDULE_OWN_CODE_LIST_FORM", detail: core ? "listed_codes_not_built" : "not_a_core_read", schedule: t(body.schedule), sha256: capture?.content_hash, workerVersion: VERSION }, 422);
         const { data: tied, error: tieErr } = await c.rpc("svc_fee_schedule_own_code_rows_v1", { p_provider_cricos: sc.provider_cricos, p_rows: parsedAll.rows.map(({ raw, ...x }) => ({ ...x, quote: raw })) });

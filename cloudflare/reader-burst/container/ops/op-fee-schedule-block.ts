@@ -106,6 +106,8 @@ export function ownCodeRules(R: FeeRules): FeeRules | null {
   return { ...R, codeCell: R.ownCell, codeText: codeTextOf(R.ownCell) };
 }
 const codesIn = (R: FeeRules, t: string) => { R.codeText.lastIndex = 0; return t.match(R.codeText) ?? [] };
+/** s2288 (release 484 §2): how often a list prints one code, over all its lines; a row of an own-code list belongs to a course only when its code is printed once. */
+export const codePrints = (R: FeeRules, lines: string[], code: string) => lines.reduce((n, r) => n + codesIn(R, r).filter((x) => x === code).length, 0);
 const isCodeCell = (R: FeeRules, c: string) => R.codeCell.some((r) => r.test(c));
 /** A cell of one code, a cell of several codes separated by commas, or a cell holding two or more codes beside other text (mixed). */
 export function cellCodes(R: FeeRules, c: string): { codes: string[]; multi: boolean; mixed: boolean } {

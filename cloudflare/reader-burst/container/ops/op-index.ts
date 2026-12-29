@@ -203,6 +203,7 @@ async function feeScheduleBlock(req: OpRequest, bytes: Uint8Array, ctx: OpContex
       headingId = headingIds.get(k)!;
     }
     return { code: r.code, title: r.title, amount: r.amount, period: read.period, period_source: r.period_source, year: sc.fee_year,
+      ...(sc.row_code === "own_code" ? { own_code_prints: fee.codePrints(R, headings, r.code) } : {}),  // s2288: counted here over the whole document (a PDF's rows are its lines), checked by the database
       code_span: codeId, span: amountId, ...(headingId ? { heading_span: headingId } : {}), ...(r.period_source === "pinned" ? { period_proof: proof } : {}) };
   });
   // the year proof: the heading lines it was read from, re-sliced from the heading stream (an audience line printed apart is its own span)

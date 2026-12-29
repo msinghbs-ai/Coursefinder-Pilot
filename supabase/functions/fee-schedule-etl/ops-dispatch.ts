@@ -47,7 +47,7 @@ export async function feeOpInput(identity: string, schedule: ReturnType<typeof o
 export const registrationDigest = (reg: Reg) => sha256Hex(canonicalJson(reg));
 export const ruleDigestOf = (keys: Record<string, unknown>) => sha256Hex(canonicalJson({ field: FEE_FIELD, keys }));
 
-export type MappedRow = { course_cricos: string; title: string; amount: number; raw: string; block?: unknown; period_source?: string };
+export type MappedRow = { course_cricos: string; title: string; amount: number; raw: string; block?: unknown; period_source?: string; own_code_prints?: number };
 /** The operation's rows, one to one, each with its quote re-sliced from the answer's own spans (code span, then the amount span when it is apart).
  *  A row whose spans are missing, or whose code or amount is not in them, refuses the whole answer (null and the reason). */
 // deno-lint-ignore no-explicit-any
@@ -65,7 +65,8 @@ export function mapAnswer(a: any): { ok: true; rows: MappedRow[]; rejected: stri
     if (as.kind === "cell") numbers.push(Number([...as.text].filter((ch) => ch === "." || (ch >= "0" && ch <= "9")).join("")));  // s2285: one amount cell printed with spaces between its thousands
     if (!cs.text.includes(code) || !numbers.includes(amount)) return { ok: false, reason: "FEE_OPERATION_SPAN_DIFFERS" };
     const raw = cs === as ? cs.text : cs.row === as.row && cs.kind === "cell" ? `${cs.text} | ${as.text}` : `${cs.text}\n${as.text}`;
-    rows.push({ course_cricos: code, title: String(r.title ?? ""), amount, raw, ...(r.period_source ? { period_source: String(r.period_source) } : {}) });
+    rows.push({ course_cricos: code, title: String(r.title ?? ""), amount, raw, ...(r.period_source ? { period_source: String(r.period_source) } : {}),
+      ...(Number.isInteger(r.own_code_prints) ? { own_code_prints: Number(r.own_code_prints) } : {}) });  // s2288: how often the list prints this own code, as the signed answer counts it
   }
   const res = a.result;
   return { ok: true, rows, rejected: (Array.isArray(res.rejected) ? res.rejected : []).map((x: { text?: string }) => String(x?.text ?? "")),

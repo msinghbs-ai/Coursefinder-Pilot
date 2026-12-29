@@ -49,6 +49,7 @@ async function preview(refused) {
   let handle
   runInNewContext(source, {
     createClient: () => client, Deno: { env: { get: () => 'offline' }, serve(fn) { handle = fn } },
+    groupRulesFrom: () => null, operationOnly: () => false,  // s2238, s2285: this list has no group rows and states no reading of its own
     crypto: webcrypto, URL, Response, TextEncoder, TextDecoder, atob, AbortSignal,
     async fetch(input) {
       if (String(input) === new URL('/robots.txt', url).href) return new Response('')
