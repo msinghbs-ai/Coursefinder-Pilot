@@ -57,7 +57,8 @@ export function source(key) {
   const patch = migrations().findLast((m) => m.version > MANIFEST.head && /pg_get_functiondef/.test(m.sql) && m.sql.includes(`'${name}(`))
   // a function the newest patch leaves in a text saved beside it: the manifest names that migration by its change number, so a renumbering keeps it
   const after = MANIFEST.patched?.[key]
-  if (patch && after && patch.file.includes(`_${after.by}_`)) return { sql: fs.readFileSync(`${HERE}/live/${name}.after-${after.by}.sql`, 'utf8'), md5: after.md5 }
+  // several reviewed migrations folded into one file name each of their parts on its own line (release 459 §1)
+  if (patch && after && (patch.file.includes(`_${after.by}_`) || new RegExp(`^-- part: \\d{14}_\\w*_${after.by}_`, 'm').test(patch.sql))) return { sql: fs.readFileSync(`${HERE}/live/${name}.after-${after.by}.sql`, 'utf8'), md5: after.md5 }
   if (patch) throw new Error(`${name}: migration ${patch.version} patches it in place after the recorded head ${MANIFEST.head}, so this case would test old text. `
     + `Save the live pg_get_functiondef text as ${HERE}/live/${name}.sql, and its md5 and the new head in functions.json (README.md).`)
   const file = `${HERE}/live/${name}.sql`
