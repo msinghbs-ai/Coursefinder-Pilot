@@ -74,6 +74,9 @@ export type AerTableMapping = {
   value_columns?: { header_contains: string; country: string; value_scale: AerColumnScale }[];  // s2063 band_ladder: one column per board (its header is the qualification)
   study_level?: string;                                                  // s2063 band_ladder: the level its rows are for (default as before)
   value_scale?: "percentage" | "points" | "aggregate" | "gpa" | "letter" | "rank" | "none";
+  notes?: { pointer: string; labels: string[]; shown?: string[]; refused?: string[]; stop?: string[] };  // s2278 AER-RowNoteReference (pdf_rows): a cell that only points at a note
+                                                                         // of the same document ("See {label}"), the labels as printed, the whole notes a person has read as
+                                                                         // a condition (shown) or as "not accepted" (refused), and the lines that end the last note (stop)
   audience?: "international" | "domestic" | "all" | "per_course";      // CF-247 s2034: per_course, each page proves its own audience (below)
   international_marker?: string[];                                       // CF-247 s2034 (per_course): a line holding one proves this page is the course's international view
   domestic_marker?: string[];                                            // CF-247 s2034: a line holding one makes the page domestic-only (refused)
@@ -145,6 +148,38 @@ export function aerQualificationRow(row: any, lab: { kind: string; country?: str
 }
 const inCountryCode = (m: AerTableMapping, lab: { kind: string }, words: string, quals: EntryQualification[]) =>
   m.international_in_country && lab.kind === "country" && quals.length ? entryQualificationCode(words, "", quals) : null;
+
+// s2278 AER-RowNoteReference (COORD-S1 releases 253 and 450 §4): a by-country row whose cell only points at a note ("See Note B") takes the note's own words, from the same document's
+// text outside its tables, by the exact label. A note is its line and every line under it, up to the next label, a table or a stop line of the mapping, so no condition printed under it
+// is ever cut off in silence. What a note means is never inferred: its whole text must be one the mapping names as shown (a condition) or refused (not accepted). Anything else is held by name.
+const noteKey = (s: unknown) => clean(s).toLowerCase();
+const NOTE_LONGEST = 200;  // fixed: the length of a row's printed minimum (as every other row); a longer note is held, never cut
+const startsWithLabel = (line: string, label: string) => line.startsWith(label) && !/^[\p{L}\p{N}]/u.test(line.slice(label.length));
+export function aerNoteText(L: string[], label: string, n: NonNullable<AerTableMapping["notes"]>): { note: string; line: string } | { problem: string } {
+  const table = (s: string) => s.startsWith("| ") || s.startsWith("|") || s.startsWith("§ "), labels = n.labels.map((l) => clean(l)), want = clean(label);
+  const lines = L.map((s) => table(s.trim()) ? s.trim() : clean(s));
+  const at = lines.map((s, i) => !table(s) && startsWithLabel(s, want) ? i : -1).filter((i) => i >= 0);
+  if (!at.length) return { problem: "note_missing" };
+  if (at.length > 1) return { problem: "note_doubled" };
+  const parts = [lines[at[0]]];
+  for (let i = at[0] + 1; i < lines.length; i++) {
+    const s = lines[i];
+    if (!s) continue;
+    if (table(s) || labels.some((l) => startsWithLabel(s, l)) || (n.stop || []).some((w) => noteKey(s).startsWith(noteKey(w)))) break;
+    parts.push(s);
+  }
+  const line = parts.join(" "), note = line.slice(want.length).replace(/^[\s:.)\u2013\u2014-]+/, "").trim();
+  return note ? { note, line } : { problem: "note_empty" };
+}
+// the cell: null when it points at no note; otherwise the label it names, or why it cannot be read
+function notePointer(cell: string, n: NonNullable<AerTableMapping["notes"]>): { label: string } | { problem: string } | null {
+  const [a, b] = n.pointer.split("{label}").map((s) => noteKey(s)), c = noteKey(cell);
+  const label = n.labels.find((l) => noteKey([a, l, b].filter(Boolean).join(" ")) === c);
+  if (label) return { label };
+  if (a && c.startsWith(a + " ") && !n.labels.some((l) => c.includes(noteKey(l)))) return { problem: "note_label_not_mapped" };
+  // a label beside other words: a minimum with a condition in a note is never given without the note
+  return n.labels.some((l) => new RegExp(`(^|[^\\p{L}\\p{N}])${noteKey(l).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u").test(c)) ? { problem: "note_beside_other_words" } : null;
+}
 
 // the mapping is checked before use: a mapping that does not say what it reads is refused, never guessed
 export function aerTableMappingProblem(m: unknown): string | null {
@@ -220,6 +255,15 @@ export function aerTableMappingProblem(m: unknown): string | null {
     if (!Array.isArray(x.levels) || !x.levels.length || x.levels.some((l) => !l || !String(l.header_contains || "").trim() || !String(l.study_level || "").trim())) return "pdf_rows needs levels (header_contains, study_level)";
     if (!x.country || !["section", "column"].includes(String(x.country.from))) return "pdf_rows needs country.from section or column";
     if (x.country.from === "column" && !String(x.country.header || "").trim()) return "a country column needs its header";
+    if (x.notes != null) {  // s2278, as security.aer_table_mapping_save_v1
+      const n = x.notes, list = (a: unknown, min: number, longest: number) => Array.isArray(a) && a.length >= min && a.length <= 20 && a.every((w) => typeof w === "string" && w.trim().length >= 1 && w.length <= longest);  // fixed: mapping shape bounds
+      if (typeof n !== "object" || Array.isArray(n) || typeof n.pointer !== "string" || n.pointer.length > 120 || n.pointer.split("{label}").length !== 2) return "notes.pointer is the words of a pointing cell with {label} once";
+      if (!list(n.labels, 1, 40) || new Set(n.labels.map((l) => clean(l))).size !== n.labels.length) return "notes.labels is a list of 1 to 20 different labels";
+      if ((n.shown != null && !list(n.shown, 1, 1000)) || (n.refused != null && !list(n.refused, 1, 1000)) || (n.stop != null && !list(n.stop, 1, 120))) return "notes.shown, notes.refused and notes.stop are lists of 1 to 20 texts";
+      if (!n.shown && !n.refused) return "notes needs shown or refused: the whole notes a person has read";
+      if ((n.shown || []).some((a) => (n.refused || []).some((b) => noteKey(a) === noteKey(b)))) return "a note is shown or refused, not both";
+      if (!String(x.qualification_header || "").trim() || x.level_header != null) return "notes needs qualification_header and no level_header";
+    }
     return null;
   }
   return "shape is label_by_level, band_ladder, heading_panels or pdf_rows";  // heading_section is a course-page shape (reader rule aer.heading_sections), checked above
@@ -264,6 +308,28 @@ export function aerPdfRowsRead(text: string, forms: string[], m: AerTableMapping
     const code = lab.kind === "qualification" ? null : (qcode || inCountryCode(m, lab, `${qual} ${req}`, quals));
     out.answer.rows.push(code ? aerQualificationRow(row0, lab, code, qcode ? levelLabel : qn) : row0);
   };
+  // s2278: one row for a cell that points at a note: the note's printed words, no number, scale none, the row's own line as its quote and the note's line kept beside it
+  const pushNote = (ptr: { label: string } | { problem: string }, label: string, l: { study_level: string }, c: { h: string }, line: string, qual: string) => {
+    const no = (reason: string, note?: Record<string, unknown>) => { out.dropped.push({ reason, country: label, quote: line.slice(0, 300), ...(note ? { note } : {}) } as any) };
+    if ("problem" in ptr) return no(ptr.problem);
+    const d = aerNoteText(L, ptr.label, m.notes!);
+    if ("problem" in d) return no(d.problem, { label: ptr.label });
+    const said = { label: ptr.label, line: d.line }, is = (a?: string[]) => (a || []).some((w) => noteKey(w) === noteKey(d.note));
+    // not accepted: no row, so it is never shown as case by case; named as nothing lost (no_minimum_published), with the note that says so
+    if (is(m.notes!.refused)) return no("no_minimum_published", { ...said, not_accepted: true });
+    if (!is(m.notes!.shown)) return no("note_not_read_by_a_person", said);
+    if (entryCellMinimum(d.note)) return no("note_prints_a_minimum", said);
+    if (d.note.length > NOTE_LONGEST) return no("note_too_long", said);
+    const lab = entryCellLabel(label, idx, quals);
+    if (lab.kind !== "country") return no("unknown_country");
+    if (!clean(qual)) return no("note_row_without_qualification", said);
+    if (line.length > 300 || !proven.has(line)) return no("quote_not_on_page", said);
+    used.push(line, d.line);
+    out.answer.rows.push({
+      country_code: lab.country ?? "", country_name: label, study_level: l.study_level, qualification_name: clean(qual).slice(0, 200), min_grade: d.note, min_value: null, grade_scale: "none",
+      benchmark_band: null, course_name: null, confidence: 0.9,  // fixed: as for the other shapes
+      conditions: { reader: AER_TABLE_MAP_READER, audience: aud, page_basis: "ruled-cells-v1", level_label: c.h, note: said }, quote: line });
+  };
   for (let i = 0; i < L.length; i++) {
     const line = L[i].trim();
     if (line.startsWith("§ ")) { const t = line.slice(2).trim(); if (t.split(" ").length <= 8) section = t; continue }
@@ -296,6 +362,8 @@ export function aerPdfRowsRead(text: string, forms: string[], m: AerTableMapping
         const c = named.slice(m.country!.from === "column" ? 1 : 0).find((n) => has(n.h, l.header_contains)); if (!c) continue;
         const q0 = prefix + c.cell + " |", q = proven.has(q0) ? q0 : line;  // the cell's proven form line, else the whole proven row
         if (skipText(m, c.v)) { out.dropped.push(skipped(label, q)); continue }  // s1836, s1847
+        const ptr = m.notes ? notePointer(c.v, m.notes) : null;  // s2278: with no notes in the mapping, exactly as before
+        if (ptr) { pushNote(ptr, label, l, c, line, val(m.qualification_header)?.v || ""); continue }
         const pieces = aerCellPieces(c.v, m.split_labelled_sentences === true);
         if (pieces.length > 1) {  // s1779: one row per qualification of a proven cell; each piece's line is the proven cell's own words
           for (const piece of pieces) { const pq = prefix + `${c.h}: ${piece}` + " |"; proven.add(pq);

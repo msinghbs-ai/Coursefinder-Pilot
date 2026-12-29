@@ -241,7 +241,7 @@ Deno.serve({ port: 8080 }, async (req) => {
         const m = aerPdfRowsRead(t.text, t.forms, j.mapping, refs, quals, aliases0);
         if (!m.answer.rows.length) return gridTry(`pdf_rows: ${m.reason}`) ?? out(200, { ok: true, request_id: rid, proven: false, reader: AER_TABLE_MAP_READER, reason: m.reason, ...(t.reason ? { pdf_note: t.reason } : {}), outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
         // s1779: the job's international qualifications reach the parser, so a mapped row of a recognised qualification with no country is kept as a qualification row
-        const p = entryMatrixParsed(m.answer, m.text, Object.assign([], { forms: [] }) as EntryLineSet, { ...(quals.length ? { qualifications: quals } : {}), ...(opts0.parse || {}) });
+        const p = entryMatrixParsed(m.answer, m.text, Object.assign([], { forms: [] }) as EntryLineSet, { ...(quals.length ? { qualifications: quals } : {}), ...(opts0.parse || {}), rowNotes: j.mapping?.notes != null });  // s2278
         const result = { rows: p.rows, ...(p.qualification_rows?.length ? { qualification_rows: p.qualification_rows } : {}), dropped: [...p.dropped, ...m.dropped],
                          edition: p.edition ?? null, intake_year: p.intake_year ?? null, slices: 0, worker: "reader-container", reader: AER_TABLE_MAP_READER, page_basis: PDF_METHOD,
                          completeness: aerTableMapCompleteness(m), ...(j.mapping_version ? { mapping_version: j.mapping_version } : {}) };
