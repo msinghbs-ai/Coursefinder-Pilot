@@ -1,0 +1,138 @@
+-- Guards: CF-247 s2255 Entry-CourseOwnAtar (COORD-S1 releases 365 section 6 and 443 section 1). Run after its own migration, then rolled back.
+-- No university, course, address, code or phrase is written here: universities and courses are picked at run time. The rule keys hold no live value yet, so
+-- the universities whose own table is keyed by a plain rank take invented values for this rolled-back test only: four capital letters followed by a colon
+-- or "of at least" and two digits, and a refusal that matches nothing. The rows for the real wording are configuration and are proved by their owner.
+--   (A) the two resolvers answer as the definitions before this change do: every course with a live band and a sample of the universities named above, for
+--       the countries of their tables;
+--   (B) with no rule value every course is held by that name and the writer writes nothing;
+--   (C) proven courses: one row each, its quote cut from the stored page text at its own place, its receipt, the band in the course's answer, and the
+--       university's own row for that band in both resolvers where no earlier step answers; the course's entry note and scores stay as they were;
+--   (D) again, a lock, another year, a refusal that matches, a rank that the table does not hold: held by name, nothing written;
+--   (E) the entry clause writer does not take the row for the course's entry requirements;
+--   (F) the reverse gives the answer before the write back.
+-- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
+set local statement_timeout = '95s';  -- fixed: below the Management API's answer limit
+do $t$
+declare
+  v_t0 timestamptz := clock_timestamp(); v_unis uuid[]; v_pool uuid[]; v_ids uuid[]; v_done uuid[] := '{}'; r jsonb; x jsonb; q catalogue.course_entry_requirements%rowtype; c record; u record;
+  v_n int; v_cmp int := 0; v_counts text; v_id uuid; v_cc text; v_before jsonb := '{}'; v_note jsonb := '{}'; v_after jsonb; v_step3 int := 0; v_year int; v_row uuid; v_def text; f text; v_old jsonb; v_new jsonb; v_kinds text; v_ev uuid;
+begin
+  -- a year inside the accepted range that the most stored pages of these universities can be asked for: the coming one
+  v_year := extract(year from now() at time zone 'Australia/Melbourne')::int + 1;
+  select array_agg(distinct m.provider_id) into v_unis from catalogue.provider_entry_matrix m
+   where m.status = 'active' and m.course_id is null and m.matrix_kind in ('band_ladder', 'rank_band') and m.benchmark_band ~ '^[0-9]{2}$'
+     and exists (select 1 from catalogue.courses c2 join pipeline.coverage_course_pages g on g.course_id = c2.id and g.status = 'bound' where c2.provider_id = m.provider_id and c2.lifecycle_status = 'active');
+  if v_unis is null then raise exception 's2255 setup: no university has its own table keyed by a plain rank'; end if;
+
+  -- (A) the definitions before this change, under other names, inside this rolled-back transaction
+  foreach f in array array['entry_resolve_v1', 'entry_resolve_v3'] loop
+    v_def := pg_get_functiondef(('security.' || f || '(uuid,text)')::regprocedure);
+    v_def := replace(v_def, 'm.matrix_kind in (''band_ladder'', ''rank_band'') and', 'm.matrix_kind = ''band_ladder'' and');
+    v_def := replace(replace(v_def, 'security.entry_resolve_v1(', 'security.s2255_before_v1('), 'security.entry_resolve_v3(', 'security.s2255_before_v3(');
+    execute v_def;
+  end loop;
+  for c in
+    select z.id, k.cc from (
+        select distinct e.course_id id, co.provider_id from catalogue.course_entry_requirements e join catalogue.courses co on co.id = e.course_id
+         where e.status = 'active' and e.benchmark_band is not null
+        union
+        select y.id, y.provider_id from (select co.id, co.provider_id, row_number() over (partition by co.provider_id order by co.id) n from catalogue.courses co
+                                          where co.provider_id = any (v_unis) and co.lifecycle_status = 'active') y where y.n <= 12) z  -- fixed: a small sample of each
+      cross join lateral (select m.country_code cc from catalogue.provider_entry_matrix m where m.provider_id = z.provider_id and m.status = 'active' and m.country_code is not null
+                           group by 1 order by (bool_or(m.matrix_kind = 'rank_band')) desc, 1 limit 3) k loop
+    v_old := security.s2255_before_v3(c.id, c.cc); v_new := security.entry_resolve_v3(c.id, c.cc); v_cmp := v_cmp + 1;
+    if v_old is distinct from v_new or security.s2255_before_v1(c.id, c.cc) is distinct from security.entry_resolve_v1(c.id, c.cc) then
+      raise exception 's2255 (A): course % answers another way for %: % / %', c.id, c.cc, v_old->>'rule', v_new->>'rule'; end if;
+    exit when clock_timestamp() - v_t0 > interval '15 seconds';
+  end loop;
+
+  -- (B)
+  select array_agg(id order by n, id) into v_pool from (
+    select co.id, row_number() over (partition by co.provider_id order by co.id) n from catalogue.courses co
+     where co.provider_id = any (v_unis) and co.lifecycle_status = 'active'
+       and exists (select 1 from pipeline.coverage_course_pages g where g.course_id = co.id and g.status = 'bound')
+       and exists (select 1 from catalogue.provider_entry_matrix m where m.provider_id = co.provider_id and m.status = 'active' and m.course_id is null and m.matrix_kind in ('band_ladder', 'rank_band')
+                      and m.benchmark_band ~ '^[0-9]{2}$' and m.study_level_id = co.study_level_id)) y where n <= 40;  -- fixed: a sample to choose from
+  r := security.admit_now_course_rank_v1(v_pool[1:20], v_year, 'rolled-back test s2255');
+  if (r->'counts') is distinct from jsonb_build_object('RANK_RULES_NOT_SET', least(20, cardinality(v_pool))) or r->>'admitted' <> '0' then raise exception 's2255 (B): with no rule value %', r->'counts'; end if;
+
+  perform security.reader_rule_set_v1('provider', p, 'aer', 'course_rank_patterns', '["\\m[A-Z]{4}(?::| of at least)\\s+([0-9]{2})\\M"]'::jsonb, 'rolled-back test s2255: invented wording'),
+          security.reader_rule_set_v1('provider', p, 'aer', 'course_rank_refuse_patterns', '["(?!)"]'::jsonb, 'rolled-back test s2255: matches nothing'),
+          security.reader_rule_set_v1('provider', p, 'aer', 'course_rank_audience', '"all"'::jsonb, 'rolled-back test s2255')
+     from unnest(v_unis) p;
+  -- (C)
+  select string_agg(s.reason || ' ' || s.n, ', ' order by s.n desc, s.reason) into v_counts
+    from (select y.reason, count(*) n from security.admit_now_course_rank_proofs_v1(v_pool, v_year) y group by 1) s;
+  select array_agg(y.course_id order by y.k, y.course_id) into v_ids from (select p.course_id, row_number() over (partition by p.provider_id order by p.course_id) k
+     from security.admit_now_course_rank_proofs_v1(v_pool, v_year) p where p.reason = 'ROW_VERIFIED') y where y.k <= 6;  -- fixed: at most six a university
+  if coalesce(cardinality(v_ids), 0) < 2 then raise exception 's2255 setup: fewer than two proven courses to test with: %', v_counts; end if;
+  for c in select p.* from security.admit_now_course_rank_proofs_v1(v_ids, v_year) p loop
+    select min(m.country_code) into v_cc from catalogue.provider_entry_matrix m join catalogue.courses co on co.id = c.course_id
+     where m.provider_id = c.provider_id and m.status = 'active' and m.course_id is null and m.matrix_kind in ('band_ladder', 'rank_band') and m.benchmark_band = c.band and m.study_level_id = co.study_level_id;
+    v_before := v_before || jsonb_build_object(c.course_id::text, jsonb_build_object('cc', v_cc, 'v1', security.entry_resolve_v1(c.course_id, v_cc), 'v3', security.entry_resolve_v3(c.course_id, v_cc)));
+    v_note := v_note || jsonb_build_object(c.course_id::text, security.entry_course_payload_v1(c.course_id, null) - 'benchmark_band');
+  end loop;
+  r := security.admit_now_course_rank_v1(v_ids, v_year, 'rolled-back test s2255');
+  for x in select * from jsonb_array_elements(r->'rows') loop
+    continue when x->>'outcome' = 'NOT_WRITTEN';  -- the write fence holds this course for another owner
+    if x->>'outcome' is distinct from 'ADMITTED' then raise exception 's2255 (C): %', x; end if;
+    v_id := (x->>'course_id')::uuid; v_done := v_done || v_id; v_cc := v_before->(v_id::text)->>'cc';
+    select * into q from catalogue.course_entry_requirements e where e.id = (x->>'row_id')::uuid;
+    if q.status is distinct from 'active' or q.kind <> 'other' or q.benchmark_band is distinct from x->>'band' or q.min_entry_score is not null or q.min_grade is not null
+       or not exists (select 1 from pipeline.reader_job_results j where j.job_id = (x->>'reading')::uuid and j.evidence_id = q.evidence_id
+                         and substr(j.output->>'text', (q.provenance->>'start')::int, (q.provenance->>'length')::int) = q.quote and strpos(q.quote, x->>'printed_rank') > 0)
+       or not exists (select 1 from pipeline.admin_control_events e where e.id = (x->>'receipt_id')::bigint and e.target = x->>'row_id' and e.detail->>'contract' = 'admit_now_course_rank_v1') then
+      raise exception 's2255 (C): the row, its quote or its receipt is not as written: %', x; end if;
+    if security.entry_course_payload_v1(v_id, null)->>'benchmark_band' is distinct from q.benchmark_band
+       or security.entry_course_payload_v1(v_id, null) - 'benchmark_band' is distinct from v_note->(v_id::text) then raise exception 's2255 (C): the course''s entry note or scores changed, or the band does not show: %', v_id; end if;
+    foreach f in array array['v1', 'v3'] loop
+      v_new := case f when 'v1' then security.entry_resolve_v1(v_id, v_cc) else security.entry_resolve_v3(v_id, v_cc) end;
+      if v_before->(v_id::text)->f->>'rule' in ('course_country_row') or (f = 'v1' and v_before->(v_id::text)->f->>'step' = '1')
+         or (f = 'v3' and v_before->(v_id::text)->'v1'->>'step' = '1') then
+        if v_new is distinct from v_before->(v_id::text)->f then raise exception 's2255 (C): an earlier step''s answer changed for %', v_id; end if;
+      elsif v_new->>'rule' is distinct from 'band_ladder' or v_new->>'band' is distinct from q.benchmark_band or exists (
+              select 1 from jsonb_array_elements(v_new->'rows') w where not coalesce((w->>'context')::boolean, false) and w->>'band' is distinct from q.benchmark_band) then
+        raise exception 's2255 (C): % does not answer from the university''s own row at that rank: %', f, v_new;
+      elsif f = 'v3' then v_step3 := v_step3 + 1;
+      end if;
+    end loop;
+  end loop;
+  if v_step3 = 0 then raise exception 's2255 (C): no course was answered from its table: %', r->'counts'; end if;
+  select string_agg(distinct m.matrix_kind, '+' order by m.matrix_kind) into v_kinds from catalogue.provider_entry_matrix m join catalogue.courses co on co.id = any (v_done) and co.provider_id = m.provider_id
+   where m.status = 'active' and m.course_id is null and m.matrix_kind in ('band_ladder', 'rank_band') and m.benchmark_band ~ '^[0-9]{2}$';
+
+  -- (D)
+  r := security.admit_now_course_rank_v1(v_done, v_year, 'rolled-back test s2255 again');
+  if (r->'counts') is distinct from jsonb_build_object('BAND_ALREADY_LIVE', cardinality(v_done)) then raise exception 's2255 (D): again %', r->'counts'; end if;
+  -- (E)
+  if exists (select 1 from security.admit_now_entry_clause_proofs_v1(v_done) y where y.reason = 'ENTRY_ALREADY_LIVE' and not exists (
+               select 1 from catalogue.course_entry_requirements e where e.course_id = y.course_id and e.status = 'active' and e.provenance->>'contract' is distinct from 's2255'
+                  and security.entry_audience_meets_v1(e.audience, 'international'))) then raise exception 's2255 (E): the clause writer takes the rank row for the course''s entry requirements'; end if;
+  -- (F)
+  v_id := v_done[1]; v_cc := v_before->(v_id::text)->>'cc';
+  select e.id, e.evidence_id into v_row, v_ev from catalogue.course_entry_requirements e where e.course_id = v_id and e.status = 'active' and e.provenance->>'contract' = 's2255';
+  r := security.course_entry_row_withdraw_v1(array[v_row], 'rolled-back test s2255', 's2255 test', v_ev, null);
+  if r->>'withdrawn' is distinct from '1' or security.entry_resolve_v1(v_id, v_cc) is distinct from v_before->(v_id::text)->'v1' or security.entry_resolve_v3(v_id, v_cc) is distinct from v_before->(v_id::text)->'v3' then
+    raise exception 's2255 (F): the reverse does not give the answer before back: %', r; end if;
+  -- (D) the holds, on the course just taken back
+  if (select y.reason from security.admit_now_course_rank_proofs_v1(array[v_id], v_year) y) is distinct from 'ROW_VERIFIED' then raise exception 's2255 (D): after the reverse the course is not open'; end if;
+  select co.provider_id into u from catalogue.courses co where co.id = v_id;
+  perform security.reader_rule_set_v1('provider', u.provider_id, 'aer', 'course_rank_refuse_patterns', '["[0-9]"]'::jsonb, 'rolled-back test s2255: matches every rank');
+  if (select y.reason from security.admit_now_course_rank_proofs_v1(array[v_id], v_year) y) is distinct from 'RANK_REFUSED_WORDING' then raise exception 's2255 (D): refused wording does not hold'; end if;
+  perform security.reader_rule_set_v1('provider', u.provider_id, 'aer', 'course_rank_refuse_patterns', '["(?!)"]'::jsonb, 'rolled-back test s2255: matches nothing');
+  perform security.reader_rule_set_v1('provider', u.provider_id, 'aer', 'course_rank_year_patterns', '["(?!)([0-9]{4})"]'::jsonb, 'rolled-back test s2255: a year never printed');
+  if (select y.reason from security.admit_now_course_rank_proofs_v1(array[v_id], v_year) y) is distinct from 'PAGE_YEAR_NOT_PRINTED' then raise exception 's2255 (D): a page that does not print its year is not held'; end if;
+  perform security.reader_rule_set_v1('provider', u.provider_id, 'aer', 'course_rank_year_patterns', null, 'rolled-back test s2255: taken out');
+  update catalogue.provider_entry_matrix m set status = 'inactive' where m.provider_id = u.provider_id and m.status = 'active' and m.course_id is null and m.matrix_kind in ('band_ladder', 'rank_band')
+     and m.benchmark_band = (select e.benchmark_band from catalogue.course_entry_requirements e where e.id = v_row);
+  if (select y.reason from security.admit_now_course_rank_proofs_v1(array[v_id], v_year) y) is distinct from 'RANK_NOT_ON_OWN_TABLE' then raise exception 's2255 (D): a rank its table does not hold is not held'; end if;
+  insert into pipeline.manual_locks (entity, entity_id, field, mode) values ('course', v_id, 'entry_requirements', 'value');
+  if (select y.reason from security.admit_now_course_rank_proofs_v1(array[v_id], v_year) y) is distinct from 'MANUAL_LOCK' then raise exception 's2255 (D): a manual lock does not hold'; end if;
+  begin
+    r := security.admit_now_course_rank_v1(array[v_id], v_year - 2, 'rolled-back test s2255');
+    raise exception 's2255 (D): a past year is accepted';
+  exception when sqlstate '22023' then null;
+  end;
+  raise exception 'CF-DBTEST-PASSED s2255: % answers equal to the definitions before; % universities with a rank table; % courses asked with an invented wording: % | % written (tables %), % answered from the university''s own row; again, refused wording, no page year, a rank off the table, a lock, a past year, the clause writer and the reverse as written; % s',
+    v_cmp, cardinality(v_unis), cardinality(v_pool), v_counts, cardinality(v_done), v_kinds, v_step3, round(extract(epoch from clock_timestamp() - v_t0));
+end $t$;
