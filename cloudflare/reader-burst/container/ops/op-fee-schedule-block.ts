@@ -638,7 +638,8 @@ export function headerAbove(R: FeeRules, rows: string[], line: number): string |
  * release 400 §2). A list that prints several tables under one repeated heading (or one table per faculty under the same column heading) is read only
  * when its registration names the one table it reads, by the words printed above it (table_heading), and the amount column, by its header words
  * (amount_header with amount_by_header). Without both proved on the copy the list is refused, as before. The words are found once in the copy's text
- * lines (a heading line, or up to three consecutive heading lines read together; never a data line); found nowhere or more than once, the list is
+ * lines (a heading line, or up to three consecutive heading lines read together; never a data line). Every width from one to three lines is searched
+ * and each distinct smallest place is counted once (release 406 §1); found nowhere or in more than one place, the list is
  * refused by name. The table is the first one after those words: for a web page, the one table whose first data row follows them, with no other table
  * between (TABLE_HEADING_NOT_ADJACENT); for a PDF or Markdown row stream, the rows from the first data row after them to the next table end, a heading
  * of another audience or year, or the same heading form again (as tableScope ends a table). A listed code printed other than once there is held
@@ -654,8 +655,9 @@ export function namedTable(R: FeeRules, P: NamedPlacement, sc: Schedule): NamedT
   const want = low(sc.table_heading ?? "");
   if (want.length < 4) return { hold: "table_heading_too_short" };  // fixed: the registration's own lower bound on a heading, as on an amount header
   const H = P.headings;
-  let hits: { at: number; w: number }[] = [];
-  for (let w = 1; w <= 3 && !hits.length; w++) {
+  const hits: { at: number; w: number }[] = [];
+  // every width is searched (release 406 §1): a heading printed once on one line and again wrapped over two is two places, never the first one alone
+  for (let w = 1; w <= 3; w++) {
     for (let i = 0; i + w <= H.length; i++) {
       const block = H.slice(i, i + w);
       if (block.some((l) => isRow(R, l)) || !low(block.join(" ")).includes(want)) continue;

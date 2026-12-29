@@ -82,6 +82,24 @@ test('refused by name: words found nowhere, found twice, too short; a table name
   expect(read(R, dataWords, named('School of Beta courses', 'Annual fee'))).toMatchObject({ detail: 'table_heading_not_found' })
 })
 
+test('release 406 §1: every width is searched and each distinct smallest place counted once; a heading on one line and wrapped elsewhere is not unique', () => {
+  const R = rules()
+  const want = named('Faculty of Beta', 'Annual fee')
+  const at = (headings) => O.fee.namedTable(R, { rows: ['Master of Six | 000006F | $41,000'], headings, place: () => headings.length }, want)
+  // Programme Control's headings: once on one line, once wrapped over two lines; refused, never read from the first place
+  expect(at(['Faculty of Beta', 'Other heading', 'Faculty of', 'Beta'])).toMatchObject({ hold: 'table_heading_not_unique' })
+  // the same two places in the other order
+  expect(at(['Faculty of', 'Beta', 'Other heading', 'Faculty of Beta'])).toMatchObject({ hold: 'table_heading_not_unique' })
+  // one wrapped place alone reads once: it is not counted again at width three
+  const one = at(['Intro', 'Faculty of', 'Beta', HEAD])
+  expect(one).toMatchObject({ hold: null })
+  expect(one.table).toBe('Faculty of\nBeta')
+  // one place on one line, with neighbours above and below, reads once
+  expect(at(['Intro', 'Faculty of Beta', HEAD])).toMatchObject({ hold: null, table: 'Faculty of Beta' })
+  // a place wrapped over three lines alone reads once
+  expect(at(['Faculty', 'of', 'Beta', HEAD])).toMatchObject({ hold: null, table: 'Faculty\nof\nBeta' })
+})
+
 test('a web page: the one table right after the words; another table between them is refused (TABLE_HEADING_NOT_ADJACENT)', () => {
   const R = rules()
   // headings (text lines) and the rows of two tables, each placed after its own header row; table 0 sits between the words and table 1 in the second case
