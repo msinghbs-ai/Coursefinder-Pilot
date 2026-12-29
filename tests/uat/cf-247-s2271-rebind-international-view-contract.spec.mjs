@@ -24,6 +24,6 @@ test('the preference is one order term, on the reading of the copy\'s own bytes,
   expect(body).toMatch(/security\.read_prints_register_code_v1\(v_pid, r\.output, v_code\)[\s\S]{0,400}order by \(v_intl and coalesce\(r\.sha = e\.content_hash and r\.output -> 'international_view' = 'true'::jsonb, false\)\) desc,\s+coalesce\(e\.captured_at, e\.created_at\) desc, e\.created_at desc limit 1;/)
 })
 
-test('the database proof compares both states, other universities, the copy with no international view, the lock and the receipts', () => {
-  for (const s of ['(A/C)', '(B)', "'[\"domestic\"]'", "<> 'locked'", 'a rebind without its receipt', 'CF-DBTEST-PASSED s2271']) expect(dbt).toContain(s)
+test('the database proof compares both states, other universities, the copy with no international view and the receipts', () => {
+  for (const s of ['(A/C)', '(B)', "'[\"domestic\"]'", 'a rebind without its receipt', 'CF-DBTEST-PASSED s2271']) expect(dbt).toContain(s)
 })

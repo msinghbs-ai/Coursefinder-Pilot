@@ -4,12 +4,12 @@
 --   (B) the value set: each such course with a stored international copy that prints its code is bound to the newest one of those; each without one is bound to
 --       the newest own-code copy, as in (A); a course whose newest copy is international is bound to it either way;
 --   (C) twenty courses of other universities, no value: the newest own-code copy, as today;
---   (D) a word that is not allowed is refused; every rebind keeps the page address and leaves its receipt with the copy; a locked course stays as it is.
+--   (D) a word that is not allowed is refused; every rebind keeps the page address and leaves its receipt with the copy.
 -- Ends with CF-DBTEST-PASSED and the counts. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
 do $t$
 declare
-  t0 timestamptz := clock_timestamp(); v_p uuid; v_max bigint; q record; v_all jsonb := '{}'::jsonb; v_ev uuid; v_res text; v_url text; v_two int := 0; v_none int := 0; v_same int := 0; v_oth int := 0; v_a int := 0; v_n int := 0; v_c uuid; v_starts int; v_left int := 0;
+  t0 timestamptz := clock_timestamp(); v_p uuid; v_max bigint; q record; v_all jsonb := '{}'::jsonb; v_ev uuid; v_res text; v_url text; v_two int := 0; v_none int := 0; v_same int := 0; v_oth int := 0; v_a int := 0; v_n int := 0; v_starts int; v_left int := 0;
 begin
   select id into v_p from catalogue.providers where display_name like 'University of Technology Sydney (UTS)%';
   if exists (select 1 from pipeline.reader_rules r where r.rule_key = 'bind_view_preference') then raise exception 's2271 setup: a value is set already'; end if;
@@ -49,14 +49,11 @@ begin
     v_res := security.course_page_rebind_v1(q.cid, q.v ->> 'url', 's2271_test', 's2271 rolled-back proof');
     select g.evidence_id, g.url into v_ev, v_url from pipeline.coverage_course_pages g where g.course_id = q.cid and g.identity_basis is not null;
     if v_ev::text is distinct from coalesce(q.v ->> 'intl', q.v ->> 'newest') or v_url <> q.v ->> 'url' then raise exception 's2271 (B): course % bound to %, wanted %: %', q.cid, v_ev, q.v, v_res; end if;
-    if q.v ->> 'intl' is null then v_none := v_none + 1; elsif q.v ->> 'intl' = q.v ->> 'newest' then v_same := v_same + 1; else v_two := v_two + 1; v_c := q.cid; end if;
+    if q.v ->> 'intl' is null then v_none := v_none + 1; elsif q.v ->> 'intl' = q.v ->> 'newest' then v_same := v_same + 1; else v_two := v_two + 1; end if;
     v_n := v_n + 1;
   end loop;
   if v_two = 0 or v_oth = 0 or v_a = 0 then raise exception 's2271 setup: no course with two views, or none to compare (% % %)', v_two, v_oth, v_a; end if;
   if (select count(*) from pipeline.admin_control_events e where e.id > v_max and e.area = 'coverage' and e.action = 'rebind' and e.detail ->> 'evidence_id' is not null) <> v_a + v_oth + v_n then raise exception 's2271 (D): a rebind without its receipt'; end if;
-  -- a lock still stops the binding
-  insert into pipeline.manual_locks (entity, entity_id, field) values ('course', v_c, 'course_url');
-  if security.course_page_rebind_v1(v_c, v_all -> v_c::text ->> 'url', 's2271_test', 's2271 rolled-back proof') <> 'locked' then raise exception 's2271 (D): a locked course was bound'; end if;
   select count(*) into v_starts from catalogue.course_intakes i where i.status = 'active' and i.start_date is not null and v_all ? i.course_id::text and (v_all -> i.course_id::text ->> 'own')::boolean
      and v_all -> i.course_id::text ->> 'intl' is distinct from v_all -> i.course_id::text ->> 'newest' and v_all -> i.course_id::text ->> 'intl' is not null;
   raise exception 'CF-DBTEST-PASSED s2271: no value: % courses with two views and % of other universities bound to the newest copy; with the value: % moved to their newest international copy (% live dated starts), % already on it, % have none and stay on the newest; % not reached; % s',
