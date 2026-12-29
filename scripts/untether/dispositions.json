@@ -1704,6 +1704,230 @@
       "module": "UniAdmit/UniGovern",
       "reason": "on-demand tool (keep list, release 244; was CORE/module)",
       "evidence": "CUTOVER-READINESS.md addendum 15:45 and COORD-S1 release 244 §1 (iii) (S1-Acceptance 15:22 conditions); live pg_proc 26 Dec 2026 (signature exact); class in inventory run 51897635140 shown in the reason"
+    },
+    {
+      "kind": "function",
+      "object": "security.mapping_requalify_reads_v1(integer)",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "on-demand route that brings a qualified mapping version's sampled reads back onto the confirmed reader build; D74-ConfirmSubmitsRequalifyReads is built on it",
+      "evidence": "registered active (COORD-20261208-441, s1820); used by COORD-S1 on 26 Dec to bring reads back; COORD-S1 release 258 §1 (b) (S1-Acceptance 26 Dec 20:55)"
+    },
+    {
+      "kind": "table",
+      "object": "pipeline.mapping_requalify_reads",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "the submissions of security.mapping_requalify_reads_v1 (one row a version, build and route)",
+      "evidence": "registered active (COORD-20261208-441, s1820); COORD-S1 release 258 §1 (b)"
+    },
+    {
+      "kind": "function",
+      "object": "public.svc_fee_schedule_audience_companion_v1(text,integer)",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "service entry the fee-list reader calls to read a list's registered audience companion",
+      "evidence": "FeeSchedule-AudienceCompanion (s2208; release 261, 271 §4), PR #2596 merged b9e6bed; caller edge:fee-schedule-etl; new since the 26 Dec guard baseline (run 52108516962); COORD-S1 release 323 §2"
+    },
+    {
+      "kind": "function",
+      "object": "public.svc_fee_schedule_dry_run_record_v1(text,text[],uuid,text,jsonb)",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "service entry the fee-list reader calls to record a dry run of a list's codes and file",
+      "evidence": "FeeSchedule-RegistrationState (s2201), PR #2585 merged 6597e3f; caller edge:fee-schedule-etl; calls security.fee_schedule_dry_run_record_v1; new since the 26 Dec guard baseline (run 52108516962); COORD-S1 release 323 §2"
+    },
+    {
+      "kind": "function",
+      "object": "security.carry_forward_module_decision_v1(text[],integer,integer,jsonb)",
+      "class": "CORE",
+      "module": "UniValidate",
+      "reason": "D74 carry-forward decision per module, so one field's proof change no longer stops the others",
+      "evidence": "D74-CarryForwardPerModule (s2200), PR #2584 merged a93559a; caller security.mapping_qualification_carry_forward_v1; new since the 26 Dec guard baseline (run 52108516962); COORD-S1 release 323 §2"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_english_row_restore_v1(bigint[],text,text)",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "governed exact restore of withdrawn English rows",
+      "evidence": "ValueWithdraw-EnglishRows (s2210; release 262 §2-§3), PR #2602 merged 2725685; governed route run by lanes with a reason; new since the 26 Dec guard baseline (run 52108516962); COORD-S1 release 323 §2"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_english_row_withdraw_v1(uuid[],text,text,uuid,text)",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "governed withdraw of named live English rows, with receipt",
+      "evidence": "ValueWithdraw-EnglishRows (s2210; release 262 §2-§3), PR #2602 merged 2725685; governed route run by lanes with a reason; new since the 26 Dec guard baseline (run 52108516962); COORD-S1 release 323 §2"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_entry_row_restore_v1(bigint[],text,text)",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "governed exact restore of withdrawn course entry (AER) rows",
+      "evidence": "AER-CourseEntryRowWithdraw (s2210; release 281 §2-§3), PR #2602 merged 2725685; governed route run by lanes with a reason; new since the 26 Dec guard baseline (run 52108516962); COORD-S1 release 323 §2"
+    },
+    {
+      "kind": "function",
+      "object": "security.course_entry_row_withdraw_v1(uuid[],text,text,uuid,text)",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "governed withdraw of named live course entry (AER) rows, with receipt",
+      "evidence": "AER-CourseEntryRowWithdraw (s2210; release 281 §2-§3), PR #2602 merged 2725685; governed route run by lanes with a reason; new since the 26 Dec guard baseline (run 52108516962); COORD-S1 release 323 §2"
+    },
+    {
+      "kind": "function",
+      "object": "security.delegated_quote_problem_v1(uuid,text,uuid)",
+      "class": "CORE",
+      "module": "UniAdmit/UniGovern",
+      "reason": "checks the exact quote of a delegated Layer 4 scholarship decision against its evidence",
+      "evidence": "Layer4-DelegatedDecision scholarships (s2212; release 289 §1, 293 §2), PR #2613 merged 0b8e967; caller security.delegated_scholarship_decide_v1; new since the 26 Dec guard baseline (run 52108516962); COORD-S1 release 323 §2"
+    },
+    {
+      "kind": "function",
+      "object": "security.delegated_scholarship_decide_v1(text,jsonb,text,text)",
+      "class": "CORE",
+      "module": "UniAdmit/UniGovern",
+      "reason": "records a delegated Layer 4 scholarship decision on the university's own evidence",
+      "evidence": "Layer4-DelegatedDecision scholarships (s2212; release 289 §1, 293 §2), PR #2613 merged 0b8e967; governed decision route; new since the 26 Dec guard baseline (run 52108516962); COORD-S1 release 323 §2"
+    },
+    {
+      "kind": "function",
+      "object": "security.delegated_scholarship_reverse_v1(bigint,text,text)",
+      "class": "CORE",
+      "module": "UniAdmit/UniGovern",
+      "reason": "reverses one delegated Layer 4 scholarship decision exactly",
+      "evidence": "Layer4-DelegatedDecision scholarships (s2212; release 289 §1, 293 §2), PR #2613 merged 0b8e967; governed decision route; new since the 26 Dec guard baseline (run 52108516962); COORD-S1 release 323 §2"
+    },
+    {
+      "kind": "function",
+      "object": "security.entry_matrix_row_restore_v1(bigint[],text,text)",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "governed exact restore of withdrawn entry matrix rows",
+      "evidence": "AER-MatrixRowWithdraw (s2203), PR #2590 merged 15272c4; governed route run by lanes with a reason; new since the 26 Dec guard baseline (run 52108516962); COORD-S1 release 323 §2"
+    },
+    {
+      "kind": "function",
+      "object": "security.entry_matrix_row_withdraw_v1(uuid[],text,text,text,uuid)",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "governed withdraw of named live entry matrix rows, with receipt",
+      "evidence": "AER-MatrixRowWithdraw (s2203), PR #2590 merged 15272c4; governed route run by lanes with a reason; new since the 26 Dec guard baseline (run 52108516962); COORD-S1 release 323 §2"
+    },
+    {
+      "kind": "function",
+      "object": "security.evidence_approved_address_set_v1(uuid,text,text,uuid,text,text,date,text,text)",
+      "class": "CORE",
+      "module": "UniScout",
+      "reason": "sets one exact off-host address a provider's own page links (never its host) as approved for capture",
+      "evidence": "Evidence-ApprovedAddress (s2199), PR #2582 merged daeee08; governed route run with a reason; new since the 26 Dec guard baseline (run 52108516962); COORD-S1 release 323 §2"
+    },
+    {
+      "kind": "function",
+      "object": "security.evidence_approved_address_withdraw_v1(bigint,text,text)",
+      "class": "CORE",
+      "module": "UniScout",
+      "reason": "withdraws one approved off-host address",
+      "evidence": "Evidence-ApprovedAddress (s2199), PR #2582 merged daeee08; governed route run with a reason; new since the 26 Dec guard baseline (run 52108516962); COORD-S1 release 323 §2"
+    },
+    {
+      "kind": "function",
+      "object": "security.fee_schedule_audience_companion_set_v1(text,integer,uuid,text,text,text)",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "governed set of a fee list's audience companion",
+      "evidence": "FeeSchedule-AudienceCompanion (s2208; release 261, 271 §4), PR #2596 merged b9e6bed; governed route run with a reason; new since the 26 Dec guard baseline (run 52108516962); COORD-S1 release 323 §2"
+    },
+    {
+      "kind": "function",
+      "object": "security.fee_schedule_basis_as_registered_v1(uuid[],text,boolean,text)",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "governed label route: fee rows of a list store the registered basis",
+      "evidence": "FeeSchedule-BasisAsRegistered (s2206), PR #2595 merged 0199a71; governed route run with a reason; calls security.fee_schedule_expected_basis_v1; new since the 26 Dec guard baseline (run 52108516962); COORD-S1 release 323 §2"
+    },
+    {
+      "kind": "function",
+      "object": "security.fee_schedule_codes_key_v1(text[])",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "digest of a fee list's codes, compared between dry run and state change",
+      "evidence": "FeeSchedule-RegistrationState (s2201), PR #2585 merged 6597e3f; callers security.fee_schedule_dry_run_record_v1, security.fee_schedule_registration_state_set_v1; new since the 26 Dec guard baseline (run 52108516962); COORD-S1 release 323 §2"
+    },
+    {
+      "kind": "function",
+      "object": "security.fee_schedule_dry_run_record_v1(text,text[],uuid,text,jsonb)",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "records a dry run of a fee list's codes and file, the condition for held to active",
+      "evidence": "FeeSchedule-RegistrationState (s2201), PR #2585 merged 6597e3f; caller public.svc_fee_schedule_dry_run_record_v1; new since the 26 Dec guard baseline (run 52108516962); COORD-S1 release 323 §2"
+    },
+    {
+      "kind": "function",
+      "object": "security.fee_schedule_expected_basis_v1(pipeline.fee_schedule_registrations)",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "the fee basis a registration expects; read by the fee-list writer and the publication proof",
+      "evidence": "FeeSchedule-PublishOrder (s2205), PR #2593 merged cccc3e9; callers public.svc_fee_schedule_apply, security.fee_schedule_prepublication_proof_v1, security.fee_schedule_basis_as_registered_v1; new since the 26 Dec guard baseline (run 52108516962); COORD-S1 release 323 §2"
+    },
+    {
+      "kind": "function",
+      "object": "security.fee_schedule_gate_after_run_tg_v1()",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "trigger: one pre-publication proof per fee source at the end of the validator run, which opens the fee-list gate",
+      "evidence": "FeeSchedule-PublishOrder part 3 (s2205), PR #2601 merged 445f8e0; trigger on pipeline.pilot_write_outcomes; new since the 26 Dec guard baseline (run 52108516962); COORD-S1 release 323 §2"
+    },
+    {
+      "kind": "function",
+      "object": "security.fee_schedule_prepublication_proof_v1(uuid,uuid[],text,boolean)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "pre-publication proof of a fee source's whole cohort before its gate opens",
+      "evidence": "FeeSchedule-PublishOrder (s2205), PR #2593 merged cccc3e9; caller security.fee_schedule_gate_after_run_tg_v1; new since the 26 Dec guard baseline (run 52108516962); COORD-S1 release 323 §2"
+    },
+    {
+      "kind": "function",
+      "object": "security.fee_schedule_registration_state_set_v1(text,text,text)",
+      "class": "CORE",
+      "module": "UniGovern",
+      "reason": "the one logged route for a fee list's state; held to active only on a recorded dry run",
+      "evidence": "FeeSchedule-RegistrationState (s2201), PR #2585 merged 6597e3f; caller edge:fee-schedule-etl; new since the 26 Dec guard baseline (run 52108516962); COORD-S1 release 323 §2"
+    },
+    {
+      "kind": "function",
+      "object": "security.fee_slot_newest_held_v1(uuid,integer,text,text,uuid,numeric,text)",
+      "class": "CORE",
+      "module": "UniWrite",
+      "reason": "an older copy never replaces or fills a fee slot over a newer held copy",
+      "evidence": "FeeSlot-NewestHeldCopy (s2221; release 269 §3), PR #2624 merged fef1ab8, fixed by #2627 (s2223); callers public.svc_fee_schedule_apply, security.native_fee_admit_v1; new since the 26 Dec guard baseline (run 52108516962); COORD-S1 release 323 §2"
+    },
+    {
+      "kind": "function",
+      "object": "security.savings_on_fee_change_tg_v1()",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "trigger: a saving is refreshed when the fee it was worked out from changes",
+      "evidence": "AdmitNow-SavingsRefresh (s2213; release 294, 296 §1, 298 §3), PR #2614 merged c2a142d; trigger on catalogue.course_fees; new since the 26 Dec guard baseline (run 52108516962); COORD-S1 release 323 §2"
+    },
+    {
+      "kind": "function",
+      "object": "security.savings_refresh_courses_v1(uuid[],boolean)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "refreshes the savings of named courses from their current fees",
+      "evidence": "AdmitNow-SavingsRefresh (s2213; release 294, 296 §1, 298 §3), PR #2614 merged c2a142d; callers security.savings_on_fee_change_tg_v1, security.savings_refresh_v1, security.delegated_scholarship_decide_v1, security.delegated_scholarship_reverse_v1; new since the 26 Dec guard baseline (run 52108516962); COORD-S1 release 323 §2"
+    },
+    {
+      "kind": "function",
+      "object": "security.savings_refresh_v1(uuid[],text)",
+      "class": "CORE",
+      "module": "UniPublish",
+      "reason": "on-demand savings refresh for named providers, with a reason",
+      "evidence": "AdmitNow-SavingsRefresh (s2213; release 294, 296 §1, 298 §3), PR #2614 merged c2a142d; governed on-demand route; calls security.savings_refresh_courses_v1; new since the 26 Dec guard baseline (run 52108516962); COORD-S1 release 323 §2"
     }
   ]
 }
