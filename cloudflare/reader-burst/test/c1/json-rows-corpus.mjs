@@ -5,7 +5,7 @@ import { deflateRawSync } from 'node:zlib'
 export const FIELDS_LIST = ['list=', 'country=Land', 'qualification=Award', 'mark=Score']
 export const MARKS = ['percentage=([0-9.]+)[[:space:]]*%', 'gpa=\\mGPA[[:space:]]+([0-9.]+)']
 export const SPLIT = ['mark=\\n', 'qualification=\\n[[:space:]]*Either[[:space:]]*\\n']
-export const RULES = { 'aer.json_rows_fields': FIELDS_LIST, 'aer.json_rows_mark_patterns': MARKS, 'aer.json_rows_split_patterns': SPLIT, 'aer.json_rows_refused_patterns': ['^NA$', 'not[[:space:]]+taken'] }
+export const RULES = { fields: FIELDS_LIST, marks: MARKS, split: SPLIT, refused: ['^NA$', 'not[[:space:]]+taken'] }
 
 const esc = (s) => s.replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026')
 export const LANDS = [
@@ -18,8 +18,8 @@ export const PLAIN = JSON.stringify(LANDS), NESTED = JSON.stringify(esc(PLAIN)),
 export const PRE = `<!doctype html><html><body><pre style="a">${PLAIN.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</pre></body></html>`
 /** One entry for each land, each with one name for each level. */
 export const LEVELS = JSON.stringify({ data: { bland: { rows: [{ title: 'Leaving Paper', L1: '65%', L2: '70%', L9: 'NA' }] } } })
-export const LEVEL_RULES = { 'aer.json_rows_fields': ['list=data.*.rows', 'qualification=title', 'mark:country=BL;level=one=L1', 'mark:country=BL;level=two=L2', 'mark:country=BL;level=nine=L9'],
-  'aer.json_rows_mark_patterns': MARKS, 'aer.json_rows_refused_patterns': ['^NA$'] }
+export const LEVEL_RULES = { fields: ['list=data.*.rows', 'qualification=title', 'mark:country=BL;level=one=L1', 'mark:country=BL;level=two=L2', 'mark:country=BL;level=nine=L9'],
+  marks: MARKS, refused: ['^NA$'] }
 
 const crcTable = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0 })
 const crc = (b) => { let c = 0xffffffff; for (const x of b) c = crcTable[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0 }
@@ -49,5 +49,5 @@ export function workbook(rows, { name = 'Marks 2099', hidden = [] } = {}) {
     'xl/sharedStrings.xml': `<sst>${shared.map((s) => `<si><r><t xml:space="preserve">${x(s.slice(0, 2))}</t></r><r><t>${x(s.slice(2))}</t></r></si>`).join('')}</sst>` })
 }
 export const SHEET = workbook([['Marks for 2099'], ['Course', 'Aland  Paper', 'Bland Paper (GPA)', 'Remarks'], ['Course one', 65, '=2.8', 'x'], ['Course two', 'NA', 3.61, null], ['Course hidden', 99, 3.9, null], ['Course three', 82.5, null, null]], { hidden: [4] })
-export const SHEET_RULES = { 'aer.json_rows_fields': ['sheet=^Marks [0-9]{4}', 'course=Course', 'mark:country=AL;qualification=Aland Paper;scale=percentage=Aland Paper', 'mark:country=BL;qualification=Bland Paper;scale=gpa=Bland Paper.*'],
-  'aer.json_rows_mark_patterns': ['percentage=^([0-9.]+)$', 'gpa=^([0-9.]+)$'], 'aer.json_rows_refused_patterns': ['^NA$'] }
+export const SHEET_RULES = { fields: ['sheet=^Marks [0-9]{4}', 'course=Course', 'mark:country=AL;qualification=Aland Paper;scale=percentage=Aland Paper', 'mark:country=BL;qualification=Bland Paper;scale=gpa=Bland Paper.*'],
+  marks: ['percentage=^([0-9.]+)$', 'gpa=^([0-9.]+)$'], refused: ['^NA$'] }

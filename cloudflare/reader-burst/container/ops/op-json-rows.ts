@@ -1,37 +1,31 @@
-// Reader-JsonRows (CF-247 s2272; approved by name by the Platform Admin on 26 Dec 2026, COORD-S1 release 441 section 1): container operation json_rows.
+// Reader-JsonRows (CF-247 s2272; approved by name by the Platform Admin on 26 Dec 2026, COORD-S1 release 441 section 1): the mapping shape json_rows of the
+// container's entry route (entry_tables_v1). The configuration is the source's own mapping (pipeline.aer_table_mappings, data), under "records".
 // One stored JSON answer, or one sheet of a stored spreadsheet, becomes entry rows by configuration only.
 //   - JSON: the stored bytes as they are, or inside a <pre>, or as JSON printed inside a JSON string (to three levels). A key printed twice in one object
 //     is refused. Spreadsheet (Office Open XML): the sheet whose name matches, its header the first row that prints every configured column, each later
 //     row one record.
-//   - aer.json_rows_fields says where things are, one "role=place" a line. JSON place: a path of names joined by dots ("" is the value itself; "*" is every
+//   - records.fields says where things are, one "role=place" a line. JSON place: a path of names joined by dots ("" is the value itself; "*" is every
 //     entry of an object, its name readable as the field "$key"). Spreadsheet place: a pattern of the whole column header.
 //       list=<path>                 the list of records (JSON), or sheet=<pattern of the sheet name> (spreadsheet)
 //       country= qualification= level= note= course=<place>     what the record says about itself
 //       mark=<place>                the field that prints the mark; mark:<name>=<value>;…=<place> gives a mark its own fixed country, qualification,
 //                                   level or scale (one column for each qualification, or one name for each level)
-//   - aer.json_rows_mark_patterns: "scale=regular expression", the first group the number. The first line that matches decides; what the later lines find is
+//   - records.marks: "scale=regular expression", the first group the number. The first line that matches decides; what the later lines find is
 //     returned as a further condition, never dropped.
-//   - aer.json_rows_split_patterns: "mark=…", "qualification=…": where one field prints several alternatives. The alternatives stay separate, paired in the
+//   - records.split: "mark=…", "qualification=…": where one field prints several alternatives. The alternatives stay separate, paired in the
 //     printed order only when both fields give the same number; any other count holds the record.
-//   - aer.json_rows_refused_patterns: the printed words that say a qualification is not accepted: an outcome of its own (not_accepted), never a gap.
+//   - records.refused: the printed words that say a qualification is not accepted: an outcome of its own (not_accepted), never a gap.
 //   - HTML inside a field is read as text by the labelled value operation's own reading (op-labelled-value.ts readLines).
 //   Every row keeps the field's printed words, and a span: for JSON the characters of the stored text the words came from, for a spreadsheet its cell. A mark
 //   that is only part of a number, two different numbers of one scale, or no number at all is held by name. No value is chosen or converted here.
 // No field name, country, qualification, word, pattern or value of any university is written here.
-import type { KeySpec, OpRequest, Span } from "./op-contract.ts";
+import type { Span } from "./op-contract.ts";
 import { readLines } from "./op-labelled-value.ts";
 import { pgRegex } from "./op-pg-regex.ts";
+import { type EntryCountryRef, type EntryQualification, entryCellCountryIndex, entryCellLabel } from "./entry-cells.ts";
 
-export const OP = "json_rows";
-export const OP_VERSION = 1;
-export const FIELDS = ["aer"];
-export const KEYS: KeySpec[] = [
-  { key: "aer.json_rows_fields", kind: "text_list", required: true },              // NEW: role=place
-  { key: "aer.json_rows_mark_patterns", kind: "text_list", required: true },       // NEW: scale=pattern, group 1 the number
-  { key: "aer.json_rows_split_patterns", kind: "text_list", required: false },     // NEW: mark= / qualification=, where alternatives part
-  { key: "aer.json_rows_refused_patterns", kind: "regex_list", required: false },  // NEW: printed words that mean not accepted
-];
-export const SHEET_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+export const JSON_ROWS_READER = "json-rows-v1";
+export type Records = { fields: string[]; marks: string[]; split?: string[]; refused?: string[] };
 const ROLES = ["country", "qualification", "level", "note", "course", "mark"], FIXED = ["country", "qualification", "level", "scale"];
 const SCALES = ["percentage", "points", "aggregate", "gpa", "letter", "rank"];  // fixed: the entry matrix's own scales
 const NESTED = 3;  // fixed: how many JSON strings deep an answer may be printed
@@ -187,11 +181,13 @@ type Rules = { list: string | null; sheet: RegExp | null; roles: Role[]; marks: 
 /** A rule pattern read as PostgreSQL reads it, case ignored (d74-proof.ts pgRegex); one that does not translate exactly is refused. Its own copy: no shared state. */
 const rx = (p: string, what: string): RegExp => { const r = p ? pgRegex(p, true, true) : null; if (!r) throw new Bad("RULE_VALUE_INVALID", `${what}: ${p.slice(0, 120)}`); return new RegExp(r.source, r.flags) };
 const whole = (r: RegExp, t: string) => { r.lastIndex = 0; const m = r.exec(t); return !!m && m[0].length === t.length };
-export function compile(keys: Record<string, unknown>): Rules {
-  const lines = (k: string) => (Array.isArray(keys[k]) ? (keys[k] as unknown[]).map(String) : []).map((x) => x.trim()).filter(Boolean);
-  const R: Rules = { list: null, sheet: null, roles: [], marks: [], split: new Map(), refused: lines("aer.json_rows_refused_patterns").map((x) => rx(x, "refused")) };
+export function compile(records: unknown): Rules {
+  const conf = (records && typeof records === "object" ? records : {}) as Record<string, unknown>;
+  for (const k of Object.keys(conf)) if (!["fields", "marks", "split", "refused"].includes(k)) throw new Bad("RULE_VALUE_INVALID", `records.${k} is not known`);
+  const lines = (k: string) => (Array.isArray(conf[k]) ? (conf[k] as unknown[]).map(String) : []).map((x) => x.trim()).filter(Boolean);
+  const R: Rules = { list: null, sheet: null, roles: [], marks: [], split: new Map(), refused: lines("refused").map((x) => rx(x, "refused")) };
   const bad = (x: string): never => { throw new Bad("RULE_VALUE_INVALID", x.slice(0, 160)) };
-  for (const l of lines("aer.json_rows_fields")) {
+  for (const l of lines("fields")) {
     const m = /^(mark):([^=]*(?:=[^;=]*;[^=]*)*=[^;=]*)=(.*)$/.exec(l) ?? /^([a-z]+)()=(.*)$/.exec(l); if (!m) bad(l);
     const [, role, fx, place] = m!;
     if (role === "list") { if (R.list !== null) bad(l); R.list = place.trim(); continue }
@@ -203,15 +199,15 @@ export function compile(keys: Record<string, unknown>): Rules {
     if (role !== "mark" && R.roles.some((x) => x.role === role)) bad(l);
     R.roles.push({ role, place: place.trim(), fixed });
   }
-  if ((R.list === null) === (R.sheet === null)) bad("aer.json_rows_fields needs one list= or one sheet=");
-  const own = R.roles.filter((x) => x.role === "mark"); if (!own.length) bad("aer.json_rows_fields needs a mark=");
-  for (const need of ["country", "qualification"]) if (!R.roles.some((x) => x.role === need) && own.some((x) => !x.fixed[need])) bad(`aer.json_rows_fields: no ${need}`);
-  for (const l of lines("aer.json_rows_mark_patterns")) {
+  if ((R.list === null) === (R.sheet === null)) bad("records.fields needs one list= or one sheet=");
+  const own = R.roles.filter((x) => x.role === "mark"); if (!own.length) bad("records.fields needs a mark=");
+  for (const need of ["country", "qualification"]) if (!R.roles.some((x) => x.role === need) && own.some((x) => !x.fixed[need])) bad(`records.fields: no ${need}`);
+  for (const l of lines("marks")) {
     const i = l.indexOf("="), scale = l.slice(0, i).trim(); if (i < 1 || !SCALES.includes(scale) || !/\((?!\?)/.test(l.slice(i + 1))) bad(l);
     R.marks.push({ scale, rx: rx(l.slice(i + 1).trim(), "mark") });
   }
-  if (!R.marks.length) bad("aer.json_rows_mark_patterns is empty");
-  for (const l of lines("aer.json_rows_split_patterns")) { const i = l.indexOf("="), k = l.slice(0, i).trim(); if (!["mark", "qualification"].includes(k) || R.split.has(k)) bad(l); R.split.set(k, rx(l.slice(i + 1).trim(), "split")) }
+  if (!R.marks.length) bad("records.marks is empty");
+  for (const l of lines("split")) { const i = l.indexOf("="), k = l.slice(0, i).trim(); if (!["mark", "qualification"].includes(k) || R.split.has(k)) bad(l); R.split.set(k, rx(l.slice(i + 1).trim(), "split")) }
   return R;
 }
 
@@ -235,7 +231,7 @@ function follow(v: Val | undefined, path: string): Val | undefined {
   for (const k of path === "" ? [] : path.split(".")) v = v?.kind === "object" ? v.fields.get(k) : v?.kind === "array" && /^\d+$/.test(k) ? v.items[Number(k)] : undefined;
   return v;
 }
-function records(root: Val, path: string): Val[] {
+function listOf(root: Val, path: string): Val[] {
   let at: Val[] = [root];
   for (const k of path === "" ? [] : path.split(".")) {
     at = at.flatMap((v) => {
@@ -278,25 +274,25 @@ function marks(R: Rules, text: string, scale?: string): { mark?: Found; more: Fo
 
 type Rec = { get: (place: string) => Field | null; n: number };
 // deno-lint-ignore no-explicit-any
-export async function answer(req: OpRequest, bytes: Uint8Array, ctx: { maxBytes: number }): Promise<Record<string, any>> {
+export async function answer(records: unknown, bytes: Uint8Array, maxBytes: number): Promise<Record<string, any>> {
   try {
-    const R = compile(req.rules.keys || {});
-    const type = String(req.evidence.content_type || "").toLowerCase().split(";")[0].trim();
+    const R = compile(records);
     const recs: Rec[] = []; let sheet: string | undefined, raw = "";
-    if (type === SHEET_TYPE) {
+    if (bytes[0] === 0x50 && bytes[1] === 0x4b) {  // a zip file ("PK"): a spreadsheet
       if (!R.sheet) throw new Bad("RULE_VALUE_INVALID", "a spreadsheet needs sheet=");
-      const s = await openSheet(bytes, R.sheet, ctx.maxBytes); sheet = s.sheet;
+      const s = await openSheet(bytes, R.sheet, maxBytes); sheet = s.sheet;
       const cols = R.roles.map((x) => ({ place: x.place, rx: rx(x.place, "column") }));
       const head = s.rows.findIndex((r) => cols.every((c) => [...r.values()].some((x) => whole(c.rx, x.text.replace(/\s+/g, " ")))));
       if (head < 0) throw new Bad("NO_MATCH", "no row prints every configured column");
       const col = new Map(cols.map((c) => { const h = [...s.rows[head].values()].filter((x) => whole(c.rx, x.text.replace(/\s+/g, " "))); if (h.length > 1) throw new Bad("AMBIGUOUS", `two columns match ${c.place}`.slice(0, 160)); return [c.place, h[0].col] as const }));
       if (new Set(col.values()).size !== new Set(cols.map((c) => c.place)).size) throw new Bad("AMBIGUOUS", "one column matches two places");
       s.rows.slice(head + 1).forEach((r, n) => { if (r.size) recs.push({ n, get: (p) => { const c = r.get(col.get(p)!); return c ? { text: c.text, at: () => ({ sheet: s.sheet, row: c.row, col: c.col }) } : null } }) });
-    } else if (["application/json", "text/html", "text/plain", "text/markdown"].includes(type)) {
+    } else if (bytes[0] === 0x25 && bytes[1] === 0x50) throw new Bad("CONTENT_TYPE_UNSUPPORTED", "a PDF");
+    else {
       if (R.list === null) throw new Bad("RULE_VALUE_INVALID", "a JSON answer needs list=");
       raw = new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
-      records(openJson(raw), R.list).forEach((v, n) => recs.push({ n, get: (p) => printedField(follow(v, p)) }));
-    } else throw new Bad("CONTENT_TYPE_UNSUPPORTED", type);
+      listOf(openJson(raw), R.list).forEach((v, n) => recs.push({ n, get: (p) => printedField(follow(v, p)) }));
+    }
     if (!recs.length) throw new Bad("NO_MATCH", "no record");
     if (recs.length > MAX_ROWS) throw new Bad("TRUNCATED", `${recs.length} records, allowance ${MAX_ROWS}`);
     const rows: Record<string, unknown>[] = [], spans: Span[] = [];
@@ -333,9 +329,49 @@ export async function answer(req: OpRequest, bytes: Uint8Array, ctx: { maxBytes:
     }
     const count = (o: string) => rows.filter((r) => r.outcome === o).length;
     if (!count("read") && !count("not_accepted")) return { ok: false, refusal: "NO_MATCH", detail: "no record gives a mark", result: { rows, records: recs.length } };
-    return { ok: true, result: { kind: sheet ? "sheet" : "json", ...(sheet ? { sheet } : {}), records: recs.length, rows, counts: { read: count("read"), not_accepted: count("not_accepted"), held: count("held") } }, spans, unbacked_values: [] };
+    return { ok: true, result: { kind: sheet ? "sheet" : "json", ...(sheet ? { sheet } : {}), records: recs.length, rows, counts: { read: count("read"), not_accepted: count("not_accepted"), held: count("held") } }, spans };
   } catch (e) {
     if (e instanceof Bad) return { ok: false, refusal: e.refusal, detail: e.message };
     throw e;
   }
+}
+
+// ---- the entry route: each mark as the row the entry parser takes (entry.ts entryMatrixParsed checks every one again: the quote printed, the mark in it) ---
+export type JsonRowsMapping = { shape: string; records?: Records; study_level?: string; levels?: { header_contains: string; study_level: string }[]; audience?: string };
+/** Why a json_rows mapping cannot be used, or null. */
+export function jsonRowsProblem(m: JsonRowsMapping): string | null {
+  const lv = m?.levels;
+  if (lv !== undefined && !(Array.isArray(lv) && lv.length && lv.every((l) => l && String(l.header_contains || "").trim() && String(l.study_level || "").trim()))) return "levels is a list of header_contains and study_level";
+  if (!lv && !String(m?.study_level || "").trim()) return "json_rows needs study_level or levels";
+  if (m.audience !== undefined && m.audience !== "international" && m.audience !== "all") return "json_rows is for international or all applicants";
+  try { compile(m.records); return null } catch (e) { return (e as Error).message }
+}
+const QUOTE = 300;  // fixed: the entry matrix's quote width
+/** The parser's rows, the page text they are quoted from (one line a mark: course, country, level, qualification, the printed words) and every mark that gave none. */
+// deno-lint-ignore no-explicit-any
+export function entryAnswer(rows: any[], m: JsonRowsMapping, refs: EntryCountryRef[], quals: EntryQualification[] = [], aliases: Record<string, string> = {}): { answer: { rows: any[] }; text: string; dropped: any[]; completeness: any } {
+  const idx = entryCellCountryIndex(refs, aliases), out: unknown[] = [], text: string[] = [], dropped: { reason: string; country: string; quote: string }[] = [];
+  const flat = (s: unknown) => String(s ?? "").replace(/\|/g, "/").replace(/\s+/g, " ").trim();
+  for (const r of rows) {
+    const printed = flat(r.printed ?? ""), head = [r.course, r.country, r.level, r.qualification].map(flat).filter(Boolean), line = [...head, printed].filter(Boolean).join(" | ");
+    const drop = (reason: string) => dropped.push({ reason, country: flat(r.country), quote: line.slice(0, QUOTE) });
+    if (r.outcome === "not_accepted") { drop("not_accepted"); continue }
+    if (r.outcome !== "read") { drop(`held_${String(r.reason || "unknown").toLowerCase()}`); continue }
+    const lab = /^[A-Z]{2}$/.test(String(r.country)) ? { kind: "country", country: String(r.country), qualification: null } : entryCellLabel(flat(r.country), idx, quals);
+    if (lab.kind !== "country" || !lab.country) { drop("unknown_country"); continue }
+    const level = m.levels ? m.levels.filter((l) => flat(r.level).toLowerCase() === flat(l.header_contains).toLowerCase()) : [{ study_level: m.study_level! }];
+    if (level.length !== 1) { drop("level_not_mapped"); continue }
+    // the quote is the line's own opening, to the width, when the mark is in it; else the printed words from the mark on
+    const words = flat(r.words), end = line.lastIndexOf(printed) + printed.indexOf(words) + words.length;
+    if (!words || !printed.includes(words)) { drop("mark_not_in_quote"); continue }
+    const quote = end <= QUOTE ? line.slice(0, QUOTE).trim() : printed.slice(printed.indexOf(words), printed.indexOf(words) + QUOTE).trim();
+    text.push(line);
+    out.push({ country_code: lab.country, country_name: flat(r.country), study_level: level[0].study_level, qualification_name: flat(r.qualification).slice(0, 200), min_grade: words, min_value: r.value, grade_scale: r.scale,
+      benchmark_band: null, course_name: r.course ? flat(r.course) : null, confidence: 0.9,  // fixed: as for the other mapping shapes
+      conditions: { reader: JSON_ROWS_READER, audience: m.audience ?? "international", record: r.record, ...(r.level ? { level_label: flat(r.level) } : {}), ...(r.of > 1 ? { alternative: r.alternative, of: r.of } : {}),
+        ...(r.conditions?.length ? { further: r.conditions.map((c: { scale: string; number: string; words: string }) => ({ scale: c.scale, value: c.number, words: flat(c.words) })) } : {}), ...(r.note ? { note: flat(r.note).slice(0, QUOTE) } : {}) }, quote });
+  }
+  const lost = dropped.filter((d) => d.reason !== "not_accepted");
+  return { answer: { rows: out }, text: text.join("\n"), dropped, completeness: { status: lost.length || !out.length ? "incomplete" : "complete", basis: JSON_ROWS_READER, expected: rows.length, matched: out.length,
+    reason: lost.length ? `${lost.length} mark(s) gave no row: ${[...new Set(lost.map((d) => d.reason))].join(", ")}` : out.length ? null : "no row" } };
 }

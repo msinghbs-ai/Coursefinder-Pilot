@@ -1,40 +1,34 @@
 // Guards: CF-247 s2272 Reader-JsonRows (Platform Admin approval by name 26 Dec 2026; COORD-S1 release 441 section 1): a stored JSON answer or a stored spreadsheet's sheet becomes entry rows by configuration.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
-import crypto from 'node:crypto'
+import { pathToFileURL } from 'node:url'
 import { loadOps } from '../../cloudflare/reader-burst/test/c1/fee-compare.mjs'
 import { LANDS, LEVELS, LEVEL_RULES, NESTED, PLAIN, PRE, RULES, SHEET, SHEET_RULES, TWICE, workbook } from '../../cloudflare/reader-burst/test/c1/json-rows-corpus.mjs'
 
-const OPS = 'cloudflare/reader-burst/container/ops', KEY = 'test-only-signing-key'
-const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-let O
-test.beforeAll(async () => { O = await loadOps() })
-const sha = (b) => crypto.createHash('sha256').update(b).digest('hex')
-async function read(body, keys = RULES, type = 'application/json', field = 'aer') {
-  const rules = { field, keys }, bin = Buffer.isBuffer(body)
-  const req = { op: 'json_rows', op_version: 1, job_id: 'job-1', item_id: 'item-1', evidence: { evidence_id: 'ev-1', sha256: sha(body), content_type: type, ...(bin ? { bytes_b64: body.toString('base64') } : { text: body }) },
-    rules, rule_digest: sha(O.contract.canonicalJson(rules)), input: {} }
-  return O.contract.sign(await O.ops.runOp(req, { build: 'test-build-0001', maxBytes: 1 << 20, maxPages: 1 }), KEY)
-}
+const OPS = 'cloudflare/reader-burst/container/ops'
+let J, E
+test.beforeAll(async () => { J = (await loadOps()).jsonRows; E = await import(pathToFileURL('supabase/functions/coverage-sweep/entry.ts').href) })
+const read = (body, records = RULES) => J.answer(records, Buffer.isBuffer(body) ? new Uint8Array(body) : new TextEncoder().encode(body), 1 << 20)
 const short = (a) => a.result.rows.map((r) => [r.country, r.qualification, r.outcome, r.mark ?? r.reason ?? null, r.scale ?? null])
-const with_ = (k, v) => ({ ...RULES, [`aer.json_rows_${k}`]: v })
+const with_ = (k, v) => ({ ...RULES, [k]: v })
 
-test('registered for entry only, with its closed key set; the image carries it; no catalogue value, no fetch', () => {
-  expect(O.ops.OPERATIONS.json_rows).toEqual({ version: 1, field: ['aer'], keys: [
-    { key: 'aer.json_rows_fields', kind: 'text_list', required: true }, { key: 'aer.json_rows_mark_patterns', kind: 'text_list', required: true },
-    { key: 'aer.json_rows_split_patterns', kind: 'text_list', required: false }, { key: 'aer.json_rows_refused_patterns', kind: 'regex_list', required: false }] })
+test('a mapping shape of the entry route: the image carries it; no catalogue value, no fetch; an unknown setting is refused', async () => {
   const src = fs.readFileSync(`${OPS}/op-json-rows.ts`, 'utf8'), code = src.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')
   expect(code).not.toMatch(/\bindia|nepal|cbse|\bisc\b|atar|university|\.edu\b|https?:\/\/(?!schemas)|"NA"/i)
   expect(code).not.toMatch(/\bfetch\(|Deno\.|process\.env|writeFile/)
   const docker = fs.readFileSync('cloudflare/reader-burst/container/Dockerfile', 'utf8')
   expect(docker).toContain('container/ops/op-json-rows.ts')
   for (const m of src.matchAll(/from "\.\/(op-[a-z-]+\.ts)"/g)) expect(docker, m[1]).toContain(`container/ops/${m[1]}`)
+  const server = fs.readFileSync('cloudflare/reader-burst/container/server.ts', 'utf8')
+  expect(server.indexOf('j.mapping?.shape === "json_rows"')).toBeLessThan(server.indexOf('if (isPdf) {\n        const aliases0'))
+  expect(server).toContain('entryMatrixParsed(e.answer, e.text,')
+  expect(fs.readFileSync(`${OPS}/op-index.ts`, 'utf8')).not.toContain('json')  // no second way in
 })
 
 test('one list, however it is printed: plain, inside a JSON string, twice, or in a page; the same rows, each value at its own place', async () => {
   const want = [['Aland', 'Leaving Paper', 'read', '70', 'percentage'], ['Bland', 'First Paper', 'read', '60', 'percentage'], ['Bland', 'Second Paper', 'read', '65.5', 'percentage'], ['Cland', 'Third Paper', 'not_accepted', null, null]]
-  for (const [name, body, type] of [['plain', PLAIN, 'application/json'], ['nested', NESTED, 'text/html'], ['twice', TWICE, 'text/html'], ['pre', PRE, 'text/html']]) {
-    const a = await read(body, RULES, type)
+  for (const [name, body] of [['plain', PLAIN], ['nested', NESTED], ['twice', TWICE], ['pre', PRE]]) {
+    const a = await read(body)
     expect(a.ok, `${name} ${a.detail}`).toBe(true)
     expect(short(a), name).toEqual(want)
     expect(a.result.counts).toEqual({ read: 3, not_accepted: 1, held: 0 })
@@ -43,7 +37,6 @@ test('one list, however it is printed: plain, inside a JSON string, twice, or in
     const span = (id) => a.spans.find((s) => s.id === id).text
     expect(span(a.result.rows[1].mark_span)).toContain('60%')
     expect(span(a.result.rows[2].mark_span)).toContain('65.5 %')
-    expect(await O.contract.verify(a, KEY)).toBe(true)
   }
 })
 
@@ -51,12 +44,12 @@ test('one name for each level: the mark line gives the country and level; a word
   const a = await read(LEVELS, LEVEL_RULES)
   expect(a.result.rows.map((r) => [r.country, r.level, r.qualification, r.outcome, r.mark ?? null])).toEqual([
     ['BL', 'one', 'Leaving Paper', 'read', '65'], ['BL', 'two', 'Leaving Paper', 'read', '70'], ['BL', 'nine', 'Leaving Paper', 'not_accepted', null]])
-  const byName = await read(LEVELS.replace('"rows":[{', '"x":[{').replace('}]', '}]'), { ...LEVEL_RULES, 'aer.json_rows_fields': ['list=data.*', 'country=$key', 'qualification=x.0.title', 'mark=x.0.L1'] })
+  const byName = await read(LEVELS.replace('"rows":[{', '"x":[{').replace('}]', '}]'), { ...LEVEL_RULES, fields: ['list=data.*', 'country=$key', 'qualification=x.0.title', 'mark=x.0.L1'] })
   expect(short(byName)).toEqual([['bland', 'Leaving Paper', 'read', '65', 'percentage']])
 })
 
 test('a spreadsheet: the named visible sheet, the row that prints every column, hidden rows left out, each value at its cell', async () => {
-  const a = await read(SHEET, SHEET_RULES, XLSX)
+  const a = await read(SHEET, SHEET_RULES)
   expect(a.ok, a.detail).toBe(true)
   expect(a.result).toMatchObject({ kind: 'sheet', sheet: 'Marks 2099', records: 3 })
   expect(a.result.rows.map((r) => [r.course, r.country, r.outcome, r.mark ?? r.reason ?? null, r.scale ?? null])).toEqual([
@@ -64,12 +57,13 @@ test('a spreadsheet: the named visible sheet, the row that prints every column, 
     ['Course three', 'AL', 'read', '82.5', 'percentage'], ['Course three', 'BL', 'held', 'MARK_EMPTY', null]])
   const s = a.spans.find((x) => x.id === a.result.rows[4].mark_span)
   expect(s).toMatchObject({ kind: 'cell', table: 'Marks 2099', row: 6, col: 2, text: '82.5' })
-  const fields = (f) => ({ ...SHEET_RULES, 'aer.json_rows_fields': SHEET_RULES['aer.json_rows_fields'].map(f) })
-  expect(await read(SHEET, fields((x) => x.replace('^Marks', '^None')), XLSX)).toMatchObject({ ok: false, refusal: 'NO_MATCH' })
-  expect(await read(SHEET, fields((x) => x.replace('course=Course', 'course=Programme')), XLSX)).toMatchObject({ ok: false, refusal: 'NO_MATCH', detail: 'no row prints every configured column' })
-  expect(await read(workbook([['Course', 'Aland Paper', 'Aland Paper', 'Bland Paper'], ['a', 1, 2, 3]]), SHEET_RULES, XLSX)).toMatchObject({ ok: false, refusal: 'AMBIGUOUS' })
-  expect(await read(SHEET.subarray(0, SHEET.length - 60), SHEET_RULES, XLSX)).toMatchObject({ ok: false, refusal: 'NO_MATCH' })
-  expect(await read(Buffer.from('not a spreadsheet at all'), SHEET_RULES, XLSX)).toMatchObject({ ok: false, refusal: 'NO_MATCH' })
+  const fields = (f) => ({ ...SHEET_RULES, fields: SHEET_RULES.fields.map(f) })
+  expect(await read(SHEET, fields((x) => x.replace('^Marks', '^None')))).toMatchObject({ ok: false, refusal: 'NO_MATCH' })
+  expect(await read(SHEET, fields((x) => x.replace('course=Course', 'course=Programme')))).toMatchObject({ ok: false, refusal: 'NO_MATCH', detail: 'no row prints every configured column' })
+  expect(await read(workbook([['Course', 'Aland Paper', 'Aland Paper', 'Bland Paper'], ['a', 1, 2, 3]]), SHEET_RULES)).toMatchObject({ ok: false, refusal: 'AMBIGUOUS' })
+  expect(await read(SHEET.subarray(0, SHEET.length - 60), SHEET_RULES)).toMatchObject({ ok: false, refusal: 'NO_MATCH' })
+  expect(await read(Buffer.from('PK but not a spreadsheet at all'), SHEET_RULES)).toMatchObject({ ok: false, refusal: 'NO_MATCH' })
+  expect(await read('[{}]', SHEET_RULES)).toMatchObject({ ok: false, refusal: 'RULE_VALUE_INVALID', detail: 'a JSON answer needs list=' })  // the file type is judged on its bytes
 })
 
 test('held by name: alternatives that differ in number, two marks of one scale, half a number, a mark out of range, an empty field', async () => {
@@ -83,20 +77,66 @@ test('held by name: alternatives that differ in number, two marks of one scale, 
   expect(await one('')).toEqual([['held', 'MARK_EMPTY']])
   expect(await one('60%', '')).toEqual([['held', 'QUALIFICATION_EMPTY']])
   expect(await one('60%', 'Paper', null)).toEqual([['held', 'COUNTRY_EMPTY']])
-  expect(await one('72.50%', 'Paper', 'Aland', with_('mark_patterns', ['percentage=([0-9])', 'gpa=GPA ([0-9])']))).toEqual([['held', 'MARK_CUT']])
+  expect(await one('72.50%', 'Paper', 'Aland', with_('marks', ['percentage=([0-9])', 'gpa=GPA ([0-9])']))).toEqual([['held', 'MARK_CUT']])
 })
 
 test('refused whole: broken JSON, a name printed twice, a path that is no list, wrong or unknown configuration, another file type', async () => {
-  const no = async (body, keys, type) => { const a = await read(body, keys, type); return a.ok ? 'read' : a.refusal }
+  const no = async (body, records) => { const a = await read(body, records); return a.ok ? 'read' : a.refusal }
   expect(await no(PLAIN.slice(0, -2))).toBe('NO_MATCH')
   expect(await no(PLAIN + ' x')).toBe('NO_MATCH')
   expect(await no('[{"Land":"a","Land":"b","Award":"c","Score":"60%"}]')).toBe('AMBIGUOUS')
-  expect(await no(PLAIN, with_('fields', ['list=rows', ...RULES['aer.json_rows_fields'].slice(1)]))).toBe('NO_MATCH')
+  expect(await no(PLAIN, with_('fields', ['list=rows', ...RULES.fields.slice(1)]))).toBe('NO_MATCH')
   expect(await no('"only words"')).toBe('NO_MATCH')
   for (const f of [['country=Land', 'qualification=Award', 'mark=Score'], ['list=', 'sheet=x', 'country=Land', 'qualification=Award', 'mark=Score'], ['list=', 'country=Land', 'mark=Score'], ['list=', 'country=Land', 'qualification=Award'],
     ['list=', 'place=Land', 'country=Land', 'qualification=Award', 'mark=Score'], ['list=', 'mark:scale=stars=Score', 'country=Land', 'qualification=Award']]) expect(await no(PLAIN, with_('fields', f)), f.join(' ')).toBe('RULE_VALUE_INVALID')
-  expect(await no(PLAIN, with_('mark_patterns', ['percentage=[0-9]+']))).toBe('RULE_VALUE_INVALID')
-  expect(await no(PLAIN, with_('mark_patterns', ['stars=([0-9]+)']))).toBe('RULE_VALUE_INVALID')
-  expect(await no(PLAIN, { ...RULES, 'aer.other': ['x'] })).toBe('RULE_KEY_UNKNOWN')
-  expect(await no(PLAIN, RULES, 'application/pdf')).toBe('CONTENT_TYPE_UNSUPPORTED')
+  expect(await no(PLAIN, with_('marks', ['percentage=[0-9]+']))).toBe('RULE_VALUE_INVALID')
+  expect(await no(PLAIN, with_('marks', ['stars=([0-9]+)']))).toBe('RULE_VALUE_INVALID')
+  expect(await no(PLAIN, { ...RULES, other: ['x'] })).toBe('RULE_VALUE_INVALID')
+  expect(await no('%PDF-1.7')).toBe('CONTENT_TYPE_UNSUPPORTED')
+})
+
+const REFS = [{ a2: 'AL', name: 'Aland' }, { a2: 'BL', name: 'Bland' }, { a2: 'CL', name: 'Cland' }].map((x) => ({ ...x, names: [x.name], aliases: [] }))
+const MAP = { shape: 'json_rows', records: RULES, study_level: 'Undergraduate' }
+test('the entry route: each mark goes through the unchanged parser, quoted as printed; what gives no row is named and makes the read incomplete', async () => {
+  const e = J.entryAnswer((await read(PLAIN)).result.rows, MAP, REFS)
+  const p = E.entryMatrixParsed(e.answer, e.text, Object.assign([], { forms: [] }), {})
+  expect(p.dropped).toEqual([])
+  expect(p.rows.map((r) => [r.country_code, r.qualification_name, r.min_grade, r.min_value, r.grade_scale, r.study_level])).toEqual([
+    ['AL', 'Leaving Paper', '70%', 70, 'percentage', 'Undergraduate'], ['BL', 'First Paper', '60%', 60, 'percentage', 'Undergraduate'], ['BL', 'Second Paper', '65.5 %', 65.5, 'percentage', 'Undergraduate']])
+  expect(p.rows[2].quote).toBe('Bland | Second Paper | Board two: 65.5 % (GPA 2.9)')
+  expect(p.rows[2].conditions.further).toEqual([{ scale: 'gpa', value: '2.9', words: 'GPA 2.9' }])
+  expect(e.dropped).toEqual([{ reason: 'not_accepted', country: 'Cland', quote: 'Cland | Third Paper | not taken here' }])
+  expect(e.completeness).toMatchObject({ status: 'complete', expected: 4, matched: 3 })
+  // held marks and unknown countries are named, and the read is not complete
+  const h = J.entryAnswer((await read(JSON.stringify([...LANDS, { Land: 'Nowhere', Award: 'Paper', Score: '50%' }, { Land: 'Aland', Award: 'Other', Score: 'good marks' }]))).result.rows, MAP, REFS)
+  expect(h.dropped.map((d) => d.reason)).toEqual(['not_accepted', 'unknown_country', 'held_mark_not_read'])
+  expect(h.completeness.status).toBe('incomplete')
+  // a long printed field: the quote stays within the width and still holds the mark
+  const long = J.entryAnswer((await read(JSON.stringify([{ Land: 'Aland', Award: 'Paper', Score: `${'words '.repeat(80)}then 61% at last` }]))).result.rows, MAP, REFS)
+  expect(long.answer.rows[0].quote).toBe('61% at last')
+  expect(E.entryMatrixParsed(long.answer, long.text, Object.assign([], { forms: [] }), {}).rows).toHaveLength(1)
+})
+
+test('levels and courses: a level takes its study level only from the mapping; a course column names the course', async () => {
+  const rows = (await read(LEVELS, LEVEL_RULES)).result.rows
+  const e = J.entryAnswer(rows, { shape: 'json_rows', records: LEVEL_RULES, levels: [{ header_contains: 'One', study_level: 'Diploma' }] }, REFS)
+  expect(e.answer.rows.map((r) => [r.study_level, r.min_value, r.conditions.level_label])).toEqual([['Diploma', 65, 'one']])
+  expect(e.dropped.map((d) => d.reason)).toEqual(['level_not_mapped', 'not_accepted'])
+  const s = J.entryAnswer((await read(SHEET, SHEET_RULES)).result.rows, { shape: 'json_rows', records: SHEET_RULES, study_level: 'Undergraduate' }, REFS)
+  const p = E.entryMatrixParsed(s.answer, s.text, Object.assign([], { forms: [] }), {})
+  expect(p.rows.map((r) => [r.course_name, r.country_code, r.min_value, r.grade_scale])).toEqual([['Course one', 'AL', 65, 'percentage'], ['Course one', 'BL', 2.8, 'gpa'], ['Course two', 'BL', 3.61, 'gpa'], ['Course three', 'AL', 82.5, 'percentage']])
+  for (const [m, why] of [[{ ...MAP, study_level: '' }, 'study_level'], [{ ...MAP, levels: [] }, 'levels'], [{ ...MAP, audience: 'domestic' }, 'international'], [{ ...MAP, records: undefined }, 'list='], [{ ...MAP, records: { ...RULES, marks: [] } }, 'marks']]) expect(J.jsonRowsProblem(m)).toContain(why)
+  expect(J.jsonRowsProblem(MAP)).toBe(null)
+})
+
+test('the mapping save accepts the shape in place: checksums before and after, no rule row, no catalogue value; the database proof saves and refuses', () => {
+  const f = fs.readdirSync('supabase/migrations').find((x) => x.endsWith('_cf247_s2272_reader_json_rows.sql'))
+  const sql = fs.readFileSync(`supabase/migrations/${f}`, 'utf8'), body = sql.replace(/^--.*$/gm, '')
+  expect(sql).toMatch(/^-- Replaces: security\.aer_table_mapping_save_v1/m)
+  expect(sql).toMatch(/^-- Retires: nothing$/m)
+  expect(body).toMatch(/s2272 pre-flight[\s\S]*execute d;[\s\S]*s2272 read-back/)
+  expect(body).toContain("'pdf_rows', 'json_rows') then raise exception")
+  expect(body).not.toMatch(/create or replace function|\bdelete\s+from\b|\bdrop\s+(function|table|trigger|column)\b|\btruncate\b|create\s+temp|insert into|cron\./i)
+  const dbt = fs.readFileSync('supabase/tests/s2272_reader_json_rows.sql', 'utf8')
+  for (const s of ['json_rows needs records', 'band ladder as before', 'shape is label_by_level', 'CF-DBTEST-PASSED s2272']) expect(dbt).toContain(s)
 })
