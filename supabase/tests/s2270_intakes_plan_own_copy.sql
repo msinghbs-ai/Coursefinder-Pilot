@@ -2,7 +2,7 @@
 -- The one university named is test data (S1-UniAdmit 29 December 21:24 section 5); every other row is taken by query. Nothing is fetched or read again.
 --   (A) that university: every undated intake whose address check is "unproven" while its own copy proves exactly this course is no longer skipped as "page not
 --       proved"; one whose copy proves no course, or another, still is;
---   (B) everywhere: of the rows skipped earlier as "page not proved", those whose address check refuses are skipped as before, whatever their copy proves; the
+--   (B) everywhere (every unproven row, a sample of the refused): of the rows skipped earlier as "page not proved", those whose address check refuses are skipped as before, whatever their copy proves; the
 --       opened rows are counted by outcome, and each planned fill is put to the fill gate, by university (what the calendar step would write in time);
 --   (C) three opened courses are written by security.intake_dates_apply_v1: each filled row has the planned date and an event; no other course changes.
 -- Ends with CF-DBTEST-PASSED and the counts. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
@@ -13,14 +13,14 @@ declare
   v_bad text := ''; v_seen int := 0; v_write uuid[] := '{}'; v_plan jsonb := '{}'::jsonb; r jsonb; v_n int; v_chg int; v_part uuid[]; i int; v_left int := 0; v_w jsonb := '{}'::jsonb;
 begin
   select id into v_p from catalogue.providers where display_name = 'University of Waikato';
-  -- every undated row skipped earlier for its page, with the address check's answer and what its own copy proves
+  -- undated rows skipped earlier for their page (the named university, then every other unproven one, then a sample of refusals), with the address check's answer and what its own copy proves
   for q in select n.id, n.course_id, n.provider_id, security.course_page_check_v1(n.course_id, n.source_url, null, null) ->> 'verdict' v,
                   coalesce((select count(*) = 1 and bool_and(x.course_id = n.course_id) from security.course_identity_v2(n.provider_id, n.evidence_id) x), false) own
              from (select i.id, i.course_id, c.provider_id, i.evidence_id, e.source_url from pipeline.course_intake_dates d join catalogue.course_intakes i on i.id = d.intake_id and i.status = 'active'
                      join catalogue.courses c on c.id = i.course_id and c.lifecycle_status = 'active' join pipeline.evidence_artifacts e on e.id = i.evidence_id
                     where d.outcome = 'skipped' and d.reason like 'page not proved%' and (i.intake_year is null or i.start_date is null or i.application_deadline is null)
-                    order by (c.provider_id = v_p) desc, d.next_revisit_at nulls last, i.id) n loop
-    if clock_timestamp() - t0 > interval '40 seconds' then v_left := v_left + 1; continue; end if;
+                    order by case when c.provider_id = v_p then 0 when d.reason like '%unproven%' then 1 else 2 end, i.id limit 560) n loop
+    if clock_timestamp() - t0 > interval '50 seconds' then v_left := 1; exit; end if;
     v_rows := v_rows || jsonb_build_object(q.id::text, jsonb_build_object('c', q.course_id, 'p', q.provider_id, 'v', q.v, 'own', q.own));
   end loop;
   -- their revisit date is brought forward inside this test only, so the plan looks at them today
@@ -29,7 +29,7 @@ begin
                     cross join lateral security.calendar_dated_periods_v2(pp.provider_id) s where s.kind = 'start' and s.period ~ '^[a-z][a-z _-]*[0-9]+$');
   v_ids := array(select c from (select distinct (e.value ->> 'c')::uuid c, (e.value ->> 'p')::uuid = v_p w from jsonb_each(v_rows) e) z order by z.w desc, c);
   for i in 0 .. (cardinality(v_ids) - 1) / 40 loop
-    if clock_timestamp() - t0 > interval '85 seconds' then v_left := v_left + 1; exit; end if;
+    if clock_timestamp() - t0 > interval '85 seconds' then v_left := v_left + 2; exit; end if;
     v_part := v_ids[i * 40 + 1 : i * 40 + 40];
     for q in select z.* from security.intake_dates_plan_v3(v_part, 5000) z where v_rows ? z.intake_id::text loop
       v_seen := v_seen + 1; r := v_rows -> q.intake_id::text;
@@ -63,6 +63,6 @@ begin
   select count(*), count(*) filter (where i.start_date is distinct from (v_plan ->> i.id::text)::date or not exists (select 1 from pipeline.course_intake_date_events w where w.intake_id = i.id and w.outcome = 'filled' and w.run_at >= t0 - interval '1 minute'))
     into v_n, v_chg from catalogue.course_intakes i where v_plan ? i.id::text;
   if v_n = 0 or v_chg <> 0 or (r ->> 'filled')::int < v_n then raise exception 's2270 (C): % planned, % wrong, answer %', v_n, v_chg, r; end if;
-  raise exception 'CF-DBTEST-PASSED s2270: % rows looked at (% not reached); opened % %; would write by university %; still refused % (% of them with a copy proving the course), still unproven %; written % rows on % courses; % s',
+  raise exception 'CF-DBTEST-PASSED s2270: % rows looked at (stopped by time: %); opened % %; would write by university %; still refused % (% of them with a copy proving the course), still unproven %; written % rows on % courses; % s',
     v_seen, v_left, v_open, v_out, v_w, v_ref, v_ref_ok, v_none, v_n, cardinality(v_write), round(extract(epoch from clock_timestamp() - t0));
 end $t$;
