@@ -14,6 +14,8 @@ import * as labelled from "./op-labelled-value.ts";
 import * as list from "./op-list.ts";
 import * as ladder from "./op-band-ladder.ts";
 import * as pdfGrid from "./op-pdf-cell-grid.ts";
+import * as entryRank from "./op-course-entry-rank.ts";
+import * as entryClause from "./op-entry-clause.ts";
 import { htmlRows, htmlTextLines, markdownRowsAt, pdfRows } from "./op-rows.ts";
 
 export type OpContext = { build: string; maxBytes: number; maxPages: number;
@@ -38,7 +40,9 @@ export const OPERATIONS: Record<string, { version: number; field: string | strin
   [list.OP]: { version: list.OP_VERSION, field: list.FIELDS, keys: list.KEYS },
   [ladder.OP]: { version: ladder.OP_VERSION, field: ladder.FIELDS, keys: ladder.KEYS },
   [countryRows.OP]: { version: countryRows.OP_VERSION, field: "aer", keys: countryRows.KEYS },
-  [pdfGrid.OP]: { version: pdfGrid.OP_VERSION, field: pdfGrid.FIELDS, keys: pdfGrid.KEYS } };
+  [pdfGrid.OP]: { version: pdfGrid.OP_VERSION, field: pdfGrid.FIELDS, keys: pdfGrid.KEYS },
+  [entryRank.OP]: { version: entryRank.OP_VERSION, field: "aer", keys: entryRank.KEYS },
+  [entryClause.OP]: { version: entryClause.OP_VERSION, field: "aer", keys: entryClause.KEYS } };
 
 const sha256 = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((x) => x.toString(16).padStart(2, "0")).join("");
 function decode(ev: OpRequest["evidence"]): Uint8Array | null {
@@ -75,6 +79,8 @@ export async function runOp(req: OpRequest, ctx: OpContext): Promise<OpAnswer> {
   if (base.op === list.OP) return { ...base, ...(list.answer(req, bytes) as Out) };
   if (base.op === ladder.OP) return { ...base, ...(ladder.answer(req, bytes) as Out) };
   if (base.op === pdfGrid.OP) return { ...base, ...((await pdfGrid.answer(req, bytes, ctx)) as Out) };
+  if (base.op === entryRank.OP) return { ...base, ...(entryRank.answer(req, bytes) as Out) };
+  if (base.op === entryClause.OP) return { ...base, ...(entryClause.answer(req, bytes) as Out) };
   return refuse("RULE_KEY_UNKNOWN", { detail: "operation" });
 }
 
