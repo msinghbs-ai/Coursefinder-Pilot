@@ -1,7 +1,7 @@
 // CF-247 s2269 Entry-CountryRowsOnCoursePage (COORD-S1 releases 439 §4, 445 §1 and 447 §1; MANDATE-V743 §2 rule 3: pages are read in the container). What one
 // course page's stored text prints of the entry marks of a country's qualification, by the university's own rule key aer.course_country_rows only:
 //   row:<country>|<scale>|<below or beside>|<qualification>=<pattern>  a printed label and where its mark stands. below: the whole line is the label and the mark
-//     is the whole next line; beside: label and mark stand on one line and the first capture group is the mark.
+//     is the whole next line; beside: label and mark stand on one line and the first capture group is the mark. The whole printed line goes with such a mark.
 //   note=<pattern>  a line under a repeated label that states no mark; year=<pattern>  the words that name the intake year (first capture group).
 //   data=json_rows, code=<pattern>, address=<pattern with {code}>  the marks stand in data, not in this text (s2274): here only the university's own code is
 //     read (first capture group) and, where the pattern has a second group, the register code printed beside it.
@@ -49,8 +49,8 @@ export function readRules(value: unknown): Rules | string {
   return R;
 }
 
-type Hit = { hold: string | null; mark: string | null; value: number | null; percent: boolean; at: number; end: number };
-export type Found = { country: string; scale: string; qualification: string; hold: string | null; times: number; printed?: (string | null)[]; mark?: string; value?: number; percent?: boolean; at?: number; end?: number };
+type Hit = { hold: string | null; mark: string | null; value: number | null; percent: boolean; at: number; end: number; line?: string };
+export type Found = { country: string; scale: string; qualification: string; hold: string | null; times: number; printed?: (string | null)[]; mark?: string; value?: number; percent?: boolean; at?: number; end?: number; line?: string };
 /** Every label of the rules on one text. `width` is the longest quote the database keeps. */
 export function readRows(text: string, R: Rules, width: number): { hold: string; detail?: unknown } | { hold: null; year: number | null; rows: Found[] } {
   if (!text) return { hold: "NO_TEXT" };
@@ -70,11 +70,11 @@ export function readRows(text: string, R: Rules, width: number): { hold: string;
   const rows: Found[] = [];
   for (const res of groups.values()) {
     const { country, scale, qualification } = res[0], hits: Hit[] = [];
-    const judge = (raw: string | null, at: number, end: number, cut: boolean) => {
+    const judge = (raw: string | null, at: number, end: number, cut: boolean, line?: string) => {
       const m = MARK.exec(raw ?? ""), v = m ? Number(m[1]) : null;
       const hold = cut ? "MARK_CUT" : !m ? "MARK_NOT_READ" : m[2] && scale !== "percentage" ? "SCALE_DIFFERS" : v! <= 0 || scale === "percentage" && v! > 100  // fixed: a percentage
         ? "MARK_OUT_OF_RANGE" : [...text.slice(at, end)].length > width ? "QUOTE_TOO_LONG" : null;
-      hits.push({ hold, mark: raw, value: v, percent: !!m?.[2], at, end });
+      hits.push({ hold, mark: raw, value: v, percent: !!m?.[2], at, end, ...(line && line !== text.slice(at, end) ? { line } : {}) });
     };
     for (const r of res) lines.forEach(({ at, s }, i) => {
       if (r.place === "below") {
@@ -92,14 +92,14 @@ export function readRows(text: string, R: Rules, width: number): { hold: string;
           const g = (m as RegExpMatchArray & { indices?: ([number, number] | undefined)[] }).indices?.[1], a = at + m.index!;
           // the mark is the whole printed number: a pattern that takes part of one (or leaves its sign outside) is refused
           const cut = !!g && (/^(?:[0-9]|[.,][0-9]|[ \t\n\r\f\v]*%)/.test(s.slice(g[1])) || /[0-9][.,]?$/.test(s.slice(0, g[0])));
-          judge(g ? trim(s.slice(...g)) : null, a, a + m[0].length, cut);
+          judge(g ? trim(s.slice(...g)) : null, a, a + m[0].length, cut, trim(s));  // the whole printed line goes with the mark: what else it asks for is never lost
         }
       }
     });
     const held = hits.map((h) => h.hold).filter((h): h is string => !!h).sort()[0];
-    const hold = !hits.length ? "LABEL_NOT_PRINTED" : held ?? (new Set(hits.map((h) => h.value)).size > 1 ? "TWO_MARKS_FOR_ONE_LABEL" : null);
+    const hold = !hits.length ? "LABEL_NOT_PRINTED" : held ?? (new Set(hits.map((h) => h.value)).size > 1 ? "TWO_MARKS_FOR_ONE_LABEL" : new Set(hits.map((h) => h.line ?? "")).size > 1 ? "ONE_MARK_IN_DIFFERENT_WORDS" : null);
     const h = hits[0];
-    rows.push({ country, scale, qualification, hold, times: hits.length, ...(hold ? { printed: [...new Set(hits.map((x) => x.mark))] } : { mark: h.mark!, value: h.value!, percent: h.percent, at: h.at, end: h.end }) });
+    rows.push({ country, scale, qualification, hold, times: hits.length, ...(hold ? { printed: [...new Set(hits.map((x) => x.mark))] } : { mark: h.mark!, value: h.value!, percent: h.percent, at: h.at, end: h.end, ...(h.line ? { line: h.line } : {}) }) });
   }
   return { hold: null, year, rows };
 }

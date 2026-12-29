@@ -4,17 +4,22 @@
 --   entry matrix already holds course rows by country and both v3 feeds take them first, but only a prospectus table could fill them.
 --   (1) rule key aer.course_country_rows: which labels a university prints, each with its country, scale and where the mark stands; optionally the wording
 --       that prints the intake year, and the explanation lines under a repeated label that state no mark. No value: the university is not read.
---   (2) security.entry_country_rows_rule_v1 (reads and checks the value) and security.entry_country_rows_locate_v1 (pure: finds each label and its mark in a
---       text). One mark for each label on the page; two different marks, a mark that is no plain number or only part of one, or a sign that contradicts the scale is held.
+--   (2) the reading is the reader container's (MANDATE-V743 section 2 rule 3; COORD-S1 release 447 section 1): operation course_country_rows reads the page
+--       text the shared reader stored, by that rule, on the route of s2264 (ondemand-reader-callback, action ops_read; the signed answer is stored once).
+--       One mark for each label on the page; two different marks, a mark that is no plain number or only part of one, or a sign that contradicts the scale is
+--       held. No signed answer: held by name. There is no database reading. security.entry_country_rows_rule_v1 checks a value when it is saved.
 --   (3) security.admit_now_country_rows_proofs_v1: read only. The course's bound page on the university's own site, its identity exactly this course (GOLD2), a
 --       complete signed page text on the copy's own bytes, the international view proved by the fields reading of the same bytes, no not_offered wording, the
---       printed year (when configured) the reporting year, no lock, no course override answering first, no other live row for the
---       country, not withdrawn from this very copy.
---   (4) security.admit_now_country_rows_v1: writes the verified rows, each with its exact quote and one reversible receipt, publishes the course and reads the
---       website feed back. The reverse is the governed route that exists: security.entry_matrix_row_withdraw_v1.
+--       container's signed answer on exactly this text, course and rule with every quote at its place, the printed year (when configured) the reporting
+--       year, no lock, no course override answering first, no other live row for the country, not withdrawn from this very copy.
+--   (4) security.admit_now_country_rows_v1: writes the verified rows, each with its exact quote, the whole printed line and one reversible receipt, publishes
+--       the course and reads both feeds back: the same qualification, mark and scale in one row, or nothing is kept. The reverse is the governed route that
+--       exists: security.entry_matrix_row_withdraw_v1. (public.svc_entry_matrix_record files a course row by a printed title, linked later; these rows are
+--       proved on the course's own page.)
 --   Nothing runs by itself: no job, schedule or setting. No value is written by this migration.
 -- Consumer API: untouched (G3); the feeds read the entry matrix as before. Nothing dropped or deleted. No table. No temporary objects. Spend: none.
--- Replaces: security.reader_rule_check_v1 (one branch: the new key's format)
+-- Replaces: security.reader_rule_check_v1 (one branch: the new key's format), security.untether_op_version_v1, security.untether_op_field_v1, security.untether_op_cases_v1,
+--   security.untether_op_shape_v1, security.untether_op_reads_rows_v1 (one line each: this operation)
 -- Retires: nothing
 -- Guards: tests/uat/cf-247-s2269-entry-country-rows-contract.spec.mjs; rolled-back database test supabase/tests/s2269_entry_country_rows.sql
 set local lock_timeout = '5s';  -- fixed: lock wait for the function definitions
@@ -23,12 +28,14 @@ do $pre$
 begin
   if (select md5(prosrc) from pg_proc where oid = 'security.reader_rule_check_v1(text,text,jsonb,uuid)'::regprocedure) is distinct from '332b6c11b5ffae716eed319e5636e71e' then
     raise exception 's2269 pre-flight: security.reader_rule_check_v1 is not the live definition this change replaces'; end if;
+  if to_regprocedure('security.untether_op_field_v1(text)') is null or to_regclass('pipeline.untether_op_answers') is null then
+    raise exception 's2269 pre-flight: the store of signed answers (s2264, s2267, s2253) is not in place'; end if;
 end $pre$;
 
 insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind, allowed, min_items, unit, used_by, shown, sort, change_ref)
 values ('aer', 'course_country_rows', 'Entry marks by country on course pages',
         'The qualification labels the university prints on its own course pages with their entry marks. One line per label: "row:<country code>|<scale>|<below or beside>|<qualification name>=<regular expression>" (scale: percentage, points, aggregate, gpa or rank). below: the expression is the whole label line and the mark is the whole next line. beside: label and mark are on one line and the first capture group is the mark. Optional "year=<regular expression>": its first capture group is the intake year the marks are printed for; a page printing another year, or none, is held. Optional "note=<regular expression>": a whole line that explains a label printed above it (how an average is worked out) and states no mark; that place is set aside. Any other line that is no number, and two different marks for one label, hold the page. No value: the university is not read.',
-        'text_list', null, 1, 'lines', 'security.admit_now_country_rows_proofs_v1 (s2269 Entry-CountryRowsOnCoursePage)', true, 93, 'CF-247 s2269 Entry-CountryRowsOnCoursePage (COORD-S1 release 439 section 4)')
+        'text_list', null, 1, 'lines', 'reader container operation course_country_rows; security.admit_now_country_rows_proofs_v1 (s2269 Entry-CountryRowsOnCoursePage)', true, 93, 'CF-247 s2269 Entry-CountryRowsOnCoursePage (COORD-S1 release 439 section 4)')
 on conflict (field, rule_key) do nothing;
 
 create or replace function security.entry_country_rows_rule_v1(p_rule jsonb)
@@ -64,84 +71,80 @@ begin
 end $function$;
 comment on function security.entry_country_rows_rule_v1(jsonb) is 'CF-247 s2269: reads and checks a value of the rule key aer.course_country_rows. Pure.';
 
-create or replace function security.entry_country_rows_locate_v1(p_text text, p_rule jsonb)
-returns jsonb language plpgsql immutable set search_path to ''
+create or replace function security.untether_course_country_rows_keys_v1(p_provider uuid)
+returns jsonb language sql stable security definer set search_path to ''
 as $function$
--- each configured label on one text with the mark printed for it: the mark as printed, its value, and the exact quote with its place in the text
-declare
-  v_rule jsonb := security.entry_country_rows_rule_v1(p_rule); ln text[]; at int[]; n int; i int; k int; pos int := 1; q record; s text; mk text[]; a int; b int; j int; v_raw text; v_quote text; v_start int; v_hold text;
-  v_val numeric; hits jsonb; v_out jsonb := '[]'::jsonb; y text; v_years text[]; v_year int; v_yh text;
-begin
-  if v_rule ? 'problem' then return jsonb_build_object('hold', 'RULE_NOT_VALID', 'detail', v_rule -> 'problem'); end if;
-  if coalesce(p_text, '') = '' then return jsonb_build_object('hold', 'NO_TEXT'); end if;
-  ln := string_to_array(p_text, E'\n'); n := cardinality(ln); at := array_fill(0, array[n]);
-  for i in 1 .. n loop at[i] := pos; pos := pos + length(ln[i]) + 1; end loop;
-  -- the intake year the page prints its marks for, when the university's wording for it is configured
-  if jsonb_array_length(v_rule -> 'years') > 0 then
-    v_years := '{}';
-    for y in select e from jsonb_array_elements_text(v_rule -> 'years') e loop
-      v_years := v_years || array(select g[1] from regexp_matches(p_text, y, 'gi') g);
-    end loop;
-    v_years := array(select distinct z from unnest(v_years) z where z is not null);
-    if cardinality(v_years) = 0 then v_yh := 'YEAR_NOT_PRINTED';
-    elsif cardinality(v_years) > 1 then v_yh := 'YEAR_AMBIGUOUS';
-    elsif v_years[1] !~ '^[0-9]{4}$' then v_yh := 'YEAR_NOT_READ';
-    else v_year := v_years[1]::int; end if;
-    if v_yh is not null then return jsonb_build_object('hold', v_yh, 'detail', to_jsonb(v_years)); end if;
-  end if;
-  for q in select e ->> 'country' country, e ->> 'scale' scale, e ->> 'qualification' qualification, jsonb_agg(e order by o) res
-             from jsonb_array_elements(v_rule -> 'rows') with ordinality r(e, o) group by 1, 2, 3 order by min(o) loop
-    hits := '[]'::jsonb;
-    for y, s in select e ->> 're', e ->> 'place' from jsonb_array_elements(q.res) e loop
-      for i in 1 .. n loop
-        -- below: the whole line is the label; beside: every place of the line where label and mark stand together
-        for j in 1 .. case when s = 'below' then (btrim(ln[i]) <> '' and btrim(ln[i]) ~* ('^(?:' || y || ')$'))::int else regexp_count(ln[i], y, 1, 'i') end loop
-        v_hold := null; v_val := null; mk := null; v_raw := null;
-        if s = 'below' then
-          k := i + 1;
-          while k <= n and btrim(ln[k]) = '' loop k := k + 1; end loop;
-          v_raw := case when k <= n then btrim(ln[k]) end;
-          -- the label again, as the heading of an explanation the university's own configuration names: no mark is stated there
-          continue when exists (select 1 from jsonb_array_elements_text(v_rule -> 'notes') w where v_raw ~* ('^(?:' || w || ')$'));
-          v_start := at[i] + strpos(ln[i], btrim(ln[i])) - 1;
-          v_quote := case when k <= n then substr(p_text, v_start, at[k] + strpos(ln[k], v_raw) - 1 + length(v_raw) - v_start) else btrim(ln[i]) end;
-        else
-          a := regexp_instr(ln[i], y, 1, j, 0, 'i'); b := regexp_instr(ln[i], y, 1, j, 1, 'i');
-          v_start := at[i] + a - 1; v_quote := substr(ln[i], a, b - a);
-          a := regexp_instr(ln[i], y, 1, j, 0, 'i', 1); b := regexp_instr(ln[i], y, 1, j, 1, 'i', 1);
-          v_raw := case when a > 0 then btrim(substr(ln[i], a, b - a)) end;
-          -- the mark is the whole printed number: a pattern that takes part of one (or leaves its sign outside) is refused
-          if a > 0 and (substr(ln[i], b) ~ '^(?:[0-9]|[.,][0-9]|[[:space:]]*%)' or left(ln[i], a - 1) ~ '[0-9][.,]?$') then v_hold := 'MARK_CUT'; end if;
-        end if;
-        mk := regexp_match(coalesce(v_raw, ''), '^([0-9]{1,4}(?:\.[0-9]{1,3})?)[[:space:]]*(%?)$');
-        if v_hold is not null then null;
-        elsif mk is null then v_hold := 'MARK_NOT_READ';
-        else
-          v_val := mk[1]::numeric;
-          if mk[2] = '%' and q.scale <> 'percentage' then v_hold := 'SCALE_DIFFERS';
-          elsif v_val <= 0 or (q.scale = 'percentage' and v_val > 100) then v_hold := 'MARK_OUT_OF_RANGE';  -- fixed: a percentage
-          elsif length(v_quote) > 300 then v_hold := 'QUOTE_TOO_LONG'; end if;  -- fixed: the quote column's own width
-        end if;
-        hits := hits || jsonb_build_object('hold', v_hold, 'mark', v_raw, 'value', v_val, 'unit_printed', coalesce(mk[2] = '%', false), 'quote', v_quote, 'start', v_start);
-        end loop;
-      end loop;
-    end loop;
-    v_hold := case when jsonb_array_length(hits) = 0 then 'LABEL_NOT_PRINTED'
-                   else coalesce((select min(h ->> 'hold') from jsonb_array_elements(hits) h),
-                                 case when (select count(distinct (h ->> 'value')::numeric) from jsonb_array_elements(hits) h) > 1 then 'TWO_MARKS_FOR_ONE_LABEL' end) end;
-    v_out := v_out || jsonb_build_array(jsonb_build_object('country', q.country, 'scale', q.scale, 'qualification', q.qualification, 'hold', v_hold, 'times', jsonb_array_length(hits))
-      || case when v_hold is null then (hits -> 0) - 'hold' else jsonb_build_object('printed', (select jsonb_agg(distinct h -> 'mark') from jsonb_array_elements(hits) h)) end);
-  end loop;
-  return jsonb_build_object('hold', null, 'year', v_year, 'rows', v_out);
-end $function$;
-comment on function security.entry_country_rows_locate_v1(text, jsonb) is 'CF-247 s2269: the configured qualification labels of one page text, each with the one mark printed for it and its exact quote, or the hold. Pure; no country, label or mark is written in it.';
+  -- the operation's rule key (op-course-country-rows.ts KEYS) as the university holds it; null while it has no value that can be used
+  select jsonb_build_object('aer.course_country_rows', k.v) from (select security.reader_rule_v1(p_provider, 'aer', 'course_country_rows', null) v) k
+   where jsonb_typeof(k.v) = 'array' and not security.entry_country_rows_rule_v1(k.v) ? 'problem'
+$function$;
+comment on function security.untether_course_country_rows_keys_v1(uuid) is 'CF-247 s2269: the rule key the operation course_country_rows is asked with; null while it has no usable value.';
+
+create or replace function security.untether_course_country_rows_ref_v1(p_keys jsonb, p_text text, p_input jsonb)
+returns jsonb language sql stable set search_path to ''
+as $function$
+  -- what one reading is proved on: the stored page text, the course asked for and the rule key
+  select jsonb_build_object('kind', 'course_country_rows', 'copy', encode(sha256(convert_to(p_text, 'UTF8')), 'hex'),
+           'key', encode(sha256(convert_to(p_input ->> 'course', 'UTF8')), 'hex'), 'registration', encode(sha256(convert_to(p_input::text, 'UTF8')), 'hex'),
+           'rules', encode(sha256(convert_to(p_keys::text, 'UTF8')), 'hex'))
+   where p_text is not null and p_input is not null and p_keys is not null
+$function$;
+comment on function security.untether_course_country_rows_ref_v1(jsonb, text, jsonb) is 'CF-247 s2269: the digests one course_country_rows reading is proved on.';
+
+create or replace function security.untether_course_country_rows_shape_v1(p_answer jsonb)
+returns jsonb language sql immutable set search_path to ''
+as $function$
+  -- the answer as the proofs read it: a hold, or each label with the place and words of its own span; a mark without that span gives null. It parses nothing
+  with a as (select p_answer -> 'result' res, case when jsonb_typeof(p_answer -> 'spans') = 'array' then p_answer -> 'spans' else '[]'::jsonb end spans),
+  w as (select n, e, (select s from jsonb_array_elements(a.spans) s where s ->> 'id' = e ->> 'span' limit 1) s
+          from a, jsonb_array_elements(case when jsonb_typeof(a.res -> 'rows') = 'array' then a.res -> 'rows' else '[]'::jsonb end) with ordinality z(e, n))
+  select case
+    when p_answer is null or p_answer -> 'ok' is distinct from 'true'::jsonb or not coalesce(a.res ? 'hold', false) then null
+    when jsonb_typeof(a.res -> 'hold') = 'string' then jsonb_strip_nulls(jsonb_build_object('hold', a.res -> 'hold', 'detail', a.res -> 'detail', 'codes', a.res -> 'codes'))
+    when jsonb_typeof(a.res -> 'rows') is distinct from 'array' or exists (select 1 from w where jsonb_typeof(w.e -> 'hold') = 'null'
+           and (w.s is null or strpos(w.s ->> 'text', w.e ->> 'mark') = 0 or (w.s ->> 'end')::int <= (w.s ->> 'start')::int or jsonb_typeof(w.e -> 'value') is distinct from 'number')) then null
+    else jsonb_build_object('hold', null, 'year', a.res -> 'year', 'codes', coalesce(a.res -> 'codes', '[]'::jsonb), 'rows', coalesce((select jsonb_agg((w.e - 'span' - 'percent')
+           || case when jsonb_typeof(w.e -> 'hold') = 'null' then jsonb_build_object('unit_printed', w.e -> 'percent', 'start', (w.s ->> 'start')::int + 1, 'length', (w.s ->> 'end')::int - (w.s ->> 'start')::int,
+                                                                                       'quote', w.s -> 'text') else '{}'::jsonb end order by w.n) from w), '[]'::jsonb)) end
+    from a
+$function$;
+comment on function security.untether_course_country_rows_shape_v1(jsonb) is 'CF-247 s2269: a course_country_rows answer with the place and words of each span; it parses and fills nothing.';
+
+create or replace function security.course_country_rows_page_v1(p_provider uuid, p_course uuid, p_keys jsonb)
+returns table(evidence_id uuid, source_url text, content_hash text, storage_path text, valid_to timestamptz, job_id uuid, printed text, input jsonb, ref jsonb)
+language sql stable security definer set search_path to ''
+as $function$
+  -- one course's bound copy, the newest complete page text read on its bytes, and what the container is asked about it. Used by the list of readings to ask
+  -- for and by the proofs, so the two can never differ
+  select g.evidence_id, e.source_url, e.content_hash, e.storage_path, e.valid_to::timestamptz, t.job_id, t.printed, q.input, security.untether_course_country_rows_ref_v1(p_keys, t.printed, q.input)
+    from (select gg.evidence_id from pipeline.coverage_course_pages gg where gg.course_id = p_course and gg.status = 'bound' order by gg.bound_at desc nulls last limit 1) g
+    join pipeline.evidence_artifacts e on e.id = g.evidence_id
+    left join lateral (select r.job_id, r.output ->> 'text' printed from pipeline.reader_job_results r
+                        where r.evidence_id = e.id and r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 = e.content_hash and security.page_text_complete_v1(e.id, e.content_hash)
+                        order by r.recorded_at desc, r.job_id limit 1) t on nullif(t.printed, '') is not null
+    cross join (select jsonb_build_object('course', p_course, 'width', 300) input) q  -- fixed: the quote column's own width
+$function$;
+comment on function security.course_country_rows_page_v1(uuid, uuid, jsonb) is 'CF-247 s2269: one course''s bound copy with its complete page text and the question the reader container is asked about it.';
+
+create or replace function security.untether_course_country_rows_requests_v1(p_provider uuid)
+returns table(evidence_id uuid, intake_id uuid, printed text, keys jsonb, input jsonb, ref jsonb, today jsonb)
+language sql stable security definer set search_path to ''
+as $function$
+  -- every active course of the university that has a page text; intake_id holds the course (the lists' shared column). today is null: the database has no reading
+  with k as materialized (select security.untether_course_country_rows_keys_v1(p_provider) keys)
+  select pg.evidence_id, c.id, pg.printed, k.keys, pg.input, pg.ref, null::jsonb
+    from k join catalogue.courses c on k.keys is not null and c.provider_id = p_provider and c.lifecycle_status = 'active'
+    cross join lateral security.course_country_rows_page_v1(p_provider, c.id, k.keys) pg
+   where pg.printed is not null and security.provider_page_host_v1(p_provider, pg.source_url) = 'own'
+$function$;
+comment on function security.untether_course_country_rows_requests_v1(uuid) is 'CF-247 s2269: every course_country_rows reading of one university. Reads only.';
 
 create or replace function security.admit_now_country_rows_proofs_v1(p_courses uuid[])
 returns table(course_id uuid, provider_id uuid, evidence_id uuid, job_id uuid, url text, country_code text, qualification text, scale text, mark text, mark_value numeric, unit_printed boolean,
               intake_year integer, quote text, start_at integer, reason text, detail jsonb)
 language plpgsql stable security definer set search_path to ''
 as $function$
-declare r record; x jsonb; v_loc jsonb; v_rule jsonb; v_job uuid; v_text text; v_reason text; v_ident jsonb; v_aud jsonb; v_year int := security.d74_reporting_year_v1(); v_live jsonb; v_cc uuid;
+declare r record; pg record; x jsonb; v_loc jsonb; v_keys jsonb; v_job uuid; v_reason text; v_ident jsonb; v_aud jsonb; v_build text := security.reader_build_intended_v1() ->> 'build'; v_signed jsonb; v_year int := security.d74_reporting_year_v1(); v_live jsonb; v_cc uuid;
 begin
   for r in
     select u.id rid, c.id, c.provider_id pid, c.lifecycle_status, g.ev, e.source_url, e.content_hash, e.storage_path, e.valid_to
@@ -151,12 +154,13 @@ begin
       left join pipeline.evidence_artifacts e on e.id = g.ev
      order by c.provider_id, u.id
   loop
-    v_job := null; v_text := null; v_loc := null; v_ident := null; v_aud := null;
-    v_rule := case when r.pid is not null then security.reader_rule_v1(r.pid, 'aer', 'course_country_rows', null) end;
+    v_job := null; v_loc := null; v_ident := null; v_aud := null; v_signed := null; pg := null;
+    v_keys := security.untether_course_country_rows_keys_v1(r.pid);
+    select z.* into pg from security.course_country_rows_page_v1(r.pid, r.id, v_keys) z;
     v_reason := case
       when r.id is null then 'COURSE_UNKNOWN'
       when r.lifecycle_status is distinct from 'active' then 'COURSE_NOT_ACTIVE'
-      when jsonb_typeof(v_rule) is distinct from 'array' then 'RULE_NOT_SET'
+      when v_keys is null then 'RULE_NOT_SET'
       when exists (select 1 from pipeline.manual_locks m where (m.entity = 'course' and m.entity_id = r.id or m.entity = 'provider' and m.entity_id = r.pid)
                       and m.field in ('entry_matrix', 'entry_requirements', 'all')) then 'MANUAL_LOCK'
       when r.ev is null then 'NO_BOUND_PAGE'
@@ -177,18 +181,24 @@ begin
       if v_aud is not null then v_reason := 'AUDIENCE_' || upper(coalesce(v_aud ->> 'outcome', 'unread')); end if;
     end if;
     if v_reason is null then
-      select t.job_id, t.output ->> 'text' into v_job, v_text from pipeline.reader_job_results t
-       where t.evidence_id = r.ev and t.route = 'page_text_v1' and t.status = 'ok' and t.evidence_sha256 = r.content_hash order by t.recorded_at desc, t.job_id limit 1;
-      if v_job is null or coalesce(v_text, '') = '' or not coalesce(security.page_text_complete_v1(r.ev, r.content_hash), false) then v_reason := 'PAGE_TEXT_NOT_READ'; end if;
+      v_job := pg.job_id;
+      if pg.printed is null then v_reason := 'PAGE_TEXT_NOT_READ'; end if;
     end if;
     if v_reason is null then
-      v_loc := security.entry_country_rows_locate_v1(v_text, v_rule);
-      v_reason := case when v_loc ->> 'hold' is not null then v_loc ->> 'hold' when (v_loc ->> 'year')::int is distinct from v_year and v_loc ->> 'year' is not null then 'YEAR_NOT_CURRENT' end;
+      -- the container's signed reading of exactly this text, course and rule, on the confirmed reader build. There is no other reading
+      select security.untether_course_country_rows_shape_v1(a.answer) into v_loc from pipeline.untether_op_answers a
+       where a.operation = 'course_country_rows' and a.copy_digest = pg.ref ->> 'copy' and a.registration = pg.ref ->> 'registration' and a.rule_set_version = pg.ref ->> 'rules' and a.reader_build = v_build;
+      v_signed := pg.ref || jsonb_build_object('operation', 'course_country_rows', 'reader_build', v_build);
+      v_reason := case when v_loc is null then 'NO_SIGNED_READING' when v_loc ->> 'hold' is not null then v_loc ->> 'hold'
+                       when exists (select 1 from jsonb_array_elements(v_loc -> 'rows') w where w ->> 'hold' is null
+                                       and (substr(pg.printed, (w ->> 'start')::int, (w ->> 'length')::int) is distinct from w ->> 'quote' or length(w ->> 'quote') > (pg.input ->> 'width')::int
+                                            or w ? 'line' and strpos(pg.printed, w ->> 'line') = 0)) then 'SIGNED_READING_NOT_ON_COPY'
+                       when jsonb_typeof(v_loc -> 'year') = 'number' and (v_loc ->> 'year')::int is distinct from v_year then 'YEAR_NOT_CURRENT' end;
     end if;
     course_id := r.rid; provider_id := r.pid; evidence_id := r.ev; job_id := v_job; url := r.source_url;
     country_code := null; qualification := null; scale := null; mark := null; mark_value := null; unit_printed := null; intake_year := null; quote := null; start_at := null;
     if v_reason is not null then
-      reason := v_reason; detail := coalesce(v_aud, case when v_reason = 'IDENTITY_NOT_THIS_COURSE' then v_ident end, v_loc - 'rows');
+      reason := v_reason; detail := coalesce(v_aud, case when v_reason = 'IDENTITY_NOT_THIS_COURSE' then v_ident end, v_loc - 'rows' - 'codes');
       return next; continue;
     end if;
     for x in select e from jsonb_array_elements(v_loc -> 'rows') e loop
@@ -210,7 +220,7 @@ begin
         when exists (select 1 from catalogue.provider_entry_matrix w where w.course_id = r.id and w.country_code = x ->> 'country' and w.status = 'inactive' and w.withdrawal_reason is not null
                         and w.evidence_id = r.ev and lower(btrim(w.qualification_name)) = lower(x ->> 'qualification')) then 'WITHDRAWN_FROM_THIS_COPY'
         else 'ROW_VERIFIED' end;
-      detail := case when reason in ('OTHER_LIVE_ROW', 'DIFFERENT_LIVE_MARK') then v_live end;
+      detail := case when reason in ('OTHER_LIVE_ROW', 'DIFFERENT_LIVE_MARK') then v_live when reason = 'ROW_VERIFIED' then jsonb_strip_nulls(jsonb_build_object('signed_reading', v_signed, 'more', jsonb_build_object('line', x -> 'line'))) end;
       return next;
     end loop;
   end loop;
@@ -236,9 +246,9 @@ begin
         insert into catalogue.provider_entry_matrix as t (provider_id, course_id, course_label, matrix_kind, level_label, study_level_id, country_id, country_code, qualification_name, min_grade, min_value,
                                                           grade_scale, conditions, audience, edition, intake_year, quote, source_url, evidence_id, content_hash, confidence, as_at, status, provenance)
         select item.provider_id, item.course_id, k.canonical_title, 'course_minimum', l.name, k.study_level_id, y.id, item.country_code, item.qualification, item.mark, item.mark_value,
-               item.scale, jsonb_build_object('audience', 'international', 'reader', 'page_text_v1', 'unit_printed', item.unit_printed), 'international', item.intake_year::text, item.intake_year, item.quote, item.url,
+               item.scale, jsonb_build_object('audience', 'international', 'reader', 'course_country_rows', 'unit_printed', item.unit_printed) || coalesce(item.detail -> 'more', '{}'::jsonb), 'international', item.intake_year::text, item.intake_year, item.quote, item.url,
                e.id, e.content_hash, 1, coalesce(e.captured_at::date, current_date), 'active',
-               jsonb_build_object('route', 'security.admit_now_country_rows_v1', 'contract', 's2269', 'rule', 'aer.course_country_rows', 'reading', item.job_id, 'start', item.start_at, 'length', length(item.quote),
+               jsonb_build_object('route', 'security.admit_now_country_rows_v1', 'contract', 's2269', 'rule', 'aer.course_country_rows', 'reading', item.job_id, 'start', item.start_at, 'length', length(item.quote), 'signed_reading', item.detail -> 'signed_reading',
                                   'reason', btrim(p_reason))
           from catalogue.courses k left join ref.study_levels l on l.id = k.study_level_id join ref.countries y on y.iso_alpha2 = item.country_code
           join pipeline.evidence_artifacts e on e.id = item.evidence_id where k.id = item.course_id
@@ -266,18 +276,26 @@ begin
   end loop;
   if cardinality(v_done) > 0 then
     v_pub := security.gdam_publish_v1(v_done, 'courses', 'entry');
-    -- the website feed, read back (read only): each written mark under its own country; anything else than the mark stops the call, so nothing is kept
-    for c in select p.course_id, k.stable_key, p.country_code, p.qualification_name, p.min_grade from catalogue.provider_entry_matrix p join catalogue.courses k on k.id = p.course_id
+    -- both feeds, read back (read only): each written mark under its own country, with its qualification and scale in one row; anything else stops the call,
+    -- so nothing is kept. A course a feed does not carry is counted, not refused
+    for c in select p.course_id, k.stable_key, p.country_code, p.qualification_name, p.min_grade, p.grade_scale from catalogue.provider_entry_matrix p join catalogue.courses k on k.id = p.course_id
               where p.course_id = any (v_done) and p.status = 'active' and p.provenance ->> 'contract' = 's2269' loop
       if not exists (select 1 from jsonb_array_elements(security.entry_resolve_v3(c.course_id, c.country_code) -> 'rows') z where z ->> 'qualification' = c.qualification_name and z ->> 'min_grade' = c.min_grade) then
         raise exception 'aer:CONSUMER_MISMATCH: the entry answer for course % and country % does not give the written mark; nothing was kept', c.course_id, c.country_code; end if;
-      begin v3 := public.website_v3_course(c.stable_key, c.country_code); exception when others then v3 := null; end;
-      v_msg := case when v3 is null then 'error' when v3 ? 'error' then 'not_in_feed' when strpos(v3::text, to_jsonb(c.qualification_name)::text) > 0 then 'showing' else 'lag' end;
-      v_feed := jsonb_set(v_feed, array[v_msg], to_jsonb(coalesce((v_feed ->> v_msg)::int, 0) + 1));
+      foreach v_msg in array array['website', 'zoho'] loop
+        begin
+          v3 := case v_msg when 'website' then public.website_v3_course(c.stable_key, c.country_code) else public.zoho_v3_course(c.stable_key, c.country_code) end;
+        exception when others then v3 := null; end;
+        v_disp := case when v3 is null then 'error' when v3 ? 'error' then 'not_in_feed'
+          when jsonb_path_exists(v3, 'strict $.** ? (@.type() == "object" && @.qualification == $q && @.min_grade == $m && @.scale == $s)',
+                                 jsonb_build_object('q', c.qualification_name, 'm', c.min_grade, 's', c.grade_scale), true) then 'showing' else 'other' end;
+        if v_disp = 'other' then raise exception 'aer:CONSUMER_MISMATCH: the % answer for course % and country % does not give the written mark; nothing was kept', v_msg, c.course_id, c.country_code; end if;
+        v_feed := jsonb_set(v_feed, array[v_msg], coalesce(v_feed -> v_msg, '{}'::jsonb) || jsonb_build_object(v_disp, coalesce((v_feed #>> array[v_msg, v_disp])::int, 0) + 1));
+      end loop;
     end loop;
   end if;
   return jsonb_build_object('route', 'security.admit_now_country_rows_v1', 'preview', p_preview, 'counts', v_counts, 'admitted', coalesce((v_counts ->> 'ADMITTED')::int, 0), 'courses', cardinality(v_done),
-                            'rows', v_rows, 'publish', v_pub, 'website_v3', v_feed);
+                            'rows', v_rows, 'publish', v_pub, 'feeds', v_feed);
 end $function$;
 comment on function security.admit_now_country_rows_v1(uuid[], text, boolean) is 'CF-247 s2269: writes the entry marks by country a course''s own page prints, for the courses named, each with its quote and a reversible receipt; a preview (the default) writes nothing. Service role only.';
 
@@ -376,7 +394,29 @@ begin
   end if;
 end $function$;
 
-revoke all on function security.entry_country_rows_rule_v1(jsonb), security.entry_country_rows_locate_v1(text, jsonb), security.admit_now_country_rows_proofs_v1(uuid[]),
+-- one line in each list by operation; each place is found exactly once, whatever other families were added
+do $lists$
+declare r record; v_def text;
+begin
+  for r in select * from (values
+    ('security.untether_op_version_v1(text)', $a$select case p_operation when $a$, $b$select case p_operation when 'course_country_rows' then 1 when $b$),
+    ('security.untether_op_field_v1(text)', $a$select case p_operation when $a$, $b$select case p_operation when 'course_country_rows' then 'aer' when $b$),
+    ('security.untether_op_cases_v1(text,uuid)', $a$  case p_operation
+$a$, $b$  case p_operation
+    when 'course_country_rows' then return query select * from security.untether_course_country_rows_requests_v1(p_provider);
+$b$),
+    ('security.untether_op_shape_v1(text,jsonb)', $a$select case p_operation when $a$, $b$select case p_operation when 'course_country_rows' then security.untether_course_country_rows_shape_v1(p_answer)
+                          when $b$),
+    ('security.untether_op_reads_rows_v1(text,jsonb)', $a$select coalesce(case p_operation when $a$, $b$select coalesce(case p_operation when 'course_country_rows' then jsonb_typeof(p_reading -> 'rows') = 'array'
+                                   when $b$)) x(f, a, b) loop
+    v_def := pg_get_functiondef(r.f::regprocedure);
+    if (length(v_def) - length(replace(v_def, r.a, ''))) / length(r.a) <> 1 then raise exception 's2269: % does not hold the place to change exactly once', r.f; end if;
+    execute replace(v_def, r.a, r.b);
+  end loop;
+end $lists$;
+
+revoke all on function security.entry_country_rows_rule_v1(jsonb), security.untether_course_country_rows_keys_v1(uuid), security.untether_course_country_rows_ref_v1(jsonb, text, jsonb),
+  security.untether_course_country_rows_shape_v1(jsonb), security.course_country_rows_page_v1(uuid, uuid, jsonb), security.untether_course_country_rows_requests_v1(uuid), security.admit_now_country_rows_proofs_v1(uuid[]),
   security.admit_now_country_rows_v1(uuid[], text, boolean) from public, anon, authenticated;
 grant execute on function security.admit_now_country_rows_proofs_v1(uuid[]), security.admit_now_country_rows_v1(uuid[], text, boolean) to service_role;
 
@@ -385,4 +425,6 @@ begin
   if (select md5(prosrc) from pg_proc where oid = 'security.reader_rule_check_v1(text,text,jsonb,uuid)'::regprocedure) is distinct from '7d61bfbb26c2102dfa62b46a02d79d74' then
     raise exception 's2269 read-back: security.reader_rule_check_v1 is not the definition of this change'; end if;
   if not exists (select 1 from pipeline.reader_rule_keys k where k.field = 'aer' and k.rule_key = 'course_country_rows') then raise exception 's2269 read-back: the rule key is not registered'; end if;
+  if security.untether_op_version_v1('course_country_rows') is distinct from 1 or security.untether_op_field_v1('course_country_rows') is distinct from 'aer' or security.untether_op_version_v1('term_date_join') is distinct from 1 then
+    raise exception 's2269 read-back: the lists do not name this operation beside the others'; end if;
 end $post$;

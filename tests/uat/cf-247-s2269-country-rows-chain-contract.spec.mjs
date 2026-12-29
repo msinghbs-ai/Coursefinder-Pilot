@@ -1,0 +1,59 @@
+// Guards: CF-247 s2269 (COORD-S1 release 447 §1): the whole chain on a scratch database: the question the migration asks, the container operation's own answer, the proofs, the writer, both
+// feeds read back, the second run and the reverse. Only the tables around it are stand-ins (tests/fixtures/s2269/stand-ins.sql). Invented pages only.
+import { test, expect } from '@playwright/test'
+import fs from 'node:fs'
+import { cluster } from '../fixtures/untether-acceptance/pg.mjs'
+import { loadOps } from '../../cloudflare/reader-burst/test/c1/fee-compare.mjs'
+
+const file = (n) => fs.readFileSync(`supabase/migrations/${fs.readdirSync('supabase/migrations').find((x) => x.endsWith(n))}`, 'utf8')
+const sql = file('_cf247_s2269_entry_country_rows.sql')
+const parts = sql.slice(sql.indexOf('create or replace function security.entry_country_rows_rule_v1'), sql.indexOf('CREATE OR REPLACE FUNCTION security.reader_rule_check_v1')) + sql.slice(sql.indexOf('do $lists$'), sql.indexOf('do $post$'))
+const uid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`, q = (s) => `'${String(s).replace(/'/g, "''")}'`, uni = uid(1), courses = 'array(select id from catalogue.courses order by id)'
+const RULE = ['row:AA|percentage|below|Award One=Award One', 'row:BB|gpa|beside|Award Two=Award Two with GPA ([0-9.]+)', 'year=For ([0-9]{4}) entry']
+const PAGES = [['one', '\u{1F393} For 2027 entry\nAward One\n60%\nAward Two with GPA 2.8 and English at 60'], ['two marks', 'For 2027 entry\nAward One\n60%\nAward One\n65%\nAward Two with GPA 2.8'], ['old year', 'For 2026 entry\nAward One\n60%'],
+  ['sibling', 'For 2027 entry\nAward One\n60%'], ['locked', 'For 2027 entry\nAward One\n60%'], ['unread', 'For 2027 entry\nAward One\n60%'], ['forged', 'For 2027 entry\nAward One\n60%'], ['stale', 'For 2027 entry\nAward One\n60%']]
+let pg
+test.afterAll(() => pg?.stop())
+
+test('question, signed answer, proofs, write, both feeds, second run, reverse; every bad case is held by name', async () => {
+  test.setTimeout(90000)
+  const C = (await loadOps()).countryRows
+  pg = cluster()
+  const run = (s) => pg.sql(s).split('\n').pop()
+  pg.sql(fs.readFileSync('tests/fixtures/s2269/stand-ins.sql', 'utf8') + parts)
+  pg.sql(`insert into pipeline.reader_rules values(${q(uni)},${q(JSON.stringify(RULE))}); insert into pipeline.manual_locks values('course',${q(uid(14))},'entry_matrix');` + PAGES.map(([n, t], i) => {
+    const c = uid(10 + i), e = uid(100 + i), h = String(i).repeat(64)
+    return `insert into catalogue.courses(id,provider_id,course_code,canonical_title,stable_key) values('${c}','${uni}','C${i}',${q(n)},'k${i}'); insert into pipeline.coverage_course_pages(course_id,evidence_id,provider_id) values('${c}','${e}','${uni}');
+      insert into pipeline.evidence_artifacts(id,entity_id,source_url,content_hash) values('${e}','${uni}','https://uni.invalid/${i}','${h}');
+      insert into pipeline.reader_job_results(evidence_id,route,output,evidence_sha256) values('${e}','page_text_v1',jsonb_build_object('text',${q(t)}),'${n === 'stale' ? 'f'.repeat(64) : h}'),('${e}','fields_v1','{"international_view":true}','${h}');` }).join('\n'))
+  const asked = JSON.parse(run(`select jsonb_agg(to_jsonb(x)) from security.untether_op_cases_v1('course_country_rows','${uni}') x`))
+  expect(asked).toHaveLength(7)  // the stale copy has no text of its own bytes to ask about
+  for (const a of asked) {
+    const name = PAGES[Number(a.intake_id.slice(-2)) - 10][0]
+    if (name === 'unread') continue
+    const x = C.answer({ evidence: { content_type: 'text/plain' }, rules: { keys: a.keys }, input: a.input }, new TextEncoder().encode(a.printed))
+    expect(x).toMatchObject({ ok: true, unbacked_values: [] })
+    if (name === 'forged') x.spans[0].start++
+    pg.sql(`insert into pipeline.untether_op_answers values('course_country_rows','${a.ref.copy}','${a.ref.registration}','${a.ref.rules}','b1','${a.evidence_id}',${q(JSON.stringify(x))})`)
+  }
+  const reasons = JSON.parse(run(`select jsonb_object_agg(t, r) from (select k.canonical_title t, jsonb_agg(z.reason order by z.country_code) r from security.admit_now_country_rows_proofs_v1(${courses}) z join catalogue.courses k on k.id=z.course_id group by 1) y`))
+  expect(reasons).toEqual({ one: ['ROW_VERIFIED', 'ROW_VERIFIED'], 'two marks': ['TWO_MARKS_FOR_ONE_LABEL', 'ROW_VERIFIED'], 'old year': ['YEAR_NOT_CURRENT'], sibling: ['IDENTITY_NOT_THIS_COURSE'], locked: ['MANUAL_LOCK'], unread: ['NO_SIGNED_READING'],
+    forged: ['SIGNED_READING_NOT_ON_COPY'], stale: ['PAGE_TEXT_NOT_READ'] })
+  const call = (list, go) => JSON.parse(run(`select security.admit_now_country_rows_v1(${list},'chain spec proof',${!go})`)), rows = () => Number(run('select count(*) from catalogue.provider_entry_matrix'))
+  expect(call(courses, false).admitted).toBe(0)
+  expect(rows()).toBe(0)
+  const w = call(courses, true)
+  expect(w).toMatchObject({ admitted: 3, feeds: { website: { showing: 3 }, zoho: { showing: 3 } } })
+  expect(rows()).toBe(3)
+  const kept = JSON.parse(run(`select to_jsonb(m) from catalogue.provider_entry_matrix m where course_id='${uid(10)}' and country_code='BB'`))
+  expect(kept).toMatchObject({ min_grade: '2.8', min_value: 2.8, grade_scale: 'gpa', quote: 'Award Two with GPA 2.8', conditions: { line: 'Award Two with GPA 2.8 and English at 60', reader: 'course_country_rows' }, provenance: { signed_reading: { operation: 'course_country_rows', reader_build: 'b1' } } })
+  expect(call(courses, true)).toMatchObject({ admitted: 0, counts: { ALREADY: 3 } })
+  pg.sql("update catalogue.provider_entry_matrix set status='inactive', withdrawal_reason='x' where country_code='AA'")
+  expect(call(`array['${uid(10)}'::uuid]`, true).counts).toEqual({ ALREADY: 1, WITHDRAWN_FROM_THIS_COPY: 1 })
+  // a feed that prints another mark for the same qualification stops the call, and nothing is kept
+  pg.sql(`delete from catalogue.provider_entry_matrix; create or replace function public.zoho_v3_course(k text, cc text) returns jsonb language sql stable as 'select ''{"rows":[{"qualification":"Award One","min_grade":"61%","scale":"percentage"}]}''::jsonb'`)
+  expect(() => call(`array['${uid(10)}'::uuid]`, true)).toThrow(/CONSUMER_MISMATCH: the zoho answer/)
+  expect(rows()).toBe(0)
+  pg.sql(`update pipeline.reader_rules set v='["row:AA|percentage|below|Award One=Award One"]'`)
+  expect(call(`array['${uid(10)}'::uuid]`, false).counts).toEqual({ NO_SIGNED_READING: 1 })
+})

@@ -8,26 +8,28 @@ const sql = fs.readFileSync(`supabase/migrations/${f}`, 'utf8')
 const body = sql.replace(/^--.*$/gm, '')
 const dbt = fs.readFileSync('supabase/tests/s2269_entry_country_rows.sql', 'utf8')
 const part = (n) => { const i = body.indexOf(`create or replace function security.${n}(`); return i < 0 ? '' : body.slice(i, body.indexOf('$function$;', i)) }
-const [rule, locate, proofs, writer] = ['entry_country_rows_rule_v1', 'entry_country_rows_locate_v1', 'admit_now_country_rows_proofs_v1', 'admit_now_country_rows_v1'].map(part)
+const [rule, keys, shape, page, proofs, writer] = ['entry_country_rows_rule_v1', 'untether_course_country_rows_keys_v1', 'untether_course_country_rows_shape_v1', 'course_country_rows_page_v1', 'admit_now_country_rows_proofs_v1', 'admit_now_country_rows_v1'].map(part)
 
 test('housekeeping: header lines, checks before and after, closed grants, nothing dropped or temporary, no catalogue value', () => {
-  expect(rule && locate && proofs && writer).toBeTruthy()
+  expect(rule && keys && shape && page && proofs && writer).toBeTruthy()
   expect(sql).toMatch(/^-- Replaces: security\.reader_rule_check_v1/m)
   expect(sql).toMatch(/^-- Retires: nothing$/m)
   expect(body).toMatch(/s2269 pre-flight[\s\S]*s2269 read-back/)
   expect(body).toMatch(/revoke all on function [\s\S]*from public, anon, authenticated;/)
   expect(body).not.toMatch(/\bdelete\s+from\b|\bdrop\s+(function|table|trigger|column)\b|\btruncate\b|create\s+temp|alter\s+table|create\s+table|cron\./i)
-  for (const p of [rule, locate, proofs, writer]) {
+  for (const p of [rule, keys, shape, page, proofs, writer]) {
     expect(p).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-|\b\d{6}[A-Z]\b|https?:\/\//i)
     expect(p).not.toMatch(/\b(india|nepal|cbse|monash|queensland|curtin|certificate)\b/i)
   }
 })
 
-test('the locator holds two marks for one label, half a number, a wrong sign or scale, and a year not printed once', () => {
-  expect(locate).toContain('immutable')
-  for (const h of ['RULE_NOT_VALID', 'NO_TEXT', 'YEAR_NOT_PRINTED', 'YEAR_AMBIGUOUS', 'YEAR_NOT_READ', 'MARK_NOT_READ', 'MARK_CUT', 'SCALE_DIFFERS', 'MARK_OUT_OF_RANGE', 'QUOTE_TOO_LONG', 'LABEL_NOT_PRINTED', 'TWO_MARKS_FOR_ONE_LABEL'])
-    expect(locate).toContain(`'${h}'`)
-  expect(locate).toContain("regexp_count(ln[i], y, 1, 'i')") // every place on a line, not only the first
+test('the database reads no page: it asks the container, takes only the signed answer on this text, course and rule, and checks each quote at its place', () => {
+  expect(sql).not.toContain('entry_country_rows_locate_v1')
+  for (const p of [keys, shape, page, proofs, writer]) expect(p).not.toMatch(/regexp_(match|matches|instr|substr|count|split|replace)|~\*|string_to_array/)  // no pattern over a page's words
+  expect(proofs).toContain("a.operation = 'course_country_rows' and a.copy_digest = pg.ref ->> 'copy' and a.registration = pg.ref ->> 'registration' and a.rule_set_version = pg.ref ->> 'rules' and a.reader_build = v_build")
+  for (const h of ['NO_SIGNED_READING', 'SIGNED_READING_NOT_ON_COPY', 'PAGE_TEXT_NOT_READ']) expect(proofs).toContain(`'${h}'`)
+  expect(proofs).toContain("substr(pg.printed, (w ->> 'start')::int, (w ->> 'length')::int) is distinct from w ->> 'quote'")
+  for (const f of ['version', 'field', 'cases', 'shape', 'reads_rows']) expect(sql).toContain(`('security.untether_op_${f}_v1(`)
 })
 
 test('the proofs: own site, exactly this course, international view and complete text on the copy\'s own bytes, then the live rows', () => {
@@ -36,7 +38,8 @@ test('the proofs: own site, exactly this course, international view and complete
   expect(proofs).toContain("f.evidence_sha256 = r.content_hash")
   expect(proofs).toContain("is distinct from 'true'::jsonb then v_reason := 'INTERNATIONAL_VIEW_NOT_PROVED'")
   expect(proofs).toContain('security.page_audience_outcome_v1(r.pid, r.ev)')
-  expect(proofs).toContain('security.page_text_complete_v1(r.ev, r.content_hash)')
+  expect(page).toContain('security.page_text_complete_v1(e.id, e.content_hash)')
+  expect(page).toContain('r.evidence_sha256 = e.content_hash')
   for (const h of ['RULE_NOT_SET', 'MANUAL_LOCK', 'YEAR_NOT_CURRENT', 'COURSE_OVERRIDE_FIRST', 'OTHER_LIVE_ROW', 'ALREADY', 'DIFFERENT_LIVE_MARK', 'WITHDRAWN_FROM_THIS_COPY']) expect(proofs).toContain(`'${h}'`)
   expect(proofs).not.toMatch(/\b(insert into|update)\b/i)
 })
@@ -47,10 +50,12 @@ test('the writer: preview by default, service role, one receipt for each row, pu
   expect(writer).toContain("v_disp = 'ROW_VERIFIED' and not p_preview")
   expect(writer).toContain("'course_country_row_insert'")
   expect(writer).toContain("security.gdam_publish_v1(v_done, 'courses', 'entry')")
-  expect(writer).toContain('aer:CONSUMER_MISMATCH')
+  expect(writer.match(/aer:CONSUMER_MISMATCH/g)).toHaveLength(2)
+  expect(writer).toContain('@.qualification == $q && @.min_grade == $m && @.scale == $s')  // the mark itself, on both feeds
+  expect(writer).toContain('public.zoho_v3_course(c.stable_key, c.country_code)')
   expect(writer).toContain('security.entry_matrix_row_withdraw_v1')
 })
 
 test('the database proof covers the holds, the write, the second run and the reverse, and ends rolled back', () => {
-  for (const s of ['MARK_CUT', 'TWO_MARKS_FOR_ONE_LABEL', 'YEAR_AMBIGUOUS', 'note aside', 'no course verified', 'WITHDRAWN_FROM_THIS_COPY', 'entry_matrix_row_withdraw_v1', 'CF-DBTEST-PASSED s2269']) expect(dbt).toContain(s)
+  for (const s of ['NO_SIGNED_READING', 'SIGNED_READING_NOT_ON_COPY', 'YEAR_NOT_PRINTED', 'svc_untether_op_answer_store_v1', '{feeds,zoho,showing}', 'no course verified', 'WITHDRAWN_FROM_THIS_COPY', 'entry_matrix_row_withdraw_v1', 'CF-DBTEST-PASSED s2269']) expect(dbt).toContain(s)
 })
