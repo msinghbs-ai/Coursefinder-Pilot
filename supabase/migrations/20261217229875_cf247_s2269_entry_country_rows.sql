@@ -223,7 +223,8 @@ begin
         when exists (select 1 from jsonb_array_elements(coalesce(v_live, '[]'::jsonb)) l where (l ->> 'value')::numeric = mark_value and l ->> 'scale' = scale and l ->> 'year' is not distinct from v_loc ->> 'year') then 'ALREADY'
         when v_live is not null then 'DIFFERENT_LIVE_MARK'
         when exists (select 1 from catalogue.provider_entry_matrix w where w.course_id = r.id and w.country_code = x ->> 'country' and w.status = 'inactive' and w.withdrawal_reason is not null
-                        and w.evidence_id = r.ev and lower(btrim(w.qualification_name)) = lower(x ->> 'qualification')) then 'WITHDRAWN_FROM_THIS_COPY'
+                        and lower(btrim(w.qualification_name)) = lower(x ->> 'qualification')
+                        and (w.evidence_id = r.ev or w.min_value = mark_value and w.grade_scale = scale)) then 'WITHDRAWN_BEFORE'  -- on this copy, or the same mark on any copy: a new capture never brings it back
         else 'ROW_VERIFIED' end;
       detail := case when reason in ('OTHER_LIVE_ROW', 'DIFFERENT_LIVE_MARK') then v_live when reason = 'ROW_VERIFIED' then jsonb_strip_nulls(jsonb_build_object('signed_reading', v_signed, 'more', jsonb_build_object('line', x -> 'line'))) end;
       return next;
@@ -237,15 +238,29 @@ returns jsonb language plpgsql security definer set search_path to ''
 as $function$
 -- writes the verified rows of security.admit_now_country_rows_proofs_v1 (a preview writes nothing); each row has its exact quote and one receipt
 declare
-  item record; v_disp text; v_msg text; v_row jsonb; v_event bigint; v_counts jsonb := '{}'::jsonb; v_rows jsonb := '[]'::jsonb; v_done uuid[] := '{}'; v_pub jsonb; v_feed jsonb := '{}'::jsonb; c record; v3 jsonb;
+  item record; v_disp text; v_msg text; v_row jsonb; v_event bigint; v_counts jsonb := '{}'::jsonb; v_rows jsonb := '[]'::jsonb; v_done uuid[] := '{}'; v_pub jsonb; v_feed jsonb := '{}'::jsonb; c record; v3 jsonb; v_course uuid; v_carried boolean;
   v_max int := greatest(1, security.pipeline_num_v1('admit_now.entry_courses_per_call', 50)::int);
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
   if length(btrim(coalesce(p_reason, ''))) < 8 then raise exception 'INVALID_INPUT: give the reason for the run' using errcode = '22023'; end if;  -- fixed: a reason of a few words
   if coalesce(cardinality(p_courses), 0) = 0 then raise exception 'INVALID_INPUT: name the courses' using errcode = '22023'; end if;
   if cardinality(p_courses) > v_max then raise exception 'INVALID_INPUT: % courses named; at most % in one call (admit_now.entry_courses_per_call)', cardinality(p_courses), v_max using errcode = '22023'; end if;
-  for item in select * from security.admit_now_country_rows_proofs_v1(p_courses) loop
+  for v_course in select distinct z from unnest(p_courses) z where z is not null order by z loop
+  -- one writer a course: every proof (lock, copy, identity, audience, signed reading, live and withdrawn rows) is made behind the course's lock, never before it
+  if not p_preview then perform pg_advisory_xact_lock(hashtextextended('course_country_rows:' || v_course::text, 0)); end if;
+  v_carried := null;
+  for item in select * from security.admit_now_country_rows_proofs_v1(array[v_course]) loop
     v_disp := item.reason; v_row := null; v_event := null; v_msg := null;
+    if v_disp = 'ROW_VERIFIED' and not p_preview then
+      -- a course a feed does not carry, or a feed that gives no answer, is held before anything is written
+      if v_carried is null then
+        begin
+          select coalesce(bool_and(z.a is not null and not z.a ? 'error'), false) into v_carried from catalogue.courses k
+            cross join lateral (values (public.website_v3_course(k.stable_key, item.country_code)), (public.zoho_v3_course(k.stable_key, item.country_code))) z(a) where k.id = v_course;
+        exception when others then v_carried := false; end;
+      end if;
+      if not v_carried then v_disp := 'NOT_IN_BOTH_FEEDS'; end if;
+    end if;
     if v_disp = 'ROW_VERIFIED' and not p_preview then
       begin
         insert into catalogue.provider_entry_matrix as t (provider_id, course_id, course_label, matrix_kind, level_label, study_level_id, country_id, country_code, qualification_name, min_grade, min_value,
@@ -279,10 +294,11 @@ begin
                 'mark', item.mark, 'scale', item.scale, 'year', item.intake_year, 'quote', item.quote, 'evidence_id', item.evidence_id, 'reading', item.job_id, 'row_id', v_row ->> 'id', 'receipt_id', v_event,
                 'detail', case when v_msg is not null then to_jsonb(left(v_msg, 300)) else item.detail end)));  -- fixed: display width of a refusal message
   end loop;
+  end loop;
   if cardinality(v_done) > 0 then
     v_pub := security.gdam_publish_v1(v_done, 'courses', 'entry');
     -- both feeds, read back (read only): each written mark under its own country, with its qualification and scale in one row; anything else stops the call,
-    -- so nothing is kept. A course a feed does not carry is counted, not refused
+    -- so nothing is kept: another mark, no answer or an error of a feed
     for c in select p.course_id, k.stable_key, p.country_code, p.qualification_name, p.min_grade, p.grade_scale from catalogue.provider_entry_matrix p join catalogue.courses k on k.id = p.course_id
               where p.course_id = any (v_done) and p.status = 'active' and p.provenance ->> 'contract' = 's2269' loop
       if not exists (select 1 from jsonb_array_elements(security.entry_resolve_v3(c.course_id, c.country_code) -> 'rows') z where z ->> 'qualification' = c.qualification_name and z ->> 'min_grade' = c.min_grade) then
@@ -291,10 +307,10 @@ begin
         begin
           v3 := case v_msg when 'website' then public.website_v3_course(c.stable_key, c.country_code) else public.zoho_v3_course(c.stable_key, c.country_code) end;
         exception when others then v3 := null; end;
-        v_disp := case when v3 is null then 'error' when v3 ? 'error' then 'not_in_feed'
+        v_disp := case when v3 is null or v3 ? 'error' then 'no_answer'
           when jsonb_path_exists(v3, 'strict $.** ? (@.type() == "object" && @.qualification == $q && @.min_grade == $m && @.scale == $s)',
                                  jsonb_build_object('q', c.qualification_name, 'm', c.min_grade, 's', c.grade_scale), true) then 'showing' else 'other' end;
-        if v_disp = 'other' then raise exception 'aer:CONSUMER_MISMATCH: the % answer for course % and country % does not give the written mark; nothing was kept', v_msg, c.course_id, c.country_code; end if;
+        if v_disp <> 'showing' then raise exception 'aer:CONSUMER_MISMATCH: the % feed for course % and country % does not show the written mark (%); nothing was kept', v_msg, c.course_id, c.country_code, v_disp; end if;
         v_feed := jsonb_set(v_feed, array[v_msg], coalesce(v_feed -> v_msg, '{}'::jsonb) || jsonb_build_object(v_disp, coalesce((v_feed #>> array[v_msg, v_disp])::int, 0) + 1));
       end loop;
     end loop;

@@ -50,11 +50,27 @@ test('question, signed answer, proofs, write, both feeds, second run, reverse; e
   expect(kept).toMatchObject({ min_grade: '2.8', min_value: 2.8, grade_scale: 'gpa', quote: 'Award Two with GPA 2.8', conditions: { line: 'Award Two with GPA 2.8 and English at 60', reader: 'course_country_rows' }, provenance: { signed_reading: { operation: 'course_country_rows', reader_build: 'b1' } } })
   expect(call(courses, true)).toMatchObject({ admitted: 0, counts: { ALREADY: 3 } })
   pg.sql("update catalogue.provider_entry_matrix set status='inactive', withdrawal_reason='x' where country_code='AA'")
-  expect(call(`array['${uid(10)}'::uuid]`, true).counts).toEqual({ ALREADY: 1, WITHDRAWN_FROM_THIS_COPY: 1 })
+  expect(call(`array['${uid(10)}'::uuid]`, true).counts).toEqual({ ALREADY: 1, WITHDRAWN_BEFORE: 1 })
+  // withdrawn from an earlier capture: the same mark is not brought back by the newer copy; another mark for it is a new statement of the page
+  pg.sql(`update catalogue.provider_entry_matrix set evidence_id='${uid(999)}' where country_code='AA'`)
+  expect(call(`array['${uid(10)}'::uuid]`, true).counts).toEqual({ ALREADY: 1, WITHDRAWN_BEFORE: 1 })
+  pg.sql("update catalogue.provider_entry_matrix set min_value=61, min_grade='61%' where country_code='AA'")
+  expect(call(`array['${uid(10)}'::uuid]`, false).counts).toEqual({ ALREADY: 1, ROW_VERIFIED: 1 })
   // a feed that prints another mark for the same qualification stops the call, and nothing is kept
   pg.sql(`delete from catalogue.provider_entry_matrix; create or replace function public.zoho_v3_course(k text, cc text) returns jsonb language sql stable as 'select ''{"rows":[{"qualification":"Award One","min_grade":"61%","scale":"percentage"}]}''::jsonb'`)
-  expect(() => call(`array['${uid(10)}'::uuid]`, true)).toThrow(/CONSUMER_MISMATCH: the zoho answer/)
+  expect(() => call(`array['${uid(10)}'::uuid]`, true)).toThrow(/CONSUMER_MISMATCH: the zoho feed .*\(other\)/)
   expect(rows()).toBe(0)
+  // a feed that answers before the write and then gives nothing, an error, or fails, stops the call too: no written row is ever counted without both feeds showing it
+  const feed = (body) => pg.sql(`create or replace function public.zoho_v3_course(k text, cc text) returns jsonb language plpgsql stable as $f$ begin ${body} end $f$`), written = 'exists (select 1 from catalogue.provider_entry_matrix)'
+  for (const bad of ['return null;', `return '{"error":"x"}';`, "raise exception 'down';"]) {
+    feed(`if ${written} then ${bad} end if; return '{}';`)
+    expect(() => call(`array['${uid(10)}'::uuid]`, true), bad).toThrow(/CONSUMER_MISMATCH: the zoho feed .*\(no_answer\)/)
+    expect(rows()).toBe(0)
+    // a course a feed does not carry is held before anything is written
+    feed(bad)
+    expect(call(`array['${uid(10)}'::uuid]`, true), bad).toMatchObject({ admitted: 0, counts: { NOT_IN_BOTH_FEEDS: 2 } })
+    expect(rows()).toBe(0)
+  }
   pg.sql(`update pipeline.reader_rules set v='["row:AA|percentage|below|Award One=Award One"]'`)
   expect(call(`array['${uid(10)}'::uuid]`, false).counts).toEqual({ NO_SIGNED_READING: 1 })
 })

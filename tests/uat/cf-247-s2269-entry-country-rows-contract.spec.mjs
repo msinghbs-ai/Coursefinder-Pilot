@@ -40,14 +40,17 @@ test('the proofs: own site, exactly this course, international view and complete
   expect(proofs).toContain('security.page_audience_outcome_v1(r.pid, r.ev)')
   expect(page).toContain('security.page_text_complete_v1(e.id, e.content_hash)')
   expect(page).toContain('r.evidence_sha256 = e.content_hash')
-  for (const h of ['RULE_NOT_SET', 'MANUAL_LOCK', 'YEAR_NOT_CURRENT', 'COURSE_OVERRIDE_FIRST', 'OTHER_LIVE_ROW', 'ALREADY', 'DIFFERENT_LIVE_MARK', 'WITHDRAWN_FROM_THIS_COPY']) expect(proofs).toContain(`'${h}'`)
+  for (const h of ['RULE_NOT_SET', 'MANUAL_LOCK', 'YEAR_NOT_CURRENT', 'COURSE_OVERRIDE_FIRST', 'OTHER_LIVE_ROW', 'ALREADY', 'DIFFERENT_LIVE_MARK', 'WITHDRAWN_BEFORE']) expect(proofs).toContain(`'${h}'`)
   expect(proofs).not.toMatch(/\b(insert into|update)\b/i)
 })
 
 test('the writer: preview by default, service role, one receipt for each row, publish and read back; the reverse is the existing route', () => {
   expect(writer).toContain('p_preview boolean default true')
   expect(writer).toContain("service_role required")
-  expect(writer).toContain("v_disp = 'ROW_VERIFIED' and not p_preview")
+  expect(writer.match(/v_disp = 'ROW_VERIFIED' and not p_preview/g)).toHaveLength(2)
+  // every proof is made behind the course's own lock
+  expect(writer.indexOf('pg_advisory_xact_lock(')).toBeLessThan(writer.indexOf('admit_now_country_rows_proofs_v1(array[v_course])'))
+  expect(writer).not.toContain('admit_now_country_rows_proofs_v1(p_courses)')
   expect(writer).toContain("'course_country_row_insert'")
   expect(writer).toContain("security.gdam_publish_v1(v_done, 'courses', 'entry')")
   expect(writer.match(/aer:CONSUMER_MISMATCH/g)).toHaveLength(2)
@@ -57,5 +60,5 @@ test('the writer: preview by default, service role, one receipt for each row, pu
 })
 
 test('the database proof covers the holds, the write, the second run and the reverse, and ends rolled back', () => {
-  for (const s of ['NO_SIGNED_READING', 'SIGNED_READING_NOT_ON_COPY', 'YEAR_NOT_PRINTED', 'svc_untether_op_answer_store_v1', '{feeds,zoho,showing}', 'no course verified', 'WITHDRAWN_FROM_THIS_COPY', 'entry_matrix_row_withdraw_v1', 'CF-DBTEST-PASSED s2269']) expect(dbt).toContain(s)
+  for (const s of ['NO_SIGNED_READING', 'SIGNED_READING_NOT_ON_COPY', 'YEAR_NOT_PRINTED', 'svc_untether_op_answer_store_v1', '{feeds,zoho,showing}', 'no course verified', 'WITHDRAWN_BEFORE', 'entry_matrix_row_withdraw_v1', 'CF-DBTEST-PASSED s2269']) expect(dbt).toContain(s)
 })

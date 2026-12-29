@@ -11,6 +11,7 @@
 // No country, university, qualification, label, mark, scale value or code is written here.
 import type { KeySpec, OpRequest, Span } from "./op-contract.ts";
 import { pgRegex } from "./op-pg-regex.ts";
+import { inRange } from "./op-mark-range.ts";
 
 export const OP = "course_country_rows";
 export const OP_VERSION = 1;
@@ -70,9 +71,9 @@ export function readRows(text: string, R: Rules, width: number): { hold: string;
   const rows: Found[] = [];
   for (const res of groups.values()) {
     const { country, scale, qualification } = res[0], hits: Hit[] = [];
-    const judge = (raw: string | null, at: number, end: number, cut: boolean, line?: string) => {
+    const judge = (raw: string | null, at: number, end: number, cut: boolean, line?: string, range = false) => {
       const m = MARK.exec(raw ?? ""), v = m ? Number(m[1]) : null;
-      const hold = cut ? "MARK_CUT" : !m ? "MARK_NOT_READ" : m[2] && scale !== "percentage" ? "SCALE_DIFFERS" : v! <= 0 || scale === "percentage" && v! > 100  // fixed: a percentage
+      const hold = cut ? "MARK_CUT" : range ? "MARK_IS_A_RANGE" : !m ? "MARK_NOT_READ" : m[2] && scale !== "percentage" ? "SCALE_DIFFERS" : v! <= 0 || scale === "percentage" && v! > 100  // fixed: a percentage
         ? "MARK_OUT_OF_RANGE" : [...text.slice(at, end)].length > width ? "QUOTE_TOO_LONG" : null;
       hits.push({ hold, mark: raw, value: v, percent: !!m?.[2], at, end, ...(line && line !== text.slice(at, end) ? { line } : {}) });
     };
@@ -92,7 +93,7 @@ export function readRows(text: string, R: Rules, width: number): { hold: string;
           const g = (m as RegExpMatchArray & { indices?: ([number, number] | undefined)[] }).indices?.[1], a = at + m.index!;
           // the mark is the whole printed number: a pattern that takes part of one (or leaves its sign outside) is refused
           const cut = !!g && (/^(?:[0-9]|[.,][0-9]|[ \t\n\r\f\v]*%)/.test(s.slice(g[1])) || /[0-9][.,]?$/.test(s.slice(0, g[0])));
-          judge(g ? trim(s.slice(...g)) : null, a, a + m[0].length, cut, trim(s));  // the whole printed line goes with the mark: what else it asks for is never lost
+          judge(g ? trim(s.slice(...g)) : null, a, a + m[0].length, cut, trim(s), !!g && inRange(s, ...g));  // the whole printed line goes with the mark: what else it asks for is never lost
         }
       }
     });

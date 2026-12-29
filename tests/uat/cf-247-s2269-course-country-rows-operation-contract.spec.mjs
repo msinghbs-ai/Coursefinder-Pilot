@@ -16,6 +16,8 @@ test('a mark below its label or beside it; two marks, part of a number, a word, 
     ['Label A\n60%', ['row:AA|points|below|A=Label A'], 'SCALE_DIFFERS'], ['About Label A here\n60', below, 'LABEL_NOT_PRINTED'], ['', below, 'NO_TEXT'],
     ['Label A\n60\nLabel A\nHow it is worked out', [...below, 'note=How it is .*'], '60'], ['Label A\n60\nLabel A\nMust be complete', [...below, 'note=How it is .*'], 'MARK_NOT_READ'],
     ['Label A avg 60.50%', ['row:AA|percentage|beside|A=Label A.*?avg ([0-9.]+%?)'], '60.50%'], ['Label A avg 60 %', ['row:AA|percentage|beside|A=Label A avg ([0-9]+)'], 'MARK_CUT'],
+    // a printed range is never one mark, whichever end the pattern takes (S1-Acceptance 30 Dec 01:23)
+    ...['Label A 55 - 60%', 'Label A 55-60%', 'Label A 55% to 60%', 'Label A 55 \u2013 60%'].flatMap((s) => [[s, ['row:AA|percentage|beside|A=Label A ([0-9.]+)'], s.includes('55%') ? 'MARK_CUT' : 'MARK_IS_A_RANGE'], [s, ['row:AA|percentage|beside|A=Label A .*?([0-9.]+%)$'], 'MARK_IS_A_RANGE']]),
     ['Label A avg 60%', ['row:AA|percentage|beside|A=Label A avg .(.%)'], 'MARK_CUT'], ['Label A 60% then Label A 70%', ['row:AA|percentage|beside|A=Label A ([0-9]+%)'], 'TWO_MARKS_FOR_ONE_LABEL'],
     ['Label A of 60. Then', ['row:AA|percentage|beside|A=Label A of ([0-9]+)'], '60'], ['Label A' + ' '.repeat(5) + 'z'.repeat(300) + ' 60', ['row:AA|percentage|beside|A=Label A.*z ([0-9]+)'], 'QUOTE_TOO_LONG']]) expect(one(text, lines), text.slice(0, 40)).toBe(want)
 })
