@@ -29,6 +29,7 @@ import { pdfGrids2 } from "./reader/pdf-grid.ts";
 import { ENTRY_GRID_READER, entryGridCompleteness, entryGridHeadingList, entryGridRead } from "./reader/entry-grid.ts";
 
 // Untether-Core C1 (COORD-S1 UI-6 B): the generic read operations, chosen and parameterised only by reader rule keys (route /ops-v1)
+import { answer as jsonRows, entryAnswer as jsonRowsEntry, JSON_ROWS_READER, jsonRowsProblem } from "./reader/op-json-rows.ts";  // s2272 Reader-JsonRows (mapping shape json_rows)
 import { runOp } from "./reader/op-index.ts";  // copied with the readers, so the image code hash covers it (s1999)
 const MAX_RAW = 200 * 1024 * 1024;  // fixed: decompression guard (a stored copy that inflates past this is refused)
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -177,6 +178,22 @@ Deno.serve({ port: 8080 }, async (req) => {
       // gold1-fix item 10: the job's reader rules aer.minimum_patterns and aer.grade_scale_patterns (settings snapshot); set right before each
       // synchronous read below, so a concurrent request never reads with another job's rules
       const minRules = [j.minimum_patterns ?? null, j.grade_scale_patterns ?? null] as const;
+      // s2272 (release 441 §1): a stored JSON answer, or a sheet of a stored spreadsheet, read by the source's own mapping (shape json_rows). Its rows go through
+      // entryMatrixParsed unchanged and to the same writer; a mark that is held or gives no row makes the read incomplete, as for the other shapes.
+      if (j.mapping?.shape === "json_rows") {
+        const ms = () => Math.round(performance.now() - t0), none = (reason: string) => out(200, { ok: true, request_id: rid, proven: false, reader: JSON_ROWS_READER, reason: reason.slice(0, 300), outline: [], wall_ms: ms() });
+        const problem = jsonRowsProblem(j.mapping);
+        if (problem) return none(`mapping refused: ${problem}`);
+        const a = await jsonRows(j.mapping.records, raw, MAX_RAW);
+        if (!a.ok) return none(`${a.refusal}: ${a.detail}`);
+        const e = jsonRowsEntry(a.result.rows, j.mapping, refs, quals, j.aliases && typeof j.aliases === "object" ? j.aliases : {});
+        if (!e.answer.rows.length) return none(e.completeness.reason ?? "no row");
+        const p = entryMatrixParsed(e.answer, e.text, Object.assign([], { forms: [] }) as EntryLineSet, { ...(quals.length ? { qualifications: quals } : {}), ...(j.opts?.parse || {}) });
+        const result = { rows: p.rows, ...(p.qualification_rows?.length ? { qualification_rows: p.qualification_rows } : {}), dropped: [...p.dropped, ...e.dropped], edition: p.edition ?? null, intake_year: p.intake_year ?? null,
+                         slices: 0, worker: "reader-container", reader: JSON_ROWS_READER, page_basis: JSON_ROWS_READER, completeness: e.completeness, records: a.result.records, counts: a.result.counts,
+                         ...(j.mapping_version ? { mapping_version: j.mapping_version } : {}) };
+        return out(200, { ok: true, request_id: rid, proven: p.rows.length > 0, reader: JSON_ROWS_READER, reason: null, result, outline: [], wall_ms: ms() });
+      }
       if (isPdf) {
         const aliases0 = j.aliases && typeof j.aliases === "object" ? j.aliases : {}, opts0 = j.opts && typeof j.opts === "object" ? j.opts : {};
         const doc = await getDocumentProxy(raw); const { OPS } = await getResolvedPDFJS();
