@@ -59,7 +59,7 @@ test('a replaced receipt names the later one; a later link write of the same cou
   expect(successors).toContain("p_keys <@ array['course_url']")
   const valid = pairs.find((p) => p.o.startsWith('and o.target_table = t.table_name'))
   expect(valid.n).toContain("'course_url' = any (o.compared_keys)")
-  const newer = pairs.find((p) => p.n.includes("coalesce(x.detail->>'contract', 'pilot_write_v1') <> 'pilot_write_v1'"))
+  const newer = pairs.find((p) => p.n.includes("not (x.detail->>'contract' is not distinct from 'pilot_write_v1' or x.action = 'pilot_write_v1')"))
   expect(newer.n).toContain("(x.detail->'after'->k) = (v_row->k)")
   expect(newer.n).toContain("<> 'invalid';")
 })

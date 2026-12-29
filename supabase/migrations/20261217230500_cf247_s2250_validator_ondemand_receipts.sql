@@ -18,7 +18,7 @@
 --       course_url: both writes must stand for the receipt to be valid.
 --   (3) A receipt whose value was replaced by a later write says so. A link write on the same course that names the older link among those it replaced
 --       (or, for a receipt on the course's course_url, that wrote course_url) counts as the later write; superseded_by_newer_valid still needs that
---       later receipt to be valid. A later governed receipt of another contract (a withdrawal) on the same row that carries every differing field
+--       later receipt to be valid. A later governed receipt that is not a write receipt (a withdrawal) on the same row that carries every differing field
 --       with the row's value is superseded_by_newer_write. A difference no later receipt explains stays invalid, value_differs.
 --   (4) security.pilot_write_validate_batch_v1: a receipt already settled as replaced is not judged again while the receipt that replaced it is not
 --       invalid. Every other receipt is judged as before.
@@ -237,8 +237,8 @@ $n$;
           if v_newer is not null then
             v_state := 'cannot_validate'; v_reason := 'superseded_by_newer_write';$o$;
   n := $n$             order by x.id desc limit 1;
-            -- s2250: a later link write of the course that replaced this value, or a later governed receipt of another contract (a withdrawal) on this
-            -- row that carries every differing field with the row's value; never one that is itself invalid
+            -- s2250: a later link write of the course that replaced this value, or a later governed receipt that is not a write receipt (a withdrawal) on
+            -- this row that carries every differing field with the row's value; never one that is itself invalid
             if v_newer is null then
               select max(q.id) into v_newer from (
                 select l.id from security.pilot_write_link_successors_v1(p_event, e.created_at, t.table_name, tg->>'row', v_rcourse, v_bad) l(id)
@@ -248,7 +248,7 @@ $n$;
                 union all
                 select x.id from pipeline.admin_control_events x
                  where x.area = e.area and x.created_at >= e.created_at and x.id > p_event and x.target = tg->>'row'
-                   and coalesce(x.detail->>'contract', 'pilot_write_v1') <> 'pilot_write_v1' and x.detail->>'row_id' = tg->>'row'
+                   and not (x.detail->>'contract' is not distinct from 'pilot_write_v1' or x.action = 'pilot_write_v1') and x.detail->>'row_id' = tg->>'row'
                    and jsonb_typeof(x.detail->'after') = 'object'
                    and not exists (select 1 from unnest(v_bad) k where not ((x.detail->'after') ? k and (x.detail->'after'->k) = (v_row->k)))) q
                where coalesce((select l.state from pipeline.pilot_write_outcomes l where l.receipt_event_id = q.id order by l.id desc limit 1), '') <> 'invalid';

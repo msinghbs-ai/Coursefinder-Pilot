@@ -1,7 +1,7 @@
 -- Guards: CF-247 s2250 Validator-OnDemandReceipts, the receipts judged again and again (COORD-S1 release 397 §1, second item). Run after part 1 of the
 -- migration (20261217230500), then rolled back.
---   (A) every receipt inside validator.lookback_days whose latest outcome is invalid is judged again, after the newest later link receipt of its course
---       (so a later write can count as valid), and counted by table and outcome: replaced by a later write, or still invalid;
+--   (A) every receipt inside validator.lookback_days whose latest outcome is invalid is judged again, after the later receipts that replaced its row or its
+--       course's address (so a later write can count as valid), and counted by table and outcome: replaced by a later write, or still invalid;
 --   (B) every one still invalid is listed for S1-Acceptance;
 --   (C) no receipt is called replaced without naming the later receipt, and that receipt is newer and not itself invalid;
 --   (D) the batch no longer takes a settled receipt: with every receipt due, none of them is among the due ones.
@@ -17,13 +17,19 @@ begin
   select array_agg(e.id) into v_ids from pipeline.admin_control_events e
    cross join lateral (select o.state from pipeline.pilot_write_outcomes o where o.receipt_event_id = e.id order by o.id desc limit 1) l
    where e.created_at >= now() - make_interval(days => v_days) and l.state = 'invalid';
-  -- the newest later link receipt of each course first
+  -- the newest later link receipt of each course, and every later receipt that names one of the rows among those it replaced, first
   for r in
-    select distinct on (e.detail->>'course_id') x.id from pipeline.admin_control_events e
+    select q.id from (
+    (select distinct on (e.detail->>'course_id') x.id from pipeline.admin_control_events e
       join pipeline.admin_control_events x on x.area = 'course_links' and x.created_at >= now() - make_interval(days => v_days) and x.id > e.id
        and x.detail->>'course_id' = e.detail->>'course_id' and x.detail->>'contract' = 'pilot_write_v1'
      where e.id = any (v_ids) and e.detail->>'table' in ('catalogue.courses', 'catalogue.course_links')
-     order by e.detail->>'course_id', x.id desc
+     order by e.detail->>'course_id', x.id desc)
+    union
+    select x.id from pipeline.admin_control_events e
+      join pipeline.admin_control_events x on x.area = e.area and x.created_at >= now() - make_interval(days => v_days) and x.id > e.id
+       and x.detail->>'contract' = 'pilot_write_v1' and jsonb_typeof(x.detail->'superseded_row_ids') = 'array' and x.detail->'superseded_row_ids' ? (e.detail->>'row_id')
+     where e.id = any (v_ids)) q order by q.id desc
   loop
     if clock_timestamp() - v_t0 > interval '60 seconds' then v_left := v_left + 1; continue; end if;  -- fixed: room for the replaced receipts
     perform security.pilot_write_validate_v1(r.id, 0, true); v_later := v_later + 1;
@@ -50,6 +56,6 @@ begin
   v := security.pilot_write_validate_batch_v1(60);
   if exists (select 1 from pipeline.pilot_write_outcomes o where o.id > v_again and o.receipt_event_id = any (v_settled)) then
     raise exception 's2250 (D): the batch judged a settled receipt again'; end if;
-  raise exception 'CF-DBTEST-PASSED s2250 replaced receipts: % invalid before; % later link receipts judged first (not reached %); % s | % | batch of % took none of the % settled | STILL INVALID: %',
+  raise exception 'CF-DBTEST-PASSED s2250 replaced receipts: % invalid before; % later receipts judged first (not reached %); % s | % | batch of % took none of the % settled | STILL INVALID: %',
     cardinality(v_ids), v_later, v_left, round(extract(epoch from clock_timestamp() - v_t0)), v_counts, v->>'validated', cardinality(v_settled), coalesce(v_inv, 'none');
 end $t$;
