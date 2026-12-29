@@ -5,7 +5,7 @@
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const MIG = fs.readFileSync('supabase/migrations/20261217230020_cf247_s2243_deadline_join_admitted_start.sql', 'utf8')
+const MIG = fs.readFileSync('supabase/migrations/20261217229854_cf247_s2243_deadline_join_admitted_start.sql', 'utf8')
 const DBT = fs.readFileSync('supabase/tests/s2243_deadline_join_admitted_start.sql', 'utf8')
 const body = MIG.slice(MIG.indexOf('create or replace function security.d74_deadline_central_proofs_v1'))
 
