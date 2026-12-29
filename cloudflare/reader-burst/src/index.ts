@@ -363,6 +363,8 @@ export class ReaderContainer extends DurableObject<Env> {
           // CF-247 s1936 (Engine-OnePreparedPage, plan item E3): every fields_v1 item also returns its prepared page text, made with the same options as
           // page_text_v1 (settings.proof_page_text), so qualification and D74 proof check quotes against the text of this same read
           ...(m.route === "fields_v1" ? { prepared: true, page_text: m.settings?.proof_page_text || {} } : {}),
+          // CF-247 s2277: the own-code label rule of the item's university (settings.own_code_labels, keyed by provider; absent: read as before)
+          ...(m.route === "fields_v1" && it.provider_id && m.settings?.own_code_labels?.[it.provider_id] ? { own_code_labels: m.settings.own_code_labels[it.provider_id] } : {}),
           // Engine-V74-ReaderNormalisation: a job that carries typed settings for the item's university gets typed records beside the reading; what the gateway
           // knows itself (the evidence, the university, the running build) is never taken from the settings
           ...(m.route === "fields_v1" && it.provider_id && m.settings?.typed?.[it.provider_id] ? { typed: { rules: m.settings.typed[it.provider_id].rules || {},

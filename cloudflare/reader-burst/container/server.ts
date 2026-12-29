@@ -17,6 +17,7 @@ import { readDescription } from "./reader/ondemand-description.ts";
 import { readPageText } from "./reader/page-text.ts";
 // PR J (APPROVED BY NAME, Platform Admin 10 Dec 2026 15:33 AEDT): the page-local D74 checks at read time, from the job's proof snapshot
 import { d74Proof } from "./reader/d74-proof.ts";
+import { ownCodeLabels } from "./reader/op-own-code-label.ts";  // s2277: the register code the page labels as its own
 import { typedCandidates } from "./reader/typed-candidates.ts";  // Engine-V74-ReaderNormalisation: typed-candidate-v1
 // s1590 (AER and scholarship pilot, Platform Admin PC-20261203-PILOT-CONTAINER-FIRST): the AER table readers, copied byte for byte (route entry_tables_v1)
 import { entryMatrixParsed, type EntryLineSet } from "./reader/entry.ts";
@@ -112,7 +113,9 @@ Deno.serve({ port: 8080 }, async (req) => {
       // verified above and the evidence is the one this request names (x-ss-request-id, the item's evidence id), never the caller's
       const typed = j.typed && typeof j.typed === "object" ? typedCandidates(fields, j.mapping || {},
         { ...(j.typed.context || {}), url: j.url || null, source_sha256: want, evidence_id: rid || undefined, target_year: year }, j.typed.rules || {}, { text, raw: page }) : undefined
-      return out(200, { ok: true, request_id: rid, ...fields, ...(proof ? { d74_proof: proof } : {}), ...(typed ? { typed_candidates: typed } : {}), ...(j.prepared === true && prepared && !isPdf ? { prepared_page: { ...prepared, ...pageSourceNote(ps) } } : {}), ...pageSourceNote(ps) });
+      // s2277: the university's own rule, read on the same prepared text; with none, or for a PDF copy, the answer is exactly as before
+      const own = prepared && !isPdf ? ownCodeLabels(prepared.text, j.own_code_labels) : null
+      return out(200, { ok: true, request_id: rid, ...fields, ...(proof ? { d74_proof: proof } : {}), ...(typed ? { typed_candidates: typed } : {}), ...(j.prepared === true && prepared && !isPdf ? { prepared_page: { ...prepared, ...pageSourceNote(ps) } } : {}), ...pageSourceNote(ps), ...(own ? { own_label: own } : {}) });
     } catch (e) {
       return out(422, { ok: false, error: String((e as Error).message || "READ_FAILED").slice(0, 120), request_id: rid });
     }
