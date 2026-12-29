@@ -6,7 +6,7 @@ import crypto from 'node:crypto'
 import { loadOps } from '../../cloudflare/reader-burst/test/c1/fee-compare.mjs'
 import { ENGLISH, DATE_FORMATS } from '../../cloudflare/reader-burst/test/c1/term-corpus.mjs'
 
-const sql = fs.readFileSync('supabase/migrations/20261217229871_cf247_s2265_deadline_block_route_audience.sql', 'utf8')
+const sql = fs.readFileSync('supabase/migrations/20261217229862_cf247_s2265_deadline_block_route_audience.sql', 'utf8')
 const code = sql.replace(/^\s*--.*$/gm, '')
 const dbt = fs.readFileSync('supabase/tests/s2265_deadline_block_route_audience.sql', 'utf8')
 const BASE = ['block_heading={term} {year}', 'term=Term A', 'line_order=label_date', 'separator=:', 'deadline_label=Applications close', 'start_label=Starts']
