@@ -47,7 +47,7 @@ begin
   -- release 412 §1: label, blank lines, value (the blanks are skipped); label, value, blank, next label (the blank ends the block after the value)
   if security.intake_wording_signed_lines_v1(E'Intake\n\n \nFebruary and July\nDuration\n3 years', '^\s*intake\s*$', 1) is distinct from 'Intake February and July' then
     raise exception 's2236 (A7): blank lines after the label are not skipped before the first value line'; end if;
-  if security.intake_wording_signed_lines_v1(E'Intake\nFebruary\n\nStarting dates\nJuly\nDuration', '^\s*intake\s*$|^\s*starting dates\s*$', 3)
+  if security.intake_wording_signed_lines_v1(E'Intake\nFebruary\n\nStarting dates\nJuly\n\nDuration', '^\s*intake\s*$|^\s*starting dates\s*$', 3)
        is distinct from 'Intake February | Starting dates July' then
     raise exception 's2236 (A8): a blank line after a value line does not end the block, or the next label does not open its own'; end if;
 
