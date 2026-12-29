@@ -20,6 +20,8 @@
 --       signed-match step before it is unchanged. Nothing here proves a year. No value, or no signed reading: the page-wide list refuses as today.
 --   The two rule keys are registered with no value; their values are configuration (security.reader_rule_set_v1), never code. The setting row is
 --   the only other write. No catalogue value. G3 untouched. Nothing dropped or deleted. No table, job or schedule. No temporary objects. Spend: none.
+--   Rebuilt on #2650 (release 431 §2): security.intake_fill_gate_v2 is s2240's live body (migration 20261217229833, prosrc md5 9199aa35) with
+--   s2236's step 3c change merged in; s2240's step 2 identity lines are kept byte for byte. The pre-flight demands 9199aa35; the read-back ee548292.
 -- Replaces: the empty-wording answer of security.intake_page_wording_v1 when intake_context is missing; the page-wide year refusal of
 --   security.intake_fill_gate_v2 step 3c where intakes.year_context_words is set
 -- Retires: nothing
@@ -30,7 +32,7 @@ do $pre$
 begin
   if (select md5(prosrc) from pg_proc where oid = 'security.intake_page_wording_v1(uuid,uuid,text)'::regprocedure) is distinct from '099cc64f27e9633c614c4eadbc3caffb' then
     raise exception 's2236 pre-flight: security.intake_page_wording_v1 is not the live definition this change moves'; end if;
-  if (select md5(prosrc) from pg_proc where oid = 'security.intake_fill_gate_v2(uuid,text[],text,text,boolean,text[],integer)'::regprocedure) is distinct from 'bd47c134595aa9613b6adf0dec929c7a' then
+  if (select md5(prosrc) from pg_proc where oid = 'security.intake_fill_gate_v2(uuid,text[],text,text,boolean,text[],integer)'::regprocedure) is distinct from '9199aa35e09defd0aad41c09dae70311' then
     raise exception 's2236 pre-flight: security.intake_fill_gate_v2 is not the live definition this change edits (s2224)'; end if;
   if (select md5(prosrc) from pg_proc where oid = 'security.intake_wording_fp_v1(uuid,uuid)'::regprocedure) is distinct from 'e7fd42a79056e2ea08bbdeab2e65ecf7' then
     raise exception 's2236 pre-flight: security.intake_wording_fp_v1 is not the live definition this change edits'; end if;
@@ -244,12 +246,18 @@ begin
   if v_out is null then return jsonb_build_object('hold', 'INTAKE_EVIDENCE_NOT_READ'); end if;
   -- 2. GOLD2: the printed registry code is the course's own
   v_code := nullif(btrim(security.read_register_code_v1(i.provider_id, v_out)), '');  -- CF-247 s2224 stage 2
-  if v_code is null or upper(v_code) <> upper(coalesce(i.course_code, '')) then return jsonb_build_object('hold', 'COURSE_IDENTITY_UNRESOLVED'); end if;
-  -- 2a. variant (s2100): the printed code resolves to exactly one active course of the university, and it is this one (the reader's resolver)
-  if (select array_agg(distinct cr.course_id) from catalogue.course_registrations cr
-        join catalogue.courses c2 on c2.id = cr.course_id and c2.provider_id = i.provider_id and c2.lifecycle_status = 'active'
-       where lower(cr.scheme) = any (security.course_register_schemes_v1(i.provider_id)) and upper(btrim(cr.registration_code)) = upper(v_code)) is distinct from array[i.course_id] then
-    return jsonb_build_object('hold', 'VARIANT_MISMATCH');
+  if v_code is not null and upper(v_code) = upper(coalesce(i.course_code, '')) then
+    -- 2a. variant (s2100): the printed code resolves to exactly one active course of the university, and it is this one (the reader's resolver)
+    if (select array_agg(distinct cr.course_id) from catalogue.course_registrations cr
+          join catalogue.courses c2 on c2.id = cr.course_id and c2.provider_id = i.provider_id and c2.lifecycle_status = 'active'
+         where lower(cr.scheme) = any (security.course_register_schemes_v1(i.provider_id)) and upper(btrim(cr.registration_code)) = upper(v_code)) is distinct from array[i.course_id] then
+      return jsonb_build_object('hold', 'VARIANT_MISMATCH');
+    end if;
+  -- CF-247 s2240 (release 417 §2): otherwise the stored copy's identity (security.course_identity_v2: register code, the university's own printed
+  -- code or the exact unique title) must give exactly this course; an ambiguity, a contradiction or a page stating no register code (A14) gives
+  -- no row and holds as before
+  elsif (select array_agg(s.course_id) from security.course_identity_v2(i.provider_id, i.evidence_id) s) is distinct from array[i.course_id] then
+    return jsonb_build_object('hold', 'COURSE_IDENTITY_UNRESOLVED');
   end if;
   select e.source_url, e.content_hash into v_url, v_hash from pipeline.evidence_artifacts e where e.id = i.evidence_id;
   -- 2b. binding (s2100): the course's own active official page, or a configured companion page whose stored copy is this course (as the reader path)
@@ -338,7 +346,7 @@ revoke all on function security.intake_fill_gate_v2(uuid, text[], text, text, bo
 
 do $rb$
 begin
-  if (select md5(prosrc) from pg_proc where oid = 'security.intake_fill_gate_v2(uuid,text[],text,text,boolean,text[],integer)'::regprocedure) is distinct from '26462477c351268f1cbd389cb84abfce' then
+  if (select md5(prosrc) from pg_proc where oid = 'security.intake_fill_gate_v2(uuid,text[],text,text,boolean,text[],integer)'::regprocedure) is distinct from 'ee548292b631d73380854343034aa012' then
     raise exception 's2236 read-back: security.intake_fill_gate_v2 is not the definition written'; end if;
   if (select md5(prosrc) from pg_proc where oid = 'security.intake_dates_plan_v3(uuid[],integer)'::regprocedure) is distinct from current_setting('s2236.plan_md5') then
     raise exception 's2236 read-back: the planner changed'; end if;

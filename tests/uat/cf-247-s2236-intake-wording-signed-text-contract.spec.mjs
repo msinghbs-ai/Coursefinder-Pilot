@@ -3,7 +3,7 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
-const sql = fs.readFileSync('supabase/migrations/20261217229972_cf247_s2236_intake_wording_signed_text.sql', 'utf8')
+const sql = fs.readFileSync('supabase/migrations/20261217229834_cf247_s2236_intake_wording_signed_text.sql', 'utf8')
 const body = sql.replace(/^\s*--.*$/gm, '')
 const dbt = fs.readFileSync('supabase/tests/s2236_intake_wording_signed_text.sql', 'utf8')
 const part = (name, end = '$f$;') => { const i = body.indexOf(`create or replace function ${name}(`); return i < 0 ? '' : body.slice(i, body.indexOf(end, i)) }
@@ -19,7 +19,7 @@ test('housekeeping header, pre-flight on the live definitions, grants, read-back
   expect(lines && w2 && w1 && fp && beside && refuse && gate).toBeTruthy()
   expect(sql).toMatch(/^-- Replaces: the empty-wording answer of security\.intake_page_wording_v1/m)
   expect(sql).toMatch(/^-- Retires: nothing$/m)
-  for (const md5 of ['099cc64f27e9633c614c4eadbc3caffb', 'bd47c134595aa9613b6adf0dec929c7a', 'e7fd42a79056e2ea08bbdeab2e65ecf7', '26462477c351268f1cbd389cb84abfce']) expect(body).toContain(`'${md5}'`)
+  for (const md5 of ['099cc64f27e9633c614c4eadbc3caffb', '9199aa35e09defd0aad41c09dae70311', 'e7fd42a79056e2ea08bbdeab2e65ecf7', 'ee548292b631d73380854343034aa012']) expect(body).toContain(`'${md5}'`)
   expect(body).toMatch(/do \$rb\$[\s\S]*s2236 read-back[\s\S]*end \$rb\$/)
   expect(body).toContain("is distinct from current_setting('s2236.plan_md5')")
   for (const sig of ['security.intake_wording_signed_lines_v1(text, text, integer)', 'security.intake_page_wording_v2(uuid, uuid, text)', 'security.intake_years_beside_words_v1(text, text)',
