@@ -16,8 +16,8 @@ const t = (n) => fs.readFileSync(`supabase/tests/${n}.sql`, 'utf8')
 
 test('checked against the live definitions first; exact replacements, each found once; nothing dropped, scheduled or temporary; G3 untouched', () => {
   for (const m of ['c80a6d4a91f04036819f9a65988ee838', 'c5d7177a2b7e2811838b15031405e187', 'e8cf73abab5d1134e6da39990cb41cd6', 'b1d8a1119f531b111cad5866d837189a', '544cac42adc8f7fd4cc9f6da6b343f92']) expect(b1).toContain(m)
-  expect(pairs).toHaveLength(13)
-  expect(P1.match(/not found once'; end if;/g)).toHaveLength(13)
+  expect(pairs).toHaveLength(15)
+  expect(P1.match(/not found once'; end if;/g)).toHaveLength(15)
   for (const b of [b1, b2]) {
     expect(b).not.toMatch(/\bdelete\s+from\b|\bdrop\s+(function|table|view|trigger|column|constraint|index)\b|\btruncate\b|create\s+temp|cron\.|\bgrant\b/i)
     expect(b).not.toMatch(/website_v2_|website_edge_|website_api_v2_|zoho_edge_|svc_website_settings_v1|\bapi\./)

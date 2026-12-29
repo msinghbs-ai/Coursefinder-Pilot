@@ -19,7 +19,7 @@ begin
        and exists (select 1 from pipeline.website_sync_items w where w.entity = 'course' and w.ref_id = (e.detail->>'course_id')::uuid and w.removed_at is null and w.seq_at < e.created_at)
      order by (e.detail->>'table' in ('catalogue.course_intakes', 'catalogue.course_fees')) desc, e.id desc
   loop
-    if clock_timestamp() - v_t0 > interval '80 seconds' then v_left := v_left + 1; continue; end if;  -- fixed: room for (B)
+    if clock_timestamp() - v_t0 > interval '35 seconds' then v_left := v_left + 1; continue; end if;  -- fixed: room for the migration before and (B) after, in one API answer
     v := security.pilot_write_validate_v1(r.id, 0, true);
     select o.checks into c from pipeline.pilot_write_outcomes o where o.receipt_event_id = r.id order by o.id desc limit 1;
     if r.tbl in ('catalogue.course_intakes', 'catalogue.course_fees') then
