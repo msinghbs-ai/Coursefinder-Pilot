@@ -79,8 +79,9 @@ export function entryGridRead(tables: GridTable[], refs: EntryCountryRef[], qual
     for (const [h, ks] of kinds) for (const k of ks) if (!columns.some((c) => c.head === h && c.kind === k.kind && c.country === k.country && c.qualification === k.qualification))
       columns.push({ head: h, kind: k.kind, country: k.country, qualification: k.qualification });
     // the course's CRICOS code where the table prints one on the course's row (decision 2 step 1: the code links the course; kept beside the row, never a minimum)
-    const cricos = new Map<string, string>();
-    for (const c of t.cells) if (/\bcricos\b/i.test(c.head) && /^[0-9]{6}[0-9A-Z]$/.test(String(c.value || "").trim().toUpperCase())) cricos.set(c.label, String(c.value).trim().toUpperCase());
+    // s2241 (release 352 §2): keyed by the printed row where the grid gives it, so two rows printing one label (two campuses) keep their own codes
+    const cricos = new Map<string, string>(), rowKey = (c: { label: string; row?: number }) => c.row != null ? `row:${c.row}` : `label:${c.label}`;
+    for (const c of t.cells) if (/\bcricos\b/i.test(c.head) && /^[0-9]{6}[0-9A-Z]$/.test(String(c.value || "").trim().toUpperCase())) cricos.set(rowKey(c), String(c.value).trim().toUpperCase());
     for (const c of t.cells) {
       const quote = `| ${t.labelHead}: ${c.label} | ${c.head}: ${c.value} |`;
       for (const k of kinds.get(c.head) || []) {
@@ -94,8 +95,10 @@ export function entryGridRead(tables: GridTable[], refs: EntryCountryRef[], qual
           country_name: k.kind === "qualification" ? (quals.find((q) => q.code === k.qualification)?.aliases?.[0] || k.head) : k.country,
           study_level: /^(B|Bachelor)\b/.test(c.label) ? "Bachelor" : /^(M|Master)\b/.test(c.label) ? "Master" : /^(D|Doctor)\b/.test(c.label) ? "Doctor" : null,
           qualification_name: k.head, min_grade: min.grade, min_value: min.value, grade_scale: min.scale, benchmark_band: null, course_name: c.label,
-          conditions: { best_n: null, alternatives: [], subject_minimums: [], reader: ENTRY_GRID_READER, section: c.section || null, ...(cricos.has(c.label) ? { cricos_code: cricos.get(c.label) } : {}),
-                        place: { page: c.page, x: Math.round(c.x * 10) / 10, y: Math.round(c.y * 10) / 10 }, ...(min.value == null ? { printed_without_single_number: true } : {}) },
+          // s2241: beside_label, the other label columns of the row (a campus), never part of the course label
+          conditions: { best_n: null, alternatives: [], subject_minimums: [], reader: ENTRY_GRID_READER, section: c.section || null, ...(cricos.has(rowKey(c)) ? { cricos_code: cricos.get(rowKey(c)) } : {}),
+                        place: { page: c.page, x: Math.round(c.x * 10) / 10, y: Math.round(c.y * 10) / 10 },
+                        ...(c.more ? { beside_label: { head: c.moreHead || "", text: c.more } } : {}), ...(min.value == null ? { printed_without_single_number: true } : {}) },
           confidence: 1, quote: quote.slice(0, 300),
         });
         bump("rows");
@@ -103,4 +106,14 @@ export function entryGridRead(tables: GridTable[], refs: EntryCountryRef[], qual
     }
   }
   return { answer: { rows }, qualification_rows_hint: qhint, dropped, columns, stats };
+}
+
+// s2241 Reader-EntryGridOnDemand (release 352 §1): the read's completeness as the container reports it beside its rows. Complete only when the grid gave
+// rows and every heading of a read cell was named (a heading the rules and the governed list cannot name leaves its cells unread: incomplete, by name)
+export function entryGridCompleteness(r: GridRead): { status: "complete" | "incomplete"; basis: string; expected: number; matched: number; reason: string | null } {
+  const lost = r.dropped.filter((d) => d.reason !== "no_minimum_published");
+  const unmapped = [...new Set(r.columns.filter((c) => c.kind === "unknown").map((c) => c.head))];
+  return { status: lost.length || !r.answer.rows.length ? "incomplete" : "complete", basis: ENTRY_GRID_READER, expected: r.answer.rows.length + r.dropped.length, matched: r.answer.rows.length,
+           reason: lost.length ? `${lost.length} cell(s) gave no row: ${[...new Set(lost.map((d) => d.reason))].join(", ")}${unmapped.length ? ` (headings not named: ${unmapped.slice(0, 8).join("; ")})` : ""}`.slice(0, 400)
+                               : (r.answer.rows.length ? null : "the grid gave no row") };
 }

@@ -21,7 +21,8 @@ const median = (a: number[]) => { const s = [...a].sort((x, y) => x - y); return
 // private-use glyphs (icons a PDF draws with a symbol font) are not text
 const clean = (s: string) => String(s || "").replace(/[\uE000-\uF8FF]/g, "").replace(/\s+/g, " ").trim();
 
-export type GridCell = { label: string; section: string; head: string; value: string; page: number; x: number; y: number };
+export type GridCell = { label: string; section: string; head: string; value: string; page: number; x: number; y: number; row?: number;
+                         more?: string; moreHead?: string };  // s2241: row, the printed row (top to bottom); more, the other label columns beside the label
 export type GridTable = { page: number; labelHead: string; heads: string[]; rows: number; cells: GridCell[] };
 export type GridResult = { status: "ok" | "unparsed" | "no_table"; reason: string; method: string; tables: GridTable[]; text: string };
 
@@ -109,14 +110,17 @@ export function pdfGridPage(pg: PdfPage, opt: GridOptions = {}): GridTable | nul
   const base = median(over.map((i) => i.y));
   const rotated = over.length >= 3 && over.filter((i) => Math.abs(i.y - base) <= 0.5).length >= 0.7 * over.length
                   && over.filter((i) => i.w > 1.5 * median(width)).length >= 0.3 * over.length;
-  const rot: PdfItem[] = [];
+  const rot: PdfItem[] = [], headItems = new Set<PdfItem>();
   for (const it of above) {
     if (it.x + it.w < startX - tol) { labelItems.push(it); continue }
     if (!over.includes(it)) continue;  // paragraph text (longer than five columns) and title type (taller than one and a half lines) are not headings
     let k: number;
     if (rotated) {
-      if (Math.abs(it.y - base) <= 0.5) { rot.push(it); continue }
+      if (Math.abs(it.y - base) <= 0.5) { rot.push(it); headItems.add(it); continue }
       // not on the headings' baseline: the wrapped end of a cell in the first row ("105 (27-L/S," over its TOEFL cell) joins that cell; anything else holds
+      // the wrapped end of a rotated heading: it stands on the same line across the page as a heading piece and after its end along the heading
+      const hp = over.find((o) => o !== it && Math.abs(o.y - base) <= 0.5 && Math.abs(o.x - it.x) <= 0.5 && it.y >= o.y + o.w - 0.5 && it.y - (o.y + o.w) <= 2 * H);
+      if (hp) { rot.push({ ...it, x: it.x + 0.01 }); headItems.add(it); continue }
       const k0 = colOf(it.x, it.w), first = data.reduce((a, b) => (b.y > a.y ? b : a));
       if (k0 >= 0 && it.y - first.y <= 2.5 * H) { const m = cellOf.get(first)!; m.set(k0, [it, ...(m.get(k0) || [])]); continue }
       throw Error(`page ${pg.p}: "${it.s.slice(0, 50)}" is above the table but neither a heading nor part of its first row`);
@@ -134,8 +138,14 @@ export function pdfGridPage(pg: PdfPage, opt: GridOptions = {}): GridTable | nul
     const xs2 = [...rot].sort((a, b) => a.x - b.x), groups2: PdfItem[][] = [];
     const split = Math.max(1.4 * H, 0.45 * Math.min(...width));
     for (const it of xs2) { const g = groups2[groups2.length - 1]; if (g && it.x - g[g.length - 1].x <= split) g.push(it); else groups2.push([it]) }
-    if (groups2.length !== span.length) throw Error(`page ${pg.p}: ${groups2.length} rotated headings for ${span.length} value columns`);
-    groups2.forEach((g, i) => byCol[i].push(...g));
+    if (groups2.length === span.length) groups2.forEach((g, i) => byCol[i].push(...g));
+    else {
+      // another count (a label-side heading with no value column, or a heading whose lines stand wider apart): each heading line is in the column whose
+      // left edge it follows (the left edge its values share, up to the next column's); a line left of every value column is a label heading.
+      // A column left without a heading still holds the page (missing, below)
+      const edge = span.map((q) => median(data.flatMap((l) => l.items.filter((it) => isVal(it) && it.x >= q.lo && it.x < q.hi).map((it) => it.x))));
+      for (const it of xs2) { let k = -1; for (let a = 0; a < edge.length; a++) if (it.x >= edge[a]) k = a; if (k < 0) labelItems.push(it); else byCol[k].push(it) }
+    }
   }
   const heads = byCol.map((items) => clean((rotated ? [...items].sort((a, b) => a.x - b.x).map((i) => i.s) : lines(items, H).map((l) => l.items.map((i) => i.s).join(" "))).join(" ")));
   const missing = heads.map((h, i) => h ? -1 : i).filter((i) => i >= 0);
@@ -165,14 +175,73 @@ export function pdfGridPage(pg: PdfPage, opt: GridOptions = {}): GridTable | nul
     else if (l.items.every((it) => it.x < labelX - 2 * H) || near.length === 0 || near.every((d) => own.get(d))) sections.push({ y: l.y, text: clean(l.items.map((i) => i.s).join(" ")) });
   }
   for (const [d, xs2] of extra) own.set(d, clean([...xs2, d].sort((a, b) => b.y - a.y).map((l) => l === d ? own.get(d) : l.items.map((i) => i.s).join(" ")).join(" ")));
+  // s2241 Reader-GridHeadings (release 352 §2): label COLUMNS. When the heading band prints two or more label headings that start apart ("Course",
+  // "Campus") and the left-most of them prints text on at least four rows in five, the row label is that left-most column alone; the other label
+  // columns are kept beside it (more), never in the label. A line of its own under a row, inside the label columns and nearer that row than the
+  // next, is the wrapped end of that row's cell (a course title over two lines). No section is read from the label columns then. Otherwise nothing changes.
+  const hyLo = Math.min(...hy) - 0.35 * H, hyHi = Math.max(...hy) + 0.35 * H;
+  const labHeads = labelItems.filter((it) => it.y >= hyLo && it.y <= hyHi).sort((a, b) => a.x - b.x);
+  const labStarts: number[] = []; for (const it of labHeads) if (!labStarts.length || it.x - labStarts[labStarts.length - 1] > 4 * H) labStarts.push(it.x);
+  let labelCols = false, labelHead2 = labelHead, labelMoreHead = "";
+  const more = new Map<Line, string>();
+  if (labStarts.length >= 2) {
+    const edge = labStarts[1] - 2 * H;  // the second label column starts here: an item starting left of it is in the left-most column
+    const leftOn = data.filter((d) => d.items.some((it) => it.x < edge && !isVal(it))).length;
+    if (leftOn >= 0.8 * data.length) {
+      labelCols = true;
+      const sortedRows = [...data].sort((a, b) => b.y - a.y);
+      // (a label column beside the course may print a value-shaped word, a one-letter campus "B"; it is kept beside the label as printed)
+      const part = (items: PdfItem[], left: boolean) => clean(items.filter((it) => it.x < startX - tol && (left ? it.x < edge && !isVal(it) : it.x >= edge)).sort((a, b) => a.x - b.x).map((i) => i.s).join(" "));
+      const wraps = new Map<Line, Line[]>();
+      const bare = new Set(data.filter((d) => !part(d.items, true)));  // value lines that print nothing in the left-most label column
+      for (const l of labelLines) {
+        if (!l.items.every((it) => it.x < startX - tol)) continue;
+        // a label line beside a value line that prints no label is that row's label (a row whose label stands a line above or below its values)
+        const host = [...bare].filter((d) => Math.abs(d.y - l.y) <= 0.75 * gap).sort((a, b) => Math.abs(a.y - l.y) - Math.abs(b.y - l.y))[0];
+        if (host) { if (!wraps.has(host)) wraps.set(host, []); wraps.get(host)!.push(l); continue }
+        const below = sortedRows.filter((d) => d.y > l.y && d.y - l.y <= 0.75 * gap).sort((a, b) => a.y - b.y)[0];
+        const under = sortedRows.filter((d) => d.y < l.y).sort((a, b) => b.y - a.y)[0];
+        if (!below || (under && l.y - under.y <= below.y - l.y)) continue;  // not nearer the row above it than the row below: not a wrapped end
+        if (!wraps.has(below)) wraps.set(below, []); wraps.get(below)!.push(l);
+      }
+      for (const d of data) {
+        const ws2 = (wraps.get(d) || []).sort((a, b) => b.y - a.y);
+        own.set(d, clean([part(d.items, true), ...ws2.map((l) => part(l.items, true))].join(" ")));
+        const mo = clean([part(d.items, false), ...ws2.map((l) => part(l.items, false))].join(" "));
+        if (mo) more.set(d, mo);
+      }
+      // a value line that prints no label at all, nearer the labelled row above it than the row below, is the wrapped second line of that row's cells
+      // ("min" over "90*"): its cells join the row above, column by column; a column where both lines print a value holds the page
+      for (const u of [...sortedRows]) {
+        if (own.get(u) || more.get(u)) continue;
+        const up = sortedRows.filter((d) => d.y > u.y && own.get(d)).sort((a, b) => a.y - b.y)[0];
+        const down = sortedRows.filter((d) => d.y < u.y).sort((a, b) => b.y - a.y)[0];
+        if (!up || up.y - u.y > 0.75 * gap || (down && u.y - down.y <= up.y - u.y)) continue;
+        const mu = cellOf.get(up)!;
+        for (const [k, items] of cellOf.get(u)!) {
+          const have = mu.get(k) || [];
+          if (have.some(isVal) && items.some(isVal)) throw Error(`page ${pg.p}: a wrapped row line prints a second value in one column ("${have.find(isVal)!.s}", "${items.find(isVal)!.s}")`);
+          mu.set(k, [...have, ...items].sort((a, b) => b.y - a.y || a.x - b.x));
+        }
+        cellOf.delete(u); data.splice(data.indexOf(u), 1); own.delete(u);
+      }
+      sectionAt.clear(); sections.length = 0;
+      labelHead2 = clean(labHeads.filter((it) => it.x < edge).map((i) => i.s).join(" ")) || labelHead;
+      labelMoreHead = clean(labHeads.filter((it) => it.x >= edge).map((i) => i.s).join(" "));
+    }
+  }
   // the wrapped parts of a cell (printed on lines between rows): each joins the cell of the row it is nearest to; equally near two rows holds the page
   const dataItems = new Set(data.flatMap((d) => d.items));
   for (const it of its) {
     if (dataItems.has(it) || it.x < startX - tol || it.y > top + 2.5 * H || it.y < bottom - 2.5 * H) continue;
+    if (rotated && headItems.has(it)) continue;  // a rotated heading that starts close above the first row is a heading, not part of a cell
     if (data.some((d) => [...cellOf.get(d)!.values()].some((v) => v.includes(it)))) continue;
     const near = [...data].sort((a, b) => Math.abs(a.y - it.y) - Math.abs(b.y - it.y));
     const d1 = Math.abs(near[0].y - it.y), d2 = near[1] ? Math.abs(near[1].y - it.y) : Infinity;
     if (d1 > 0.75 * gap) continue;  // not part of a row (a footnote or a heading)
+    // a wrapped word equally near two rows, in a column that prints no number in any row (months of intake), cannot move a score: it is left out
+    const kw = colOf(it.x, it.w);
+    if (d2 - d1 < 0.2 * gap && kw >= 0 && !data.some((d) => (cellOf.get(d)!.get(kw) || []).some((v) => /\d/.test(v.s)))) continue;
     if (d2 - d1 < 0.2 * gap) throw Error(`page ${pg.p}: "${it.s.slice(0, 50)}" is as near one row as the next`);
     const k = colOf(it.x, it.w);
     if (k < 0) throw Error(`page ${pg.p}: "${it.s.slice(0, 50)}" lies outside every value column`);
@@ -185,13 +254,16 @@ export function pdfGridPage(pg: PdfPage, opt: GridOptions = {}): GridTable | nul
   const cells: GridCell[] = [];
   let section = "";
   const marks = [...sections, ...[...sectionAt.entries()].map(([d, t]) => ({ y: d.y + 0.01, text: t }))].sort((a, b) => b.y - a.y);
+  let rowNo = 0;
   for (const d of [...data].sort((a, b) => b.y - a.y)) {
+    rowNo++;
     for (const m of marks) if (m.y > d.y && (!marks.some((n) => n.y > d.y && n.y < m.y))) section = m.text;
     for (const [k, items] of [...cellOf.get(d)!.entries()].sort((a, b) => a[0] - b[0])) {
-      cells.push({ label: own.get(d)!, section, head: heads[k], value: clean(items.map((i) => i.s).join(" ")), page: pg.p, x: items[0].x, y: items[0].y });
+      cells.push({ label: own.get(d)!, section, head: heads[k], value: clean(items.map((i) => i.s).join(" ")), page: pg.p, x: items[0].x, y: items[0].y, row: rowNo,
+                   ...(labelCols && more.has(d) ? { more: more.get(d)!, moreHead: labelMoreHead } : {}) });
     }
   }
-  return { page: pg.p, labelHead, heads, rows: data.length, cells };
+  return { page: pg.p, labelHead: labelCols ? labelHead2 : labelHead, heads, rows: data.length, cells };
 }
 
 export function pdfGrids2(pages: PdfPage[], opt: GridOptions = {}): GridResult {

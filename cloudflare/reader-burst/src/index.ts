@@ -347,7 +347,9 @@ export class ReaderContainer extends DurableObject<Env> {
         r = await port.fetch("http://reader/entry-tables-v1", { method: "POST", headers: { "content-type": "application/json", "x-ss-request-id": it.evidence_id, "x-ss-source-sha256": it.sha256 },
           body: JSON.stringify({ mapping: ev?.mapping || null, mapping_version: ev?.version || null, url: it.page_url || null, provider_country: ev?.provider_country || null,
                                  refs: m.settings?.refs || [], quals: m.settings?.quals || [], aliases: m.settings?.aliases || {}, opts: m.settings?.opts || {},
-                                 minimum_patterns: m.settings?.minimum_patterns || [], grade_scale_patterns: m.settings?.grade_scale_patterns || [], capture: b64 }) });  // gold1-fix item 10
+                                 minimum_patterns: m.settings?.minimum_patterns || [], grade_scale_patterns: m.settings?.grade_scale_patterns || [],
+                                 // s2241 Reader-EntryGridOnDemand: the job's aligned grid switch and governed heading list (absent: the container reads as before)
+                                 ...(m.settings?.grid ? { grid: m.settings.grid } : {}), capture: b64 }) });  // gold1-fix item 10
       } else {
       const path = m.route === "calendar_v1" ? "/calendar-v1" : "/fields-v1";  // fields_v1, crawl_page and reparse read through fields-v1
       r = await port.fetch("http://reader" + path, { method: "POST", headers: { "content-type": "application/json", "x-ss-request-id": it.evidence_id, "x-ss-source-sha256": it.sha256 },
