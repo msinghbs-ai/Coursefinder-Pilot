@@ -58,6 +58,7 @@ export type AerTableMapping = {
   level_header?: string; qualification_header?: string; minimum_header?: string;  // pdf_rows: the level column (its value names the level), qualification and result
   sections?: { heading_contains: string; study_level: string }[];        // heading_panels: each section heading (words it prints) and its study level
   panel_heading?: string;                                                // heading_panels: the words after the country in a panel heading ("Entry Requirements")
+  panel_heading_alone?: boolean;                                         // s2241 Reader-PanelCountryHeading: a heading that is a country's (or board's) name alone opens its panel too
   table?: { index?: number; header_contains?: string[]; all?: boolean }; // which table: its position on the page, or words its header row prints; all: every match
   label_column?: number;                                                 // label_by_level: the column that names the country, board or qualification
   levels?: { header_contains: string; study_level: string; qualification_code?: string; band?: string; value_scale?: AerColumnScale; scale_words?: string }[];
@@ -189,6 +190,7 @@ export function aerTableMappingProblem(m: unknown): string | null {
     if (!Array.isArray(x.sections) || !x.sections.length) return "heading_panels needs sections";
     if (x.sections.some((l) => !l || !String(l.heading_contains || "").trim() || !String(l.study_level || "").trim())) return "every section needs heading_contains and study_level";
     if (!String(x.panel_heading || "").trim()) return "heading_panels needs panel_heading";
+    if (x.panel_heading_alone != null && typeof x.panel_heading_alone !== "boolean") return "panel_heading_alone is true or false";
     return null;
   }
   if (x.shape === "heading_section") {
@@ -340,10 +342,15 @@ function headingPanelsRead(html: string, m: AerTableMapping, idx: Map<string, st
       if (b.kind === "h") {
         const t = low(b.text);
         closePanel();
+        // s2241 Reader-PanelCountryHeading: with the mapping's panel_heading_alone, a heading the country index names as a country or board by its whole text
+        // ("India") opens its panel too; any other heading closes the panel as before. Without the key the read is exactly as before.
+        const alone = m.panel_heading_alone === true && !t.endsWith(" " + suffix) ? entryCellLabel(clean(b.text), idx, quals) : null;
         if (t.endsWith(" " + suffix)) {
           heading = b.text; label = clean(b.text.slice(0, b.text.length - suffix.length)); lines = 0;
           lab = entryCellLabel(label, idx, quals);
           if (lab.kind === "unknown") { out.dropped.push({ reason: "unknown_country", country: label, quote: heading }); out.stats.unknown_label = (out.stats.unknown_label || 0) + 1 }
+        } else if (alone && (alone.kind === "country" || alone.kind === "board")) {
+          heading = b.text; label = clean(b.text); lines = 0; lab = alone; out.stats.panel_heading_alone = (out.stats.panel_heading_alone || 0) + 1;
         } else { label = ""; lab = null; heading = "" }
         continue;
       }
