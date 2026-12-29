@@ -25,3 +25,10 @@ test('each field asks its own rule: the closing date its intakes module in both 
   expect(fn).toContain("rj.reader_build = (select security.reader_build_intended_v1() ->> 'build')")
   expect(fn).toContain('join qualified q using (provider_id, job_id, field)')
 })
+
+test('the rows the newly offered jobs would write are proved too: the real writer, every job, no domestic page and not the course on hold', () => {
+  const t = fs.readFileSync('supabase/tests/s2266_d74_chooser_written_rows.sql', 'utf8')
+  expect(t).toContain("raise exception 'CF-DBTEST-PASSED s2266 rows:")
+  expect(t).toContain('security.d74_deadline_batch_v1(c.pid, c.jid, v_year, 40, null::uuid[])')
+  expect(t).not.toMatch(/^\s*(begin|commit|rollback)\s*;/im)
+})
