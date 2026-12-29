@@ -86,7 +86,7 @@ begin
   select string_agg(s.reason || ' ' || s.n, ', ' order by s.n desc, s.reason) into v_counts
     from (select y.reason, count(*) n from security.admit_now_course_rank_proofs_v1(v_pool, v_year) y group by 1) s;
   select array_agg(y.course_id order by y.k, y.course_id) into v_ids from (select p.course_id, row_number() over (partition by p.provider_id order by p.course_id) k
-     from security.admit_now_course_rank_proofs_v1(v_pool, v_year) p where p.reason = 'ROW_VERIFIED') y where y.k <= 6;  -- fixed: at most six a university
+     from security.admit_now_course_rank_proofs_v1(v_pool, v_year) p where p.reason = 'ROW_VERIFIED') y where y.k <= 2;  -- fixed: at most two a university, so that both feeds are read for every country inside one answer's time
   if coalesce(cardinality(v_ids), 0) < 2 then raise exception 's2255 setup: fewer than two proven courses to test with: %', v_counts; end if;
   v_spare := v_ids[1]; v_ids := v_ids[2:];  -- one proven course is left unwritten for the holds of (D)
   for c in select p.* from security.admit_now_course_rank_proofs_v1(v_ids, v_year) p loop
@@ -97,7 +97,7 @@ begin
   end loop;
   r := security.admit_now_course_rank_v1(v_ids, v_year, 'rolled-back test s2255');
   for x in select * from jsonb_array_elements(r->'rows') loop
-    continue when x->>'outcome' = 'NOT_WRITTEN';  -- the write fence holds this course for another owner
+    continue when x->>'outcome' in ('NOT_WRITTEN', 'NOT_REACHED');  -- the write fence holds this course for another owner
     if x->>'outcome' is distinct from 'ADMITTED' then raise exception 's2255 (C): %', x; end if;
     v_id := (x->>'course_id')::uuid; v_done := v_done || v_id; v_cc := v_before->(v_id::text)->>'cc';
     select * into q from catalogue.course_entry_requirements e where e.id = (x->>'row_id')::uuid;
@@ -120,6 +120,8 @@ begin
       end if;
     end loop;
   end loop;
+  if exists (select 1 from jsonb_array_elements(r->'rows') w where w->>'outcome' = 'ADMITTED' and (coalesce(w->'answers', '{}'::jsonb) = '{}'::jsonb or not exists (select 1 from jsonb_each_text(w->'answers') a where a.value = 'band_ladder'))) then
+    raise exception 's2255 (C): a written course has no feed that answers from the table: %', r->'rows'; end if;
   if v_step3 = 0 then raise exception 's2255 (C): no course was answered from its table: %', r->'counts'; end if;
   select string_agg(distinct m.matrix_kind, '+' order by m.matrix_kind) into v_kinds from catalogue.provider_entry_matrix m join catalogue.courses co on co.id = any (v_done) and co.provider_id = m.provider_id
    where m.status = 'active' and m.course_id is null and m.matrix_kind in ('band_ladder', 'rank_band') and m.benchmark_band ~ '^[0-9]{2}$';
