@@ -3,7 +3,7 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
-const sql = fs.readFileSync('supabase/migrations/20261217229990_cf247_s2240_intake_gate_identity_step2.sql', 'utf8')
+const sql = fs.readFileSync('supabase/migrations/20261217229833_cf247_s2240_intake_gate_identity_step2.sql', 'utf8')
 const body = sql.replace(/^\s*--.*$/gm, '')
 const dbt = fs.readFileSync('supabase/tests/s2240_intake_gate_identity_step2.sql', 'utf8')
 const aus = ['a', 'b'].map((h) => fs.readFileSync(`supabase/tests/s2240_intake_gate_identity_au_trial_${h}.sql`, 'utf8'))
