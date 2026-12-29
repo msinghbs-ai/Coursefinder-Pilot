@@ -63,12 +63,15 @@ begin
   select x->>'own_code' || ' ' || c.course_code || ' ' || (f.amount)::text into v_ex from catalogue.course_fees f join catalogue.courses c on c.id = f.course_id join jsonb_array_elements(v_in) x on x->>'course_cricos' = c.course_code
    where c.course_code = '107664D' and f.fee_year = 2027 and f.status = 'active' and f.evidence_id = v_ev;
   if v_ex is distinct from 'CL83 107664D 30000' and v_ex is distinct from 'CL83 107664D 30000.00' then raise exception 's2288 (3): the release''s own example gives %', v_ex; end if;
+  select jsonb_agg(jsonb_build_array(x->>'own_code', x->>'course_cricos', x->>'amount', (select jsonb_agg(jsonb_build_array(f.fee_year, f.amount, f.status, f.fee_type)) from catalogue.course_fees f join catalogue.courses c on c.id = f.course_id
+      where c.course_code = x->>'course_cricos' and c.provider_id = u and f.fee_year >= 2026))) into v_x from jsonb_array_elements(v_in) x
+   where not exists (select 1 from pipeline.admin_control_events e join catalogue.courses c on c.id = (e.detail->>'course_id')::uuid where e.id in (select y::bigint from jsonb_array_elements_text(v_app->'receipts') y) and c.course_code = x->>'course_cricos');
   if (public.svc_fee_schedule_registrations_v2(true) - v_key) is distinct from v_regs then raise exception 's2288: another registered list reads differently'; end if;
   -- (5) a page that prints two pairs, or another course's registry code: the pattern without the registry label takes any second code
   select c.id into v_c from catalogue.courses c where c.course_code = '107664D' and c.provider_id = u and c.lifecycle_status = 'active';
   select c.id into v_o from catalogue.courses c where c.course_code = '0101470' and c.provider_id = u and c.lifecycle_status = 'active';
   update pipeline.coverage_course_pages g set evidence_id = (select o.evidence_id from pipeline.coverage_course_pages o where o.course_id = v_o) where g.course_id = v_c;
   if exists (select 1 from security.fee_schedule_own_code_pairs_v1(u) p where p.course_id = v_c) then raise exception 's2288 (5): a page that prints another course''s registry code ties'; end if;
-  raise exception 'CF-DBTEST-PASSED s2288: % list rows with two amounts, % tied (% ms), held %; written %, each receipt with the amount and the pair (%); refused: wrong registry code, quote without the code, no own code, another kind of list; another course''s page does not tie; every other list reads as before',
-    jsonb_array_length(v_rows), n, v_ms, v_held, v_app->>'applied', v_ex;
+  raise exception 'CF-DBTEST-PASSED s2288: % list rows with two amounts, % tied (% ms), held %; written %, each receipt with the amount and the pair (%); tied and not written, named: % (native writer: %); refused: wrong registry code, quote without the code, no own code, another kind of list; another course''s page does not tie; every other list reads as before',
+    jsonb_array_length(v_rows), n, v_ms, v_held, v_app->>'applied', v_ex, v_x, left((v_app->'native_result')::text, 500);
 end $t$;
