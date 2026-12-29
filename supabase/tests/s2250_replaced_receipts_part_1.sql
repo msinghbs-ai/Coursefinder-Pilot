@@ -1,5 +1,5 @@
 -- Guards: CF-247 s2250 Validator-OnDemandReceipts, the receipts judged again and again (COORD-S1 release 397 §1, second item). Part 1 of 2: half of
--- the receipts (by their number), so one run keeps inside one API answer. Run after part 1 of the
+-- the receipts (by their number), so one run keeps inside one API answer. Run after the
 -- migration (20261217230580), then rolled back.
 --   (A) every receipt inside validator.lookback_days whose latest outcome is invalid is judged again, after the later receipts that replaced its row or its
 --       course's address (so a later write can count as valid), and counted by table and outcome: replaced by a later write, or still invalid;

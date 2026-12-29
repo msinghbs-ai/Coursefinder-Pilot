@@ -1,4 +1,4 @@
--- CF-247 s2250 Validator-OnDemandReceipts, part 1 of 2: the write validator judges the on-demand writers' receipts (COORD-S1 releases 397 §1 and
+-- CF-247 s2250 Validator-OnDemandReceipts: the write validator judges the on-demand writers' receipts (COORD-S1 releases 397 §1 and
 -- 424 §1, approved by name under item 2; author lane S1-Build-2, release 428 §4; S1-Build numbers, merges and deploys). General engine change:
 -- no screen, no frozen API, no setting, no job, no admission, nothing deleted.
 -- Read live on 29 Dec 2026: 1,549 of the 1,629 receipts of the last 3 days end cannot_validate, because the receipt leaves out its source or the
@@ -7,7 +7,7 @@
 --       that names its course, and never from a copy that belongs to another university.
 --       - sha256: the one the newest signed read of that copy recorded before the write, so the validator's comparison with the evidence row is a real
 --         one: a copy changed since it was read is evidence_sha256_differs (invalid). With no such read the sha256 stays missing (cannot_validate).
---         Part 2 completes a receipt as it is written; there, with no signed read, the evidence row's own sha256 of that moment is recorded.
+--         Section (7) completes a receipt as it is written; there, with no signed read, the evidence row's own sha256 of that moment is recorded.
 --       - source: the evidence row's own source; where that row names none, the registered course-page source of the university the evidence row
 --         names, and only when that is the course's own university (the source every on-demand writer records), the copy's address is on that
 --         university's own registered site and the copy is tied to the receipt's own course (its own course or its bound page, never the link a receipt itself wrote;
@@ -32,6 +32,10 @@
 --       both feeds show was "consumer_not_showing". For a target with a read-back of the row itself (fees and starts), an item older than the write
 --       counts when it is, by its hash, what the consumer should hold now and both consumers show the row's value: checks.stored_content. A target
 --       with no such read-back still needs the later time. checks.stored_rebuilt keeps its meaning for the jobs that read it.
+--   (7) The source and the evidence sha256 are on the receipt when it is written: one step in front of the receipt table instead of the same lines in
+--       each on-demand writer. It adds only what the receipt left out (evidence.id, evidence.sha256, source_id and receipt_completed), changes nothing a
+--       writer wrote, leaves "after" as written, and an error in it never stops a write. It stands last in this file, so its lock on the receipt table is
+--       short. One file, because the merge gate rehearses each file alone (release 458 section 1; S1-Build 30 Dec 2026).
 -- Except for (6), no check changes: every comparison, source, course, evidence, machine, plausibility and read-back check of v13 stands.
 -- The validator's md5 changes. The qualification is NOT part of this file (release 456 section 1): it is its own recorded step right after the merge,
 --   select security.pilot_write_validator_run_v1('qualify');
@@ -381,6 +385,36 @@ end $s2250$;
 revoke all on function security.pilot_write_validate_v1(bigint, integer, boolean), security.pilot_write_receipt_target_v1(jsonb, text, text),
                        security.pilot_write_validate_batch_v1(integer), security.pilot_write_validator_qualify_v1(bigint), security.pilot_write_outcomes_report_v1(timestamptz) from public, anon, authenticated, service_role;
 
+-- (7) last: the trigger needs a short lock on the receipt table; a busy table stops the migration, not the writers
+set local lock_timeout = '3s';  -- fixed: that lock
+create or replace function security.pilot_write_receipt_complete_tg_v1()
+returns trigger
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare d jsonb;
+begin
+  if coalesce(new.detail->'evidence'->>'sha256', '') <> '' and coalesce(new.detail->>'source_id', new.detail->'after'->>'source_id', '') <> '' then return new; end if;
+  d := security.pilot_write_receipt_complete_v1(new.detail, null);
+  if d->'receipt_completed' ?| array['sha256', 'source'] then
+    new.detail := new.detail
+      || case when d->'receipt_completed' ? 'sha256' then jsonb_build_object('evidence', d->'evidence') else '{}'::jsonb end
+      || case when d->'receipt_completed' ? 'source' then jsonb_build_object('source_id', d->'source_id') else '{}'::jsonb end
+      || jsonb_build_object('receipt_completed', (d->'receipt_completed') - 'after' - 'url');
+  end if;
+  return new;
+exception when others then
+  return new;  -- fixed: completing a receipt never stops the write it records; the validator reads what is missing later
+end $function$;
+comment on function security.pilot_write_receipt_complete_tg_v1() is
+  'CF-247 s2250: puts the source and the evidence sha256 on a pilot_write_v1 receipt that left them out, as it is written.';
+revoke all on function security.pilot_write_receipt_complete_tg_v1() from public, anon, authenticated, service_role;
+
+create trigger pilot_write_receipt_complete before insert on pipeline.admin_control_events
+  for each row when (new.detail->>'contract' = 'pilot_write_v1' and new.detail ? 'course_id')
+  execute function security.pilot_write_receipt_complete_tg_v1();
+
 do $post$
 begin
   if security.pilot_write_validator_md5_v1() = current_setting('s2250.old_md5') then raise exception 's2250 read-back: the validator md5 did not move'; end if;
@@ -395,4 +429,6 @@ begin
   if exists (select 1 from pipeline.platform_toolset_settings
               where toolset_key = 'pipeline' and key in ('validator.recovery_writes', 'validator.unattended_writes') and value::text <> '0') then
     raise exception 's2250 read-back: a validator write switch is on'; end if;
+  if not exists (select 1 from pg_trigger g where g.tgrelid = 'pipeline.admin_control_events'::regclass and g.tgname = 'pilot_write_receipt_complete' and g.tgenabled = 'O') then
+    raise exception 's2250 read-back: the trigger is not in place'; end if;
 end $post$;

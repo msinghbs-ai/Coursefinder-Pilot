@@ -1,12 +1,12 @@
 // Guards: CF-247 s2250 Validator-OnDemandReceipts (COORD-S1 releases 397 §1 and 424 §1): the write validator judges the on-demand writers' receipts. What a receipt left out (evidence sha256, source, values it states outside "after") is taken from the stored copy and the values the receipt itself names: the sha256 only from a signed read recorded before the write, the source from the evidence row or its own university's registered page source, nothing from another university's copy; no check is relaxed. The two on-demand link actions have a target and both their writes are compared. A receipt replaced by a later write says so and is not judged again. The source and sha256 are put on a receipt as it is written, without changing what the writer wrote and without ever stopping the write.
-// Source contract on the two migrations and their rolled-back database tests (no database).
+// Source contract on the migration and their rolled-back database tests (no database).
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
 const dir = 'supabase/migrations'
 const file = (re) => fs.readFileSync(`${dir}/${fs.readdirSync(dir).find((f) => re.test(f))}`, 'utf8')
 const P1 = file(/_cf247_s2250_validator_ondemand_receipts\.sql$/)
-const P2 = file(/_cf247_s2250_receipt_completed_at_write\.sql$/)
+const P2 = P1.slice(P1.indexOf('-- (7) last:'))  // one file: the merge gate rehearses each file alone
 const strip = (s) => s.replace(/^\s*--.*$/gm, '')
 const b1 = strip(P1), b2 = strip(P2)
 const fn = (s, name) => { const i = s.indexOf(`create or replace function ${name}`); expect(i, name).toBeGreaterThan(-1); return s.slice(i, s.indexOf('$function$;', i)) }
@@ -115,6 +115,9 @@ test('at write: one step in front of the receipt table; adds only what is missin
   expect(tg).not.toContain("jsonb_build_object('after'")
   expect(tg).toMatch(/exception when others then\s+return new;/)
   expect(P2).toContain("set local lock_timeout = '3s';")
+  // last in the only file of this change, so the lock on the receipt table is short
+  expect(fs.readdirSync(dir).filter((f) => f.includes('_s2250_'))).toHaveLength(1)
+  expect(P2.slice(P2.indexOf('create trigger'))).not.toMatch(/pg_get_functiondef\([^)]*\);|\bupdate\s+pipeline|\binsert\s+into/)
 })
 
 test('the rolled-back tests judge the live receipts again, list every invalid one and prove what is called valid', () => {
