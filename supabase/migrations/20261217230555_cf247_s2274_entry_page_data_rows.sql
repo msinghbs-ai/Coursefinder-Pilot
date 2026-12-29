@@ -65,7 +65,7 @@ begin
                        when coalesce(h.mark, '') = '' or strpos(coalesce(h.quote, ''), h.mark) = 0 then 'MARK_NOT_IN_QUOTE'
                        when length(h.quote) > 300 then 'QUOTE_TOO_LONG' end,  -- fixed: the quote column's own width
                      'more', jsonb_strip_nulls(jsonb_build_object('reader', 'entry_tables_v1', 'shape', o -> 'reader', 'mapping_version', v_map, 'further', h.c -> 'further', 'note', h.c -> 'note',
-                                                                  'alternative', h.c -> 'alternative', 'of', h.c -> 'of', 'level_label', h.c -> 'level_label')))) order by h.n)
+                                                                  'alternative', h.c -> 'alternative', 'of', h.c -> 'of', 'level_label', h.c -> 'level_label', 'line', h.c -> 'line', 'own_column', h.c -> 'own_column')))) order by h.n)
     into v_out from h;
   return coalesce(v_out, jsonb_build_array(jsonb_build_object('hold', 'PAGE_DATA_NO_ROW')));
 end $function$;
