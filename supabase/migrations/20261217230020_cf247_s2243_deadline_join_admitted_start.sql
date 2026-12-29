@@ -16,6 +16,9 @@
 --            the relative one (relative_terms), whose parser reads a closing date only between the audience line and its stop lines; the
 --            labelled-block layout reads the whole page and ignores audience_line and stop, so on the start-row route it holds too (else
 --            CENTRAL_AUDIENCE_UNPROVED; S1-Acceptance 29 Dec 19:57 §1: a domestic block after the international part gave its date);
+--            and the relative layout's stop lines are configured and the central copy prints one of them after the audience line, so the
+--            international part has an end on the page itself (else CENTRAL_AUDIENCE_UNPROVED; S1-Acceptance 29 Dec 20:32 §3: with no stop
+--            line on the page, or none configured, the relative route read the domestic date);
 --       (a3) the course's own apply pages count as its own pages: the university's intakes.companion_pages must be configured (an empty
 --            list when it has none; else APPLY_PAGES_NOT_CONFIGURED), and a newest stored own copy of a companion page bound to the course
 --            by its printed code that the job did not read holds the course (COURSE_APPLY_PAGE_UNREAD);
@@ -55,6 +58,7 @@ declare v_fmt jsonb := security.reader_rule_v1(p_provider, 'intakes', 'date_form
   v_start boolean;  -- s2243: no course section layout, so the admitted start row is the proof of the term
   v_comp jsonb := security.reader_rule_v1(p_provider, 'intakes', 'companion_pages', null);  -- s2243 (a3): the university's own apply pages
   v_aud boolean;  -- s2243 (a2): the central copy prints the configured international audience line
+  v_stop boolean;  -- s2243 (a2): a configured stop line is printed after the audience line, so the international part ends on the page
   v_ev uuid; v_hash text; v_text text; v_today date := (now() at time zone 'Australia/Melbourne')::date;
 begin
   if v_cen = '{}'::jsonb or jsonb_typeof(v_pages) is distinct from 'array'
@@ -78,6 +82,13 @@ begin
    order by c.captured_at desc nulls last, t.recorded_at desc limit 1;
   if v_ev is null then return; end if;
   v_aud := coalesce(v_cen->>'audience_line', '') <> '' and coalesce(security.gdam_printed_v1(v_text, v_cen->>'audience_line'), false);
+  -- s2243 (a2): the lines are compared as the relative parser compares them (trimmed, case ignored, whole line)
+  with ln as (select lower(btrim(x)) l, o from regexp_split_to_table(v_text, E'\r?\n') with ordinality t(x, o)),
+       a as (select min(ln.o) o from ln where ln.l = lower(btrim(coalesce(v_cen->>'audience_line', ''))) and ln.l <> '')
+  select exists (select from ln, a where ln.o > a.o
+                   and ln.l in (select lower(btrim(s)) from jsonb_array_elements_text(case when jsonb_typeof(v_cen->'stop') = 'array' then v_cen->'stop' else '[]'::jsonb end) s
+                                 where btrim(s) <> ''))
+    into v_stop;
   return query
   with cen as (select * from security.central_term_dates_v1(v_text, v_cen, p_year)),
   pages as (select p.evidence_id, p.course_id, p.printed, p.content_hash, p.evidence_sha256, p.bound, p.storage_path, p.source_url,
@@ -142,7 +153,7 @@ begin
            when v_start and jsonb_typeof(v_comp) is distinct from 'array' then 'APPLY_PAGES_NOT_CONFIGURED'  -- s2243 (a3)
            when v_start and exists (select from comp m where m.course_id = j.course_id
                                       and not exists (select from pages q where q.evidence_id = m.id)) then 'COURSE_APPLY_PAGE_UNREAD'  -- s2243 (a3)
-           when v_start and (not v_aud or not (v_cen ? 'relative_terms')) then 'CENTRAL_AUDIENCE_UNPROVED'  -- s2243 (a2): only the relative route reads inside the international part
+           when v_start and (not v_aud or not (v_cen ? 'relative_terms') or not v_stop) then 'CENTRAL_AUDIENCE_UNPROVED'  -- s2243 (a2): only the relative route, ended by a printed stop line
            when v_start and j.rcpt is null then 'START_ROW_RECEIPT_MISSING'  -- s2243 (a)
            when not v_start and j.sp is null then 'TERM_LABEL_UNSUPPORTED'
            when exists (select from jsonb_array_elements_text(coalesce(v_cen->'exclude_title_patterns', '[]'::jsonb)) xp where j.canonical_title ~* xp) then 'CENTRAL_ALTERNATE_DATES'

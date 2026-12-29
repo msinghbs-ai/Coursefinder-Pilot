@@ -6,7 +6,8 @@
 --       configured audience line holds CENTRAL_AUDIENCE_UNPROVED (release 427 §1); (1d) the labelled-block layout, which reads the whole page
 --       and ignores audience_line and stop, holds CENTRAL_AUDIENCE_UNPROVED on the start-row route even with the line printed (S1-Acceptance
 --       29 Dec 19:57 §1); from (1e) on the layout is the relative one (relative_terms); (1e) an international part with no date followed by a
---       domestic block after the stop line gives no closing date (CENTRAL_TERM_MISMATCH, no date);
+--       domestic block after the stop line gives no closing date (CENTRAL_TERM_MISMATCH, no date); (1f) the same page without its stop line,
+--       and (1g) a relative layout with no stop configured, hold CENTRAL_AUDIENCE_UNPROVED (S1-Acceptance 29 Dec 20:32 §3);
 --   (2) no course section layout: the course's receipted start row joined on its exact start date to one closing date gives ROW_VERIFIED, with
 --       that date and the receipt named in the quote;
 --   (3) a central start one day off the start row gives CENTRAL_TERM_MISMATCH;
@@ -124,6 +125,22 @@ begin
   select * into r from security.d74_deadline_central_proofs_v1(v_p, v_j, v_year) x where x.intake_id = v_i;
   if r.reason is distinct from 'CENTRAL_TERM_MISMATCH' or r.deadline is not null then
     raise exception 's2243 (1e) a domestic block after the stop line gave a closing date: % %', r.reason, r.deadline; end if;
+  -- (1f) the same page without its stop line: the international part has no end on the page, so the domestic row could be read as its date
+  update pipeline.reader_job_results set output = jsonb_build_object('text', v_audl || E'Other words\n' || 'Term A ' || btrim(regexp_replace(to_char(v_dl, v_fmt), extract(year from v_dl)::int::text || '\s*$', '')) || ' ' || (case (extract(year from v_dl) - extract(year from v_start))::int when 0 then 'of the commencing year' when -1 then 'of the year before commencement' else 'two years before commencement' end)
+         || E'\nStart dates ' || v_year || E'\nTerm A ' || to_char(v_start, v_fmt) || E'\n# end')
+   where evidence_id = v_page and route = 'page_text_v1' and reader_version = 's2243-test';
+  select * into r from security.d74_deadline_central_proofs_v1(v_p, v_j, v_year) x where x.intake_id = v_i;
+  if r.reason is distinct from 'CENTRAL_AUDIENCE_UNPROVED' then raise exception 's2243 (1f) a page without its stop line was not held: %', r.reason; end if;
+  -- (1g) a relative layout with no stop configured, on a page that prints the stop line
+  update pipeline.reader_rules set value = (select jsonb_agg(x) from jsonb_array_elements_text(rel) x where x not like 'stop=%')
+   where scope = 'provider' and provider_id = v_p and field = 'intakes' and rule_key = 'central_term_layout' and reason = 's2243 rolled-back test';
+  update pipeline.reader_job_results set output = jsonb_build_object('text', v_audl || E'Other words\nDomestic applicants\n' || 'Term A ' || btrim(regexp_replace(to_char(v_dl, v_fmt), extract(year from v_dl)::int::text || '\s*$', '')) || ' ' || (case (extract(year from v_dl) - extract(year from v_start))::int when 0 then 'of the commencing year' when -1 then 'of the year before commencement' else 'two years before commencement' end)
+         || E'\nStart dates ' || v_year || E'\nTerm A ' || to_char(v_start, v_fmt) || E'\n# end')
+   where evidence_id = v_page and route = 'page_text_v1' and reader_version = 's2243-test';
+  select * into r from security.d74_deadline_central_proofs_v1(v_p, v_j, v_year) x where x.intake_id = v_i;
+  if r.reason is distinct from 'CENTRAL_AUDIENCE_UNPROVED' then raise exception 's2243 (1g) a layout with no stop line was not held: %', r.reason; end if;
+  update pipeline.reader_rules set value = rel
+   where scope = 'provider' and provider_id = v_p and field = 'intakes' and rule_key = 'central_term_layout' and reason = 's2243 rolled-back test';
 
   -- (2) one closing date, 30 days before the exact start, under the audience line
   update pipeline.reader_job_results set output = jsonb_build_object('text', v_audl || 'Term A ' || btrim(regexp_replace(to_char(v_dl, v_fmt), extract(year from v_dl)::int::text || '\s*$', '')) || ' ' || (case (extract(year from v_dl) - extract(year from v_start))::int when 0 then 'of the commencing year' when -1 then 'of the year before commencement' else 'two years before commencement' end) || E'\nDomestic applicants\nStart dates ' || v_year || E'\n' || 'Term A ' || to_char(v_start, v_fmt) || E'\n# end')
