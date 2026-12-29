@@ -4,7 +4,7 @@
 -- store, the route, the switch and the rollback; the comparison with the container's own answers is security.untether_op_compare_v1.
 --   (A) the two halves joined are the definition that was live (its md5), and that old definition gives the same rows, university by university. from_evidence is
 --       left out of every comparison: where two older copies of one address stand behind the same newest copy, the live function names either (a tie it
---       does not order; 2 of 237 rows on 29 December), and no proof reads it;
+--       does not order; 2 of 237 rows on 29 December). It is a label in the batch's record and names the page whose text is still to be read;
 --   (B) the store refuses by name (unsigned, another build, another copy, unbacked value, a proof not among the spans); every row of the link proof that has
 --       a reading is among the readings asked for; before the switch no reading uses a stored answer; the comparison names only equal readings with a basis;
 --   (C) after the switch the link proof is the same, row for row, and the switched rows come from the store (a marked answer is what is returned); an

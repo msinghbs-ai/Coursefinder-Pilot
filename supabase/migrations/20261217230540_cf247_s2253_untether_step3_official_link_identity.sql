@@ -241,10 +241,10 @@ as $function$
     when p_answer is null or p_answer -> 'ok' is distinct from 'true'::jsonb or not (p_answer -> 'result' ? 'hold') then null
     when jsonb_typeof(p_answer #> '{result,hold}') = 'string' then jsonb_build_object('hold', p_answer #> '{result,hold}')
     when nullif(p_answer #>> '{result,link_url}', '') is null then null
-    when p_answer #>> '{result,basis}' is not null and not (case p_answer #>> '{result,basis}'
+    when p_answer #>> '{result,basis}' is not null and (case p_answer #>> '{result,basis}'
            when 'cricos_code' then p_answer #>> '{result,quote}' = (select string_agg(upper(x ->> 'text'), ' ' order by upper(x ->> 'text')) from jsonb_array_elements(p_answer -> 'spans') x where x ->> 'id' like 'code%')
            when 'adapter_code' then exists (select 1 from jsonb_array_elements(p_answer -> 'spans') x where x ->> 'id' = 'address' and x ->> 'text' = p_answer #>> '{result,quote}')
-           else exists (select 1 from jsonb_array_elements(p_answer -> 'spans') x where x ->> 'id' = 'title' and btrim(coalesce(x ->> 'text', '')) <> '') end) is not false then null
+           else exists (select 1 from jsonb_array_elements(p_answer -> 'spans') x where x ->> 'id' = 'title' and btrim(coalesce(x ->> 'text', '')) <> '') end) is not true then null
     else jsonb_build_object('hold', null, 'link_url', p_answer #> '{result,link_url}', 'basis', p_answer #> '{result,basis}', 'refusal', p_answer #> '{result,refusal}',
                             'quote', p_answer #> '{result,quote}') end
 $function$;
