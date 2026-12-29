@@ -12,7 +12,7 @@ do $t$
 declare
   v_ev uuid := '3a812b78-08b6-41d8-bf1f-bf29ab4db863'; v_key text; u uuid; v_cricos text; v_sha text; v_url text; v_txt text; v_rows jsonb; v_tie jsonb; v_src jsonb; v_app jsonb; v_dig text; v_ctx text; v_in jsonb;
   v_held jsonb; n int; m int; v_x jsonb; v_t0 timestamptz; v_ms int; v_ref boolean := false; v_c uuid; v_o uuid; v_regs jsonb; v_hdr text := '1st year fee (A$)'; v_ex text; v_pat jsonb := '["Course code\\s+([A-Z]{2}[0-9]{2})\\s+CRICOS\\s+([0-9]{6}[0-9A-Z])\\M"]'::jsonb;
-  v_run uuid; v_route jsonb; v_p0 int; v_ms2 int; v_pp jsonb; v_app_ev uuid; v_e1 uuid; v_e2 uuid; v_p2 uuid; v_job jsonb;
+  v_run uuid; v_route jsonb; v_p0 int; v_ms2 int; v_pp jsonb; v_app_ev uuid; v_chg jsonb; v_e1 uuid; v_e2 uuid; v_p2 uuid; v_job jsonb;
 begin
   select e.content_hash, e.source_url into v_sha, v_url from pipeline.evidence_artifacts e where e.id = v_ev;
   select r.schedule_key, r.provider_cricos into v_key, v_cricos from pipeline.fee_schedule_registrations r where r.url = v_url and r.fee_year = 2027 and r.state = 'active';
@@ -111,10 +111,10 @@ begin
   -- the course's own page again, its reading changed one thing at a time
   select r.output->'own_pair' into v_pp from pipeline.reader_job_results r where r.evidence_id = v_app_ev and r.route = 'fields_v1' and r.status = 'ok' order by r.recorded_at desc limit 1;
   if not exists (select 1 from security.fee_schedule_own_code_pairs_v1(u) p where p.course_id = v_c) then raise exception 's2288 (5): the course''s own page does not tie again'; end if;
-  for v_x in select * from (values (jsonb_set(v_pp, '{pairs,0,start}', to_jsonb((v_pp->'pairs'->0->>'start')::int + 1))), (v_pp || '{"problem":"CODE_CUT"}'::jsonb), (jsonb_set(v_pp, '{rule}', '["another"]'::jsonb)),
+  for v_chg in select * from (values (jsonb_set(v_pp, '{pairs,0,start}', to_jsonb((v_pp->'pairs'->0->>'start')::int + 1))), (v_pp || '{"problem":"CODE_CUT"}'::jsonb), (jsonb_set(v_pp, '{rule}', '["another"]'::jsonb)),
       (jsonb_set(v_pp, '{pairs}', (v_pp->'pairs') || jsonb_build_array((v_pp->'pairs'->0) || '{"own_code":"ZZ99"}'::jsonb)))) z(j) loop
-    update pipeline.reader_job_results r set output = r.output || jsonb_build_object('own_pair', v_x) where r.evidence_id = v_app_ev and r.route = 'fields_v1' and r.status = 'ok';
-    if exists (select 1 from security.fee_schedule_own_code_pairs_v1(u) p where p.course_id = v_c) then raise exception 's2288 (5): a changed reading still ties: %', left(v_x::text, 300); end if;
+    update pipeline.reader_job_results r set output = r.output || jsonb_build_object('own_pair', v_chg) where r.evidence_id = v_app_ev and r.route = 'fields_v1' and r.status = 'ok';
+    if exists (select 1 from security.fee_schedule_own_code_pairs_v1(u) p where p.course_id = v_c) then raise exception 's2288 (5): a changed reading still ties: %', left(v_chg::text, 300); end if;
   end loop;
   raise exception 'CF-DBTEST-PASSED s2288: nothing ties before the pages are read with the rule; % pages of the university print one own pair (% ms); % list rows with two amounts, % tied (% ms), held %; written %, each receipt with the amount and the pair (%); tied and not written, named: % (native writer: %); refused: wrong registry code, quote without the code, no own code, a code printed twice, another kind of list, a list read not on the reader''s ledger or by another build; another course''s page, a moved quote, a reading problem, another rule and two pairs do not tie; every other list reads as before',
     v_p0, v_ms2, jsonb_array_length(v_rows), n, v_ms, v_held, v_app->>'applied', v_ex, v_x, left((v_app->'native_result')::text, 500);
