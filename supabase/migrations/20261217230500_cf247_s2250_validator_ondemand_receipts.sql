@@ -9,7 +9,9 @@
 --         one: a copy changed since it was read is evidence_sha256_differs (invalid). With no such read the sha256 stays missing (cannot_validate).
 --         Part 2 completes a receipt as it is written; there, with no signed read, the evidence row's own sha256 of that moment is recorded.
 --       - source: the evidence row's own source; where that row names none, the registered course-page source of the university the evidence row
---         names, and only when that is the course's own university (the source every on-demand writer records). Otherwise it stays missing.
+--         names, and only when that is the course's own university (the source every on-demand writer records), the copy's address is on that
+--         university's own registered site and the copy is tied to the receipt's own course (its own course or its bound page, never the link a receipt itself wrote;
+--         release 435 §6). Otherwise it stays missing and checks.completed says why.
 --       - values: an inserted start's own values (first_cycle_after, or the year, month and period of a month-only start) become its "after", and
 --         a link receipt's course_url is also its link's url. Nothing is taken from the row being judged.
 --       checks.completed names every part and where it came from.
@@ -87,7 +89,7 @@ begin
   if (d ? 'evidence' and jsonb_typeof(d->'evidence') not in ('object', 'null')) then return p_detail; end if;
   v_ev := coalesce(nullif(d->'evidence'->>'id', ''), nullif(d->>'evidence_id', ''), nullif(d->'after'->>'evidence_id', ''));
   if v_ev ~ c_uuid and (coalesce(d->'evidence'->>'sha256', '') = '' or coalesce(d->>'source_id', d->'after'->>'source_id', '') = '') then
-    select x.source_id, x.content_hash, s.provider_id source_provider, x.metadata->>'provider_id' named_provider, x.metadata->>'course_id' named_course
+    select x.source_id, x.content_hash, x.source_url, x.entity_id, s.provider_id source_provider, x.metadata->>'provider_id' named_provider, x.metadata->>'course_id' named_course
       into a from pipeline.evidence_artifacts x left join pipeline.sources s on s.id = x.source_id where x.id = v_ev::uuid;
     if found then
       v_ev_provider := coalesce(a.source_provider, case when a.named_provider ~ c_uuid then a.named_provider::uuid end,
@@ -109,9 +111,17 @@ begin
         v_src := a.source_id;
         if v_src is not null then v_parts := v_parts || jsonb_build_object('source', 'evidence_row');
         elsif v_ev_provider = v_own then
-          select s.id into v_src from pipeline.sources s
-           where s.provider_id = v_own and s.source_type = 'provider_course_page_sweep' order by (s.status = 'active') desc, s.created_at, s.id limit 1;
-          if v_src is not null then v_parts := v_parts || jsonb_build_object('source', 'registered_page_source'); end if;
+          -- release 435 §6: only the label comes from the register; the copy must be a page of the university's own site and tied to this very course
+          if security.provider_page_host_v1(v_own, a.source_url) is distinct from 'own' then
+            v_parts := v_parts || jsonb_build_object('source_refused', 'copy_not_on_own_site');
+          elsif not (a.entity_id is not distinct from (d->>'course_id')::uuid or a.named_course is not distinct from (d->>'course_id')
+                     or exists (select 1 from pipeline.coverage_course_pages g where g.evidence_id = v_ev::uuid and g.course_id = (d->>'course_id')::uuid and g.status = 'bound')) then
+            v_parts := v_parts || jsonb_build_object('source_refused', 'copy_not_of_this_course');
+          else
+            select s.id into v_src from pipeline.sources s
+             where s.provider_id = v_own and s.source_type = 'provider_course_page_sweep' order by (s.status = 'active') desc, s.created_at, s.id limit 1;
+            if v_src is not null then v_parts := v_parts || jsonb_build_object('source', 'registered_page_source'); end if;
+          end if;
         end if;
         if v_src is not null then d := d || jsonb_build_object('source_id', v_src); end if;
       end if;
