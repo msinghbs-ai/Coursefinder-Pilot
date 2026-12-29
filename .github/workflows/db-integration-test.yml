@@ -36,6 +36,7 @@ jobs:
       - name: Wait for the dry-run turn (one database run at a time)
         env:
           DRY_RUN_WORKFLOW: db-integration-test.yml
+          DRY_RUN_TURN_JOBLESS_SECONDS: ${{ vars.DRY_RUN_TURN_JOBLESS_SECONDS || '1800' }}  # s2262: a queued run with no job this long is passed over
         run: scripts/ci/dry-run-turn.sh
       - name: Load gate (no test while the database is under load or a bulk re-capture runs)
         run: |
