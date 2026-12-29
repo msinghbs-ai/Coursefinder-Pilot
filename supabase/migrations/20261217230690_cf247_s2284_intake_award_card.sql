@@ -42,13 +42,13 @@ begin
   if jsonb_typeof(p_rule) is distinct from 'array' then return jsonb_build_object('problem', 'a list is needed'); end if;
   for x in select e from jsonb_array_elements_text(p_rule) e loop
     v_part := lower(btrim(split_part(x, '=', 1))); v_re := btrim(substr(x, strpos(x, '=') + 1));
-    if strpos(x, '=') = 0 or v_re = '' or not (v_part = any (array['start', 'code', 'end', 'international', 'domestic', 'block', 'stop'])) then
+    if strpos(x, '=') = 0 or v_re = '' or v_part = '' or strpos(' start code end international domestic block stop ', ' ' || v_part || ' ') = 0 then
       return jsonb_build_object('problem', '"' || x || '" must be written "part=regular expression" (start, code, end, international, domestic, block, stop)'); end if;
     begin perform '' ~* v_re; exception when others then return jsonb_build_object('problem', '"' || x || '" is not a valid regular expression (' || sqlerrm || ')'); end;
     if '' ~* v_re then return jsonb_build_object('problem', '"' || x || '" matches an empty line'); end if;
     v_out := v_out || jsonb_build_object(v_part, coalesce(v_out->>v_part || '|', '') || '(?:' || v_re || ')');
   end loop;
-  foreach x in array array['start', 'code', 'end', 'international'] loop
+  foreach x in array string_to_array('start code end international', ' ') loop
     if not v_out ? x then return jsonb_build_object('problem', 'the part "' || x || '" is missing'); end if;
   end loop;
   return v_out;
@@ -201,7 +201,7 @@ $a$;
       else
         v_chk := security.course_page_check_v1(r.course_id, v_url, null, null);
         if v_chk->>'verdict' is distinct from 'pass' and not (v_card->>'state' = 'own'
-             and coalesce(v_chk->>'rule', '') = any (array['shared_page', 'other_code', 'level', 'variant', 'sibling', 'name', 'printed_other_code', 'unproven'])) then
+             and coalesce(v_chk->>'rule', '') = any (string_to_array('shared_page other_code level variant sibling name printed_other_code unproven', ' '))) then
           reason := 'page not proved to be the course''s own (E16 ' || coalesce(v_chk->>'verdict', 'no verdict') || ')'; end if;
       end if;
 $b$;
@@ -255,7 +255,7 @@ begin
     ('security.reader_rule_check_v1(text,text,jsonb,uuid)', 'b330ae397a13b78feae77a5587113bc0'),
     ('security.intake_page_wording_v2(uuid,uuid,text)', '8529d392dadb9dffeea7b925956b9543'),
     ('security.intake_wording_fp_v1(uuid,uuid)', '3f1eb82b2ec4b2f0b502568daa43c074'),
-    ('security.intake_dates_plan_v3(uuid[],integer)', 'eaef8dc659e279f24e85594727769bc8'),
+    ('security.intake_dates_plan_v3(uuid[],integer)', '7d5a4f09b98106e96192d147049ed96e'),
     ('security.intake_fill_gate_v2(uuid,text[],text,text,boolean,text[],integer)', '3cee9943dbf6e02f901b7efc70e39bbb')
   ) q(sig, m) loop
     if (select md5(prosrc) from pg_proc where oid = r.sig::regprocedure) is distinct from r.m then raise exception 's2284 read-back: % is not the definition of this change', r.sig; end if;

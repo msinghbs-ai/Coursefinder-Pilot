@@ -32,7 +32,7 @@ test('five live definitions are edited in place, each checked by md5 before and 
 
 test('planner: the own card stands in only for doubts about which course the page is for; the whole-page date route is not used beside it', () => {
   expect(now.plan).toContain("if v_card->>'state' = 'refuse' then reason := 'page not proved to be the course''s own (award card: '")
-  expect(now.plan).toContain("array['shared_page', 'other_code', 'level', 'variant', 'sibling', 'name', 'printed_other_code', 'unproven']")
+  expect(now.plan).toContain("string_to_array('shared_page other_code level variant sibling name printed_other_code unproven', ' ')")
   for (const kept of ["'provider'", "'search_result'", "'older_year'", "'old_year'", "'audience'", "'campus'"]) expect(edit).not.toContain(kept)
   expect(now.plan).toContain("if v_page_admit and v_named is null and r.start_date is null and coalesce(v_raw, '') <> '' and v_card->>'state' is distinct from 'own' then")
   expect(now.plan.indexOf('security.page_refused_v1(r.course_id, v_url)')).toBeLessThan(now.plan.indexOf('v_card := security.intake_award_card_v1('))
