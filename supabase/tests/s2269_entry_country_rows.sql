@@ -6,7 +6,7 @@
 --   (B) the proofs on bound pages of three universities whose pages print the label (counts by outcome); each verified quote is the page text's own span, and
 --       each of the three verifies at least one course;
 --   (C) the preview writes nothing; the writer adds exactly the verified rows, one receipt each, and both feeds give the qualification, mark and scale; a second run
---       writes nothing (ALREADY); the reverse withdraws one row, after which the same copy is held WITHDRAWN_FROM_THIS_COPY;
+--       writes nothing (ALREADY); the reverse withdraws one row, after which the same mark is held WITHDRAWN_BEFORE;
 --   (D) a quote that is not on the copy, a signed hold and a changed rule: held by name, nothing written (a lock, a sibling's page and a stale hash: the spec);
 --   (E) the functions are closed to anon and authenticated; a short reason and too many courses are refused.
 -- Ends with CF-DBTEST-PASSED and the counts. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
@@ -86,7 +86,7 @@ begin
     r := security.entry_matrix_row_withdraw_v1(array[v_row], 's2269 rolled-back proof', 's2269 test', null, null);
     if (r ->> 'withdrawn')::int is distinct from 1 then raise exception 's2269 (C): the reverse: %', r; end if;
     r := security.admit_now_country_rows_v1(array[v_course], 's2269 rolled-back proof', false);
-    if (r -> 'counts' ->> 'WITHDRAWN_FROM_THIS_COPY')::int is distinct from 1 or (r ->> 'admitted')::int <> 0 then raise exception 's2269 (C): after the reverse: %', r; end if;
+    if (r -> 'counts' ->> 'WITHDRAWN_BEFORE')::int is distinct from 1 or (r ->> 'admitted')::int <> 0 then raise exception 's2269 (C): after the reverse: %', r; end if;
     -- (D) a changed rule: the stored answers no longer count
     if cardinality(v_take) > 1 then
       perform security.reader_rule_set_v1('provider', p.pid, 'aer', 'course_country_rows', p.rule || '["note=never printed"]'::jsonb, 's2269 rolled-back proof');
