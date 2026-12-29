@@ -3,6 +3,8 @@ import { cx } from './styles.js';
 import { useEffect, useRef } from "react";
 import { X, Download } from "lucide-react";
 import { fields, priorityFields, num, rate, sum, when } from "./coverage.js";
+import { WhyTable } from "./why.jsx";
+import { REASONS } from "./reasons.js";
 const source = "https://github.com/msinghbs-ai/coursefinder-admin/blob/main/docs/platform/globaled-pim/v7.2/coord-s1/2026-12-13/";
 export function Sheet({ title, children, close }) {
     const dialog = useRef(null);
@@ -13,7 +15,7 @@ export function Sheet({ title, children, close }) {
       <div className={cx("sheet-body")}>{children}</div></div>
   </dialog>;
 }
-export function Details({ row: r, previous, archived = 0 }) {
+export function Details({ row: r, previous, archived = 0, why = { state: "idle" } }) {
     const change = (n) => n > 0 ? "+" + num(n) : num(n);
     return <>
     <h3 className={cx("provider-title")}>{r.display_name}</h3>
@@ -24,6 +26,8 @@ export function Details({ row: r, previous, archived = 0 }) {
     <div className={cx("detail-table")}><table><thead><tr><th>Field</th><th>Filled</th><th>Missing</th><th>One short</th>{r.readers && <th>Reader</th>}</tr></thead><tbody>{fields.map((f, i) => <tr key={f}><th>{f}<small>{rate(r.filled[i], r.courses)}</small></th>
       <td>{num(r.filled[i])}{previous && r.filled[i] !== previous.filled[i] && <small>{change(r.filled[i] - previous.filled[i])}</small>}</td><td>{num(r.courses - r.filled[i])}</td><td>{num(r.last_gaps[i])}</td>{r.readers && <td><span className={cx("tag " + (r.readers[i] === "Yes" ? "high" : r.readers[i] === "No" ? "tiny" : "low"))}>{r.readers[i]}</span></td>}</tr>)}</tbody></table></div>
     {previous && <p className={cx("meta")}>Changes in filled counts since {when(previous.measured_at)} are shown below the total.</p>}
+    <h3>Why values are missing</h3>
+    <WhyTable why={why} row={r}/>
     <h3>Priority checks</h3>
     <div className={cx("detail-table")}><table><thead><tr><th>Field</th><th>Filled</th><th>Missing</th><th>One short</th></tr></thead><tbody>{priorityFields.map((f, i) => <tr key={f}><th>{f}</th><td>{num(r.core[i])}</td><td>{num(r.courses - r.core[i])}</td><td>{num(r.core_last[i])}</td></tr>)}</tbody></table></div>
     {r.readers && <>
@@ -51,6 +55,9 @@ export function Help({ year }) {
     <p><b>All university courses</b> includes every active university course, regardless of audience. University colleges are excluded.</p>
     <p>These groups overlap. Country, provider and course filters update the cards, chart and table together. Search narrows only the table and its CSV export.</p>
     <h3>Seven fields</h3><dl className={cx("explain")}>{fields.map((x, i) => <div key={x}><dt>{x}</dt><dd>{notes[i]}</dd></div>)}</dl>
+    <h3>Why values are missing</h3><p>Choose <b>Why missing</b> to see every missing value under one recorded reason. The four reasons add up to the missing total.</p>
+    <dl className={cx("explain")}>{REASONS.map(x => <div key={x.key}><dt>{x.label}</dt><dd>{x.meaning}</dd></div>)}</dl>
+    <p><b>Not published</b> can be wrong: it means the value was not found on the page as stored. <b>Check again</b> counts the ones where a newer copy of the page is stored than the one that was checked. A dash means the platform does not record this for the field yet, so its missing values are under Not fetched yet.</p>
     <h3>Priority fields</h3><p>All three must be present on the same course. The link rule is unchanged. Tuition needs an active, positive international provider fee in the country’s default currency for {year}, with a basis and evidence. An intake needs evidence and a start date within {year}.</p>
     <h3>Hourly activity</h3>
     <p>The chart groups recorded link, fee, intake and English writes by Melbourne hour. Each course and field counts once per hour, including corrections. Checks include D74 and bulk attempts matched to an active course at the provider. Select a bar to inspect its bottlenecks or open Details for validation delays and an hourly export.</p>

@@ -1,3 +1,4 @@
+import {reasonColumns, reasonValues, whyFor} from './reasons.js'
 function bad() { throw Error("Incomplete coverage response."); }
 function count(v) {
     const n = typeof v === "string" && /^\d+$/.test(v) ? Number(v) : v;
@@ -89,13 +90,14 @@ export function aggregate(rows) {
     const total = (k) => sum(rows.map(r => r[k]));
     return { courses: total("courses"), complete: total("complete"), priority_complete: total("priority_complete"), core: list("core", 3), core_last: list("core_last", 3), filled: list("filled", 7), last_gaps: list("last_gaps", 7) };
 }
-export function csv(rows) {
+export function csv(rows, reasons = null) {
     const series = ["description", "official_link", "fees", "intakes", "academic_entry", "english", "scholarships"];
     const core = ["official_link", "tuition", "start_date"];
     const header = ["measured_utc", "scope", "year", "country", "provider_id", "provider", "provider_code", "type", "courses", "complete", "one_short", "missing_values",
         ...series.map(t => t + "_present"), ...series.map(t => t + "_last_gap"), ...series.map(t => t + "_reader"), "cycle_copies", "fields_results", "provider_matrix_signals", "provider_matrix_last_gap", "fee_rule", "fee_schedules", "intake_rule", "calendar_year", "entry_sources",
-        "priority_complete", "priority_one_short", ...core.map(t => "priority_" + t + "_present"), ...core.map(t => "priority_" + t + "_last_gap")];
+        "priority_complete", "priority_one_short", ...core.map(t => "priority_" + t + "_present"), ...core.map(t => "priority_" + t + "_last_gap"),
+        ...(reasons ? reasonColumns(series) : [])];
     const item = (x) => { let s = String(x ?? ""); if (/^[\s]*[=+@-]/.test(s))
         s = "'" + s; return '"' + s.replaceAll('"', '""') + '"'; };
-    return [header, ...rows.map(r => [r.measured_at, r.scope, r.yr, r.country, r.provider_id, r.display_name, r.cricos, r.kind, r.courses, r.complete, sum(r.last_gaps), 7 * r.courses - sum(r.filled), ...r.filled, ...r.last_gaps, ...(r.readers || series.map(() => "")), r.cycle_copies, r.fields_results, r.matrix_signal, r.matrix_last, r.fee_rule, r.schedules, r.intake_rule, r.calendar_year, r.entry_sources, r.priority_complete, sum(r.core_last), ...r.core, ...r.core_last])].map(r => r.map(item).join(",")).join("\r\n");
+    return [header, ...rows.map(r => [r.measured_at, r.scope, r.yr, r.country, r.provider_id, r.display_name, r.cricos, r.kind, r.courses, r.complete, sum(r.last_gaps), 7 * r.courses - sum(r.filled), ...r.filled, ...r.last_gaps, ...(r.readers || series.map(() => "")), r.cycle_copies, r.fields_results, r.matrix_signal, r.matrix_last, r.fee_rule, r.schedules, r.intake_rule, r.calendar_year, r.entry_sources, r.priority_complete, sum(r.core_last), ...r.core, ...r.core_last, ...(reasons ? reasonValues(whyFor(reasons, r)) : [])])].map(r => r.map(item).join(",")).join("\r\n");
 }
