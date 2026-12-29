@@ -12,8 +12,10 @@
 --   (b) Where a layout exists, the course section proof is used exactly as before (term labels, course_section_term_proof_v1, its holds).
 --       S1-Acceptance's four limits (release 427 §1), all on the start-row route:
 --       (a1) exactly one term on the central page carries the start date, and it gives one closing date (else CENTRAL_TERM_MISMATCH);
---       (a2) the international column only: the central layout names its audience_line and the central copy prints it (else
---            CENTRAL_AUDIENCE_UNPROVED); the relative parser already reads only under that line;
+--       (a2) the international column only: the central layout names its audience_line and the central copy prints it, and the layout is
+--            the relative one (relative_terms), whose parser reads a closing date only between the audience line and its stop lines; the
+--            labelled-block layout reads the whole page and ignores audience_line and stop, so on the start-row route it holds too (else
+--            CENTRAL_AUDIENCE_UNPROVED; S1-Acceptance 29 Dec 19:57 §1: a domestic block after the international part gave its date);
 --       (a3) the course's own apply pages count as its own pages: the university's intakes.companion_pages must be configured (an empty
 --            list when it has none; else APPLY_PAGES_NOT_CONFIGURED), and a newest stored own copy of a companion page bound to the course
 --            by its printed code that the job did not read holds the course (COURSE_APPLY_PAGE_UNREAD);
@@ -140,7 +142,7 @@ begin
            when v_start and jsonb_typeof(v_comp) is distinct from 'array' then 'APPLY_PAGES_NOT_CONFIGURED'  -- s2243 (a3)
            when v_start and exists (select from comp m where m.course_id = j.course_id
                                       and not exists (select from pages q where q.evidence_id = m.id)) then 'COURSE_APPLY_PAGE_UNREAD'  -- s2243 (a3)
-           when v_start and not v_aud then 'CENTRAL_AUDIENCE_UNPROVED'  -- s2243 (a2)
+           when v_start and (not v_aud or not (v_cen ? 'relative_terms')) then 'CENTRAL_AUDIENCE_UNPROVED'  -- s2243 (a2): only the relative route reads inside the international part
            when v_start and j.rcpt is null then 'START_ROW_RECEIPT_MISSING'  -- s2243 (a)
            when not v_start and j.sp is null then 'TERM_LABEL_UNSUPPORTED'
            when exists (select from jsonb_array_elements_text(coalesce(v_cen->'exclude_title_patterns', '[]'::jsonb)) xp where j.canonical_title ~* xp) then 'CENTRAL_ALTERNATE_DATES'

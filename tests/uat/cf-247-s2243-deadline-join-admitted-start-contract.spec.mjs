@@ -25,7 +25,7 @@ test('the start-row route runs only without a course section layout, on a receip
 test("S1-Acceptance's four limits (release 427 §1): one term on the date, the international line, the apply pages, the course's own date", () => {
   expect(body).toContain("(select count(*) from cen ce where ce.start_date = r.start_date) on_date")
   expect(body).toContain("v_aud := coalesce(v_cen->>'audience_line', '') <> '' and coalesce(security.gdam_printed_v1(v_text, v_cen->>'audience_line'), false);")
-  expect(body).toContain("when v_start and not v_aud then 'CENTRAL_AUDIENCE_UNPROVED'")
+  expect(body).toContain("when v_start and (not v_aud or not (v_cen ? 'relative_terms')) then 'CENTRAL_AUDIENCE_UNPROVED'")
   expect(body).toContain("security.reader_rule_v1(p_provider, 'intakes', 'companion_pages', null)")
   expect(body).toContain("when v_start and jsonb_typeof(v_comp) is distinct from 'array' then 'APPLY_PAGES_NOT_CONFIGURED'")
   expect(body).toContain("then 'COURSE_APPLY_PAGE_UNREAD'")
@@ -52,6 +52,6 @@ test('no catalogue value, drop, delete or schedule; housekeeping lines present; 
   expect(MIG).toMatch(/^-- Retires: .+/m)
   expect(MIG).not.toMatch(/\bdrop\s|\bdelete\s+from\b|cron\.schedule|create\s+temp/i)
   expect(DBT).toContain("raise exception 'CF-DBTEST-PASSED s2243")
-  for (const k of ['s2243 (1)', 's2243 (1b)', 's2243 (1c)', 's2243 (2)', 's2243 (4b)', 's2243 (3)', 's2243 (4)', 's2243 (5)', 's2243 (6)', 's2243 (7)', 's2243 (8)'])
+  for (const k of ['s2243 (1)', 's2243 (1b)', 's2243 (1c)', 's2243 (1d)', 's2243 (1e)', 's2243 (2)', 's2243 (4b)', 's2243 (3)', 's2243 (4)', 's2243 (5)', 's2243 (6)', 's2243 (7)', 's2243 (8)'])
     expect(DBT).toContain(k)
 })

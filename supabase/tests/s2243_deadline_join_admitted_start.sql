@@ -3,7 +3,10 @@
 -- chosen read-only by query, and the central page reading, its terms and its labels are invented and inserted only inside this transaction.
 --   (1) with no central configuration the university gives no central rows;
 --   (1b) without intakes.companion_pages the start-row route holds APPLY_PAGES_NOT_CONFIGURED; (1c) a central copy that does not print the
---       configured audience line holds CENTRAL_AUDIENCE_UNPROVED (release 427 §1);
+--       configured audience line holds CENTRAL_AUDIENCE_UNPROVED (release 427 §1); (1d) the labelled-block layout, which reads the whole page
+--       and ignores audience_line and stop, holds CENTRAL_AUDIENCE_UNPROVED on the start-row route even with the line printed (S1-Acceptance
+--       29 Dec 19:57 §1); from (1e) on the layout is the relative one (relative_terms); (1e) an international part with no date followed by a
+--       domestic block after the stop line gives no closing date (CENTRAL_TERM_MISMATCH, no date);
 --   (2) no course section layout: the course's receipted start row joined on its exact start date to one closing date gives ROW_VERIFIED, with
 --       that date and the receipt named in the quote;
 --   (3) a central start one day off the start row gives CENTRAL_TERM_MISMATCH;
@@ -21,7 +24,7 @@ declare
   v_vmd5 text := security.pilot_write_validator_md5_v1(); v_bkey text := security.d74_build_key_v1(); v_cron bigint;
   jb record; v_p uuid; v_j uuid; v_c uuid; v_cpage uuid; v_i uuid; v_start date; v_year int; v_fmt text; v_page uuid; v_url text; v_hash text;
   v_today date := (now() at time zone 'Australia/Melbourne')::date; v_dl date; r record; v_n int; v_bad int; v_tried int := 0;
-  v_audl text := E'International applicants\n';
+  v_audl text := E'International applicants\n'; v_lvl text; rel jsonb;
   lay jsonb := '["audience_line=International applicants","block_heading={term} {year}","line_order=label_date","separator=:","deadline_label=Applications close","start_label=Starts","term=Term A","term=Term B"]';
 begin
   select count(*) into v_cron from cron.job where active;
@@ -36,6 +39,7 @@ begin
        and not exists (select from pipeline.reader_rules x where x.provider_id = (mm->>'provider_id')::uuid and x.field = 'intakes'
                          and x.rule_key in ('central_term_pages', 'central_term_layout', 'course_section_layout', 'companion_pages'))
        and jsonb_typeof(security.reader_rule_v1((mm->>'provider_id')::uuid, 'intakes', 'date_formats', null)) = 'array'
+       and security.reader_rule_v1((mm->>'provider_id')::uuid, 'intakes', 'date_formats', null)->>0 ~ 'YYYY$'  -- the relative page prints day and month
      order by (select count(*) from catalogue.course_intakes i join catalogue.courses c on c.id = i.course_id
                 where c.provider_id = (mm->>'provider_id')::uuid and i.status = 'active' and i.start_date > v_today + 70
                   and exists (select from pipeline.admin_control_events a where a.area = 'intakes' and a.detail->>'row_id' = i.id::text
@@ -100,9 +104,30 @@ begin
   select * into r from security.d74_deadline_central_proofs_v1(v_p, v_j, v_year) x where x.intake_id = v_i;
   if r.reason is distinct from 'CENTRAL_AUDIENCE_UNPROVED' then raise exception 's2243 (1c) a page without the audience line was not held: %', r.reason; end if;
 
+  -- (1d) S1-Acceptance 19:57 §1: the labelled-block layout reads the whole page and ignores audience_line and stop, so the start-row route holds
+  -- it even with the audience line printed and one valid block
+  update pipeline.reader_job_results set output = jsonb_build_object('text', v_audl || 'Term A ' || v_year || E'\nApplications close: ' || to_char(v_dl, v_fmt) || E'\nStarts: ' || to_char(v_start, v_fmt) || E'\nOther words')
+   where evidence_id = v_page and route = 'page_text_v1' and reader_version = 's2243-test';
+  select * into r from security.d74_deadline_central_proofs_v1(v_p, v_j, v_year) x where x.intake_id = v_i;
+  if r.reason is distinct from 'CENTRAL_AUDIENCE_UNPROVED' then raise exception 's2243 (1d) the labelled-block layout was not held on the start-row route: %', r.reason; end if;
+
+  -- from here the relative layout: a closing date is read only between the audience line and its stop line; the start table under its heading
+  select l.code into v_lvl from catalogue.courses c join ref.study_levels l on l.id = c.study_level_id where c.id = v_c;
+  rel := jsonb_build_array('audience_line=International applicants', 'start_heading=Start dates {year}', 'relative_term=Term A', 'relative_term=Term B',
+                           'relative_offset=of the commencing year|0', 'relative_offset=of the year before commencement|-1',
+                           'relative_offset=two years before commencement|-2', 'stop=Domestic applicants', 'include_level=' || coalesce(v_lvl, ''));
+  update pipeline.reader_rules set value = rel
+   where scope = 'provider' and provider_id = v_p and field = 'intakes' and rule_key = 'central_term_layout' and reason = 's2243 rolled-back test';
+  -- (1e) the international part prints no date; a domestic block after the stop line does: no closing date is taken
+  update pipeline.reader_job_results set output = jsonb_build_object('text', v_audl || E'Other words\nDomestic applicants\n' || 'Term A ' || btrim(regexp_replace(to_char(v_dl, v_fmt), extract(year from v_dl)::int::text || '\s*$', '')) || ' ' || (case (extract(year from v_dl) - extract(year from v_start))::int when 0 then 'of the commencing year' when -1 then 'of the year before commencement' else 'two years before commencement' end) || E'\nStart dates ' || v_year || E'\nTerm A ' || to_char(v_start, v_fmt) || E'\n# end')
+   where evidence_id = v_page and route = 'page_text_v1' and reader_version = 's2243-test';
+  select * into r from security.d74_deadline_central_proofs_v1(v_p, v_j, v_year) x where x.intake_id = v_i;
+  if r.reason is distinct from 'CENTRAL_TERM_MISMATCH' or r.deadline is not null then
+    raise exception 's2243 (1e) a domestic block after the stop line gave a closing date: % %', r.reason, r.deadline; end if;
+
   -- (2) one closing date, 30 days before the exact start, under the audience line
-  update pipeline.reader_job_results set output = jsonb_build_object('text', v_audl || 'Term A ' || v_year || E'\nApplications close: ' || to_char(v_dl, v_fmt)
-         || E'\nStarts: ' || to_char(v_start, v_fmt) || E'\nOther words') where evidence_id = v_page and route = 'page_text_v1' and reader_version = 's2243-test';
+  update pipeline.reader_job_results set output = jsonb_build_object('text', v_audl || 'Term A ' || btrim(regexp_replace(to_char(v_dl, v_fmt), extract(year from v_dl)::int::text || '\s*$', '')) || ' ' || (case (extract(year from v_dl) - extract(year from v_start))::int when 0 then 'of the commencing year' when -1 then 'of the year before commencement' else 'two years before commencement' end) || E'\nDomestic applicants\nStart dates ' || v_year || E'\n' || 'Term A ' || to_char(v_start, v_fmt) || E'\n# end')
+   where evidence_id = v_page and route = 'page_text_v1' and reader_version = 's2243-test';
   select * into r from security.d74_deadline_central_proofs_v1(v_p, v_j, v_year) x where x.intake_id = v_i;
   if r.reason is distinct from 'ROW_VERIFIED' or r.deadline is distinct from v_dl then
     raise exception 's2243 (2) the receipted start row did not take the one closing date: % %', r.reason, r.deadline; end if;
@@ -110,37 +135,35 @@ begin
     raise exception 's2243 (2) the quote does not name the start row, its receipt and the central copy: %', left(r.quote, 300); end if;
 
   -- (3) the central start one day off
-  update pipeline.reader_job_results set output = jsonb_build_object('text', v_audl || 'Term A ' || v_year || E'\nApplications close: ' || to_char(v_dl, v_fmt)
-         || E'\nStarts: ' || to_char(v_start + 1, v_fmt)) where evidence_id = v_page and route = 'page_text_v1' and reader_version = 's2243-test';
+  update pipeline.reader_job_results set output = jsonb_build_object('text', v_audl || 'Term A ' || btrim(regexp_replace(to_char(v_dl, v_fmt), extract(year from v_dl)::int::text || '\s*$', '')) || ' ' || (case (extract(year from v_dl) - extract(year from v_start))::int when 0 then 'of the commencing year' when -1 then 'of the year before commencement' else 'two years before commencement' end) || E'\nDomestic applicants\nStart dates ' || v_year || E'\n' || 'Term A ' || to_char(v_start + 1, v_fmt) || E'\n# end')
+   where evidence_id = v_page and route = 'page_text_v1' and reader_version = 's2243-test';
   select * into r from security.d74_deadline_central_proofs_v1(v_p, v_j, v_year) x where x.intake_id = v_i;
   if r.reason is distinct from 'CENTRAL_TERM_MISMATCH' then raise exception 's2243 (3) a start one day off was not held: %', r.reason; end if;
 
   -- (4) two closing dates for one start date
-  update pipeline.reader_job_results set output = jsonb_build_object('text', v_audl || 'Term A ' || v_year || E'\nApplications close: ' || to_char(v_dl, v_fmt)
-         || E'\nStarts: ' || to_char(v_start, v_fmt) || E'\nTerm B ' || v_year || E'\nApplications close: ' || to_char(v_dl - 7, v_fmt)
-         || E'\nStarts: ' || to_char(v_start, v_fmt)) where evidence_id = v_page and route = 'page_text_v1' and reader_version = 's2243-test';
+  update pipeline.reader_job_results set output = jsonb_build_object('text', v_audl || 'Term A ' || btrim(regexp_replace(to_char(v_dl, v_fmt), extract(year from v_dl)::int::text || '\s*$', '')) || ' ' || (case (extract(year from v_dl) - extract(year from v_start))::int when 0 then 'of the commencing year' when -1 then 'of the year before commencement' else 'two years before commencement' end) || E'\n' || 'Term B ' || btrim(regexp_replace(to_char(v_dl - 7, v_fmt), extract(year from v_dl - 7)::int::text || '\s*$', '')) || ' ' || (case (extract(year from v_dl - 7) - extract(year from v_start))::int when 0 then 'of the commencing year' when -1 then 'of the year before commencement' else 'two years before commencement' end) || E'\nDomestic applicants\nStart dates ' || v_year || E'\n' || 'Term A ' || to_char(v_start, v_fmt) || E'\n' || 'Term B ' || to_char(v_start, v_fmt) || E'\n# end')
+   where evidence_id = v_page and route = 'page_text_v1' and reader_version = 's2243-test';
   select * into r from security.d74_deadline_central_proofs_v1(v_p, v_j, v_year) x where x.intake_id = v_i;
   if r.reason is distinct from 'CENTRAL_TERM_MISMATCH' then raise exception 's2243 (4) two closing dates were not held: %', r.reason; end if;
   -- (4b) release 427 §1 (a1): two terms on the same start date, even with one closing date
-  update pipeline.reader_job_results set output = jsonb_build_object('text', v_audl || 'Term A ' || v_year || E'\nApplications close: ' || to_char(v_dl, v_fmt)
-         || E'\nStarts: ' || to_char(v_start, v_fmt) || E'\nTerm B ' || v_year || E'\nApplications close: ' || to_char(v_dl, v_fmt)
-         || E'\nStarts: ' || to_char(v_start, v_fmt)) where evidence_id = v_page and route = 'page_text_v1' and reader_version = 's2243-test';
+  update pipeline.reader_job_results set output = jsonb_build_object('text', v_audl || 'Term A ' || btrim(regexp_replace(to_char(v_dl, v_fmt), extract(year from v_dl)::int::text || '\s*$', '')) || ' ' || (case (extract(year from v_dl) - extract(year from v_start))::int when 0 then 'of the commencing year' when -1 then 'of the year before commencement' else 'two years before commencement' end) || E'\n' || 'Term B ' || btrim(regexp_replace(to_char(v_dl, v_fmt), extract(year from v_dl)::int::text || '\s*$', '')) || ' ' || (case (extract(year from v_dl) - extract(year from v_start))::int when 0 then 'of the commencing year' when -1 then 'of the year before commencement' else 'two years before commencement' end) || E'\nDomestic applicants\nStart dates ' || v_year || E'\n' || 'Term A ' || to_char(v_start, v_fmt) || E'\n' || 'Term B ' || to_char(v_start, v_fmt) || E'\n# end')
+   where evidence_id = v_page and route = 'page_text_v1' and reader_version = 's2243-test';
   select * into r from security.d74_deadline_central_proofs_v1(v_p, v_j, v_year) x where x.intake_id = v_i;
   if r.reason is distinct from 'CENTRAL_TERM_MISMATCH' then raise exception 's2243 (4b) two terms on one start date were not held: %', r.reason; end if;
 
   -- (5) past, and not before the start
-  update pipeline.reader_job_results set output = jsonb_build_object('text', v_audl || 'Term A ' || v_year || E'\nApplications close: ' || to_char(v_today - 1, v_fmt)
-         || E'\nStarts: ' || to_char(v_start, v_fmt)) where evidence_id = v_page and route = 'page_text_v1' and reader_version = 's2243-test';
+  update pipeline.reader_job_results set output = jsonb_build_object('text', v_audl || 'Term A ' || btrim(regexp_replace(to_char(v_today - 1, v_fmt), extract(year from v_today - 1)::int::text || '\s*$', '')) || ' ' || (case (extract(year from v_today - 1) - extract(year from v_start))::int when 0 then 'of the commencing year' when -1 then 'of the year before commencement' else 'two years before commencement' end) || E'\nDomestic applicants\nStart dates ' || v_year || E'\n' || 'Term A ' || to_char(v_start, v_fmt) || E'\n# end')
+   where evidence_id = v_page and route = 'page_text_v1' and reader_version = 's2243-test';
   select * into r from security.d74_deadline_central_proofs_v1(v_p, v_j, v_year) x where x.intake_id = v_i;
   if r.reason is distinct from 'DEADLINE_PAST_DISPLAY_UNVERIFIED' then raise exception 's2243 (5) a past closing date was not held: %', r.reason; end if;
-  update pipeline.reader_job_results set output = jsonb_build_object('text', v_audl || 'Term A ' || v_year || E'\nApplications close: ' || to_char(v_start, v_fmt)
-         || E'\nStarts: ' || to_char(v_start, v_fmt)) where evidence_id = v_page and route = 'page_text_v1' and reader_version = 's2243-test';
+  update pipeline.reader_job_results set output = jsonb_build_object('text', v_audl || 'Term A ' || btrim(regexp_replace(to_char(v_start, v_fmt), extract(year from v_start)::int::text || '\s*$', '')) || ' ' || (case (extract(year from v_start) - extract(year from v_start))::int when 0 then 'of the commencing year' when -1 then 'of the year before commencement' else 'two years before commencement' end) || E'\nDomestic applicants\nStart dates ' || v_year || E'\n' || 'Term A ' || to_char(v_start, v_fmt) || E'\n# end')
+   where evidence_id = v_page and route = 'page_text_v1' and reader_version = 's2243-test';
   select * into r from security.d74_deadline_central_proofs_v1(v_p, v_j, v_year) x where x.intake_id = v_i;
   if r.reason is distinct from 'DEADLINE_DATE_INVALID' then raise exception 's2243 (5) a closing date on the start was not held: %', r.reason; end if;
 
   -- (6) every row, back on the one-closing-date page
-  update pipeline.reader_job_results set output = jsonb_build_object('text', v_audl || 'Term A ' || v_year || E'\nApplications close: ' || to_char(v_dl, v_fmt)
-         || E'\nStarts: ' || to_char(v_start, v_fmt)) where evidence_id = v_page and route = 'page_text_v1' and reader_version = 's2243-test';
+  update pipeline.reader_job_results set output = jsonb_build_object('text', v_audl || 'Term A ' || btrim(regexp_replace(to_char(v_dl, v_fmt), extract(year from v_dl)::int::text || '\s*$', '')) || ' ' || (case (extract(year from v_dl) - extract(year from v_start))::int when 0 then 'of the commencing year' when -1 then 'of the year before commencement' else 'two years before commencement' end) || E'\nDomestic applicants\nStart dates ' || v_year || E'\n' || 'Term A ' || to_char(v_start, v_fmt) || E'\n# end')
+   where evidence_id = v_page and route = 'page_text_v1' and reader_version = 's2243-test';
   select count(*), count(*) filter (where
            ((x.reason = 'START_ROW_RECEIPT_MISSING') is distinct from (x.reason not in ('RETAINED_HASH_MISMATCH', 'DOMESTIC_VIEW_SELECTED', 'OFFICIAL_COURSE_BINDING_MISSING', 'COURSE_PAGE_PRINTS_DEADLINE', 'COURSE_APPLY_PAGE_UNREAD')
               and not exists (select from pipeline.admin_control_events a join pipeline.evidence_artifacts se on se.id = i.evidence_id
