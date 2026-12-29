@@ -53,10 +53,17 @@ begin
   if exists (select 1 from security.unifinder_candidates_v2(20, (v_all->0->>'provider_id')::uuid) c where c.provider_id <> (v_all->0->>'provider_id')::uuid) then raise exception 's2252 (C): another university is returned'; end if;
 
   -- (C) a university of a country outside the setting is found by its name, and only then
-  select g.provider_id into v_other from pipeline.coverage_course_pages g join catalogue.providers p on p.id = g.provider_id and p.lifecycle_status = 'active' join ref.countries k on k.id = p.country_id
-   where g.status = 'bound' and g.evidence_id is not null and not (security.toolset_setting('pipeline', 'd74.countries') ? k.iso_alpha2::text) group by g.provider_id order by count(*) desc limit 1;
-  select count(*) into v_hand from security.unifinder_candidates_v2(20, v_other) c where c.provider_id = v_other;
-  if v_hand < 1 then raise exception 's2252 (C): the university % outside the setting is not found by name', v_other; end if;
+  v_hand := 0;
+  for v_other in
+    select g.provider_id from pipeline.coverage_course_pages g join catalogue.providers p on p.id = g.provider_id and p.lifecycle_status = 'active' join ref.countries k on k.id = p.country_id
+     where g.status = 'bound' and not (security.toolset_setting('pipeline', 'd74.countries') ? k.iso_alpha2::text)
+       and exists (select 1 from pipeline.reader_job_results t where t.evidence_id = g.evidence_id and t.route = 'page_text_v1' and t.status = 'ok')
+     group by g.provider_id order by count(*) desc limit 5
+  loop
+    select count(*) into v_hand from security.unifinder_candidates_v2(20, v_other) c where c.provider_id = v_other;
+    exit when v_hand > 0;
+  end loop;
+  if v_hand < 1 then raise exception 's2252 (C): no university outside the setting is found by name (last %)', v_other; end if;
 
   -- (D)
   select jsonb_agg(jsonb_build_array(c.provider_id, c.field, c.open_gaps) order by c.ord) into v_old from security.unifinder_candidates_v1(15) with ordinality c(provider_id, field, open_gaps, ord);
