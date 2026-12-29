@@ -69,7 +69,7 @@ begin
   if coalesce((r->'counts'->>'NO_SIGNED_READING')::int, 0) = 0 or r->>'admitted' <> '0' or (r->'counts') ? 'RANK_RULES_NOT_SET' then raise exception 's2255 (B): with no signed answer %', r->'counts'; end if;
   if v_build is null then raise exception 's2255 setup: no confirmed reader build'; end if;
   -- the stand-in answers, one for each reading the list of requests names among the sampled courses
-  for u in select q.* from unnest(v_unis) p cross join lateral security.untether_op_cases_v1('course_entry_rank', p) q where q.intake_id = any (v_pool) loop
+  for u in select z.* from unnest(v_unis) p cross join lateral security.untether_op_cases_v1('course_entry_rank', p) z where z.intake_id = any (v_pool) loop
     v_asked := v_asked + 1; v_ans := null;
     select array_agg(distinct m[1]) into v_m from regexp_matches(u.printed, '\m[A-Z]{4}(?::| of at least)\s+([0-9]{2})\M', 'g') m;
     if cardinality(v_m) = 1 then
