@@ -51,10 +51,13 @@ begin
   if v_n < 5 then raise exception 's2289: only % cases ran: %', v_n, v_why; end if;
 
   -- (D) and a stale reverse
-  select x.id, x.course_code, g.evidence_id, o2.course_code other into c from catalogue.course_links l join catalogue.courses x on x.id = l.course_id and x.lifecycle_status = 'active' join pipeline.coverage_course_pages g on g.course_id = x.id and g.url = l.url and g.evidence_id is not null
-     cross join lateral security.course_identity_outcome_v2(x.provider_id, g.evidence_id) o join catalogue.courses o2 on o2.id = o.course_id
-   where l.link_type = 'official_course' and l.status = 'active' and o.outcome = 'matched' and o.step = 1 and o.course_id <> x.id and not exists (select 1 from pipeline.manual_locks m where m.entity_id = x.id)
-     and security.delegated_course_link_copy_problem_v1(x.provider_id, x.id, g.evidence_id, 'CRICOS code ' || o2.course_code, false) in ('QUOTE_NOT_ON_COPY', 'QUOTE_DOES_NOT_PRINT_ANOTHER_COURSES_CODE') limit 1;
+  select x.id, x.course_code, nw.id evidence_id, o2.course_code other into c from catalogue.course_links l join catalogue.courses x on x.id = l.course_id and x.lifecycle_status = 'active' join pipeline.coverage_course_pages g on g.course_id = x.id and g.url = l.url and g.evidence_id is not null
+     cross join lateral security.course_identity_outcome_v2(x.provider_id, g.evidence_id) o
+     cross join lateral (select e.id from pipeline.evidence_artifacts e where lower(e.source_url) in (lower(rtrim(l.url, '/')), lower(rtrim(l.url, '/')) || '/') and e.storage_path is not null and e.content_hash is not null and e.valid_to is null
+                            and coalesce(e.evidence_type, '') <> 'provider_course_page_text' and pipeline.evidence_provider_v1(e.entity_id, e.metadata, e.id) = x.provider_id order by coalesce(e.captured_at, e.created_at) desc, e.created_at desc limit 1) nw
+     cross join lateral security.course_identity_outcome_v2(x.provider_id, nw.id) o1 join catalogue.courses o2 on o2.id = o1.course_id
+     join lateral (select t.output->>'text' txt from pipeline.reader_job_results t where t.evidence_id = nw.id and t.route = 'page_text_v1' and t.status = 'ok' order by t.recorded_at desc limit 1) t on strpos(t.txt, o2.course_code) > 0 and strpos(t.txt, x.course_code) = 0
+   where l.link_type = 'official_course' and l.status = 'active' and o.outcome = 'matched' and o.step = 1 and o.course_id <> x.id and o1.outcome = 'matched' and o1.step = 1 and o1.course_id <> x.id and not exists (select 1 from pipeline.manual_locks m where m.entity_id = x.id) limit 1;
   if c.id is null then raise exception 's2289 (D): no link to clear was found'; end if;
   v_s0 := security.delegated_course_link_state_v1(c.id);
   r := security.delegated_course_link_decide_v1('clear', jsonb_build_array(jsonb_build_object('course_id', c.id, 'rule', 2, 'evidence_id', c.evidence_id,

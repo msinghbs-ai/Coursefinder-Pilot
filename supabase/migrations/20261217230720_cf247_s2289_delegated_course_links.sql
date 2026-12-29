@@ -27,7 +27,7 @@ end $pre$;
 insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, kind, value, sort, reason, section, used_by, updated_at)
 values ('pipeline', 'layer4.delegated_actor', 'COORD-S1 (delegated): the id its Layer 4 decisions carry',
   'The fixed id written as the actor of a Layer 4 decision that COORD-S1 takes under the Platform Admin''s delegation. It is not a login, cannot sign in and holds no role.',
-  'text', '"de1e6a7e-0000-4000-8000-000000000377"'::jsonb, 1161, 'CF-247 s2289 (COORD-S1 release 377 section 4)', 'Layer 4', 'security.delegated_course_link_decide_v1', now())
+  'text', to_jsonb(gen_random_uuid()::text), 1161, 'CF-247 s2289 (COORD-S1 release 377 section 4)', 'Layer 4', 'security.delegated_course_link_decide_v1', now())
 on conflict (toolset_key, key) do nothing;
 
 create or replace function security.delegated_course_link_state_v1(p_course uuid)
