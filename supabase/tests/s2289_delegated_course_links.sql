@@ -1,8 +1,8 @@
 -- Guards: CF-247 s2289 Layer4-DelegatedDecision, course links part (COORD-S1 releases 289 section 2, 336, 340 section 1, 377 section 4, 379, 476 section 3). Run after its migration in one
 -- transaction, then rolled back. The courses are the ones the releases name; the clear case is picked at run time.
 --   (A) keep: 117250K, 117253G; (B) accept: 098246A, 108334C, 121204D; (C) replace: 106667J with its handbook copy, and 098246A with no waiting item; each settled with one receipt and one decision
---   under the fixed actor, and put back to the byte by its reverse; (D) clear on a live link whose page prints another course's code, and its reverse; (E) refused by name: a fee list or guide, a
---   shared page (077776D's), an older copy, a quote without the code, a person's lock, a claimed item, a settled item, 020827B and 083580K (their present pages print no course code), two universities
+--   under the fixed actor, and put back to the byte by its reverse; (D) clear on 083580K, and on another live link whose page prints another course's code, and the reverse of each; (E) refused by name: a fee list or guide, a
+--   shared page (077776D's), an older copy, a quote without the code, a person's lock, a claimed item, a settled item, 020827B (its present page prints no course code), two universities
 --   in one call, the switch off, a second and a stale reverse; (F) no fee, start, score or entry row of any of the courses changes; the actor cannot sign in and holds no role.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
@@ -73,11 +73,18 @@ begin
   if (r#>'{after,state}') is distinct from v_s0 then raise exception 's2289 (D): the reverse gives %, before %', r->'after', v_s0; end if;
   v_clear := c.course_code || ' (its page prints ' || c.other || ')';
 
+  select x.id into v_course from catalogue.courses x where x.course_code = '083580K' and x.lifecycle_status = 'active'; v_s0 := security.delegated_course_link_state_v1(v_course);
+  r := security.delegated_course_link_decide_v1('clear', jsonb_build_array(jsonb_build_object('course_id', v_course, 'rule', 2, 'evidence_id', (select e.id from pipeline.evidence_artifacts e where e.id::text like 'df6d0c81%'),
+         'quote', (select substring(t.output->>'text' from '[^\n]{0,60}\n?[^\n]{0,60}121180G') from pipeline.reader_job_results t where t.evidence_id::text like 'df6d0c81%' and t.route = 'page_text_v1' and t.status = 'ok' order by t.recorded_at desc limit 1))), 's2289 proof of clear', v_dlg);
+  if (r->>'decided')::int <> 1 or exists (select 1 from catalogue.course_links l where l.course_id = v_course and l.link_type = 'official_course' and l.status = 'active') then raise exception 's2289 (D): clear on 083580K answers %', r; end if;
+  r := security.delegated_course_link_reverse_v1((r#>>'{items,0,receipt}')::bigint, 's2289 reverse', v_dlg);
+  if (r#>'{after,state}') is distinct from v_s0 then raise exception 's2289 (D): 083580K is put back as %', r->'after'; end if;
+
   -- (E) refusals, each by its name
   for c in select * from (values
       ('fee list', 'accept', 'a0d8a23b', null, 'd18027b0', '117250K', 'COPY_%'), ('shared page', 'replace', null, '077776D', 'c111e7f3', '077776D', 'COPY_DOES_NOT_PROVE_THE_COURSE_BY_ITS_OWN_CODE_ALONE%'),
       ('older copy', 'keep', 'a0d8a23b', null, '82454e31', null, 'COPY_NOT_THE_NEWEST_AT_ITS_ADDRESS%'), ('no code in the quote', 'keep', 'a0d8a23b', null, 'c161445a', null, 'QUOTE_DOES_NOT_PRINT_THE_OWN_CODE%'),
-      ('020827B', 'clear', null, '020827B', '3836ff8d', null, 'QUOTE_DOES_NOT_PRINT_ANOTHER_COURSES_CODE%'), ('083580K', 'clear', null, '083580K', 'df6d0c81', '121180G', 'COPY_NOT_OF_THE_PRESENT_PAGE%')) z(name, act, item, code, ev, q, want) loop
+      ('020827B', 'clear', null, '020827B', '3836ff8d', null, 'QUOTE_DOES_NOT_PRINT_ANOTHER_COURSES_CODE%')) z(name, act, item, code, ev, q, want) loop
     r := security.delegated_course_link_decide_v1(c.act, jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('item_id', (select i.id from pipeline.layer4_review_items i where i.id::text like c.item || '%'),
            'course_id', (select x.id from catalogue.courses x where x.course_code = c.code and x.lifecycle_status = 'active'), 'rule', 2, 'evidence_id', (select e.id from pipeline.evidence_artifacts e where e.id::text like c.ev || '%'),
            'quote', (select case when c.q is null then substring(t.output->>'text' from '[A-Za-z][^\n]{12,60}') else substring(t.output->>'text' from '[^\n]{0,60}\n?[^\n]{0,60}' || c.q) end
@@ -101,5 +108,5 @@ begin
   if not v_ok then raise exception 's2289 (E): the route works with its switch off'; end if;
   execute function_facts into v_facts2 using v_ids;
   if v_facts2 is distinct from v_facts then raise exception 's2289 (F): a fee, start or score changed'; end if;
-  raise exception 'CF-DBTEST-PASSED s2289: % decisions (keep, accept, replace) settled and put back; cleared and put back: %; refused: %; also a person''s lock, a claim, a settled item, two universities, the switch, a second and a stale reverse; no fee, start or score changed; published %', v_n, v_clear, v_why, v_pub;
+  raise exception 'CF-DBTEST-PASSED s2289: % decisions (keep, accept, replace) settled and put back; cleared and put back: 083580K, %; refused: %; also a person''s lock, a claim, a settled item, two universities, the switch, a second and a stale reverse; no fee, start or score changed; published %', v_n, v_clear, v_why, v_pub;
 end $t$;
