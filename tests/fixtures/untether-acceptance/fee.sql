@@ -58,9 +58,13 @@ begin
   values (fx.id(k), 'fx-' || k, fx.id(p), 'fx-' || p, 'Fixture provider ' || p, 'Fixture award ' || k, fx.reg(k), 'AU', fx.id('country'), 'fixture', '', 'published');
 end $$;
 -- the page copy c of course k: it prints q, and the reader read the amount, period and year given
+-- s2224 T20.3 (release 385 §2): a reading prints the course's register code under its own scheme's key ("<scheme>"), as both D74 and Admit now
+-- read it; for an Australian course that is cricos, the same reading as before
+create function fx.reg_key(k text) returns text language sql stable as $$
+  select coalesce((select lower(scheme) from catalogue.course_registrations where course_id = fx.id(k) limit 1), 'cricos') $$;
 create function fx.fee_page(p text, j text, k text, c text, q text, amount text, period text default 'year', yr int default fx.yr(), body text default null, intl boolean default true) returns void language plpgsql as $$
 begin
-  perform fx.page(c, fx.id(k), 'https://' || p || '.example.test/courses/' || k, coalesce(body, q), j, jsonb_build_object('cricos', fx.reg(k), 'cricos_codes', jsonb_build_array(fx.reg(k)),
+  perform fx.page(c, fx.id(k), 'https://' || p || '.example.test/courses/' || k, coalesce(body, q), j, jsonb_build_object(fx.reg_key(k), fx.reg(k), fx.reg_key(k) || '_codes', jsonb_build_array(fx.reg(k)),
     'international_view', intl, 'fee_period', period, 'fee', jsonb_build_object('amount', amount, 'period', period, 'year', yr::text, 'quote', q)));
   insert into pipeline.coverage_course_pages (course_id, provider_id, url, status, evidence_id) values (fx.id(k), fx.id(p), 'https://' || p || '.example.test/courses/' || k, 'bound', fx.id(c))
     on conflict (course_id) do update set evidence_id = excluded.evidence_id;
