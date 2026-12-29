@@ -94,19 +94,23 @@ comment on function security.untether_course_country_rows_ref_v1(jsonb, text, js
 create or replace function security.untether_course_country_rows_shape_v1(p_answer jsonb)
 returns jsonb language sql immutable set search_path to ''
 as $function$
-  -- the answer as the proofs read it: a hold, or each label with the place and words of its own span; a mark without that span gives null. It parses nothing
+  -- the answer as the proofs read it: a hold, or each label, and each code of the page, with the place and words of its own span; one without that span gives null. It parses nothing
   with a as (select p_answer -> 'result' res, case when jsonb_typeof(p_answer -> 'spans') = 'array' then p_answer -> 'spans' else '[]'::jsonb end spans),
   w as (select n, e, (select s from jsonb_array_elements(a.spans) s where s ->> 'id' = e ->> 'span' limit 1) s
-          from a, jsonb_array_elements(case when jsonb_typeof(a.res -> 'rows') = 'array' then a.res -> 'rows' else '[]'::jsonb end) with ordinality z(e, n))
+          from a, jsonb_array_elements(case when jsonb_typeof(a.res -> 'rows') = 'array' then a.res -> 'rows' else '[]'::jsonb end) with ordinality z(e, n)),
+  k as (select n, e, (select s from jsonb_array_elements(a.spans) s where s ->> 'id' = e ->> 'span' limit 1) s
+          from a, jsonb_array_elements(case when jsonb_typeof(a.res -> 'codes') = 'array' then a.res -> 'codes' else '[]'::jsonb end) with ordinality z(e, n)),
+  c as (select coalesce(jsonb_agg((k.e - 'span') || jsonb_build_object('start', (k.s ->> 'start')::int + 1, 'length', (k.s ->> 'end')::int - (k.s ->> 'start')::int, 'quote', k.s -> 'text') order by k.n), '[]'::jsonb) codes,
+               coalesce(bool_and(k.s is not null and strpos(upper(k.s ->> 'text'), k.e ->> 'own') > 0 and (k.e ->> 'beside' is null or strpos(upper(k.s ->> 'text'), k.e ->> 'beside') > 0)), true) backed from k)
   select case
-    when p_answer is null or p_answer -> 'ok' is distinct from 'true'::jsonb or not coalesce(a.res ? 'hold', false) then null
-    when jsonb_typeof(a.res -> 'hold') = 'string' then jsonb_strip_nulls(jsonb_build_object('hold', a.res -> 'hold', 'detail', a.res -> 'detail', 'codes', a.res -> 'codes'))
+    when p_answer is null or p_answer -> 'ok' is distinct from 'true'::jsonb or not coalesce(a.res ? 'hold', false) or not c.backed then null
+    when jsonb_typeof(a.res -> 'hold') = 'string' then jsonb_strip_nulls(jsonb_build_object('hold', a.res -> 'hold', 'detail', a.res -> 'detail', 'codes', c.codes))
     when jsonb_typeof(a.res -> 'rows') is distinct from 'array' or exists (select 1 from w where jsonb_typeof(w.e -> 'hold') = 'null'
            and (w.s is null or strpos(w.s ->> 'text', w.e ->> 'mark') = 0 or (w.s ->> 'end')::int <= (w.s ->> 'start')::int or jsonb_typeof(w.e -> 'value') is distinct from 'number')) then null
-    else jsonb_build_object('hold', null, 'year', a.res -> 'year', 'codes', coalesce(a.res -> 'codes', '[]'::jsonb), 'rows', coalesce((select jsonb_agg((w.e - 'span' - 'percent')
+    else jsonb_build_object('hold', null, 'year', a.res -> 'year', 'codes', c.codes, 'rows', coalesce((select jsonb_agg((w.e - 'span' - 'percent')
            || case when jsonb_typeof(w.e -> 'hold') = 'null' then jsonb_build_object('unit_printed', w.e -> 'percent', 'start', (w.s ->> 'start')::int + 1, 'length', (w.s ->> 'end')::int - (w.s ->> 'start')::int,
                                                                                        'quote', w.s -> 'text') else '{}'::jsonb end order by w.n) from w), '[]'::jsonb)) end
-    from a
+    from a, c
 $function$;
 comment on function security.untether_course_country_rows_shape_v1(jsonb) is 'CF-247 s2269: a course_country_rows answer with the place and words of each span; it parses and fills nothing.';
 
@@ -189,7 +193,8 @@ begin
       select security.untether_course_country_rows_shape_v1(a.answer) into v_loc from pipeline.untether_op_answers a
        where a.operation = 'course_country_rows' and a.copy_digest = pg.ref ->> 'copy' and a.registration = pg.ref ->> 'registration' and a.rule_set_version = pg.ref ->> 'rules' and a.reader_build = v_build;
       v_signed := pg.ref || jsonb_build_object('operation', 'course_country_rows', 'reader_build', v_build);
-      v_reason := case when v_loc is null then 'NO_SIGNED_READING' when v_loc ->> 'hold' is not null then v_loc ->> 'hold'
+      v_reason := case when v_loc is null then 'NO_SIGNED_READING' when exists (select 1 from jsonb_array_elements(v_loc -> 'codes') k where substr(pg.printed, (k ->> 'start')::int, (k ->> 'length')::int) is distinct from k ->> 'quote') then 'SIGNED_READING_NOT_ON_COPY'
+                       when v_loc ->> 'hold' is not null then v_loc ->> 'hold'
                        when exists (select 1 from jsonb_array_elements(v_loc -> 'rows') w where w ->> 'hold' is null
                                        and (substr(pg.printed, (w ->> 'start')::int, (w ->> 'length')::int) is distinct from w ->> 'quote' or length(w ->> 'quote') > (pg.input ->> 'width')::int
                                             or w ? 'line' and strpos(pg.printed, w ->> 'line') = 0)) then 'SIGNED_READING_NOT_ON_COPY'
