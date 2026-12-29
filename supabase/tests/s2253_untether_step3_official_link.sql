@@ -42,11 +42,11 @@ begin
   execute v_sql into v_before, v_rows, v_mark, v_free using v_unis, v_year;
   execute replace(v_sql, 'd74_link_proofs_v1', 'd74_link_proofs_s2253_before') into v_old_rows, v_k, v_mark, v_free_now using v_unis, v_year;
   if v_rows = 0 or v_old_rows is distinct from v_before or v_k <> v_rows then
-    select string_agg(format('%s: %s', q.w, q.t), E' \n' order by q.t, q.w) into v_bases from (
+    select count(*) || ' ' || string_agg(format('%s: %s..%s', q.w, substr(q.t, 1, 24), right(q.t, 150)), ' ; ' order by q.t, q.w) into v_bases from (
       (select 'new' w, z::text t from unnest(v_unis) x, security.d74_link_proofs_v1(x, v_year, 5000) z except select 'new', z::text from unnest(v_unis) x, security.d74_link_proofs_s2253_before(x, v_year, 5000) z)
       union all
       (select 'old', z::text from unnest(v_unis) x, security.d74_link_proofs_s2253_before(x, v_year, 5000) z except select 'old', z::text from unnest(v_unis) x, security.d74_link_proofs_v1(x, v_year, 5000) z) limit 8) q;
-    raise exception 's2253 (A): % rows now, % by the old definition, or they differ: %', v_rows, v_k, left(v_bases, 3000); end if;
+    raise exception 's2253 (A): %/% rows differ: %', v_rows, v_k, left(v_bases, 700); end if;
 
   foreach u in array v_unis loop  -- (B)
     for r in select * from security.untether_op_cases_v1(v_op, u) loop
