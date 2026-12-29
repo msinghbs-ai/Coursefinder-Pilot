@@ -154,7 +154,10 @@ const inCountryCode = (m: AerTableMapping, lab: { kind: string }, words: string,
 // is ever cut off in silence. What a note means is never inferred: its whole text must be one the mapping names as shown (a condition) or refused (not accepted). Anything else is held by name.
 const noteKey = (s: unknown) => clean(s).toLowerCase();
 const NOTE_LONGEST = 200;  // fixed: the length of a row's printed minimum (as every other row); a longer note is held, never cut
-const startsWithLabel = (line: string, label: string) => line.startsWith(label) && !/^[\p{L}\p{N}]/u.test(line.slice(label.length));
+const wordChar = (c: string | undefined) => !!c && (c.toLowerCase() !== c.toUpperCase() || (c >= "0" && c <= "9"));
+const startsWithLabel = (line: string, label: string) => line.startsWith(label) && !wordChar(line[label.length]);
+// the label anywhere in a cell, as a whole word
+const holdsLabel = (cell: string, label: string) => { for (let i = cell.indexOf(label); i >= 0; i = cell.indexOf(label, i + 1)) if (!wordChar(cell[i - 1]) && !wordChar(cell[i + label.length])) return true; return false };
 export function aerNoteText(L: string[], label: string, n: NonNullable<AerTableMapping["notes"]>): { note: string; line: string } | { problem: string } {
   const table = (s: string) => s.startsWith("| ") || s.startsWith("|") || s.startsWith("§ "), labels = n.labels.map((l) => clean(l)), want = clean(label);
   const lines = L.map((s) => table(s.trim()) ? s.trim() : clean(s));
@@ -168,7 +171,10 @@ export function aerNoteText(L: string[], label: string, n: NonNullable<AerTableM
     if (table(s) || labels.some((l) => startsWithLabel(s, l)) || (n.stop || []).some((w) => noteKey(s).startsWith(noteKey(w)))) break;
     parts.push(s);
   }
-  const line = parts.join(" "), note = line.slice(want.length).replace(/^[\s:.)\u2013\u2014-]+/, "").trim();
+  const line = parts.join(" ");
+  let k = want.length;
+  while (k < line.length && " :.)-\u2013\u2014".includes(line[k])) k++;  // fixed: what stands between a label and its words
+  const note = line.slice(k).trim();
   return note ? { note, line } : { problem: "note_empty" };
 }
 // the cell: null when it points at no note; otherwise the label it names, or why it cannot be read
@@ -176,9 +182,9 @@ function notePointer(cell: string, n: NonNullable<AerTableMapping["notes"]>): { 
   const [a, b] = n.pointer.split("{label}").map((s) => noteKey(s)), c = noteKey(cell);
   const label = n.labels.find((l) => noteKey([a, l, b].filter(Boolean).join(" ")) === c);
   if (label) return { label };
-  if (a && c.startsWith(a + " ") && !n.labels.some((l) => c.includes(noteKey(l)))) return { problem: "note_label_not_mapped" };
+  if (a && c.startsWith(a + " ") && !n.labels.some((l) => holdsLabel(c, noteKey(l)))) return { problem: "note_label_not_mapped" };
   // a label beside other words: a minimum with a condition in a note is never given without the note
-  return n.labels.some((l) => new RegExp(`(^|[^\\p{L}\\p{N}])${noteKey(l).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u").test(c)) ? { problem: "note_beside_other_words" } : null;
+  return n.labels.some((l) => holdsLabel(c, noteKey(l))) ? { problem: "note_beside_other_words" } : null;
 }
 
 // the mapping is checked before use: a mapping that does not say what it reads is refused, never guessed
