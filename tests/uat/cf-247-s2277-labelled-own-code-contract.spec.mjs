@@ -73,6 +73,10 @@ test('the migration edits the two live functions in place, writes no value, and 
     'read before the rule': [['A111', 'B222'], 'Course One', null],
     'name matches, label not read yet': [[], 'Course One', null],
     'own code printed, label not read yet': [['A111'], 'Course One', null],
+    'only a related code listed, label not read yet': [['B222'], 'Course One', null],
+    'only a related code listed, label names the own one': [['B222'], 'Course One', lab(['A111'])],
+    'only a related code listed, label is no active course': [['B222'], 'Course One', lab(['X999'])],
+    'own code printed, no label printed': [['A111'], 'Another wording', lab([])],
     'name matches, no label printed': [[], 'Course One', lab([])],
     'read with an older rule': [['A111', 'B222'], 'Course One', lab(['A111'], ['other (x)'])],
     'the rule was not read': [['A111'], 'Course One', { rule: RULE, codes: [], problem: 'CODE_CUT' }] }
@@ -88,11 +92,14 @@ test('the migration edits the two live functions in place, writes no value, and 
   expect(today['related codes beside its own']).toBe('hold contradiction_other_active_code')
   expect(today['name matches, label says another course']).toBe('matched 11')
   expect(today['name matches, label not read yet']).toBe('matched 11')
+  expect(today['only a related code listed, label not read yet']).toBe('matched 12')  // the fault: a related course's code alone proves that course today
   pg.sql(`insert into pipeline.reader_rules values('all','own_code_labels','${rule}')`)
   expect(all()).toEqual({
     'related codes beside its own': 'matched 11', 'own code only under the label': 'matched 11', 'name matches, label says another course': 'matched 12',
     'name matches, label is no active course': 'hold contradiction_code_not_active_here', 'name matches, label is a closed course': 'hold contradiction_code_not_active_here',
-    'two labels': 'hold contradiction_other_active_code', 'no label printed': today['no label printed'], 'read before the rule': today['read before the rule'],
-    'name matches, label not read yet': 'hold own_code_label_unread', 'own code printed, label not read yet': 'matched 11', 'name matches, no label printed': 'matched 11',
-    'read with an older rule': today['read with an older rule'], 'the rule was not read': 'hold own_code_label_not_read' })
+    'two labels': 'hold contradiction_other_active_code', 'no label printed': today['no label printed'], 'read before the rule': 'hold own_code_label_unread',
+    'name matches, label not read yet': 'hold own_code_label_unread', 'own code printed, label not read yet': 'hold own_code_label_unread',
+    'only a related code listed, label not read yet': 'hold own_code_label_unread', 'only a related code listed, label names the own one': 'matched 11',
+    'only a related code listed, label is no active course': 'hold contradiction_code_not_active_here', 'own code printed, no label printed': 'matched 11', 'name matches, no label printed': 'matched 11',
+    'read with an older rule': 'hold own_code_label_unread', 'the rule was not read': 'hold own_code_label_not_read' })
 })

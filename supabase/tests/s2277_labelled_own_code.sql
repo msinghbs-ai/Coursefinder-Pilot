@@ -1,6 +1,6 @@
 -- Guards: CF-247 s2277 Identity-LabelledOwnCode (COORD-S1 releases 450 section 3 and 451 section 3). Run after its migration in one transaction, then rolled back (scripts/ci/db-test.sh).
 --   (A) with no value: a page read before the change is still reused by the same submission; (B) the rule is saved through its own route for two universities, one whose pages print the codes of
---   related courses and one whose label is its register code; from then on a name alone proves no course on a copy whose label is not read, and nothing else changes; (C) with the label read, every copy that proves a course proves the labelled one, a label that names no
+--   related courses and one whose label is its register code; from then on a copy whose label is not read proves no course, by code or by name; (C) with the label read, every copy that proves a course proves the labelled one, a label that names no
 --   course of the university proves none, also where the name matched before, and a copy without a label answers as before; (D) the rule makes that university's page be read again and carries its
 --   value in the job; another university's page is still reused. The labelled reading is a stand-in here, made with the same pattern: the container's own reading is proved by its specs and
 --   after the reader build. Ends with CF-DBTEST-PASSED. No temporary objects.
@@ -57,9 +57,7 @@ begin
     perform security.reader_rule_set_v1('provider', u.pid, 'all', 'own_code_labels', u.rule, 's2277 rolled-back test');
     if security.reader_rule_v1(u.pid, 'all', 'own_code_labels', null) is distinct from u.rule then raise exception 's2277 (B): the rule was not saved as written'; end if;
     select jsonb_object_agg(k, (select jsonb_build_array(o.outcome, o.reason, o.course_id, o.basis) from security.course_identity_outcome_v2(u.pid, k::uuid) o)) into v_after from jsonb_object_keys(v_lab) k;
-    if exists (select 1 from jsonb_each(v_after) a where a.value is distinct from v_before -> a.key
-                  and not (a.value ->> 1 = 'own_code_label_unread' and (v_before -> a.key ->> 3 like 'exact_title%' or v_before -> a.key ->> 0 <> 'matched')))
-       or exists (select 1 from jsonb_each(v_after) a where a.value ->> 3 like 'exact_title%') then raise exception 's2277 (B): the rule alone changed more than the answers by name'; end if;
+    if exists (select 1 from jsonb_each(v_after) a where a.value ->> 1 is distinct from 'own_code_label_unread') then raise exception 's2277 (B): a copy whose label is not read still answers'; end if;
     -- (C) the stand-in reading
     update pipeline.reader_job_results r set output = r.output || jsonb_build_object('own_label', jsonb_build_object('rule', u.rule, 'codes',
              (select coalesce(jsonb_agg(jsonb_build_object('code', x)), '[]'::jsonb) from jsonb_array_elements_text(l.value) x)))
