@@ -144,8 +144,8 @@ async function feeScheduleBlock(req: OpRequest, bytes: Uint8Array, ctx: OpContex
       spans.push({ id: codeId, kind: "line", stream: "rows", row: r.blockLine, text: rows[r.blockLine], ...(page(r.blockLine) ? { page: page(r.blockLine) } : {}) });
       spans.push({ id: amountId, kind: "line", stream: "rows", row: r.line, text: rows[r.line], ...(page(r.line) ? { page: page(r.line) } : {}) });
     } else {
-      spans.push({ id: codeId, kind: "cell", stream: "rows", row: r.line, col: r.codeAt, text: cellOf(r.line, r.codeAt!), ...(page(r.line) ? { page: page(r.line) } : {}) });
-      spans.push({ id: amountId, kind: "cell", stream: "rows", row: r.line, col: r.feeAt, text: cellOf(r.line, r.feeAt!), ...(page(r.line) ? { page: page(r.line) } : {}) });
+      spans.push({ id: codeId, kind: "cell", stream: "rows", row: r.line, col: r.codeCol, text: cellOf(r.line, r.codeCol!), ...(page(r.line) ? { page: page(r.line) } : {}) });
+      spans.push({ id: amountId, kind: "cell", stream: "rows", row: r.line, col: r.feeCol, text: cellOf(r.line, r.feeCol!), ...(page(r.line) ? { page: page(r.line) } : {}) });
     }
     const codeText = spans[spans.length - 2].text ?? "", amountText = spans[spans.length - 1].text ?? "";
     if (!codeText.includes(r.code) || !numbersIn(amountText).includes(r.amount)) unbacked.push({ code: r.code, amount: r.amount, code_span: codeId, span: amountId });
