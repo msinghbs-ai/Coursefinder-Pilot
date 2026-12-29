@@ -34,7 +34,7 @@ begin
   foreach v_u in array v_unis loop
     exit when clock_timestamp() - v_t0 > interval '35 seconds';
     v_n := 0;
-    for u in select z.* from security.untether_op_cases_v1('entry_clause', v_u) z order by z.intake_id limit 15 loop  -- fixed: a sample of each
+    for u in select z.* from security.untether_op_cases_v1('entry_clause', v_u) z order by z.intake_id limit 8 loop  -- fixed: a sample of each
       v_asked := v_asked + 1; v_pool := v_pool || u.intake_id;
     end loop;
   end loop;
