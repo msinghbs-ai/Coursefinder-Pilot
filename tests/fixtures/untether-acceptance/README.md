@@ -14,6 +14,6 @@ Each `<case>.sql` runs on its own temporary PostgreSQL cluster (`pg.mjs`), which
 | `t06.mjs` | The page of case T06, read by main's own reader when the spec runs. |
 | `seed.sql` | Invented universities, courses, pages and rules. |
 
-**When a function changes.** A migration after the head that defines the function again is picked up by itself. One that patches it in place stops the case with a message: read the live text (`select pg_get_functiondef(...)`), save it in `live/`, and update its md5 and `head` in `functions.json`.
+**When a function changes.** A migration after the head that defines the function again is picked up by itself. One that patches it in place stops the case with a message: read the live text (`select pg_get_functiondef(...)`), save it in `live/`, and update its md5 and `head` in `functions.json`. When that migration is still a draft, the text it leaves can be saved as `live/<name>.after-<change>.sql` instead, with the change number and md5 under `patched`: it is used while that migration is the newest one to patch the function, and the head stays the live one.
 
 **What a pass means.** The database logic behaves as the case says. It does not prove triggers, deployed workers, live receipts or the deployed Website and Zoho.

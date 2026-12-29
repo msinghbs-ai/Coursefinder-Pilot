@@ -331,13 +331,14 @@ export class ReaderContainer extends DurableObject<Env> {
       if (m.route === "page_text_v1") {
         // s1628 (COORD-20261205-067 (2a)): page-text-v1 takes the job's text options (settings.page_text) and the page's own address for its links
         r = await port.fetch("http://reader/page-text-v1", { method: "POST", headers: { "content-type": "application/json", "x-ss-request-id": it.evidence_id, "x-ss-source-sha256": it.sha256 },
-          body: JSON.stringify({ url: it.page_url || null, opts: m.settings?.page_text || {}, capture: b64 }) });
+          // CF-247 s2233: and the item's university's page_source key (its mapping), so the stored text is read as its other routes read it
+          body: JSON.stringify({ url: it.page_url || null, opts: m.settings?.page_text || {}, page_source: (it.provider_id && m.settings?.mappings?.[it.provider_id]?.page_source) || m.settings?.mapping?.page_source || null, capture: b64 }) });
       } else if (m.route === "page_meta_v1" || m.route === "description_v1") {
         // s1592 (D26, D21): page-meta-v1 takes the item's university mapping (patterns.codes); description-v1 its description block and the
         // course or provider context the job snapshot carries (settings.ctx_by_evidence)
         const um = (it.provider_id && m.settings?.mappings?.[it.provider_id]) || m.settings?.mapping || {};
         const body = m.route === "page_meta_v1" ? { mapping: um, url: it.page_url || null, capture: b64 }
-          : { mapping: um?.description || m.settings?.description || {}, ctx: m.settings?.ctx_by_evidence?.[it.evidence_id] || {}, capture: b64 };
+          : { mapping: um?.description || m.settings?.description || {}, ctx: m.settings?.ctx_by_evidence?.[it.evidence_id] || {}, page_source: um?.page_source || null, capture: b64 };  // s2233
         r = await port.fetch(`http://reader/${m.route === "page_meta_v1" ? "page-meta-v1" : "description-v1"}`, { method: "POST",
           headers: { "content-type": "application/json", "x-ss-request-id": it.evidence_id, "x-ss-source-sha256": it.sha256 }, body: JSON.stringify(body) });
       } else if (m.route === "entry_tables_v1") {
@@ -347,7 +348,11 @@ export class ReaderContainer extends DurableObject<Env> {
         r = await port.fetch("http://reader/entry-tables-v1", { method: "POST", headers: { "content-type": "application/json", "x-ss-request-id": it.evidence_id, "x-ss-source-sha256": it.sha256 },
           body: JSON.stringify({ mapping: ev?.mapping || null, mapping_version: ev?.version || null, url: it.page_url || null, provider_country: ev?.provider_country || null,
                                  refs: m.settings?.refs || [], quals: m.settings?.quals || [], aliases: m.settings?.aliases || {}, opts: m.settings?.opts || {},
-                                 minimum_patterns: m.settings?.minimum_patterns || [], grade_scale_patterns: m.settings?.grade_scale_patterns || [], capture: b64 }) });  // gold1-fix item 10
+                                 minimum_patterns: m.settings?.minimum_patterns || [], grade_scale_patterns: m.settings?.grade_scale_patterns || [],
+                                 // s2276: the page scope patterns of the job's university (absent: the container reads as before)
+                                 ...(m.settings?.page_scope_patterns?.length ? { page_scope_patterns: m.settings.page_scope_patterns } : {}),
+                                 // s2241 Reader-EntryGridOnDemand: the job's aligned grid switch and governed heading list (absent: the container reads as before)
+                                 ...(m.settings?.grid ? { grid: m.settings.grid } : {}), capture: b64 }) });  // gold1-fix item 10
       } else {
       const path = m.route === "calendar_v1" ? "/calendar-v1" : "/fields-v1";  // fields_v1, crawl_page and reparse read through fields-v1
       r = await port.fetch("http://reader" + path, { method: "POST", headers: { "content-type": "application/json", "x-ss-request-id": it.evidence_id, "x-ss-source-sha256": it.sha256 },
@@ -358,6 +363,8 @@ export class ReaderContainer extends DurableObject<Env> {
           // CF-247 s1936 (Engine-OnePreparedPage, plan item E3): every fields_v1 item also returns its prepared page text, made with the same options as
           // page_text_v1 (settings.proof_page_text), so qualification and D74 proof check quotes against the text of this same read
           ...(m.route === "fields_v1" ? { prepared: true, page_text: m.settings?.proof_page_text || {} } : {}),
+          // CF-247 s2277: the own-code label rule of the item's university (settings.own_code_labels, keyed by provider; absent: read as before)
+          ...(m.route === "fields_v1" && it.provider_id && m.settings?.own_code_labels?.[it.provider_id] ? { own_code_labels: m.settings.own_code_labels[it.provider_id] } : {}),
           // Engine-V74-ReaderNormalisation: a job that carries typed settings for the item's university gets typed records beside the reading; what the gateway
           // knows itself (the evidence, the university, the running build) is never taken from the settings
           ...(m.route === "fields_v1" && it.provider_id && m.settings?.typed?.[it.provider_id] ? { typed: { rules: m.settings.typed[it.provider_id].rules || {},

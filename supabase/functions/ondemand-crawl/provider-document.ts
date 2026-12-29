@@ -2,7 +2,25 @@
 import { robotsAllows } from "../coverage-sweep/extract.ts";
 import { challengeMarker, pageIsEnglish } from "./page.ts";
 
-export type ProviderDocument = { html: string; pdf?: Uint8Array; finalUrl: string };
+export type ProviderDocument = { html: string; pdf?: Uint8Array; sheet?: Uint8Array; finalUrl: string };
+
+// CF-247 s2273 Capture-SpreadsheetAndChoice (COORD-S1 release 441 section 2 (a)): a spreadsheet is known by its own bytes, never by its address or the type a
+// server names: a zip file whose directory lists an Office Open XML workbook. One that carries a macro project, or is encrypted, is not a document read.
+export function isSpreadsheet(b: Uint8Array): boolean {
+  if (b.length < 22 || b[0] !== 0x50 || b[1] !== 0x4b || b[2] !== 0x03 || b[3] !== 0x04) return false;
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength), names = new Set<string>();
+  let end = b.length - 22;
+  while (end >= 0 && end >= b.length - 22 - 65535 && v.getUint32(end, true) !== 0x06054b50) end--;  // fixed: the zip format's end record and its longest comment
+  if (end < 0 || end < b.length - 22 - 65535) return false;
+  let at = v.getUint32(end + 16, true);
+  for (let n = v.getUint16(end + 10, true); n > 0; n--) {
+    if (at + 46 > end || v.getUint32(at, true) !== 0x02014b50 || (v.getUint16(at + 8, true) & 1)) return false;  // damaged, or encrypted
+    const len = v.getUint16(at + 28, true);
+    names.add(new TextDecoder().decode(b.subarray(at + 46, at + 46 + len)));
+    at += 46 + len + v.getUint16(at + 30, true) + v.getUint16(at + 32, true);
+  }
+  return names.has("[Content_Types].xml") && names.has("xl/workbook.xml") && ![...names].some((x) => x.endsWith("vbaProject.bin") || x.startsWith("xl/macrosheets/"));
+}
 type Request = (url: string, init: RequestInit) => Promise<Response>;
 
 async function boundedBody(response: Response, limit: number): Promise<Uint8Array> {
@@ -32,7 +50,7 @@ async function boundedBody(response: Response, limit: number): Promise<Uint8Arra
 }
 
 export async function readProviderDocument(start: string, hosts: string[], limit: number, timeout: number,
-  redirects: number, userAgent: string, request: Request = fetch): Promise<ProviderDocument> {
+  redirects: number, userAgent: string, request: Request = fetch, sheets = false): Promise<ProviderDocument> {
   if (!Number.isSafeInteger(limit) || limit <= 0) throw new Error("DOCUMENT_SIZE_SETTING");
   const headers = { "user-agent": userAgent, "accept-language": "en-AU,en;q=0.9" };
   let url = new URL(start);
@@ -68,6 +86,7 @@ export async function readProviderDocument(start: string, hosts: string[], limit
     const type = (response.headers.get("content-type") || "").toLowerCase();
     const bytes = await boundedBody(response, limit);
     if (new TextDecoder().decode(bytes.subarray(0, 5)) === "%PDF-") return { html: "", pdf: bytes, finalUrl: url.href };
+    if (sheets && isSpreadsheet(bytes)) return { html: "", sheet: bytes, finalUrl: url.href };  // s2273: only where the caller stores spreadsheets (original_file)
     if (!type.includes("html")) throw new Error("DOCUMENT_TYPE");
     const html = new TextDecoder().decode(bytes);
     if (!html.trim()) throw new Error("EMPTY_DOCUMENT");

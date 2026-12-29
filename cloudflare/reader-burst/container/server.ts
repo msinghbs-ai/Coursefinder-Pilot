@@ -8,7 +8,7 @@ import { getDocumentProxy, getResolvedPDFJS } from "npm:unpdf@0.12.1";
 import { pdfPages, pdfTables, PDF_METHOD } from "./reader/pdf.ts";
 import type { PdfTableOptions } from "./reader/pdf.ts";  // v7.2 PR-A A3
 import { clipRunningFooter, entryTablePageScope } from "./reader/entry-pdf-scope.ts";
-import { plainText, readFields } from "./reader/ondemand.ts";  // s1571/s1575: the OnDemand readers, copied byte for byte
+import { keepLabelledNoscript, plainText, readFields, type NoscriptKeep } from "./reader/ondemand.ts";  // s1571/s1575: the OnDemand readers, copied byte for byte; s2233
 import { CALENDAR_V1, readCalendar } from "./reader/ondemand-calendar.ts";  // s1575: calendar-v1
 // s1592 (D26, D21): page-meta-v1 and description-v1, copied byte for byte
 import { readPageMeta } from "./reader/page-meta.ts";
@@ -17,6 +17,7 @@ import { readDescription } from "./reader/ondemand-description.ts";
 import { readPageText } from "./reader/page-text.ts";
 // PR J (APPROVED BY NAME, Platform Admin 10 Dec 2026 15:33 AEDT): the page-local D74 checks at read time, from the job's proof snapshot
 import { d74Proof } from "./reader/d74-proof.ts";
+import { ownCodeLabels } from "./reader/op-own-code-label.ts";  // s2277: the register code the page labels as its own
 import { typedCandidates } from "./reader/typed-candidates.ts";  // Engine-V74-ReaderNormalisation: typed-candidate-v1
 // s1590 (AER and scholarship pilot, Platform Admin PC-20261203-PILOT-CONTAINER-FIRST): the AER table readers, copied byte for byte (route entry_tables_v1)
 import { entryMatrixParsed, type EntryLineSet } from "./reader/entry.ts";
@@ -24,8 +25,13 @@ import { ENTRY_HTML_TABLE_READER, entryHtmlTableCompleteness, entryHtmlTableRead
 import { htmlTableGrid } from "./reader/entry-html-table.ts";
 import { AER_TABLE_MAP_READER, aerPdfRowsRead, aerTableMapCompleteness, aerTableMapRead } from "./reader/aer-table-map.ts";
 import { entryMinimumsUse } from "./reader/entry-cells.ts";  // gold1-fix item 10: minimum patterns are reader rules the job carries
+// s2241 Reader-EntryGridOnDemand (release 352 §1): the aligned course-by-qualification grid reader (pdf-grid-v1) the edge entry-matrix job used, copied byte for byte
+import { pdfGrids2 } from "./reader/pdf-grid.ts";
+import { ENTRY_GRID_READER, entryGridCompleteness, entryGridHeadingList, entryGridRead } from "./reader/entry-grid.ts";
 
 // Untether-Core C1 (COORD-S1 UI-6 B): the generic read operations, chosen and parameterised only by reader rule keys (route /ops-v1)
+import { answer as jsonRows, entryAnswer as jsonRowsEntry, JSON_ROWS_READER, jsonRowsProblem } from "./reader/op-json-rows.ts";  // s2272 Reader-JsonRows (mapping shape json_rows)
+import { scopePages, scopeRules } from "./reader/op-pdf-cell-grid.ts";  // s2276: the page scope by configuration, the same selection as the operation
 import { runOp } from "./reader/op-index.ts";  // copied with the readers, so the image code hash covers it (s1999)
 const MAX_RAW = 200 * 1024 * 1024;  // fixed: decompression guard (a stored copy that inflates past this is refused)
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -62,7 +68,22 @@ function pdfTablesScoped(pages0: Awaited<ReturnType<typeof pdfPages>>, opts: Pdf
   return { pages, t };
 }
 
+// CF-247 s2276 (COORD-S1 release 443 §5): the pages the university's own rule all.pdf_page_scope_patterns selects, read by the same proven reader. Used only when
+// the whole document and today's titled scope are both held; a scope that is still not proven changes nothing, and the pages read are named in the reason.
+function pdfTablesByScope(pages: Awaited<ReturnType<typeof pdfPages>>, scope: RegExp[], opts: PdfTableOptions = {}) {
+  const sel = scope.length ? scopePages(pages, scope) : [];
+  if (!sel.length || sel.length === pages.length) return null;
+  let sp = pages.filter((q) => sel.includes(q.p)), t = pdfTables(sp, opts);
+  if (t.status !== "ok") { const cp = clipRunningFooter(sp); if (cp !== sp) { sp = cp; t = pdfTables(sp, opts) } }
+  return t.status === "ok" ? { pages: sp, t: { ...t, reason: `scoped by rule to pages ${sel.join(", ")}` } } : null;
+}
+
 // CF-247 s1999 Engine-ReaderImageBuildBinding: the hash of this image's reader code, written when the image is built (Dockerfile)
+// CF-247 s2233 Reader-LabelledNoscriptBlock: the stored page as every route reads it. The university's page_source key (from its mapping) names the
+// labelled noscript blocks read as page text; without it the page is the stored text unchanged. The SHA-256 is always checked on the stored bytes first.
+const pageSource = (raw: Uint8Array, ps: unknown): NoscriptKeep =>
+  keepLabelledNoscript(new TextDecoder().decode(raw), (ps && typeof ps === "object" ? (ps as { noscript_keep_patterns?: unknown }).noscript_keep_patterns : undefined));
+const pageSourceNote = (k: NoscriptKeep) => k.status === "off" ? {} : { page_source: { reader: k.reader, status: k.status, kept: k.kept, dropped: k.dropped } };
 const CODE_SHA = (() => { try { return Deno.readTextFileSync("/app/code.sha").trim() } catch { return "unknown" } })();
 
 Deno.serve({ port: 8080 }, async (req) => {
@@ -78,7 +99,7 @@ Deno.serve({ port: 8080 }, async (req) => {
       const b = Uint8Array.from(atob(String(j.capture || "")), (ch) => ch.charCodeAt(0));
       const raw = b[0] === 0x1f && b[1] === 0x8b ? await gunzipCapped(b) : b;
       if (hex(await crypto.subtle.digest("SHA-256", raw)) !== want) return out(400, { ok: false, error: "SOURCE_HASH_MISMATCH", request_id: rid });
-      const page = new TextDecoder().decode(raw), text = plainText(page), year = Number(j.fee_year);
+      const ps = pageSource(raw, j.mapping?.page_source), page = ps.page, text = plainText(page), year = Number(j.fee_year);  // s2233
       const fields = { ...readFields(text, j.mapping || {}, year, j.url || null, page) }  // s1576: markup for the cricos meta tag
       // PR J: with a proof snapshot, the D74 page checks run on the page_text_v1 text of this same copy (the text D74 proves against); the fields above
       // are unchanged, so every current reader of fields_v1 reads the same result
@@ -92,7 +113,9 @@ Deno.serve({ port: 8080 }, async (req) => {
       // verified above and the evidence is the one this request names (x-ss-request-id, the item's evidence id), never the caller's
       const typed = j.typed && typeof j.typed === "object" ? typedCandidates(fields, j.mapping || {},
         { ...(j.typed.context || {}), url: j.url || null, source_sha256: want, evidence_id: rid || undefined, target_year: year }, j.typed.rules || {}, { text, raw: page }) : undefined
-      return out(200, { ok: true, request_id: rid, ...fields, ...(proof ? { d74_proof: proof } : {}), ...(typed ? { typed_candidates: typed } : {}), ...(j.prepared === true && prepared && !isPdf ? { prepared_page: prepared } : {}) });
+      // s2277: the university's own rule, read on the same prepared text; with none, or for a PDF copy, the answer is exactly as before
+      const own = prepared && !isPdf ? ownCodeLabels(prepared.text, j.own_code_labels) : null
+      return out(200, { ok: true, request_id: rid, ...fields, ...(proof ? { d74_proof: proof } : {}), ...(typed ? { typed_candidates: typed } : {}), ...(j.prepared === true && prepared && !isPdf ? { prepared_page: { ...prepared, ...pageSourceNote(ps) } } : {}), ...pageSourceNote(ps), ...(own ? { own_label: own } : {}) });
     } catch (e) {
       return out(422, { ok: false, error: String((e as Error).message || "READ_FAILED").slice(0, 120), request_id: rid });
     }
@@ -115,7 +138,8 @@ Deno.serve({ port: 8080 }, async (req) => {
         for (let i = 1; i <= read; i++) pages.push(pdfPageText((await (await doc.getPage(i)).getTextContent()).items));
         return out(200, { ok: true, request_id: rid, ...readPageText(pages.join("\n"), j.url || null, j.opts || {}), format: "pdf", pdf_pages: doc.numPages, pdf_pages_read: read });
       }
-      return out(200, { ok: true, request_id: rid, ...readPageText(new TextDecoder().decode(raw), j.url || null, j.opts || {}) });
+      const ps = pageSource(raw, j.page_source);  // s2233: the item's university's page_source key, sent by the gateway
+      return out(200, { ok: true, request_id: rid, ...readPageText(ps.page, j.url || null, j.opts || {}), ...pageSourceNote(ps) });
     } catch (e) {
       return out(422, { ok: false, error: String((e as Error).message || "READ_FAILED").slice(0, 120), request_id: rid });
     }
@@ -127,9 +151,9 @@ Deno.serve({ port: 8080 }, async (req) => {
       const b = Uint8Array.from(atob(String(j.capture || "")), (ch) => ch.charCodeAt(0));
       const raw = b[0] === 0x1f && b[1] === 0x8b ? await gunzipCapped(b) : b;
       if (hex(await crypto.subtle.digest("SHA-256", raw)) !== want) return out(400, { ok: false, error: "SOURCE_HASH_MISMATCH", request_id: rid });
-      const page = new TextDecoder().decode(raw);
-      if (url.pathname === "/page-meta-v1") return out(200, { ok: true, request_id: rid, ...readPageMeta(page, j.url || null, j.mapping || {}) });
-      return out(200, { ok: true, request_id: rid, ...(await readDescription(page, j.mapping || {}, j.ctx || {})) });
+      const ps = pageSource(raw, url.pathname === "/page-meta-v1" ? j.mapping?.page_source : j.page_source), page = ps.page;  // s2233
+      if (url.pathname === "/page-meta-v1") return out(200, { ok: true, request_id: rid, ...readPageMeta(page, j.url || null, j.mapping || {}), ...pageSourceNote(ps) });
+      return out(200, { ok: true, request_id: rid, ...(await readDescription(page, j.mapping || {}, j.ctx || {})), ...pageSourceNote(ps) });
     } catch (e) {
       return out(422, { ok: false, error: String((e as Error).message || "READ_FAILED").slice(0, 120), request_id: rid });
     }
@@ -161,21 +185,61 @@ Deno.serve({ port: 8080 }, async (req) => {
       if (hex(await crypto.subtle.digest("SHA-256", raw)) !== want) return out(400, { ok: false, error: "SOURCE_HASH_MISMATCH", request_id: rid });
       const isPdf = raw[0] === 0x25 && raw[1] === 0x50 && raw[2] === 0x44 && raw[3] === 0x46;
       // s1774 (COORD-20261207-399, PDF_TABLE): a PDF is read only with a pdf_rows mapping, through pdf.ts (ruled cells proven, the s1253 scope retry)
-      if (isPdf && j.mapping?.shape !== "pdf_rows") return out(415, { ok: false, error: "NOT_HTML", request_id: rid });
+      // s2241 (release 352 §1): or, when the job's settings switch the aligned grid reader on (grid.on, from reading.entry_grid_reader_on), by that reader
+      const gridOn = j.grid?.on === true;
+      if (isPdf && j.mapping?.shape !== "pdf_rows" && !gridOn) return out(415, { ok: false, error: "NOT_HTML", request_id: rid });
       const refs = Array.isArray(j.refs) ? j.refs : [], quals = Array.isArray(j.quals) ? j.quals : [];
       // gold1-fix item 10: the job's reader rules aer.minimum_patterns and aer.grade_scale_patterns (settings snapshot); set right before each
       // synchronous read below, so a concurrent request never reads with another job's rules
       const minRules = [j.minimum_patterns ?? null, j.grade_scale_patterns ?? null] as const;
+      // s2272 (release 441 §1): a stored JSON answer, or a sheet of a stored spreadsheet, read by the source's own mapping (shape json_rows). Its rows go through
+      // entryMatrixParsed unchanged and to the same writer; a mark that is held or gives no row makes the read incomplete, as for the other shapes.
+      if (j.mapping?.shape === "json_rows") {
+        const ms = () => Math.round(performance.now() - t0), none = (reason: string) => out(200, { ok: true, request_id: rid, proven: false, reader: JSON_ROWS_READER, reason: reason.slice(0, 300), outline: [], wall_ms: ms() });
+        const problem = jsonRowsProblem(j.mapping);
+        if (problem) return none(`mapping refused: ${problem}`);
+        const a = await jsonRows(j.mapping.records, raw, MAX_RAW);
+        if (!a.ok) return none(`${a.refusal}: ${a.detail}`);
+        const e = jsonRowsEntry(a.result.rows, j.mapping, refs, quals, j.aliases && typeof j.aliases === "object" ? j.aliases : {});
+        if (!e.answer.rows.length) return none(e.completeness.reason ?? "no row");
+        const p = entryMatrixParsed(e.answer, e.text, Object.assign([], { forms: [] }) as EntryLineSet, { ...(quals.length ? { qualifications: quals } : {}), ...(j.opts?.parse || {}) });
+        const result = { rows: p.rows, ...(p.qualification_rows?.length ? { qualification_rows: p.qualification_rows } : {}), dropped: [...p.dropped, ...e.dropped], edition: p.edition ?? null, intake_year: p.intake_year ?? null,
+                         slices: 0, worker: "reader-container", reader: JSON_ROWS_READER, page_basis: JSON_ROWS_READER, completeness: e.completeness, records: a.result.records, counts: a.result.counts,
+                         ...(j.mapping_version ? { mapping_version: j.mapping_version } : {}) };
+        return out(200, { ok: true, request_id: rid, proven: p.rows.length > 0, reader: JSON_ROWS_READER, reason: null, result, outline: [], wall_ms: ms() });
+      }
       if (isPdf) {
         const aliases0 = j.aliases && typeof j.aliases === "object" ? j.aliases : {}, opts0 = j.opts && typeof j.opts === "object" ? j.opts : {};
         const doc = await getDocumentProxy(raw); const { OPS } = await getResolvedPDFJS();
         const hc = Array.isArray(j.mapping?.header_columns) ? j.mapping.header_columns.map(String) : [];  // PR-A A3: the mapping's column names by position
-        const { pages, t } = pdfTablesScoped(await pdfPages(doc, OPS, Number(opts0.maxPages) || 400), { columns: hc });  // fixed: the Worker's MAX_PAGES bound
+        const all = await pdfPages(doc, OPS, Number(opts0.maxPages) || 400);  // fixed: the Worker's MAX_PAGES bound
+        let { pages, t } = pdfTablesScoped(all, { columns: hc });
+        // s2276: the university's own page scope, carried by the job; with none, exactly as before
+        const scope = scopeRules(j.page_scope_patterns);
+        if (!scope) return out(200, { ok: true, request_id: rid, proven: false, reader: AER_TABLE_MAP_READER, reason: "page scope refused: a pattern that does not translate exactly", outline: [], wall_ms: Math.round(performance.now() - t0) });
+        if (t.status !== "ok") { const s = pdfTablesByScope(all, scope, { columns: hc }); if (s) ({ pages, t } = s) }
         const outline = t.tables.slice(0, 60).map((tb, i) => ({ index: i, page: tb.page, rows: tb.rows, head: [tb.header.join(" | ").slice(0, 200)] }));  // fixed: outline bounds
-        if (t.status !== "ok") return out(200, { ok: true, request_id: rid, proven: false, reader: AER_TABLE_MAP_READER, reason: `pdf ${t.status}: ${t.reason}`.slice(0, 300), outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
+        // s2241 (release 352 §1): a PDF with no proven ruled table, or none its pdf_rows mapping reads, is tried by the aligned grid reader when the job switches
+        // it on: the same pdf-grid-v1 proof and cell reader as the edge entry-matrix job (fail closed per page), with the job's governed heading list
+        // (grid.headings, from reading.entry_grid_headings); its rows go through entryMatrixParsed unchanged and to the same writer. Off: exactly as before.
+        const gridTry = (why: string) => {
+          if (!gridOn) return null;
+          const g = pdfGrids2(pages);
+          if (g.status !== "ok" || !g.tables.length) return out(200, { ok: true, request_id: rid, proven: false, reader: ENTRY_GRID_READER, reason: `${why}; grid ${g.status}: ${g.reason}`.slice(0, 300), outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
+          entryMinimumsUse(minRules[0], minRules[1]);
+          const gr = entryGridRead(g.tables, refs, quals, entryGridHeadingList(j.grid?.headings), aliases0);
+          const p = entryMatrixParsed(gr.answer, g.text, Object.assign([], { forms: [] }) as EntryLineSet, { ...(quals.length ? { qualifications: quals } : {}), ...(opts0.parse || {}) });
+          const result = { rows: p.rows, ...(p.qualification_rows?.length ? { qualification_rows: p.qualification_rows } : {}), dropped: [...p.dropped, ...gr.dropped],
+                           edition: p.edition ?? null, intake_year: p.intake_year ?? null, slices: 0, worker: "reader-container", reader: ENTRY_GRID_READER, page_basis: PDF_METHOD,
+                           cell_reader: { ...gr.stats, tables: g.tables.length, method: g.method, columns_unmapped: gr.columns.filter((c) => c.kind === "unknown").map((c) => c.head) },
+                           completeness: entryGridCompleteness(gr) };
+          return out(200, { ok: true, request_id: rid, proven: p.rows.length > 0, reader: ENTRY_GRID_READER, reason: why.slice(0, 300), result, outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
+        };
+        if (j.mapping?.shape !== "pdf_rows") return gridTry("no pdf_rows mapping")!;
+        if (t.status !== "ok") return gridTry(`pdf ${t.status}: ${t.reason}`) ?? out(200, { ok: true, request_id: rid, proven: false, reader: AER_TABLE_MAP_READER, reason: `pdf ${t.status}: ${t.reason}`.slice(0, 300), outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
         entryMinimumsUse(minRules[0], minRules[1]);
         const m = aerPdfRowsRead(t.text, t.forms, j.mapping, refs, quals, aliases0);
-        if (!m.answer.rows.length) return out(200, { ok: true, request_id: rid, proven: false, reader: AER_TABLE_MAP_READER, reason: m.reason, ...(t.reason ? { pdf_note: t.reason } : {}), outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
+        if (!m.answer.rows.length) return gridTry(`pdf_rows: ${m.reason}`) ?? out(200, { ok: true, request_id: rid, proven: false, reader: AER_TABLE_MAP_READER, reason: m.reason, ...(t.reason ? { pdf_note: t.reason } : {}), outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
         // s1779: the job's international qualifications reach the parser, so a mapped row of a recognised qualification with no country is kept as a qualification row
         const p = entryMatrixParsed(m.answer, m.text, Object.assign([], { forms: [] }) as EntryLineSet, { ...(quals.length ? { qualifications: quals } : {}), ...(opts0.parse || {}) });
         const result = { rows: p.rows, ...(p.qualification_rows?.length ? { qualification_rows: p.qualification_rows } : {}), dropped: [...p.dropped, ...m.dropped],

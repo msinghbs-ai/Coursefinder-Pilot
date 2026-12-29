@@ -1,0 +1,485 @@
+{
+"read": "29 Dec 2026 17:28 AEDT, security.config_date_v1 and to_char on every active intakes.date_formats entry (16 formats, 41 rule entries)",
+"texts": [
+{
+"db": "2027-01-01",
+"fmt": "YYYY \"Semester 1:\" FMDD FMMonth",
+"txt": "2027 Semester 1: 1 January"
+},
+{
+"db": "2027-01-01",
+"fmt": "DD FMMonth YYYY",
+"txt": "01 January 2027"
+},
+{
+"db": "2027-01-01",
+"fmt": "DD-FMMonth-YYYY",
+"txt": "01-January-2027"
+},
+{
+"db": "2027-01-01",
+"fmt": "YYYY \"Semester Two \u2013\" FMDD FMMonth",
+"txt": "2027 Semester Two \u2013 1 January"
+},
+{
+"db": "2027-01-01",
+"fmt": "YYYY: FMDD FMMonth",
+"txt": "2027: 1 January"
+},
+{
+"db": "2027-01-01",
+"fmt": "FMDDth FMMonth YYYY",
+"txt": "1st January 2027"
+},
+{
+"db": "2027-01-01",
+"fmt": "YYYY \"Year 1:\" DD FMMonth",
+"txt": "2027 Year 1: 01 January"
+},
+{
+"db": "2027-01-01",
+"fmt": "YYYY \"Semester 2:\" FMDD FMMonth",
+"txt": "2027 Semester 2: 1 January"
+},
+{
+"db": "2027-01-01",
+"fmt": "FMDD FMMonth YYYY",
+"txt": "1 January 2027"
+},
+{
+"db": "2027-01-01",
+"fmt": "FMDD Mon YYYY",
+"txt": "1 Jan 2027"
+},
+{
+"db": "2027-01-01",
+"fmt": "YYYY \"Semester 1:\" DD FMMonth",
+"txt": "2027 Semester 1: 01 January"
+},
+{
+"db": "2027-01-01",
+"fmt": "DD Mon YYYY",
+"txt": "01 Jan 2027"
+},
+{
+"db": "2027-01-01",
+"fmt": "FMMonth FMDD, YYYY",
+"txt": "January 1, 2027"
+},
+{
+"db": "2027-01-01",
+"fmt": "YYYY \"Semester One \u2013\" FMDD FMMonth",
+"txt": "2027 Semester One \u2013 1 January"
+},
+{
+"db": "2027-01-01",
+"fmt": "YYYY \"Year 1:\" FMDD FMMonth",
+"txt": "2027 Year 1: 1 January"
+},
+{
+"db": "2027-01-01",
+"fmt": "YYYY \"Semester 2:\" DD FMMonth",
+"txt": "2027 Semester 2: 01 January"
+},
+{
+"db": "2027-01-08",
+"fmt": "YYYY \"Semester 1:\" FMDD FMMonth",
+"txt": "2027 Semester 1: 8 January"
+},
+{
+"db": "2027-01-08",
+"fmt": "DD FMMonth YYYY",
+"txt": "08 January 2027"
+},
+{
+"db": "2027-01-08",
+"fmt": "DD-FMMonth-YYYY",
+"txt": "08-January-2027"
+},
+{
+"db": "2027-01-08",
+"fmt": "YYYY \"Semester Two \u2013\" FMDD FMMonth",
+"txt": "2027 Semester Two \u2013 8 January"
+},
+{
+"db": "2027-01-08",
+"fmt": "YYYY: FMDD FMMonth",
+"txt": "2027: 8 January"
+},
+{
+"db": "2027-01-08",
+"fmt": "FMDDth FMMonth YYYY",
+"txt": "8th January 2027"
+},
+{
+"db": "2027-01-08",
+"fmt": "YYYY \"Year 1:\" DD FMMonth",
+"txt": "2027 Year 1: 08 January"
+},
+{
+"db": "2027-01-08",
+"fmt": "YYYY \"Semester 2:\" FMDD FMMonth",
+"txt": "2027 Semester 2: 8 January"
+},
+{
+"db": "2027-01-08",
+"fmt": "FMDD FMMonth YYYY",
+"txt": "8 January 2027"
+},
+{
+"db": "2027-01-08",
+"fmt": "FMDD Mon YYYY",
+"txt": "8 Jan 2027"
+},
+{
+"db": "2027-01-08",
+"fmt": "YYYY \"Semester 1:\" DD FMMonth",
+"txt": "2027 Semester 1: 08 January"
+},
+{
+"db": "2027-01-08",
+"fmt": "DD Mon YYYY",
+"txt": "08 Jan 2027"
+},
+{
+"db": "2027-01-08",
+"fmt": "FMMonth FMDD, YYYY",
+"txt": "January 8, 2027"
+},
+{
+"db": "2027-01-08",
+"fmt": "YYYY \"Semester One \u2013\" FMDD FMMonth",
+"txt": "2027 Semester One \u2013 8 January"
+},
+{
+"db": "2027-01-08",
+"fmt": "YYYY \"Year 1:\" FMDD FMMonth",
+"txt": "2027 Year 1: 8 January"
+},
+{
+"db": "2027-01-08",
+"fmt": "YYYY \"Semester 2:\" DD FMMonth",
+"txt": "2027 Semester 2: 08 January"
+},
+{
+"db": "2027-01-15",
+"fmt": "YYYY \"Semester 1:\" FMDD FMMonth",
+"txt": "2027 Semester 1: 15 January"
+},
+{
+"db": "2027-01-15",
+"fmt": "DD FMMonth YYYY",
+"txt": "15 January 2027"
+},
+{
+"db": "2027-01-15",
+"fmt": "DD-FMMonth-YYYY",
+"txt": "15-January-2027"
+},
+{
+"db": "2027-01-15",
+"fmt": "YYYY \"Semester Two \u2013\" FMDD FMMonth",
+"txt": "2027 Semester Two \u2013 15 January"
+},
+{
+"db": "2027-01-15",
+"fmt": "YYYY: FMDD FMMonth",
+"txt": "2027: 15 January"
+},
+{
+"db": "2027-01-15",
+"fmt": "FMDDth FMMonth YYYY",
+"txt": "15th January 2027"
+},
+{
+"db": "2027-01-15",
+"fmt": "YYYY \"Year 1:\" DD FMMonth",
+"txt": "2027 Year 1: 15 January"
+},
+{
+"db": "2027-01-15",
+"fmt": "YYYY \"Semester 2:\" FMDD FMMonth",
+"txt": "2027 Semester 2: 15 January"
+},
+{
+"db": "2027-01-15",
+"fmt": "FMDD FMMonth YYYY",
+"txt": "15 January 2027"
+},
+{
+"db": "2027-01-15",
+"fmt": "FMDD Mon YYYY",
+"txt": "15 Jan 2027"
+},
+{
+"db": "2027-01-15",
+"fmt": "YYYY \"Semester 1:\" DD FMMonth",
+"txt": "2027 Semester 1: 15 January"
+},
+{
+"db": "2027-01-15",
+"fmt": "DD Mon YYYY",
+"txt": "15 Jan 2027"
+},
+{
+"db": "2027-01-15",
+"fmt": "FMMonth FMDD, YYYY",
+"txt": "January 15, 2027"
+},
+{
+"db": "2027-01-15",
+"fmt": "YYYY \"Semester One \u2013\" FMDD FMMonth",
+"txt": "2027 Semester One \u2013 15 January"
+},
+{
+"db": "2027-01-15",
+"fmt": "YYYY \"Year 1:\" FMDD FMMonth",
+"txt": "2027 Year 1: 15 January"
+},
+{
+"db": "2027-01-15",
+"fmt": "YYYY \"Semester 2:\" DD FMMonth",
+"txt": "2027 Semester 2: 15 January"
+},
+{
+"db": "2027-01-22",
+"fmt": "YYYY \"Semester 1:\" FMDD FMMonth",
+"txt": "2027 Semester 1: 22 January"
+},
+{
+"db": "2027-01-22",
+"fmt": "DD FMMonth YYYY",
+"txt": "22 January 2027"
+},
+{
+"db": "2027-01-22",
+"fmt": "DD-FMMonth-YYYY",
+"txt": "22-January-2027"
+},
+{
+"db": "2027-01-22",
+"fmt": "YYYY \"Semester Two \u2013\" FMDD FMMonth",
+"txt": "2027 Semester Two \u2013 22 January"
+},
+{
+"db": "2027-01-22",
+"fmt": "YYYY: FMDD FMMonth",
+"txt": "2027: 22 January"
+},
+{
+"db": "2027-01-22",
+"fmt": "FMDDth FMMonth YYYY",
+"txt": "22nd January 2027"
+},
+{
+"db": "2027-01-22",
+"fmt": "YYYY \"Year 1:\" DD FMMonth",
+"txt": "2027 Year 1: 22 January"
+},
+{
+"db": "2027-01-22",
+"fmt": "YYYY \"Semester 2:\" FMDD FMMonth",
+"txt": "2027 Semester 2: 22 January"
+},
+{
+"db": "2027-01-22",
+"fmt": "FMDD FMMonth YYYY",
+"txt": "22 January 2027"
+},
+{
+"db": "2027-01-22",
+"fmt": "FMDD Mon YYYY",
+"txt": "22 Jan 2027"
+},
+{
+"db": "2027-01-22",
+"fmt": "YYYY \"Semester 1:\" DD FMMonth",
+"txt": "2027 Semester 1: 22 January"
+},
+{
+"db": "2027-01-22",
+"fmt": "DD Mon YYYY",
+"txt": "22 Jan 2027"
+},
+{
+"db": "2027-01-22",
+"fmt": "FMMonth FMDD, YYYY",
+"txt": "January 22, 2027"
+},
+{
+"db": "2027-01-22",
+"fmt": "YYYY \"Semester One \u2013\" FMDD FMMonth",
+"txt": "2027 Semester One \u2013 22 January"
+},
+{
+"db": "2027-01-22",
+"fmt": "YYYY \"Year 1:\" FMDD FMMonth",
+"txt": "2027 Year 1: 22 January"
+},
+{
+"db": "2027-01-22",
+"fmt": "YYYY \"Semester 2:\" DD FMMonth",
+"txt": "2027 Semester 2: 22 January"
+},
+{
+"db": "2027-01-29",
+"fmt": "YYYY \"Semester 1:\" FMDD FMMonth",
+"txt": "2027 Semester 1: 29 January"
+},
+{
+"db": "2027-01-29",
+"fmt": "DD FMMonth YYYY",
+"txt": "29 January 2027"
+},
+{
+"db": "2027-01-29",
+"fmt": "DD-FMMonth-YYYY",
+"txt": "29-January-2027"
+},
+{
+"db": "2027-01-29",
+"fmt": "YYYY \"Semester Two \u2013\" FMDD FMMonth",
+"txt": "2027 Semester Two \u2013 29 January"
+},
+{
+"db": "2027-01-29",
+"fmt": "YYYY: FMDD FMMonth",
+"txt": "2027: 29 January"
+},
+{
+"db": "2027-01-29",
+"fmt": "FMDDth FMMonth YYYY",
+"txt": "29th January 2027"
+},
+{
+"db": "2027-01-29",
+"fmt": "YYYY \"Year 1:\" DD FMMonth",
+"txt": "2027 Year 1: 29 January"
+},
+{
+"db": "2027-01-29",
+"fmt": "YYYY \"Semester 2:\" FMDD FMMonth",
+"txt": "2027 Semester 2: 29 January"
+},
+{
+"db": "2027-01-29",
+"fmt": "FMDD FMMonth YYYY",
+"txt": "29 January 2027"
+},
+{
+"db": "2027-01-29",
+"fmt": "FMDD Mon YYYY",
+"txt": "29 Jan 2027"
+},
+{
+"db": "2027-01-29",
+"fmt": "YYYY \"Semester 1:\" DD FMMonth",
+"txt": "2027 Semester 1: 29 January"
+},
+{
+"db": "2027-01-29",
+"fmt": "DD Mon YYYY",
+"txt": "29 Jan 2027"
+},
+{
+"db": "2027-01-29",
+"fmt": "FMMonth FMDD, YYYY",
+"txt": "January 29, 2027"
+},
+{
+"db": "2027-01-29",
+"fmt": "YYYY \"Semester One \u2013\" FMDD FMMonth",
+"txt": "2027 Semester One \u2013 29 January"
+},
+{
+"db": "2027-01-29",
+"fmt": "YYYY \"Year 1:\" FMDD FMMonth",
+"txt": "2027 Year 1: 29 January"
+},
+{
+"db": "2027-01-29",
+"fmt": "YYYY \"Semester 2:\" DD FMMonth",
+"txt": "2027 Semester 2: 29 January"
+},
+{
+"db": "2027-02-05",
+"fmt": "YYYY \"Semester 1:\" FMDD FMMonth",
+"txt": "2027 Semester 1: 5 February"
+},
+{
+"db": "2027-02-05",
+"fmt": "DD FMMonth YYYY",
+"txt": "05 February 2027"
+},
+{
+"db": "2027-02-05",
+"fmt": "DD-FMMonth-YYYY",
+"txt": "05-February-2027"
+},
+{
+"db": "2027-02-05",
+"fmt": "YYYY \"Semester Two \u2013\" FMDD FMMonth",
+"txt": "2027 Semester Two \u2013 5 February"
+},
+{
+"db": "2027-02-05",
+"fmt": "YYYY: FMDD FMMonth",
+"txt": "2027: 5 February"
+},
+{
+"db": "2027-02-05",
+"fmt": "FMDDth FMMonth YYYY",
+"txt": "5th February 2027"
+},
+{
+"db": "2027-02-05",
+"fmt": "YYYY \"Year 1:\" DD FMMonth",
+"txt": "2027 Year 1: 05 February"
+},
+{
+"db": "2027-02-05",
+"fmt": "YYYY \"Semester 2:\" FMDD FMMonth",
+"txt": "2027 Semester 2: 5 February"
+},
+{
+"db": "2027-02-05",
+"fmt": "FMDD FMMonth YYYY",
+"txt": "5 February 2027"
+},
+{
+"db": "2027-02-05",
+"fmt": "FMDD Mon YYYY",
+"txt": "5 Feb 2027"
+},
+{
+"db": "2027-02-05",
+"fmt": "YYYY \"Semester 1:\" DD FMMonth",
+"txt": "2027 Semester 1: 05 February"
+},
+{
+"db": "2027-02-05",
+"fmt": "DD Mon YYYY",
+"txt": "05 Feb 2027"
+},
+{
+"db": "2027-02-05",
+"fmt": "FMMonth FMDD, YYYY",
+"txt": "February 5, 2027"
+},
+{
+"db": "2027-02-05",
+"fmt": "YYYY \"Semester One \u2013\" FMDD FMMonth",
+"txt": "2027 Semester One \u2013 5 February"
+},
+{
+"db": "2027-02-05",
+"fmt": "YYYY \"Year 1:\" FMDD FMMonth",
+"txt": "2027 Year 1: 5 February"
+},
+{
+"db": "2027-02-05",
+"fmt": "YYYY \"Semester 2:\" DD FMMonth",
+"txt": "2027 Semester 2: 05 February"
+}
+]
+}

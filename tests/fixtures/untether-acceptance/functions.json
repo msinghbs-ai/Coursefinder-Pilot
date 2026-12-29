@@ -1,5 +1,6 @@
 {
  "head": "20261217223000",
+ "patched": {"security.entry_resolve_v1": {"by": "s2255", "md5": "8567d354e9d1d78034fe1ad021abff42"}, "security.entry_resolve_v3": {"by": "s2255", "md5": "8a318c5aa41376f7b0e1a997a012081c"}},
  "functions": {
   "api.website_text_array": "fb1fbe6030a95e2c6db38e34ccf86850",
   "api.website_v2_annual": "aef357b3580f56e1247399d477f60057",

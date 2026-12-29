@@ -7,6 +7,8 @@ WORKDIR /app
 COPY supabase/functions/coverage-sweep/pdf.ts supabase/functions/coverage-sweep/entry-pdf-scope.ts supabase/functions/coverage-sweep/ondemand.ts supabase/functions/coverage-sweep/ondemand-calendar.ts ./reader/
 # s1590: the AER table readers (route entry_tables_v1), byte for byte
 COPY supabase/functions/coverage-sweep/entry.ts supabase/functions/coverage-sweep/entry-cells.ts supabase/functions/coverage-sweep/entry-html-table.ts supabase/functions/coverage-sweep/aer-table-map.ts ./reader/
+# s2241 Reader-EntryGridOnDemand: the aligned grid proof and cell reader (pdf-grid-v1), byte for byte
+COPY supabase/functions/coverage-sweep/pdf-grid.ts supabase/functions/coverage-sweep/entry-grid.ts ./reader/
 # s1592: page-meta-v1 (D26) and description-v1 (D21), byte for byte
 COPY supabase/functions/coverage-sweep/page-meta.ts supabase/functions/coverage-sweep/ondemand-description.ts ./reader/
 # s1628: page-text-v1, byte for byte
@@ -16,7 +18,11 @@ COPY supabase/functions/coverage-sweep/d74-proof.ts ./reader/
 # Engine-V74-ReaderNormalisation: typed records with their holds (typed-candidate-v1), byte for byte
 COPY supabase/functions/coverage-sweep/typed-candidates.ts ./reader/
 # Untether-Core C1 (COORD-S1 UI-6 B): the generic read operations, parameterised only by reader rule keys
-COPY cloudflare/reader-burst/container/ops/op-contract.ts cloudflare/reader-burst/container/ops/op-fee-schedule-block.ts cloudflare/reader-burst/container/ops/op-rows.ts cloudflare/reader-burst/container/ops/op-index.ts cloudflare/reader-burst/container/ops/op-term-date-join.ts cloudflare/reader-burst/container/ops/op-table.ts cloudflare/reader-burst/container/ops/op-term-row-deadline.ts cloudflare/reader-burst/container/ops/op-central-deadline.ts cloudflare/reader-burst/container/ops/op-page-text.ts cloudflare/reader-burst/container/ops/op-official-link.ts cloudflare/reader-burst/container/ops/op-accordion.ts cloudflare/reader-burst/container/ops/op-labelled-value.ts cloudflare/reader-burst/container/ops/op-pg-regex.ts cloudflare/reader-burst/container/ops/op-list.ts cloudflare/reader-burst/container/ops/op-band-ladder.ts cloudflare/reader-burst/container/ops/op-entry-cells.ts cloudflare/reader-burst/container/ops/op-pdf.ts cloudflare/reader-burst/container/ops/op-pdf-cell-grid.ts cloudflare/reader-burst/container/ops/op-html.ts ./reader/
+COPY cloudflare/reader-burst/container/ops/op-contract.ts cloudflare/reader-burst/container/ops/op-fee-schedule-block.ts cloudflare/reader-burst/container/ops/op-rows.ts cloudflare/reader-burst/container/ops/op-index.ts cloudflare/reader-burst/container/ops/op-term-date-join.ts cloudflare/reader-burst/container/ops/op-table.ts cloudflare/reader-burst/container/ops/op-term-row-deadline.ts cloudflare/reader-burst/container/ops/op-central-deadline.ts cloudflare/reader-burst/container/ops/op-page-text.ts cloudflare/reader-burst/container/ops/op-official-link.ts cloudflare/reader-burst/container/ops/op-accordion.ts cloudflare/reader-burst/container/ops/op-labelled-value.ts cloudflare/reader-burst/container/ops/op-pg-regex.ts cloudflare/reader-burst/container/ops/op-list.ts cloudflare/reader-burst/container/ops/op-json-rows.ts cloudflare/reader-burst/container/ops/op-band-ladder.ts cloudflare/reader-burst/container/ops/op-entry-cells.ts cloudflare/reader-burst/container/ops/op-pdf.ts cloudflare/reader-burst/container/ops/op-pdf-cell-grid.ts cloudflare/reader-burst/container/ops/op-html.ts cloudflare/reader-burst/container/ops/op-course-country-rows.ts cloudflare/reader-burst/container/ops/op-course-entry-rank.ts cloudflare/reader-burst/container/ops/op-entry-clause.ts ./reader/
+# one rule for a printed range, shared by the operations that read an entry mark (s2269, s2272)
+COPY cloudflare/reader-burst/container/ops/op-mark-range.ts ./reader/
+# CF-247 s2277: the register code a page labels as its own (all.own_code_labels)
+COPY cloudflare/reader-burst/container/ops/op-own-code-label.ts ./reader/
 COPY cloudflare/reader-burst/container/server.ts ./server.ts
 # CF-247 s1999 Engine-ReaderImageBuildBinding: the image records the hash of its own reader code; /health reports it
 RUN cat server.ts reader/*.ts | sha256sum | cut -c1-16 > code.sha

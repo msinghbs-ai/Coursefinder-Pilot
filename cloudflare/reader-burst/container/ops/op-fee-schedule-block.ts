@@ -100,11 +100,24 @@ export function cellCodes(R: FeeRules, c: string): { codes: string[]; multi: boo
   if (parts.length > 1 && parts.every((x) => isCodeCell(R, x))) return { codes: parts, multi: true, mixed: false };
   return { codes: [], multi: false, mixed: codesIn(R, v).length >= 2 };
 }
+// CF-247 s2275 (COORD-S1 release 443 §5; today's reader since s2173): a currency sign printed as its own cell beside its amount (a PDF text item of the
+// sign alone) is one amount cell, so the configured amount cell patterns decide it as they decide a sign and an amount in one cell. A sign is any Unicode
+// currency symbol, with an optional prefix of up to three capital letters; nothing else is joined. The row's own
+// line is kept as printed; at receives each cell's printed position (the amount's own cell for a joined one), so its quote is the cell the page prints.
+const SIGN_CELL = /^[A-Z]{0,3}\s?\p{Sc}$/u;
+export function joinCurrencySign(cells: string[], at: number[] = []): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < cells.length; i++) {
+    if (SIGN_CELL.test(cells[i]) && /^[0-9]/.test(cells[i + 1] ?? "")) { out.push(`${cells[i]} ${cells[i + 1]}`); i++; } else out.push(cells[i]);
+    at.push(i);
+  }
+  return out;
+}
 const dataLine = (R: FeeRules, line: string) => codesIn(R, line).length > 0 || R.marker.some((p) => p.test(line));
 // Untether-Core (release 215 §4 (v)): a row that prints a course code, an amount marker or an amount cell (the cells parseRows reads a fee from) is a
 // data row. A year printed inside it bounds only that row (bindRows' own row check), never a heading window or the walk of other rows to their heading.
 // Read by provenWindows, headerBlocks, nearestHeading and headerAbove's stacking only; today's reading (readSchedule, tableScope) is unchanged.
-const amountLine = (R: FeeRules, line: string) => line.split(" | ").some((c) => { const v = c.trim(); return !!v && R.cells.some((r) => r.test(v)); });
+const amountLine = (R: FeeRules, line: string) => joinCurrencySign(line.split(" | ").map((c) => c.trim())).some((c) => { const v = c.trim(); return !!v && R.cells.some((r) => r.test(v)); });
 const isRow = (R: FeeRules, line: string) => dataLine(R, line) || amountLine(R, line);
 const titleLine = (R: FeeRules, line: string) => !isRow(R, line) && R.tableEnd.some((p) => p.test(line));
 // An HTML capture's heading lines print each table cell on its own line, so a data row's title cell can stand alone there: a heading line that is
@@ -117,9 +130,9 @@ function rowCells(R: FeeRules, P: { rows: string[] }): Set<string> {
   return s;
 }
 
-// codeAt and feeAt are the cells of the code and the amount; amountCells counts the amount cells the code's segment prints; blockLine is a split block's opener
+// codeAt and feeAt are the cells of the code and the amount, codeCol and feeCol their printed positions (s2275); amountCells counts the amount cells the code's segment prints; blockLine is a split block's opener
 export type Row = { code: string; title: string; amount: number; raw: string; line: number; multi?: boolean; block?: string; blockLine?: number;
-  codeAt?: number; feeAt?: number; cell?: string; cellCount?: number; amountCells?: number };
+  codeAt?: number; feeAt?: number; codeCol?: number; feeCol?: number; cell?: string; cellCount?: number; amountCells?: number };
 export type Held = { codes: string[]; reason: string };
 
 /** Rows that hold course codes, each code read with the first amount cell after it (the reading of parseRows). */
@@ -128,7 +141,7 @@ export function parseRows(R: FeeRules, rows: string[]): { rows: Row[]; rejected:
   const out: Row[] = [], rejected: { line: number; raw: string }[] = [], held: Held[] = [];
   const isTitle = (c: string) => /[A-Za-z]{3,}.*\s/.test(c) && !cellCodes(R, c).codes.length && !isFee(c);  // fixed: a title has words
   rows.forEach((raw, line) => {
-    const cells = raw.split(" | ").map((x) => x.trim()).filter(Boolean);
+    const at: number[] = [], cells = joinCurrencySign(raw.split(" | ").map((x) => x.trim()).filter(Boolean), at);  // s2275
     const mixed = cells.filter((c) => cellCodes(R, c).mixed);
     if (mixed.length) { held.push({ codes: mixed.flatMap((c) => codesIn(R, c)), reason: "MULTI_CODE_CELL_WITH_TEXT" }); rejected.push({ line, raw }); return; }
     const idx = cells.map((c, i) => (cellCodes(R, c).codes.length ? i : -1)).filter((i) => i >= 0);
@@ -144,7 +157,7 @@ export function parseRows(R: FeeRules, rows: string[]): { rows: Row[]; rejected:
       if (R.exclude.some((r) => r.test(cells.slice(segStart, feeAt).join(" ")))) { rejected.push({ line, raw }); segStart = feeAt + 1; continue; }
       const cc = cellCodes(R, cells[idx[k]]);
       const amountCells = cells.filter((c, i) => i > idx[k] && i < end && isFee(c)).length;
-      for (const code of cc.codes) out.push({ code, title, amount, raw, line, ...(cc.multi ? { multi: true } : {}), codeAt: idx[k], feeAt, cell: cells[feeAt], cellCount: cells.length, amountCells });
+      for (const code of cc.codes) out.push({ code, title, amount, raw, line, ...(cc.multi ? { multi: true } : {}), codeAt: idx[k], feeAt, codeCol: at[idx[k]], feeCol: at[feeAt], cell: cells[feeAt], cellCount: cells.length, amountCells });
       segStart = feeAt + 1;
     }
   });

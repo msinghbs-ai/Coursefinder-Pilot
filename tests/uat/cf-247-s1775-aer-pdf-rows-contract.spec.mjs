@@ -36,8 +36,10 @@ console.log(JSON.stringify({ vu: f(a), fed: f(b), fedQuote: b.answer.rows[1]?.qu
   expect(got.vu.onText && got.fed.onText).toBe(true)
 })
 
-test('the container reads a PDF only with a pdf_rows mapping; the submit sends a PDF only then; pre-checked; nothing dropped', () => {
-  expect(SV).toContain('if (isPdf && j.mapping?.shape !== "pdf_rows") return out(415, { ok: false, error: "NOT_HTML", request_id: rid });')
+test('the container reads a PDF only with a pdf_rows mapping, or with the aligned grid reader switched on (s2241); the submit sends a PDF only then; pre-checked; nothing dropped', () => {
+  // s2241: the job's own switch (off unless it is exactly true) is the one other way in; without either, a PDF is refused as before
+  expect(SV).toContain('const gridOn = j.grid?.on === true;')
+  expect(SV).toContain('if (isPdf && j.mapping?.shape !== "pdf_rows" && !gridOn) return out(415, { ok: false, error: "NOT_HTML", request_id: rid });')
   expect(SV).toContain('const m = aerPdfRowsRead(t.text, t.forms, j.mapping, refs, quals, aliases0);')
   expect(SV).toContain('let { pages, t } = pdfTablesScoped(await pdfPages(doc, OPS, maxPages));')
   expect(M).toContain("not like '533cefec%'")

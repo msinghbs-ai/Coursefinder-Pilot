@@ -2,6 +2,7 @@
 // by reader rule keys; each answer is typed, names the evidence, rules and build it was read under, and points every value to its source span.
 // The gateway signs the answer (ops/contract.ts sign) with its own key; the container holds no key, fetches nothing and writes nothing.
 import { admitBytes, requestFingerprint, type OpRequest, type Refusal, type Span } from "./op-contract.ts";
+import * as countryRows from "./op-course-country-rows.ts";
 import * as fee from "./op-fee-schedule-block.ts";
 import * as term from "./op-term-date-join.ts";
 import * as table from "./op-table.ts";
@@ -13,6 +14,8 @@ import * as labelled from "./op-labelled-value.ts";
 import * as list from "./op-list.ts";
 import * as ladder from "./op-band-ladder.ts";
 import * as pdfGrid from "./op-pdf-cell-grid.ts";
+import * as entryRank from "./op-course-entry-rank.ts";
+import * as entryClause from "./op-entry-clause.ts";
 import { htmlRows, htmlTextLines, markdownRowsAt, pdfRows } from "./op-rows.ts";
 
 export type OpContext = { build: string; maxBytes: number; maxPages: number;
@@ -36,7 +39,10 @@ export const OPERATIONS: Record<string, { version: number; field: string | strin
   [labelled.OP]: { version: labelled.OP_VERSION, field: labelled.FIELDS, keys: labelled.KEYS },
   [list.OP]: { version: list.OP_VERSION, field: list.FIELDS, keys: list.KEYS },
   [ladder.OP]: { version: ladder.OP_VERSION, field: ladder.FIELDS, keys: ladder.KEYS },
-  [pdfGrid.OP]: { version: pdfGrid.OP_VERSION, field: pdfGrid.FIELDS, keys: pdfGrid.KEYS } };
+  [countryRows.OP]: { version: countryRows.OP_VERSION, field: "aer", keys: countryRows.KEYS },
+  [pdfGrid.OP]: { version: pdfGrid.OP_VERSION, field: pdfGrid.FIELDS, keys: pdfGrid.KEYS },
+  [entryRank.OP]: { version: entryRank.OP_VERSION, field: "aer", keys: entryRank.KEYS },
+  [entryClause.OP]: { version: entryClause.OP_VERSION, field: "aer", keys: entryClause.KEYS } };
 
 const sha256 = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((x) => x.toString(16).padStart(2, "0")).join("");
 function decode(ev: OpRequest["evidence"]): Uint8Array | null {
@@ -61,6 +67,7 @@ export async function runOp(req: OpRequest, ctx: OpContext): Promise<OpAnswer> {
   if (!bytes) return refuse("CONTENT_TYPE_UNSUPPORTED");
   const admitted = await admitBytes(req, def.keys, bytes, ctx.maxBytes);
   if (!admitted.ok) return refuse(admitted.reason, admitted.key ? { key: admitted.key } : {});
+  if (base.op === countryRows.OP) return { ...base, ...(countryRows.answer(req, bytes) as Out) };
   if (base.op === fee.OP) return { ...base, ...(await feeScheduleBlock(req, bytes, ctx)) };
   if (base.op === term.OP) return { ...base, ...termDateJoin(req, bytes) };
   if (base.op === table.OP) return { ...base, ...tableOp(req, bytes) };
@@ -72,6 +79,8 @@ export async function runOp(req: OpRequest, ctx: OpContext): Promise<OpAnswer> {
   if (base.op === list.OP) return { ...base, ...(list.answer(req, bytes) as Out) };
   if (base.op === ladder.OP) return { ...base, ...(ladder.answer(req, bytes) as Out) };
   if (base.op === pdfGrid.OP) return { ...base, ...((await pdfGrid.answer(req, bytes, ctx)) as Out) };
+  if (base.op === entryRank.OP) return { ...base, ...(entryRank.answer(req, bytes) as Out) };
+  if (base.op === entryClause.OP) return { ...base, ...(entryClause.answer(req, bytes) as Out) };
   return refuse("RULE_KEY_UNKNOWN", { detail: "operation" });
 }
 
@@ -144,8 +153,8 @@ async function feeScheduleBlock(req: OpRequest, bytes: Uint8Array, ctx: OpContex
       spans.push({ id: codeId, kind: "line", stream: "rows", row: r.blockLine, text: rows[r.blockLine], ...(page(r.blockLine) ? { page: page(r.blockLine) } : {}) });
       spans.push({ id: amountId, kind: "line", stream: "rows", row: r.line, text: rows[r.line], ...(page(r.line) ? { page: page(r.line) } : {}) });
     } else {
-      spans.push({ id: codeId, kind: "cell", stream: "rows", row: r.line, col: r.codeAt, text: cellOf(r.line, r.codeAt!), ...(page(r.line) ? { page: page(r.line) } : {}) });
-      spans.push({ id: amountId, kind: "cell", stream: "rows", row: r.line, col: r.feeAt, text: cellOf(r.line, r.feeAt!), ...(page(r.line) ? { page: page(r.line) } : {}) });
+      spans.push({ id: codeId, kind: "cell", stream: "rows", row: r.line, col: r.codeCol, text: cellOf(r.line, r.codeCol!), ...(page(r.line) ? { page: page(r.line) } : {}) });
+      spans.push({ id: amountId, kind: "cell", stream: "rows", row: r.line, col: r.feeCol, text: cellOf(r.line, r.feeCol!), ...(page(r.line) ? { page: page(r.line) } : {}) });
     }
     const codeText = spans[spans.length - 2].text ?? "", amountText = spans[spans.length - 1].text ?? "";
     if (!codeText.includes(r.code) || !numbersIn(amountText).includes(r.amount)) unbacked.push({ code: r.code, amount: r.amount, code_span: codeId, span: amountId });

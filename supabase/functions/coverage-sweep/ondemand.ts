@@ -19,6 +19,9 @@ export type Mapping = {
   json_ld?: { course_instances?: boolean }
   // s1821 (COORD-20261208-435 item 1, reader side): the CRICOS code forms (reader rule all.cricos_code_patterns), when the mapping carries them
   identity?: { rule?: string; cricos_code_forms?: string[] }
+  // CF-247 s2233 Reader-LabelledNoscriptBlock: the labels (regular expressions, case ignored) of the page-source noscript blocks read as page text;
+  // none (the default) drops every noscript block, as before
+  page_source?: { noscript_keep_patterns?: string[] }
 }
 
 // s1808 (COORD-20261208-428; TESTSET-CQU: 136 stored course pages print "hasCourseInstance" with "startDate" in their JSON-LD, which the text loses):
@@ -217,6 +220,32 @@ export function prepareText(htmlOrMd: string): string {
   return s.replace(/\*\*/g, "").replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{2,}/g, "\n").trim()
 }
 export const plainText = prepareText  // the name the callers already use
+
+// CF-247 s2233 Reader-LabelledNoscriptBlock (COORD-S1 release 321 §7, approved by name under item 2 of the Platform Admin's 26 Dec 2026 list;
+// release 400 §1). Some university pages print a course's fees only in the page source, inside a noscript block (the text a browser shows when its
+// scripts are off). Every reader drops noscript, so the value is never read. With the university's mapping key page_source.noscript_keep_patterns,
+// a noscript block whose own prepared text (prepareText of what is inside it) matches one of the patterns is read as page text: its opening and
+// closing tags become spaces of the same length, so every offset in the page stays the stored page's own and every reader after this one (the text
+// preparation, page_text_v1, the D74 proof text, typed candidates) reads the same page. A block no pattern matches is dropped as before; a noscript
+// inside an HTML comment is never read. No key (the default): the page is returned unchanged, byte for byte. A pattern that does not compile keeps
+// nothing (bad_pattern): a gap is better than a guess. No label, word, amount or university is written here.
+export const NOSCRIPT_KEEP_V1 = "labelled-noscript-v1"
+export type NoscriptKeep = { page: string; reader: string; status: "off" | "read" | "bad_pattern"; kept: number; dropped: number }
+export function keepLabelledNoscript(raw: string, patterns?: unknown): NoscriptKeep {
+  const page = String(raw ?? "")
+  const list = Array.isArray(patterns) ? patterns.filter((p): p is string => typeof p === "string" && p.trim() !== "") : []
+  if (!list.length) return { page, reader: NOSCRIPT_KEEP_V1, status: "off", kept: 0, dropped: 0 }
+  const res: RegExp[] = []
+  for (const p of list) { const r = rx(p, "i"); if (!r) return { page, reader: NOSCRIPT_KEEP_V1, status: "bad_pattern", kept: 0, dropped: 0 }; res.push(r) }
+  let kept = 0, dropped = 0
+  const out = page.replace(/<!--[\s\S]*?-->|(<noscript\b[^>]*>)([\s\S]*?)(<\/noscript\s*>)/gi, (m: string, open?: string, inner?: string, close?: string) => {
+    if (!open) return m  // a comment is left as it is (the readers drop it)
+    if (res.some((r) => r.test(prepareText(inner || "")))) { kept++; return " ".repeat(open.length) + inner + " ".repeat((close || "").length) }
+    dropped++
+    return m
+  })
+  return { page: out, reader: NOSCRIPT_KEEP_V1, status: "read", kept, dropped }
+}
 
 // s1821 (COORD-20261208-435 item 1, reader side; S2-Dev-B): a CRICOS course code is six digits and a letter, or seven digits (the codes now
 // issued), as reader rule all.cricos_code_patterns says (security.cricos_code_ok_v1). A mapping may carry the rule's forms in
