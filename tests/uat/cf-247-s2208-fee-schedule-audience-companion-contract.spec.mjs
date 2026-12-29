@@ -55,7 +55,7 @@ test('the year context uses the companion line only where the list proves no aud
 })
 
 test('the reader: fetched only when the list proves no audience; held copy, own site twice, bytes checked; the reason is returned', () => {
-  expect(ETL).toContain('if (!split && retainedOnly && !retainedScheduleYearContext(headingRows, sc, readRules.docAudience || [], readRules.otherAudience || [], readRules.periodPatterns || {}, sc.amountHeader)) {')
+  expect(ETL).toContain('if (!core && !split && retainedOnly && !retainedScheduleYearContext(headingRows, sc, readRules.docAudience || [], readRules.otherAudience || [], readRules.periodPatterns || {}, sc.amountHeader)) {')
   expect(ETL).toContain('c.rpc("svc_fee_schedule_audience_companion_v1", { p_schedule: t(body.schedule), p_fee_year: sc.fee_year })')
   expect(ETL).toContain('else if (comp.own_site !== true || !su2 || !(await ownSite(c, sc.provider_cricos, su2))) outcome = "AUDIENCE_COMPANION_NOT_OWN_SITE";')
   expect(ETL).toContain('if (want !== await hex(stored) && want !== await hex(bytes)) outcome = "AUDIENCE_COMPANION_COPY_CHANGED";')

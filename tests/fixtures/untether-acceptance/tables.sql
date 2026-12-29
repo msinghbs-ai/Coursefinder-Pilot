@@ -2403,3 +2403,6 @@ UNION
  SELECT c.id AS course_id
    FROM catalogue.courses c
   WHERE (c.lifecycle_status IS DISTINCT FROM 'active'::text);
+-- s2264 (Untether-Cutover step 3): the read pointer the term date reading asks first; empty here, so today's reading is the route
+create table pipeline.untether_read_pointers (operation text not null, subject_kind text not null, subject_key text not null, route text not null default 'old',
+  copy_digest text, registration text, rule_set_version text, reader_build text, primary key (operation, subject_kind, subject_key));
