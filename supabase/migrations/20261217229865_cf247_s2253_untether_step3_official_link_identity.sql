@@ -5,7 +5,8 @@
 --   the stored copy's own bytes. The change:
 --   (1) security.d74_link_candidates_v1: the first half of d74_link_proofs_v1, moved out unchanged (which copy of which course, and today's reading of
 --       it), so the proof and the list of readings to ask for can never differ. Two switches were added: every candidate (no retry window, no run limit),
---       and the facts the operation is asked with. The two halves joined are the live definition, byte for byte (spec and database test).
+--       and the facts the operation is asked with. The two halves joined are the live definition, byte for byte (spec and database test). Both are cut
+--       from the live definition itself, so nothing it holds is written out again here.
 --   (2) security.d74_link_proofs_v1: takes the basis, the page check and the quote from the stored signed answer where the pointer says core for exactly
 --       this copy, these facts and these rule keys, and the answer names the same address; in every other case today's reading, as before. What is not
 --       reading stays here and judges both routes alike: locks, a rejected page, Layer 4, a filled or held link, the page of record, the choice of copy.
@@ -31,161 +32,25 @@ begin
   if to_regprocedure('security.d74_link_candidates_v1(uuid,integer,integer,boolean,boolean)') is not null then raise exception 's2253 pre-flight: security.d74_link_candidates_v1 already exists'; end if;
 end $pre$;
 
-create or replace function security.d74_link_candidates_v1(p_provider uuid, p_year integer, p_limit integer, p_all boolean, p_facts boolean)
-returns table(kind text, src text, course_id uuid, evidence_id uuid, raw_evidence uuid, lurl text, source_url text, content_hash text, captured_at timestamptz, job_id uuid, o jsonb, evidence_sha256 text, storage_path text, pcodes text[], ptitles text[], title text, link_url text, ccodes text[], ct text, course_url text, has_link boolean, basis text, input jsonb)
-language sql stable security definer set search_path to ''
-as $function$
-  with courses as materialized (
-    select c.id, c.course_url, lower(regexp_replace(coalesce(c.canonical_title, ''), '[^[:alnum:]]', '', 'g')) t,
-           coalesce(array(select upper(btrim(cr.registration_code)) from catalogue.course_registrations cr
-                           where cr.course_id = c.id and lower(cr.scheme) = 'cricos' and coalesce(cr.status, 'active') = 'active'), '{}') codes,
-           exists (select 1 from catalogue.course_links l where l.course_id = c.id and l.link_type = 'official_course' and l.status = 'active') has_link
-      from catalogue.courses c where c.provider_id = p_provider and c.lifecycle_status = 'active'),
-  code_owner as materialized (  -- each CRICOS code of the university's active courses, with the one course it belongs to (null when shared)
-    select x.code, case when count(distinct x.id) = 1 then min(x.id::text)::uuid end course_id
-      from courses co cross join lateral (select unnest(co.codes) code, co.id) x group by x.code),
-  title_owner as materialized (
-    select co.t, case when count(*) = 1 then min(co.id::text)::uuid end course_id from courses co where length(co.t) >= 8 group by co.t),
-  bases as materialized (select security.official_link_bases_v1(p_provider) b, security.mapping_course_code_pattern_v1(p_provider) code_re,
-                               security.d74_link_rules_v1(p_provider, p_year) rules),
-  prov_codes as materialized (  -- the university's own stored copies (not captured for one course): each CRICOS code each prints
-    select r.evidence_id, upper(x->>'code') code
-      from pipeline.evidence_artifacts e
-      join pipeline.reader_job_results r on r.evidence_id = e.id and r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 is not distinct from e.content_hash
-      cross join lateral jsonb_array_elements(case when jsonb_typeof(r.output->'codes') = 'array' then r.output->'codes' else '[]'::jsonb end) x
-     where e.entity_id = p_provider and e.storage_path is not null and coalesce(x->>'kind', 'cricos') = 'cricos'),
-  prov_titles as materialized (  -- s1989: the university's own stored copies: page title (before " | ") and each level-1 heading, normalised
-    select r.evidence_id, lower(regexp_replace(hh.h, '[^[:alnum:]]', '', 'g')) t
-      from pipeline.evidence_artifacts e
-      join pipeline.reader_job_results r on r.evidence_id = e.id and r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 is not distinct from e.content_hash
-      cross join lateral (select split_part(r.output->>'title', ' | ', 1) h
-                          union all
-                          select x->>'text' from jsonb_array_elements(case when jsonb_typeof(r.output->'headings') = 'array' then r.output->'headings' else '[]'::jsonb end) x
-                           where coalesce((x->>'level')::int, 1) = 1) hh
-     where e.entity_id = p_provider and e.storage_path is not null and length(lower(regexp_replace(coalesce(hh.h, ''), '[^[:alnum:]]', '', 'g'))) >= 8),
-  -- the work: (course, stored copy, kind)
-  work_all as (
-    select 'read_page'::text kind, d.course_id, d.evidence_id, 'refused'::text src, null::text lurl
-      from pipeline.d74_row_dispositions d join pipeline.d74_field_batches b on b.id = d.batch_id
-     where b.provider_id = p_provider and b.field <> 'official_link' and d.reason = any (security.d74_binding_absent_reasons_v1()) and d.course_id is not null
-       and b.created_at >= now() - make_interval(days => security.pipeline_num_v1('d74.link_refusal_lookback_days', 7)::integer)
-       and d.course_id in (select id from courses)
-    union
-    select 'no_link', co.id, g.evidence_id, 'binding', null from courses co join pipeline.coverage_course_pages g on g.course_id = co.id and g.evidence_id is not null
-     where not co.has_link
-    union
-    select 'no_link', co.id, e.id, 'entity', null from courses co join pipeline.evidence_artifacts e on e.entity_id = co.id and e.storage_path is not null
-     where not co.has_link
-    union
-    select 'no_link', co.id, pc.evidence_id, 'provider', null
-      from courses co cross join lateral unnest(co.codes) cc(code) join prov_codes pc on pc.code = cc.code
-     where not co.has_link
-    union
-    -- s1989 (#3434 title parity): the university's own stored copies whose title or main heading is this course's exact title, unique among its courses
-    select 'no_link', co.id, pt.evidence_id, 'provider', null
-      from courses co join title_owner o on o.t = co.t and o.course_id = co.id join prov_titles pt on pt.t = co.t
-     where not co.has_link
-    union
-    -- an empty course_url: the active link's own stored copy, its newest stored copy with a page_text_v1 reading, or the bound page at the same address
-    select 'course_url', co.id, x.evidence_id, 'link', null
-      from courses co join catalogue.course_links l on l.course_id = co.id and l.link_type = 'official_course' and l.status = 'active'
-      cross join lateral (
-        select l.evidence_id where l.evidence_id is not null
-        union
-        (select e.id from pipeline.evidence_artifacts e
-          where lower(e.source_url) = lower(l.url) and e.source_url = l.url and e.storage_path is not null
-            and exists (select 1 from pipeline.reader_job_results r where r.evidence_id = e.id and r.route = 'page_text_v1' and r.status = 'ok'
-                          and r.evidence_sha256 is not distinct from e.content_hash)
-          order by e.captured_at desc nulls last limit 1)
-        union
-        select g.evidence_id from pipeline.coverage_course_pages g
-         where g.course_id = co.id and g.evidence_id is not null and coalesce(nullif(g.candidates->>'final_url', ''), g.url) = l.url) x(evidence_id)
-     where nullif(btrim(coalesce(co.course_url, '')), '') is null
-    union
-    -- E5 (11 Dec 2026): an active link whose stored copy has no page_text_v1 reading on its bytes (or no copy): bound again, when it proves, to the
-    -- latest own-site copy of its address that has one
-    select 'rebind', co.id, coalesce(l.evidence_id,
-             (select e.id from pipeline.evidence_artifacts e where lower(e.source_url) = lower(l.url) and e.source_url = l.url and e.storage_path is not null
-               order by e.captured_at desc nulls last, e.id limit 1)), 'link', l.url
-      from courses co join catalogue.course_links l on l.course_id = co.id and l.link_type = 'official_course' and l.status = 'active'
-     where not exists (select 1 from pipeline.evidence_artifacts e0
-                         join pipeline.reader_job_results r on r.evidence_id = e0.id and r.route = 'page_text_v1' and r.status = 'ok'
-                                                            and r.evidence_sha256 is not distinct from e0.content_hash
-                        where e0.id = l.evidence_id and e0.storage_path is not null)),
-  -- E5: each candidate is proven on the latest own-site copy of its address that has a page_text_v1 reading on its bytes (itself, when it is that copy)
-  work_res as materialized (
-    select w.kind, w.course_id, w.evidence_id raw_evidence, w.src, w.lurl, coalesce(b.id, w.evidence_id) evidence_id, (b.id is not null) has_text
-      from work_all w join pipeline.evidence_artifacts e on e.id = w.evidence_id
-      left join lateral (
-        select e2.id from pipeline.evidence_artifacts e2
-         where lower(e2.source_url) = lower(e.source_url) and e2.source_url = e.source_url and e2.storage_path is not null
-           and exists (select 1 from pipeline.reader_job_results r where r.evidence_id = e2.id and r.route = 'page_text_v1' and r.status = 'ok'
-                         and r.evidence_sha256 is not distinct from e2.content_hash)
-         order by e2.captured_at desc nulls last, e2.id limit 1) b on true
-     where w.evidence_id is not null),
-  -- not judged and refused within the retry window on the same bytes
-  work as (
-    select w.* from work_res w join pipeline.evidence_artifacts e on e.id = w.evidence_id
-     where p_all or not exists (select 1 from pipeline.d74_row_dispositions d join pipeline.d74_field_batches b on b.id = d.batch_id  -- CF-247 s2253: p_all
-                        where d.course_id = w.course_id and d.evidence_id = w.evidence_id and b.provider_id = p_provider and b.field = 'official_link'
-                          and d.sha256 is not distinct from e.content_hash and d.reason not in ('ADMITTED', 'ROW_VERIFIED')
-                          and b.created_at >= now() - make_interval(hours => security.pipeline_num_v1('d74.link_retry_hours', 24)::integer))),
-  -- the courses of this run, before any page is read: those with a readable copy first (E8: the rest wait for their page text), then refused
-  -- D74 pages, links bound again (E5: every field reader takes the link's copy), courses with no link, and an empty course_url
-  pick as materialized (
-    select z.course_id from (select w.course_id, bool_or(w.has_text) t, min(array_position(array['read_page', 'rebind', 'no_link', 'course_url'], w.kind)) k
-                               from work w group by w.course_id) z
-     order by z.t desc, z.k, z.course_id limit case when p_all then null else greatest(0, coalesce(p_limit, 0)) end),  -- CF-247 s2253: p_all
-  -- each stored copy with its latest page_text_v1 reading on the same bytes
-  pages as materialized (
-    select w.kind, w.src, w.course_id, w.evidence_id, w.raw_evidence, w.lurl, e.source_url, e.content_hash, e.captured_at, rd.job_id, rd.output o,
-           rd.evidence_sha256, e.storage_path,
-           array(select distinct upper(x->>'code') from jsonb_array_elements(case when jsonb_typeof(rd.output->'codes') = 'array' then rd.output->'codes' else '[]'::jsonb end) x
-                  where coalesce(x->>'kind', 'cricos') = 'cricos' and nullif(btrim(x->>'code'), '') is not null) pcodes,
-           array(select lower(regexp_replace(coalesce(h, ''), '[^[:alnum:]]', '', 'g'))
-                   from (select rd.output->>'title' h union all
-                         select split_part(rd.output->>'title', ' | ', 1) union all  -- s1989: the page title without its site suffix
-                         select x->>'text' from jsonb_array_elements(case when jsonb_typeof(rd.output->'headings') = 'array' then rd.output->'headings' else '[]'::jsonb end) x
-                          where coalesce((x->>'level')::int, 1) = 1) hh where coalesce(h, '') <> '') ptitles,
-           coalesce(nullif(btrim(rd.output->>'title'), ''),
-                    (select x->>'text' from jsonb_array_elements(case when jsonb_typeof(rd.output->'headings') = 'array' then rd.output->'headings' else '[]'::jsonb end) x
-                      where nullif(btrim(x->>'text'), '') is not null order by coalesce((x->>'level')::int, 1) limit 1)) title
-      from (select distinct w.kind, w.src, w.course_id, w.evidence_id, w.raw_evidence, w.lurl from work w where w.course_id in (select pick.course_id from pick)) w
-      join pipeline.evidence_artifacts e on e.id = w.evidence_id
-      left join lateral (select r.job_id, r.output, r.evidence_sha256 from pipeline.reader_job_results r
-                          where r.evidence_id = e.id and r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 is not distinct from e.content_hash
-                          order by r.recorded_at desc limit 1) rd on true),
-  -- the address the link would carry: the page's own address, or for a data copy (no title) the university's feed_page_template
-  addr as (
-    select p.*, case
-        when p.kind = 'rebind' then p.lurl
-        when p.kind = 'course_url' then (select l.url from catalogue.course_links l where l.course_id = p.course_id and l.link_type = 'official_course' and l.status = 'active'
-                                          order by l.is_primary desc, (l.evidence_id = p.evidence_id) desc, l.last_verified_at desc nulls last, l.id limit 1)
-        when p.title is not null then p.source_url
-        else security.d74_link_feed_address_v1(p_provider, p.source_url) end link_url
-      from pages p),
-  judged as (
-    select a.*, co.codes ccodes, co.t ct, co.course_url, co.has_link,
-           -- GOLD2: the course's CRICOS printed and owned by this course alone, the university's code in the address path, the exact unique title
-           case
-             when cardinality(co.codes) > 0 and a.pcodes && co.codes
-                  and not exists (select 1 from unnest(a.pcodes) pc join code_owner o on o.code = pc where o.course_id is distinct from a.course_id)
-                  and 'cricos_code' = any ((select b from bases)::text[]) then 'cricos_code'
-             when (select code_re from bases) is not null and 'adapter_code' = any ((select b from bases)::text[])
-                  and (select array_agg(ci.course_id) from catalogue.course_identifiers ci join courses c2 on c2.id = ci.course_id
-                        where ci.provider_id = p_provider and ci.scheme = 'provider_course_code'
-                          and ci.identifier = upper(substring(coalesce(substring(split_part(a.link_url, '#', 1) from '^https?://[^/?#]+(/[^?#]*)'), '') from (select code_re from bases))))
-                      = array[a.course_id]
-                  and not exists (select 1 from unnest(a.pcodes) pc join code_owner o on o.code = pc where o.course_id is distinct from a.course_id) then 'adapter_code'
-             when length(co.t) >= 8 and (select o.course_id from title_owner o where o.t = co.t) = a.course_id and co.t = any (a.ptitles)
-                  and not exists (select 1 from unnest(a.pcodes) pc join code_owner o on o.code = pc where o.course_id is distinct from a.course_id)
-                  and 'exact_title' = any ((select b from bases)::text[]) then 'exact_title'
-             when a.kind = 'no_link' and length(co.t) >= 12 and (select o.course_id from title_owner o where o.t = co.t) = a.course_id
-                  and exists (select 1 from unnest(a.ptitles) tt where tt <> co.t and position(co.t in tt) > 0)
-                  and not exists (select 1 from unnest(a.pcodes) pc join code_owner o on o.code = pc where o.course_id is distinct from a.course_id) then 'partial_title'
-           end basis
-      from addr a join courses co on co.id = a.course_id)
-  -- CF-247 s2253: each candidate with, when asked, what the container's operation is asked for it (only this case's own facts)
+-- the first half: the live text up to its judged rows, with the two switches (each place found exactly once) and the new last step
+do $first$
+declare v_body text := (select prosrc from pg_proc where oid = 'security.d74_link_proofs_v1(uuid,integer,integer)'::regprocedure); v_cut constant text := $c$on co.id = a.course_id),
+  reasons as (
+$c$; r record;
+begin
+  if (length(v_body) - length(replace(v_body, v_cut, ''))) / length(v_cut) <> 1 then raise exception 's2253: the place to cut is not found exactly once'; end if;
+  v_body := left(v_body, strpos(v_body, v_cut) - 1) || 'on co.id = a.course_id)' || chr(10);
+  for r in select * from (values
+    (1, $a$     where not exists (select 1 from pipeline.d74_row_dispositions d join pipeline.d74_field_batches b on b.id = d.batch_id
+$a$, $b$     where p_all or not exists (select 1 from pipeline.d74_row_dispositions d join pipeline.d74_field_batches b on b.id = d.batch_id  -- CF-247 s2253: p_all
+$b$),
+    (2, $a$limit greatest(0, coalesce(p_limit, 0))),$a$, $b$limit case when p_all then null else greatest(0, coalesce(p_limit, 0)) end),  -- CF-247 s2253: p_all$b$)) x(o, a, b) order by o loop
+    if (length(v_body) - length(replace(v_body, r.a, ''))) / length(r.a) <> 1 then raise exception 's2253: place % of the first half is not found exactly once', r.o; end if;
+    v_body := replace(v_body, r.a, r.b);
+  end loop;
+  execute 'create function security.d74_link_candidates_v1(p_provider uuid, p_year integer, p_limit integer, p_all boolean, p_facts boolean) returns table('
+    || 'kind text, src text, course_id uuid, evidence_id uuid, raw_evidence uuid, lurl text, source_url text, content_hash text, captured_at timestamptz, job_id uuid, o jsonb, evidence_sha256 text, storage_path text, pcodes text[], ptitles text[], title text, link_url text, ccodes text[], ct text, course_url text, has_link boolean, basis text, input jsonb'
+    || ') language sql stable security definer set search_path to '''' as $function$' || v_body || $new$  -- CF-247 s2253: each candidate with, when asked, what the container's operation is asked for it (only this case's own facts)
   select j.kind, j.src, j.course_id, j.evidence_id, j.raw_evidence, j.lurl, j.source_url, j.content_hash, j.captured_at, j.job_id, j.o, j.evidence_sha256, j.storage_path,
          j.pcodes, j.ptitles, j.title, j.link_url, j.ccodes, j.ct, j.course_url, j.has_link, j.basis,
          case when p_facts then jsonb_strip_nulls(jsonb_build_object('fixed_url', case when j.kind in ('rebind', 'course_url') then j.link_url end)) || jsonb_build_object(
@@ -204,18 +69,23 @@ as $function$
     from judged j cross join bases b
     cross join (select coalesce(jsonb_agg(x), '[]'::jsonb) v from jsonb_array_elements(case when jsonb_typeof(security.toolset_setting('pipeline', 'course_link.international_views')) = 'array'
                   then security.toolset_setting('pipeline', 'course_link.international_views') else '[]'::jsonb end) x where jsonb_typeof(x) = 'string') w
-$function$;
+$new$ || '$function$';
+end $first$;
 comment on function security.d74_link_candidates_v1(uuid, integer, integer, boolean, boolean) is 'CF-247 s2253: the first half of security.d74_link_proofs_v1, unchanged: each course, stored copy and kind the official link proof looks at, with today''s reading of it. p_all takes every candidate (no retry window, no limit); p_facts adds what the reader container''s operation official_link_identity is asked. Reads only.';
 
 create or replace function security.untether_official_link_identity_keys_v1(p_provider uuid)
 returns jsonb language sql stable security definer set search_path to ''
 as $function$
-  -- the operation's rule keys (op-official-link.ts KEYS) with the university's values; a key with no value is left out
-  select coalesce(jsonb_object_agg('all.' || k, v), '{}'::jsonb)
-    from (select k, security.reader_rule_v1(p_provider, 'all', k, null) v
-            from unnest(array['official_link_bases', 'link_not_found_patterns', 'link_refuse_url_patterns', 'link_year_url_patterns', 'link_query_allowed_patterns',
-                              'course_page_preference', 'domestic_view_patterns', 'feed_page_template']) k) x  -- fixed: the operation's own key names
-   where jsonb_typeof(v) <> 'null'
+  -- the operation's rule keys (op-official-link.ts KEYS), each with the university's value; a key with no value is left out
+  select jsonb_strip_nulls(jsonb_build_object(
+    'all.official_link_bases', security.reader_rule_v1(p_provider, 'all', 'official_link_bases', null),
+    'all.link_not_found_patterns', security.reader_rule_v1(p_provider, 'all', 'link_not_found_patterns', null),
+    'all.link_refuse_url_patterns', security.reader_rule_v1(p_provider, 'all', 'link_refuse_url_patterns', null),
+    'all.link_year_url_patterns', security.reader_rule_v1(p_provider, 'all', 'link_year_url_patterns', null),
+    'all.link_query_allowed_patterns', security.reader_rule_v1(p_provider, 'all', 'link_query_allowed_patterns', null),
+    'all.course_page_preference', security.reader_rule_v1(p_provider, 'all', 'course_page_preference', null),
+    'all.domestic_view_patterns', security.reader_rule_v1(p_provider, 'all', 'domestic_view_patterns', null),
+    'all.feed_page_template', security.reader_rule_v1(p_provider, 'all', 'feed_page_template', null)))
 $function$;
 comment on function security.untether_official_link_identity_keys_v1(uuid) is 'CF-247 s2253: the rule keys the operation official_link_identity is asked with, as the university holds them now.';
 
@@ -292,12 +162,30 @@ as $function$
 $function$;
 comment on function security.untether_op_copy_file_v1(text, uuid) is 'CF-247 s2253: the stored file of a copy, for an operation that reads the copy''s bytes and not its text.';
 
-CREATE OR REPLACE FUNCTION security.d74_link_proofs_v1(p_provider uuid, p_year integer, p_limit integer)
- RETURNS TABLE(kind text, evidence_id uuid, job_id uuid, course_id uuid, url text, basis text, quote text, sha256 text, reason text, from_evidence uuid)
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO ''
-AS $function$
+-- the second half: the live text from its reasons on, with the route in front (each place found exactly once)
+do $second$
+declare v_def text := pg_get_functiondef('security.d74_link_proofs_v1(uuid,integer,integer)'::regprocedure); v_body text; r record;
+begin
+  v_body := (select prosrc from pg_proc where oid = 'security.d74_link_proofs_v1(uuid,integer,integer)'::regprocedure);
+  v_body := substr(v_body, strpos(v_body, $c$  reasons as (
+$c$));
+  for r in select * from (values
+    (1, $a$        else coalesce(security.d74_link_page_refusal_v1(p_provider, (select rules from bases), j.link_url, coalesce(j.title, j.o->>'title', 'data copy'), j.o->>'text', cardinality(j.pcodes), p_year),
+$a$, $b$        else coalesce(case when j.core is not null then j.core->>'refusal' else  -- CF-247 s2253
+                      security.d74_link_page_refusal_v1(p_provider, (select rules from bases), j.link_url, coalesce(j.title, j.o->>'title', 'data copy'), j.o->>'text', cardinality(j.pcodes), p_year) end,
+$b$),
+    (2, $a$         case r.basis when 'cricos_code' then (select string_agg(c, ' ') from unnest(r.pcodes) c where c = any (r.ccodes))
+                      when 'adapter_code' then coalesce(substring(split_part(r.link_url, '#', 1) from '^https?://[^/?#]+(/[^?#]*)'), r.link_url)
+                      else coalesce(r.title, r.o->>'title') end,
+$a$, $b$         case when r.core is not null and r.core->>'quote' is not null then r.core->>'quote' else  -- CF-247 s2253
+         case r.basis when 'cricos_code' then (select string_agg(c, ' ') from unnest(r.pcodes) c where c = any (r.ccodes))
+                      when 'adapter_code' then coalesce(substring(split_part(r.link_url, '#', 1) from '^https?://[^/?#]+(/[^?#]*)'), r.link_url)
+                      else coalesce(r.title, r.o->>'title') end end,
+$b$)) x(o, a, b) order by o loop
+    if (length(v_body) - length(replace(v_body, r.a, ''))) / length(r.a) <> 1 then raise exception 's2253: place % of the second half is not found exactly once', r.o; end if;
+    v_body := replace(v_body, r.a, r.b);
+  end loop;
+  execute split_part(v_def, 'AS $function$', 1) || 'AS $function$' || $new$
   -- CF-247 s2253 Untether-Cutover step 3: the candidates and today's reading of each come from security.d74_link_candidates_v1 (the first half of this
   -- function, moved there unchanged); where the read pointer says core for exactly the same copy, facts and rule keys, the stored signed answer is taken
   with sw as materialized (select exists (select 1 from pipeline.untether_read_pointers p where p.operation = 'official_link_identity' and p.route = 'core') core_on),
@@ -311,49 +199,8 @@ AS $function$
                                                       security.untether_official_link_identity_ref_v1((select keys from ks), c.content_hash, c.input)) core
                                               where (select core_on from sw) and c.o is not null) s
                           where s.core->>'hold' is null and s.core->>'link_url' = c.link_url) k on true),
-  reasons as (
-    select j.*, case
-        when j.storage_path is null or j.content_hash is null then 'RETAINED_HASH_MISMATCH'
-        when j.o is null then 'PAGE_TEXT_NOT_READ'
-        when j.link_url is null then 'LINK_DATA_COPY_NO_TEMPLATE'
-        else coalesce(case when j.core is not null then j.core->>'refusal' else  -- CF-247 s2253
-                      security.d74_link_page_refusal_v1(p_provider, (select rules from bases), j.link_url, coalesce(j.title, j.o->>'title', 'data copy'), j.o->>'text', cardinality(j.pcodes), p_year) end,
-          case
-            when j.basis is null then 'IDENTITY_UNPROVED'
-            -- a page found only through a D74 refusal of a course that has its link, or only on a university-level copy, may be any page printing the
-            -- CRICOS (an apply page, a major): it is the course's page only by the university's page of record rule (data copies: its feed template)
-            when ((j.src = 'refused' and j.has_link) or (j.src = 'provider' and j.title is not null))
-                 and jsonb_array_length(coalesce((select rules from bases)->'pref', '[]'::jsonb)) = 0 then 'LINK_NEEDS_PAGE_OF_RECORD'
-            when exists (select 1 from pipeline.manual_locks m where m.entity = 'course' and m.entity_id = j.course_id and m.field in ('official_url', 'course_url')) then 'MANUAL_LOCK'
-            when security.page_refused_v1(j.course_id, j.link_url) then 'PAGE_REJECTED'
-            when exists (select 1 from pipeline.layer4_review_items i where i.entity_type = 'course' and i.entity_id = j.course_id
-                           and i.field_code in ('official_course_url', 'official_course_link') and i.status = 'pending') then 'LAYER4_PENDING'
-            when j.basis = 'partial_title' then 'LAYER4_PARTIAL_TITLE'
-            when j.kind = 'course_url' and nullif(btrim(coalesce(j.course_url, '')), '') is not null then 'FIELD_ALREADY_FILLED'
-            when j.kind = 'rebind' and exists (select 1 from catalogue.course_links l where l.course_id = j.course_id and l.link_type = 'official_course' and l.status = 'active'
-                                                 and l.url = j.link_url and l.evidence_id = j.evidence_id) then 'FIELD_ALREADY_FILLED'
-            when j.kind in ('read_page', 'no_link') and exists (select 1 from catalogue.course_links l where l.course_id = j.course_id and l.link_type = 'official_course' and l.url = j.link_url) then
-              case when exists (select 1 from catalogue.course_links l where l.course_id = j.course_id and l.link_type = 'official_course' and l.url = j.link_url and l.status = 'active')
-                   then 'FIELD_ALREADY_FILLED' else 'LINK_HELD' end
-            when j.kind in ('read_page', 'no_link') and security.course_link_hold_basis_v1(j.course_id, 'official_course', j.link_url, null) is not null then 'LINK_HELD'
-            else 'ROW_VERIFIED' end) end reason
-      from judged j)
-  -- one row a course and kind: the best basis, the page of record, the newest copy
-  select r.kind, r.evidence_id, r.job_id, r.course_id, r.link_url, r.basis,
-         case when r.core is not null and r.core->>'quote' is not null then r.core->>'quote' else  -- CF-247 s2253
-         case r.basis when 'cricos_code' then (select string_agg(c, ' ') from unnest(r.pcodes) c where c = any (r.ccodes))
-                      when 'adapter_code' then coalesce(substring(split_part(r.link_url, '#', 1) from '^https?://[^/?#]+(/[^?#]*)'), r.link_url)
-                      else coalesce(r.title, r.o->>'title') end end,
-         r.content_hash, r.reason, r.raw_evidence
-    from (select r.*, row_number() over (partition by r.course_id, r.kind, case when r.kind = 'rebind' then r.link_url end
-                                          order by (r.reason in ('ROW_VERIFIED', 'LAYER4_PARTIAL_TITLE')) desc,
-                                                   array_position(array['cricos_code', 'adapter_code', 'exact_title', 'partial_title'], r.basis) nulls last,
-                                                   r.captured_at desc nulls last, r.evidence_id) rn
-            from reasons r) r
-   where r.rn = 1
-   order by array_position(array['read_page', 'rebind', 'no_link', 'course_url'], r.kind), (r.reason = 'ROW_VERIFIED') desc, r.course_id
-   limit greatest(0, coalesce(p_limit, 0))
-$function$;
+$new$ || v_body || '$function$';
+end $second$;
 
 -- one line in each list by operation, and the file and field in the request; each replacement is found exactly once, whatever other families were added
 do $lists$
@@ -385,6 +232,8 @@ revoke all on function security.d74_link_candidates_v1(uuid, integer, integer, b
 
 do $post$
 begin
+  if (select md5(prosrc) from pg_proc where oid = 'security.d74_link_candidates_v1(uuid,integer,integer,boolean,boolean)'::regprocedure) is distinct from '2665c81f64af109b77898d9f35416774' then
+    raise exception 's2253 read-back: security.d74_link_candidates_v1 is not the definition of this change'; end if;
   if (select md5(prosrc) from pg_proc where oid = 'security.d74_link_proofs_v1(uuid,integer,integer)'::regprocedure) is distinct from 'f66a45387822eabb933606260879428d' then
     raise exception 's2253 read-back: security.d74_link_proofs_v1 is not the definition of this change'; end if;
   if security.untether_op_version_v1('official_link_identity') is distinct from 1 or security.untether_op_version_v1('term_date_join') is distinct from 1 then

@@ -65,15 +65,20 @@ test('the full owner lists and the case\'s own facts give the operation the same
   expect(own.stored[0].p_answer.result).toEqual(all.stored[0].p_answer.result)
 })
 
-test('the two halves joined are the live definition; the stored answer is taken only behind the core pointer and only for the same address', () => {
-  let one = bodyOf('security.d74_link_candidates_v1'), two = bodyOf('security.d74_link_proofs_v1')
-  one = one.slice(0, one.indexOf('\n  -- CF-247 s2253: each candidate with')).replace('where p_all or not exists (', 'where not exists (').replace('  -- CF-247 s2253: p_all\n', '\n')
-    .replace('limit case when p_all then null else greatest(0, coalesce(p_limit, 0)) end),  -- CF-247 s2253: p_all', 'limit greatest(0, coalesce(p_limit, 0))),')
-  const route = two.slice(0, two.indexOf('  reasons as ('))
-  two = two.slice(two.indexOf('  reasons as (')).replace(/case when j\.core is not null then j\.core->>'refusal' else {2}-- CF-247 s2253\n\s+(security\.d74_link_page_refusal_v1\([^\n]*\), p_year\)) end,/, '$1,')
-    .replace("         case when r.core is not null and r.core->>'quote' is not null then r.core->>'quote' else  -- CF-247 s2253\n", '').replace("else coalesce(r.title, r.o->>'title') end end,", "else coalesce(r.title, r.o->>'title') end,")
-  expect(code.slice(code.indexOf('$pre$'), code.lastIndexOf('$pre$'))).toContain(md5(one + ',\n' + two))
-  expect(code.slice(code.indexOf('$post$'))).toContain(md5(bodyOf('security.d74_link_proofs_v1')))
+test('both halves are cut from the live definition itself; the stored answer is taken only behind the core pointer and only for the same address', () => {
+  const live = file('_s2180_untether_equivalence_post_run4').match(/function security\.d74_link_proofs_v1\([\s\S]*?as (\$\w*\$)([\s\S]*?)\1/i)[2]
+  const post = code.slice(code.indexOf('$post$')), block = (t) => sql.slice(sql.indexOf(`do $${t}$`), sql.indexOf(`end $${t}$;`))
+  const pairs = (b) => [...b.matchAll(/\(\d, \$a\$([\s\S]*?)\$a\$, \$b\$([\s\S]*?)\$b\$\)/g)].map((m) => [m[1], m[2]])
+  const added = (b) => b.match(/\$new\$([\s\S]*?)\$new\$/)[1]
+  const apply = (t, b) => { const ps = pairs(b); expect(ps).toHaveLength(2); for (const [a, n] of ps) { expect(t.split(a)).toHaveLength(2); t = t.replace(a, () => n) } return t }
+  expect(code.slice(code.indexOf('$pre$'), code.lastIndexOf('$pre$'))).toContain(md5(live))
+  const cut = 'on co.id = a.course_id),\n  reasons as (\n'
+  expect(live.split(cut)).toHaveLength(2)
+  const at = live.indexOf(cut), first = live.slice(0, at) + 'on co.id = a.course_id)\n', second = live.slice(at + 'on co.id = a.course_id),\n'.length)
+  expect(first.slice(0, -1) + ',\n' + second).toBe(live)
+  const route = added(block('second'))
+  expect(post).toContain(md5(apply(first, block('first')) + added(block('first'))))
+  expect(post).toContain(md5(route + apply(second, block('second'))))
   expect(route).toContain("p.operation = 'official_link_identity' and p.route = 'core'")
   expect(route).toMatch(/where \(select core_on from sw\) and c\.o is not null/)
   expect(route).toContain("s.core->>'hold' is null and s.core->>'link_url' = c.link_url")
@@ -82,7 +87,9 @@ test('the two halves joined are the live definition; the stored answer is taken 
 test('the operation\'s own rule keys are the ones asked with, and each shared list gains one line whatever other families it holds', async () => {
   const src = fs.readFileSync('cloudflare/reader-burst/container/ops/op-official-link.ts', 'utf8')
   const own = [...src.slice(src.indexOf('export const KEYS'), src.indexOf('export const BASES')).matchAll(/key: "all\.(\w+)"/g)].map((m) => m[1]).sort()
-  expect([...bodyOf('security.untether_official_link_identity_keys_v1').matchAll(/'(\w+)'/g)].map((m) => m[1]).filter((x) => own.includes(x)).sort()).toEqual(own)
+  const asked = [...bodyOf('security.untether_official_link_identity_keys_v1').matchAll(/'all\.(\w+)', security\.reader_rule_v1\(p_provider, 'all', '(\w+)', null\)/g)]
+  for (const m of asked) expect(m[1]).toBe(m[2])
+  expect(asked.map((m) => m[1]).sort()).toEqual(own)
   for (const f of ['version_v1(text)', 'cases_v1(text,uuid)', 'shape_v1(text,jsonb)', 'reads_rows_v1(text,jsonb)']) expect(sql).toContain(`('security.untether_op_${f}', $a$`)
   expect(sql).toContain('<> 1 then raise exception')
 })
@@ -94,5 +101,6 @@ test('it switches nothing, drops nothing, touches no consumer function and write
   expect(code).not.toMatch(/website_v2_|website_edge_|website_api_v2_|zoho_edge_|\bapi\.|cron\.(schedule|unschedule|alter_job)/)
   expect(code).not.toMatch(/https?:\/\/[a-z]|\b\d{6}[A-Z]\b|\b[0-9a-f]{8}-[0-9a-f]{4}-/)
   const revoked = code.slice(code.lastIndexOf('revoke all on function'), code.indexOf('$post$'))
-  for (const m of sql.matchAll(/^create or replace function (security\.(?:untether_\w+|d74_link_candidates_v1))\(/gm)) expect(revoked).toContain(m[1] + '(')
+  for (const m of sql.matchAll(/^create or replace function (security\.untether_\w+)\(/gm)) expect(revoked).toContain(m[1] + '(')
+  expect(revoked).toContain('security.d74_link_candidates_v1(uuid, integer, integer, boolean, boolean)')
 })

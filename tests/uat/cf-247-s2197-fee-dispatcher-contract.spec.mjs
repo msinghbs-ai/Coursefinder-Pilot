@@ -183,7 +183,7 @@ test('the stop (b) test mode is gone: no ops_probe action, no probe file, and th
   const cb = fs.readFileSync(CB + 'index.ts', 'utf8')
   expect(cb).not.toContain('b.action === "ops_probe"')
   expect(cb).not.toContain('opsProbe')
-  expect(cb).toMatch(/const VERSION = "ondemand-reader-callback-v1\.5\.8";/)  // s2264 (Untether-Cutover step 3) added action ops_read
+  expect(cb).toMatch(/const VERSION = "ondemand-reader-callback-v1\.5\.9";/)  // s2264 (Untether-Cutover step 3) added action ops_read; s2253 hands it the stored copy
   expect(fs.readFileSync(DIR + 'ops-dispatch.ts', 'utf8')).toContain('from "./ops-verify.ts";')
   for (const f of fs.readdirSync('supabase/functions', { recursive: true }).filter((x) => /\.(ts|js|mjs)$/.test(String(x))))
     expect(fs.readFileSync(`supabase/functions/${f}`, 'utf8')).not.toContain('ondemand-reader-callback/ops-verify')
