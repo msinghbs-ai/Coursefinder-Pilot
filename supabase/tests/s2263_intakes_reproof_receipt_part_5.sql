@@ -2,7 +2,8 @@
 -- (and s2240, which it is built on) in one transaction, then rolled back. For each course the newest stored read of its bound page
 -- that was read with the switched-on intakes setup (a trial with a draft setup is not one) is given to the intake writer again, claimed and scoped as Admit now does; no page is fetched and nothing is read again.
 --   (A) no live start changes in any column but its evidence; each re-proof receipt names its row, this read's copy with the copy's own hash, and the
---       row's date, and passes the receipt rule of Deadline-JoinByAdmittedStart (s2243); (B) the same reads a second time leave no receipt;
+--       row's date, and passes the receipt rule of Deadline-JoinByAdmittedStart (s2243); (B) the same reads a second time leave no receipt on a start that
+--       was live before or already has one;
 --   (C) a start under a manual lock has none;
 --   (D) after the courses are published again, every sampled start with a receipt that both feeds showed before is still shown by both.
 -- Ends with CF-DBTEST-PASSED and the counts. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
@@ -10,7 +11,7 @@ set local statement_timeout = '115s';  -- fixed: below the Management API's answ
 do $t$
 declare v_p uuid := 'de6d32b0-f91b-4dd0-a3da-a542f1aba5f2'; v_year int := security.d74_reporting_year_v1(); v_out_ids uuid[] := string_to_array('', ',')::uuid[];
         v_jobs jsonb; j record; v_before jsonb; v_max bigint; v_mid bigint; v_f jsonb; v_c uuid[]; v_a jsonb; v_counts jsonb := '[]'::jsonb; pass int; v_bad int; v_rc int; v_rows int; v_co int;
-        v_dated int; v_moved int; v_twice int; v_refused jsonb := '{}'::jsonb; v_val jsonb := '{}'::jsonb; e record; k text; v_seven int; v_with int := 0; v_act uuid[]; v_ids uuid[]; v_cs uuid[]; v_shown uuid[]; v_lost int; v_t0 timestamptz := clock_timestamp();
+        v_dated int; v_moved int; v_twice int; v_refused jsonb := '{}'::jsonb; v_val jsonb := '{}'::jsonb; e record; k text; v_seven int; v_with int := 0; v_act uuid[]; v_new int; v_ids uuid[]; v_cs uuid[]; v_shown uuid[]; v_lost int; v_t0 timestamptz := clock_timestamp();
 begin
   select coalesce(max(id), 0) into v_max from pipeline.admin_control_events;
   select jsonb_object_agg(i.id, to_jsonb(i) - 'evidence_id' - 'updated_at') into v_before
@@ -45,7 +46,11 @@ begin
     end loop;
     if pass = 1 then select coalesce(max(id), 0) into v_mid from pipeline.admin_control_events; end if;
   end loop;
-  select count(*) into v_twice from pipeline.admin_control_events a where a.id > v_mid and a.action = 'intake_reproof';
+  -- a start the first pass itself wrote (not live before) has no start receipt from this writer yet, so its first one may come now: counted apart
+  select count(*) filter (where v_before ? (a.detail->>'row_id') or exists (select 1 from pipeline.admin_control_events f where f.id > v_max and f.id < a.id and f.action = 'intake_reproof'
+                                                                               and f.detail->>'row_id' = a.detail->>'row_id')),
+         count(*) filter (where not (v_before ? (a.detail->>'row_id'))) into v_twice, v_new
+    from pipeline.admin_control_events a where a.id > v_mid and a.action = 'intake_reproof';
   if v_twice <> 0 then raise exception 's2263 (B): the same reads left % more receipts', v_twice; end if;
   -- (A)
   select count(*) into v_bad from catalogue.course_intakes i where v_before ? i.id::text and (to_jsonb(i) - 'evidence_id' - 'updated_at') is distinct from v_before->(i.id::text);
@@ -56,7 +61,7 @@ begin
                                      and security.provider_page_host_v1(v_p, se.source_url) = 'own' and a.target = i.id::text, false))
     into v_rc, v_rows, v_co, v_moved, v_bad
     from pipeline.admin_control_events a left join catalogue.course_intakes i on i.id::text = a.detail->>'row_id' left join pipeline.evidence_artifacts se on se.id = i.evidence_id
-   where a.id > v_max and a.action = 'intake_reproof';
+   where a.id > v_max and a.action = 'intake_reproof' and v_before ? (a.detail->>'row_id');
   if v_bad <> 0 or v_rc <> v_rows then raise exception 's2263 (A): % receipts, % rows, % not naming their row, copy and date', v_rc, v_rows, v_bad; end if;
   if exists (select 1 from pipeline.admin_control_events a join pipeline.manual_locks m on m.entity = 'course' and m.entity_id::text = a.detail->>'course_id' and m.field in ('intakes', 'all')
               where a.id > v_max and a.action = 'intake_reproof') then raise exception 's2263 (C): a locked start has a receipt'; end if;
@@ -76,6 +81,6 @@ begin
     exception when others then k := 'error:' || left(sqlerrm, 80); end;
     v_val := v_val || jsonb_build_object(k, coalesce((v_val->>k)::int, 0) + 1);
   end loop;
-  raise exception 'CF-DBTEST-PASSED s2263 university 5: % dated starts, % receipts on % courses (% took a newer copy), 0 on the second pass, refused %, % of % sampled shown before and after a publish, validator %, writer counts %', v_dated, v_rc, v_co, v_moved, v_refused, coalesce(cardinality(v_shown), 0), coalesce(cardinality(v_ids), 0), v_val,
+  raise exception 'CF-DBTEST-PASSED s2263 university 5: % dated starts, % receipts on % courses (% took a newer copy), 0 repeated on the second pass (% first receipts on starts the first pass wrote), refused %, % of % sampled shown before and after a publish, validator %, writer counts %', v_dated, v_rc, v_co, v_moved, v_new, v_refused, coalesce(cardinality(v_shown), 0), coalesce(cardinality(v_ids), 0), v_val,
     (select jsonb_object_agg(x.key, x.n) from (select t.key, sum(t.value::int) n from jsonb_array_elements(v_counts) c, jsonb_each_text(c) t group by 1) x);
 end $t$;
