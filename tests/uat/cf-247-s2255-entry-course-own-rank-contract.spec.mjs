@@ -36,7 +36,7 @@ test('the wording, the refusals, the audience and the page year are rule rows; n
     expect(bodyOf(sql, 'security.untether_course_entry_rank_keys_v1')).toContain(`'${k}'`)
   }
   expect(code).not.toMatch(/insert into pipeline\.reader_rules\b|reader_rule_set_v1/)
-  for (const m of code.matchAll(/^create or replace function (security\.\w+)\(/gm)) expect(bodyOf(code, m[1]), m[1]).not.toMatch(/\batar\b|selection rank|guaranteed|domestic/i)
+  for (const m of code.matchAll(/^create or replace function (security\.\w+)\(/gm)) expect(bodyOf(code, m[1]).replace(/d74_domestic_course_url_v2|DOMESTIC_VIEW_SELECTED/g, ''), m[1]).not.toMatch(/\batar\b|selection rank|guaranteed|domestic/i)
   expect(bodyOf(sql, 'security.admit_now_course_rank_proofs_v1')).toContain('RANK_RULES_NOT_SET')
 })
 
@@ -46,17 +46,23 @@ test('the row: kind other, no score or grade, the band of the same university\'s
   expect(w.slice(w.indexOf('insert into catalogue.course_entry_requirements'), w.indexOf('returning to_jsonb(x) into v_row'))).not.toMatch(/min_entry_score|min_grade/)
   expect(w).not.toMatch(/layer4_review_items/)
   expect(w).toContain('course_entry_row_withdraw_v1')
-  expect(w).toContain('arank:READ_BACK')
+  // no answer, an error or another answer of either feed undoes the row and its receipt: the read-back stands inside the write's own block, before ADMITTED
+  const back = w.slice(w.indexOf('returning id into v_event'), w.indexOf("v_disp := 'ADMITTED'"))
+  for (const k of ['arank:NOT_ANSWERED_FROM_TABLE', 'arank:FEED_NO_ANSWER', 'arank:FEED_ANSWERS_OTHERWISE']) expect(back).toContain(k)
+  expect(w).not.toContain('not_in_feed')
+  expect(w.indexOf("v_disp := 'ADMITTED'")).toBeLessThan(w.indexOf('exception when others then\n        get stacked diagnostics'))
   const p = bodyOf(sql, 'security.admit_now_course_rank_proofs_v1')
-  expect(p).toContain('security.course_rank_bands_v1(r.id)')
-  expect(bodyOf(sql, 'security.course_rank_bands_v1')).toContain('t.provider_id = c.provider_id')
+  expect(p).toContain('security.course_rank_table_v1(r.id)')
+  // the page is the international student's: no domestic view, the international view proved on the copy's own bytes, no wording that closes the course to them
+  for (const k of ['security.d74_domestic_course_url_v2(r.pid, pg.source_url)', "x.output->'international_view'", 'INTERNATIONAL_VIEW_NOT_PROVED', 'security.page_audience_outcome_v1(r.pid, pg.evidence_id)']) expect(p).toContain(k)
+  expect(bodyOf(sql, 'security.course_rank_table_v1')).toContain('t.provider_id = c.provider_id')
   for (const k of ['MANUAL_LOCK', 'COPY_NOT_OPEN', 'LINK_NOT_OWN_HOST', 'ADDRESS_OF_ANOTHER_YEAR', 'IDENTITY_NOT_THIS_COURSE', 'PAGE_TEXT_NOT_READ', 'RANK_NOT_ON_OWN_TABLE', 'BAND_ALREADY_LIVE', 'ANOTHER_BAND_LIVE', 'RANK_WITHDRAWN_BEFORE']) expect(p).toContain(k)
   // a withdrawn rank never comes back by itself, every check is made again behind the lock, and both feeds are read back for every country of the table
   expect(p).toMatch(/q\.status <> 'active' and q\.provenance->>'contract' = 's2255' and q\.benchmark_band = v_bands\[1\]/)
   expect(p).toContain("m.entity = 'provider' and m.entity_id = r.pid")
   expect(w.indexOf('pg_advisory_xact_lock')).toBeLessThan(w.indexOf('if again is distinct from item'))
   expect(w.indexOf('if again is distinct from item')).toBeLessThan(w.indexOf('insert into catalogue.course_entry_requirements'))
-  for (const k of ['public.website_v3_course(c.stable_key, v_cc)', 'public.zoho_v3_course(c.stable_key, v_cc)', 'arank:CONSUMER_MISMATCH', 'NOT_REACHED']) expect(w).toContain(k)
+  for (const k of ['public.website_v3_course(c.stable_key, v_cc)', 'public.zoho_v3_course(c.stable_key, v_cc)', 'NOT_REACHED']) expect(w).toContain(k)
   for (const k of ['NO_SIGNED_READING', 'SIGNED_READING_NOT_ON_COPY', 'PAGE_OF_ANOTHER_YEAR', 'RANK_OF_ANOTHER_YEAR']) expect(p).toContain(k)
 })
 
@@ -110,6 +116,6 @@ test('nothing dropped or switched on; no consumer function, setting, temporary o
 
 test('the rolled-back test compares the resolvers with the definitions before, writes, reads back, holds and reverses', () => {
   const t = fs.readFileSync('supabase/tests/s2255_entry_course_own_rank.sql', 'utf8')
-  for (const k of ['(A)', '(B)', '(C)', '(D)', '(E)', '(F)', 's2255_before_v3', 'RANK_RULES_NOT_SET', 'NO_SIGNED_READING', 'SIGNED_READING_NOT_ON_COPY', 'svc_untether_op_answer_store_v1', 'RANK_WITHDRAWN_BEFORE', 'course_entry_row_restore_v1', 'BAND_ALREADY_LIVE', 'RANK_NOT_ON_OWN_TABLE', 'course_entry_row_withdraw_v1', 'CF-DBTEST-PASSED s2255']) expect(t).toContain(k)
+  for (const k of ['(A)', '(B)', '(C)', '(D)', '(E)', '(F)', 's2255_before_v3', 'RANK_RULES_NOT_SET', 'NO_SIGNED_READING', 'SIGNED_READING_NOT_ON_COPY', 'svc_untether_op_answer_store_v1', 'RANK_WITHDRAWN_BEFORE', 'course_entry_row_restore_v1', 'FEED_NO_ANSWER', 'DOMESTIC_VIEW_SELECTED', 'AUDIENCE_NOT_OFFERED', 'BAND_ALREADY_LIVE', 'RANK_NOT_ON_OWN_TABLE', 'course_entry_row_withdraw_v1', 'CF-DBTEST-PASSED s2255']) expect(t).toContain(k)
   expect(t).not.toMatch(/create\s+temp|\b\d{6}[A-Z]\b|\bATAR\b/i)
 })

@@ -10,6 +10,8 @@
 --       university's own row for that band in both resolvers where no earlier step answers; the course's entry note and scores stay as they were;
 --   (D) again, a lock, a past year asked, a changed rule row, a signed hold, a page of another year, a quote that is not on the copy, a rank that the table
 --       does not hold: held by name, nothing written;
+--       a domestic view of the page, a page that says the course is closed to international students, and a feed that does not carry the course: nothing is
+--       kept, neither the row nor its receipt;
 --   (E) the entry clause writer does not take the row for the course's entry requirements;
 --   (F) the reverse gives the answer before the write back; the same proof is then refused (RANK_WITHDRAWN_BEFORE) and the rank comes back only by the restore
 --       route; an audience of domestic applicants only cannot be set.
@@ -121,7 +123,7 @@ begin
     end loop;
   end loop;
   if exists (select 1 from jsonb_array_elements(r->'rows') w where w->>'outcome' = 'ADMITTED' and (coalesce(w->'answers', '{}'::jsonb) = '{}'::jsonb or not exists (select 1 from jsonb_each_text(w->'answers') a where a.value = 'band_ladder'))) then
-    raise exception 's2255 (C): a written course has no feed that answers from the table: %', r->'rows'; end if;
+    raise exception 's2255 (C): a written course has no country whose feeds answer from the table: %', r->'rows'; end if;
   if v_step3 = 0 then raise exception 's2255 (C): no course was answered from its table: %', r->'counts'; end if;
   select string_agg(distinct m.matrix_kind, '+' order by m.matrix_kind) into v_kinds from catalogue.provider_entry_matrix m join catalogue.courses co on co.id = any (v_done) and co.provider_id = m.provider_id
    where m.status = 'active' and m.course_id is null and m.matrix_kind in ('band_ladder', 'rank_band') and m.benchmark_band ~ '^[0-9]{2}$';
@@ -150,6 +152,25 @@ begin
   -- (D) the holds, on the proven course left unwritten
   v_id := v_spare;
   select co.provider_id into v_pid from catalogue.courses co where co.id = v_id;
+  -- a feed that does not carry the course: the write is undone. The course is taken out of the feeds' documents inside its own undone step
+  select count(*) into v_n from pipeline.admin_control_events e where e.area = 'entry' and e.action = 'course_rank_admit' and e.detail->>'course_id' = v_id::text;
+  begin
+    delete from search.course_documents d where d.course_id = v_id;
+    r := security.admit_now_course_rank_v1(array[v_id], v_year, 'rolled-back test s2255');
+    v_held := v_held + (case when exists (select 1 from catalogue.course_entry_requirements e where e.course_id = v_id and e.provenance->>'contract' = 's2255')
+                          or (select count(*) from pipeline.admin_control_events e where e.area = 'entry' and e.action = 'course_rank_admit' and e.detail->>'course_id' = v_id::text) <> v_n then 1000 else 0 end);
+    raise exception 's2255 undo this step' using errcode = 'P0099';
+  exception when sqlstate 'P0099' then null;
+  end;
+  if (r->'counts') is distinct from '{"FEED_NO_ANSWER": 1}'::jsonb or r->>'admitted' <> '0' or v_held >= 1000 then raise exception 's2255 (D): a feed without an answer keeps the write: % (%)', r, v_held; end if;
+  -- the page's audience
+  perform security.reader_rule_set_v1('provider', v_pid, 'all', 'domestic_view_patterns', '["."]'::jsonb, 'rolled-back test s2255: every address');
+  if (select y.reason from security.admit_now_course_rank_proofs_v1(array[v_id], v_year) y) is distinct from 'DOMESTIC_VIEW_SELECTED' then raise exception 's2255 (D): a domestic view is not held'; end if;
+  perform security.reader_rule_set_v1('provider', v_pid, 'all', 'domestic_view_patterns', '["(?!)"]'::jsonb, 'rolled-back test s2255: no address');
+  perform security.reader_rule_set_v1('provider', v_pid, 'all', 'audience_patterns', '["not_offered=[a-z]"]'::jsonb, 'rolled-back test s2255: every page');
+  if (select y.reason from security.admit_now_course_rank_proofs_v1(array[v_id], v_year) y) is distinct from 'AUDIENCE_NOT_OFFERED' then raise exception 's2255 (D): a page closed to international students is not held'; end if;
+  perform security.reader_rule_set_v1('provider', v_pid, 'all', 'audience_patterns', '["not_offered=(?!)"]'::jsonb, 'rolled-back test s2255: no page');
+  if (select y.reason from security.admit_now_course_rank_proofs_v1(array[v_id], v_year) y) is distinct from 'ROW_VERIFIED' then raise exception 's2255 (D): the course is not open again'; end if;
   -- each step changes a rule row, so the reading before no longer counts; then a stand-in answer for the new rows
   for v_step, v_want in select * from (values (1, 'RANK_REFUSED_WORDING'), (2, 'PAGE_OF_ANOTHER_YEAR'), (3, 'RANK_OF_ANOTHER_YEAR'), (4, 'SIGNED_READING_NOT_ON_COPY')) x(o, w) order by o loop
     perform security.reader_rule_set_v1('provider', v_pid, 'aer', 'course_rank_refuse_patterns', jsonb_build_array('(?!)' || v_step), 'rolled-back test s2255: matches nothing');
@@ -176,6 +197,6 @@ begin
     raise exception 's2255 (D): a past year is accepted';
   exception when sqlstate '22023' then null;
   end;
-  raise exception 'CF-DBTEST-PASSED s2255: % answers equal to the definitions before, the % courses that hold a band today first; % universities with a rank table; % courses in the sample, % readings asked, % stand-in answers stored: % | % written (tables %), % answered from the university''s own row; no rule, no signed answer, again, changed rule rows, a signed hold, another year, a quote off the copy, a rank off the table, a lock, a past year, the clause writer, the reverse, a withdrawn rank refused and restored as written; % s',
+  raise exception 'CF-DBTEST-PASSED s2255: % answers equal to the definitions before, the % courses that hold a band today first; % universities with a rank table; % courses in the sample, % readings asked, % stand-in answers stored: % | % written (tables %), % answered from the university''s own row; no rule, no signed answer, again, changed rule rows, a signed hold, another year, a quote off the copy, a rank off the table, a domestic view, a closed page, a feed with no answer (write undone), a lock, a past year, the clause writer, the reverse, a withdrawn rank refused and restored as written; % s',
     v_cmp, v_held, cardinality(v_unis), cardinality(v_pool), v_asked, v_stored, v_counts, cardinality(v_done), v_kinds, v_step3, round(extract(epoch from clock_timestamp() - v_t0));
 end $t$;
