@@ -58,18 +58,30 @@ test('question, signed answer, proofs, write, both feeds, second run, reverse; e
   expect(call(`array['${uid(10)}'::uuid]`, false).counts).toEqual({ ALREADY: 1, ROW_VERIFIED: 1 })
   // a feed that prints another mark for the same qualification stops the call, and nothing is kept
   pg.sql(`delete from catalogue.provider_entry_matrix; create or replace function public.zoho_v3_course(k text, cc text) returns jsonb language sql stable as 'select ''{"rows":[{"qualification":"Award One","min_grade":"61%","scale":"percentage"}]}''::jsonb'`)
-  expect(() => call(`array['${uid(10)}'::uuid]`, true)).toThrow(/CONSUMER_MISMATCH: the zoho feed .*\(other\)/)
+  const undone = (w, why) => { expect(w).toMatchObject({ admitted: 0, courses: 0, feeds: {}, counts: { FEED_DOES_NOT_SHOW: 2 } }); expect(w.rows).toHaveLength(1); expect(w.rows[0].detail).toMatch(why); expect(Number(run("select count(*) from pipeline.admin_control_events where action='course_country_row_insert'"))).toBe(events) }
+  const events = Number(run("select count(*) from pipeline.admin_control_events where action='course_country_row_insert'"))
+  undone(call(`array['${uid(10)}'::uuid]`, true), /CONSUMER_MISMATCH: the zoho feed .*\(other\)/)
   expect(rows()).toBe(0)
   // a feed that answers before the write and then gives nothing, an error, or fails, stops the call too: no written row is ever counted without both feeds showing it
   const feed = (body) => pg.sql(`create or replace function public.zoho_v3_course(k text, cc text) returns jsonb language plpgsql stable as $f$ begin ${body} end $f$`), written = 'exists (select 1 from catalogue.provider_entry_matrix)'
   for (const bad of ['return null;', `return '{"error":"x"}';`, "raise exception 'down';"]) {
     feed(`if ${written} then ${bad} end if; return '{}';`)
-    expect(() => call(`array['${uid(10)}'::uuid]`, true), bad).toThrow(/CONSUMER_MISMATCH: the zoho feed .*\(no_answer\)/)
+    undone(call(`array['${uid(10)}'::uuid]`, true), /CONSUMER_MISMATCH: the zoho feed .*\(no_answer\)/)
     expect(rows()).toBe(0)
     // a course a feed does not carry is held before anything is written
     feed(bad)
     expect(call(`array['${uid(10)}'::uuid]`, true), bad).toMatchObject({ admitted: 0, counts: { NOT_IN_BOTH_FEEDS: 2 } })
     expect(rows()).toBe(0)
+  }
+  // two courses in one call, one with a feed that fails after the write: the healthy one is kept with its receipts, the other leaves nothing
+  for (const bad of ['return null;', "raise exception 'down';", `return '{"rows":[]}';`]) {
+    feed(`if k = 'k0' and exists (select 1 from catalogue.provider_entry_matrix where course_id='${uid(10)}') then ${bad} end if; return public.website_v3_course(k, cc);`)
+    const both = call(`array['${uid(10)}','${uid(11)}']::uuid[]`, true)
+    expect(both, bad).toMatchObject({ admitted: 1, courses: 1, counts: { ADMITTED: 1, FEED_DOES_NOT_SHOW: 2, TWO_MARKS_FOR_ONE_LABEL: 1 }, feeds: { website: { showing: 1 }, zoho: { showing: 1 } } })
+    expect(both.rows.map((r) => [r.course_id, r.outcome])).toEqual([[uid(10), 'FEED_DOES_NOT_SHOW'], [uid(11), 'TWO_MARKS_FOR_ONE_LABEL'], [uid(11), 'ADMITTED']])
+    expect(run('select string_agg(distinct course_id::text, \',\') from catalogue.provider_entry_matrix')).toBe(uid(11))
+    expect(Number(run("select count(*) from pipeline.admin_control_events where action='course_country_row_insert'")) - events).toBeGreaterThan(0)
+    pg.sql(`delete from catalogue.provider_entry_matrix`)
   }
   pg.sql(`update pipeline.reader_rules set v='["row:AA|percentage|below|Award One=Award One"]'`)
   expect(call(`array['${uid(10)}'::uuid]`, false).counts).toEqual({ NO_SIGNED_READING: 1 })

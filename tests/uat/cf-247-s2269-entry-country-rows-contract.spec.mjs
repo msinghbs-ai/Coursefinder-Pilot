@@ -52,8 +52,8 @@ test('the writer: preview by default, service role, one receipt for each row, pu
   expect(writer.indexOf('pg_advisory_xact_lock(')).toBeLessThan(writer.indexOf('admit_now_country_rows_proofs_v1(array[v_course])'))
   expect(writer).not.toContain('admit_now_country_rows_proofs_v1(p_courses)')
   expect(writer).toContain("'course_country_row_insert'")
-  expect(writer).toContain("security.gdam_publish_v1(v_done, 'courses', 'entry')")
-  expect(writer.match(/aer:CONSUMER_MISMATCH/g)).toHaveLength(2)
+  expect(writer).toContain("security.gdam_publish_v1(array[v_course], 'courses', 'entry')")
+  expect(writer.match(/raise exception 'aer:CONSUMER_MISMATCH/g)).toHaveLength(2)
   expect(writer).toContain('@.qualification == $q && @.min_grade == $m && @.scale == $s')  // the mark itself, on both feeds
   expect(writer).toContain('public.zoho_v3_course(c.stable_key, c.country_code)')
   expect(writer).toContain('security.entry_matrix_row_withdraw_v1')

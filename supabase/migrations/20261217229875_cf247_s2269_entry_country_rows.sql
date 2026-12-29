@@ -238,7 +238,7 @@ returns jsonb language plpgsql security definer set search_path to ''
 as $function$
 -- writes the verified rows of security.admit_now_country_rows_proofs_v1 (a preview writes nothing); each row has its exact quote and one receipt
 declare
-  item record; v_disp text; v_msg text; v_row jsonb; v_event bigint; v_counts jsonb := '{}'::jsonb; v_rows jsonb := '[]'::jsonb; v_done uuid[] := '{}'; v_pub jsonb; v_feed jsonb := '{}'::jsonb; c record; v3 jsonb; v_course uuid; v_carried boolean;
+  item record; v_disp text; v_msg text; v_row jsonb; v_event bigint; v_counts jsonb := '{}'::jsonb; v_rows jsonb := '[]'::jsonb; v_done uuid[] := '{}'; v_pub jsonb; v_feed jsonb := '{}'::jsonb; c record; v3 jsonb; v_course uuid; v_carried boolean; v_wrote boolean; v_kept jsonb; v_n int;
   v_max int := greatest(1, security.pipeline_num_v1('admit_now.entry_courses_per_call', 50)::int);
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
@@ -248,7 +248,8 @@ begin
   for v_course in select distinct z from unnest(p_courses) z where z is not null order by z loop
   -- one writer a course: every proof (lock, copy, identity, audience, signed reading, live and withdrawn rows) is made behind the course's lock, never before it
   if not p_preview then perform pg_advisory_xact_lock(hashtextextended('course_country_rows:' || v_course::text, 0)); end if;
-  v_carried := null;
+  v_carried := null; v_wrote := false; v_kept := jsonb_build_object('counts', v_counts, 'rows', v_rows, 'feeds', v_feed, 'pub', v_pub);
+  begin  -- each course stands alone: what fails here undoes this course only
   for item in select * from security.admit_now_country_rows_proofs_v1(array[v_course]) loop
     v_disp := item.reason; v_row := null; v_event := null; v_msg := null;
     if v_disp = 'ROW_VERIFIED' and not p_preview then
@@ -283,7 +284,7 @@ begin
                                      'reverse', 'security.entry_matrix_row_withdraw_v1(array[<row id>], <reason>, <actor>, <approved ref>, <evidence id>)',
                                      'decision', 'COORD-S1 release 439 section 4 (Entry-CountryRowsOnCoursePage)'), auth.uid())
           returning id into v_event;
-          v_disp := 'ADMITTED'; if not item.course_id = any (v_done) then v_done := v_done || item.course_id; end if;
+          v_disp := 'ADMITTED'; v_wrote := true;
         end if;
       exception when others then
         get stacked diagnostics v_msg = message_text; v_disp := 'WRITE_REFUSED'; v_event := null; v_row := null;
@@ -294,15 +295,14 @@ begin
                 'mark', item.mark, 'scale', item.scale, 'year', item.intake_year, 'quote', item.quote, 'evidence_id', item.evidence_id, 'reading', item.job_id, 'row_id', v_row ->> 'id', 'receipt_id', v_event,
                 'detail', case when v_msg is not null then to_jsonb(left(v_msg, 300)) else item.detail end)));  -- fixed: display width of a refusal message
   end loop;
-  end loop;
-  if cardinality(v_done) > 0 then
-    v_pub := security.gdam_publish_v1(v_done, 'courses', 'entry');
-    -- both feeds, read back (read only): each written mark under its own country, with its qualification and scale in one row; anything else stops the call,
-    -- so nothing is kept: another mark, no answer or an error of a feed
+  if v_wrote then
+    v_pub := coalesce(v_pub, '[]'::jsonb) || jsonb_build_array(security.gdam_publish_v1(array[v_course], 'courses', 'entry'));
+    -- both feeds, read back (read only): each written mark under its own country, with its qualification and scale in one row; anything else undoes this
+    -- course's rows and receipts and no other's: another mark, no answer or an error of a feed
     for c in select p.course_id, k.stable_key, p.country_code, p.qualification_name, p.min_grade, p.grade_scale from catalogue.provider_entry_matrix p join catalogue.courses k on k.id = p.course_id
-              where p.course_id = any (v_done) and p.status = 'active' and p.provenance ->> 'contract' = 's2269' loop
+              where p.course_id = v_course and p.status = 'active' and p.provenance ->> 'contract' = 's2269' loop
       if not exists (select 1 from jsonb_array_elements(security.entry_resolve_v3(c.course_id, c.country_code) -> 'rows') z where z ->> 'qualification' = c.qualification_name and z ->> 'min_grade' = c.min_grade) then
-        raise exception 'aer:CONSUMER_MISMATCH: the entry answer for course % and country % does not give the written mark; nothing was kept', c.course_id, c.country_code; end if;
+        raise exception 'aer:CONSUMER_MISMATCH: the entry answer for country % does not give the written mark', c.country_code; end if;
       foreach v_msg in array array['website', 'zoho'] loop
         begin
           v3 := case v_msg when 'website' then public.website_v3_course(c.stable_key, c.country_code) else public.zoho_v3_course(c.stable_key, c.country_code) end;
@@ -310,11 +310,22 @@ begin
         v_disp := case when v3 is null or v3 ? 'error' then 'no_answer'
           when jsonb_path_exists(v3, 'strict $.** ? (@.type() == "object" && @.qualification == $q && @.min_grade == $m && @.scale == $s)',
                                  jsonb_build_object('q', c.qualification_name, 'm', c.min_grade, 's', c.grade_scale), true) then 'showing' else 'other' end;
-        if v_disp <> 'showing' then raise exception 'aer:CONSUMER_MISMATCH: the % feed for course % and country % does not show the written mark (%); nothing was kept', v_msg, c.course_id, c.country_code, v_disp; end if;
+        if v_disp <> 'showing' then raise exception 'aer:CONSUMER_MISMATCH: the % feed for country % does not show the written mark (%)', v_msg, c.country_code, v_disp; end if;
         v_feed := jsonb_set(v_feed, array[v_msg], coalesce(v_feed -> v_msg, '{}'::jsonb) || jsonb_build_object(v_disp, coalesce((v_feed #>> array[v_msg, v_disp])::int, 0) + 1));
       end loop;
     end loop;
+    v_done := v_done || v_course;
   end if;
+  exception when raise_exception then
+    get stacked diagnostics v_msg = message_text;
+    if v_msg not like 'aer:CONSUMER_MISMATCH%' then raise; end if;
+    -- the course's writes are undone by this block; what was counted for it is taken back and one line says why
+    v_n := (v_counts ->> 'ADMITTED')::int - coalesce((v_kept #>> '{counts,ADMITTED}')::int, 0);
+    v_counts := jsonb_set(v_kept -> 'counts', '{FEED_DOES_NOT_SHOW}', to_jsonb(coalesce((v_kept #>> '{counts,FEED_DOES_NOT_SHOW}')::int, 0) + v_n));
+    v_feed := v_kept -> 'feeds'; v_pub := nullif(v_kept -> 'pub', 'null'::jsonb);
+    v_rows := (v_kept -> 'rows') || jsonb_build_array(jsonb_build_object('course_id', v_course, 'outcome', 'FEED_DOES_NOT_SHOW', 'marks', v_n, 'detail', v_msg));
+  end;
+  end loop;
   return jsonb_build_object('route', 'security.admit_now_country_rows_v1', 'preview', p_preview, 'counts', v_counts, 'admitted', coalesce((v_counts ->> 'ADMITTED')::int, 0), 'courses', cardinality(v_done),
                             'rows', v_rows, 'publish', v_pub, 'feeds', v_feed);
 end $function$;
