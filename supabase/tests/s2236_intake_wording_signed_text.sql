@@ -5,10 +5,9 @@
 --   (B) year words (403): at the university of release 403, with the start words set, the planner's fills that the writer's own gate held only for
 --       TARGET_YEAR_UNPROVED pass, except where a year beside the start wording is not the year being dated; every passing start is a date of the
 --       university's approved calendar; without the words nothing changes;
---   (C) wording from the signed text (407): at the university of release 407, with label patterns set, the planner looks at more rows again (the
---       fingerprint takes the source), and every wording it reads is a label line of the signed reading of the intake's own copy. The Rule B
---       qualification trial (one date for each month) is supabase/tests/s2236_rule_b_trial.sql and release 412 §1's trial of the rows that gain
---       wording is supabase/tests/s2236_blank_lines_trial.sql, kept apart so this test stays inside its time;
+--   (C) wording from the signed text (407), at the university of release 407: supabase/tests/s2236_signed_wording_trial.sql (the planner, every
+--       wording a label line of the intake's own copy), s2236_rule_b_trial.sql (one date for each month) and s2236_blank_lines_trial.sql (release
+--       412 §1, the rows that gain wording), kept apart so each stays inside its time (this test timed out in them at 14:2x on 29 Dec);
 --   (D) a row whose wording comes from intake_context keeps its fingerprint; an intake whose own copy has no signed reading takes no wording from
 --       another copy of the same course;
 --   (F) #2646: through the gate, on real intakes whose reading carries no page-wide year list, with the words set a year beside the start wording
@@ -23,7 +22,7 @@ declare
   v_plan text := (select md5(prosrc) from pg_proc where oid = 'security.intake_dates_plan_v3(uuid[],integer)'::regprocedure);
   yd uuid; wl uuid; v_fams text[]; v_ids uuid[]; r record; v_gate jsonb; ph text;
   b_fill int := 0; b_pass int := 0; b_year int := 0; a_fill int := 0; a_pass int := 0; a_year int := 0; a_badcal int := 0;
-  w_before int; w_after int; w_signed int := 0; w_notlabel int := 0; m text; v_c record;
+  m text; v_c record;
   labels jsonb := '["^\\s*intake( periods)?\\s*$", "^\\s*starting dates\\s*$"]';
   f_y int; f_sel int := 0; f_provs uuid[] := '{}'; f_g1 jsonb; f_g2 jsonb;
   words jsonb := '["\\mintake", "\\mcommencement", "\\mstart", "\\msemester", "\\mtrimester", "\\mterm\\M", "\\mstudy period"]';
@@ -81,23 +80,8 @@ begin
     raise exception 's2236 (B): the start words did not free the footer-year holds as release 403 asks (or a passing start is not a calendar date): fills % -> %, passed % -> %, year holds % -> %, off-calendar %',
       b_fill, a_fill, b_pass, a_pass, b_year, a_year, a_badcal; end if;
 
-  -- (C) wording from the signed text: more rows looked at again; every signed wording is label lines of the intake's own copy
-  v_ids := array(select id from catalogue.courses where provider_id = wl and lifecycle_status = 'active');
-  select count(*) into w_before from security.intake_dates_plan_v3(v_ids, 5000);
+  -- (D2) needs the label patterns at the university of release 407, as in (C)'s tests
   perform security.reader_rule_set_v1('provider', wl, 'intakes', 'wording_label_patterns', labels, 's2236 rolled-back test');
-  select count(*) into w_after from security.intake_dates_plan_v3(v_ids, 5000);
-  for v_c in select i.id, i.course_id, i.evidence_id, e.source_url, e.content_hash from catalogue.course_intakes i join catalogue.courses c on c.id = i.course_id
-               join pipeline.evidence_artifacts e on e.id = i.evidence_id where c.provider_id = wl and i.status = 'active' loop
-    select w.wording into m from security.intake_page_wording_v2(v_c.course_id, v_c.evidence_id, v_c.source_url) w where w.source = 'signed_text';
-    if m is not null then
-      w_signed := w_signed + 1;
-      if not exists (select 1 from pipeline.reader_job_results t where t.evidence_id = v_c.evidence_id and t.route = 'page_text_v1' and t.evidence_sha256 = v_c.content_hash and t.status = 'ok'
-                       and position(split_part(split_part(m, ' | ', 1), ' ', 1) in t.output->>'text') > 0) then w_notlabel := w_notlabel + 1; end if;
-    end if;
-  end loop;
-  raise notice 's2236 (C): planner rows % -> %; signed wordings %', w_before, w_after, w_signed;
-  if w_after <= w_before or w_signed = 0 or w_notlabel > 0 then
-    raise exception 's2236 (C): the signed wording is not read as release 407 asks: rows % -> %, signed %, not from the own copy %', w_before, w_after, w_signed, w_notlabel; end if;
 
   -- (D) intake_context wording keeps its fingerprint (the old formula); no wording from another copy
   for v_c in select i.course_id, i.evidence_id, e.source_url from catalogue.course_intakes i join pipeline.evidence_artifacts e on e.id = i.evidence_id
@@ -164,6 +148,6 @@ begin
      or (select md5(prosrc) from pg_proc where oid = 'security.intake_dates_plan_v3(uuid[],integer)'::regprocedure) is distinct from v_plan
      or (select count(*) from cron.job where active) <> v_cron then
     raise exception 's2236 (E): the validator, the D74 build key, the planner or the active jobs changed'; end if;
-  raise exception 'CF-DBTEST-PASSED s2236: (B) fills % passed % -> %, year holds % -> %; (C) planner rows % -> %, signed wordings %; (F) no-list intakes %',
-    a_fill, b_pass, a_pass, b_year, a_year, w_before, w_after, w_signed, f_sel;
+  raise exception 'CF-DBTEST-PASSED s2236: (B) fills % passed % -> %, year holds % -> %; (F) no-list intakes %',
+    a_fill, b_pass, a_pass, b_year, a_year, f_sel;
 end $t$;
