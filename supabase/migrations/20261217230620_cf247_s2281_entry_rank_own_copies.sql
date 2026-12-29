@@ -4,7 +4,9 @@
 --   s2255 reads a course's entry rank only on the copy the course is bound to. A course bound to another of its own pages is held although the page that
 --   prints the rank is stored. The change:
 --   (1) security.course_rank_copies_v1: the bound copy and, for each other address, the newest stored copy filed under the same course. Nothing is bound
---       or rebound. The list of readings to ask for and the proofs take the copies from here, so the two can never differ.
+--       or rebound. An address refused or blocked for the course (security.page_refused_v1) is left out whole, with every copy of it, and so are derived
+--       text files: a refusal holds by itself (S1-Acceptance 30 Dec 2026, 05:02 section 4). The list of readings to ask for and the proofs take the
+--       copies from here, so the two can never differ.
 --   (2) security.course_rank_copy_outcome_v1: every check of s2255 on one copy, unchanged, each copy on its own (open, own site, not a domestic view, year
 --       of the address, whole text, identity, international view, audience, signed reading of exactly this copy, year of the page and of the words).
 --   (3) security.admit_now_course_rank_proofs_v1: the course's answer from its copies:
@@ -36,14 +38,18 @@ create or replace function security.course_rank_copies_v1(p_provider uuid, p_cou
 returns table(evidence_id uuid, is_bound boolean, captured_at timestamptz, source_url text, content_hash text, storage_path text, valid_to timestamptz, job_id uuid, printed text, input jsonb, ref jsonb)
 language sql stable security definer set search_path to ''
 as $function$
-  -- the bound copy, then the newest open copy of each other address filed under this course; each with its newest complete page text and the question asked
+  -- the bound copy, then the newest open copy of each other address filed under this course that is not refused for it; each with its newest complete page text and the question asked
   with b as materialized (select gg.evidence_id from pipeline.coverage_course_pages gg where gg.course_id = p_course and gg.status = 'bound' order by gg.bound_at desc nulls last limit 1),
   be as materialized (select e.id, true is_bound, e.source_url from b join pipeline.evidence_artifacts e on e.id = b.evidence_id),
+  f as materialized (select e.id, e.evidence_type, e.source_url, e.captured_at, lower(split_part(e.source_url, '#', 1)) address from pipeline.evidence_artifacts e
+     where e.entity_id = p_course and e.storage_path is not null and coalesce(e.source_url, '') <> '' and coalesce(e.content_hash, '') ~ '^[0-9a-f]{64}$' and (e.valid_to is null or e.valid_to > now())),
+  -- an address refused or blocked for this course, in any spelling its copies carry
+  n as materialized (select distinct f.address from f where security.page_refused_v1(p_course, f.source_url) or security.page_refused_v1(p_course, split_part(f.source_url, '#', 1))),
   o as materialized (
-    select distinct on (lower(split_part(e.source_url, '#', 1))) e.id, false is_bound, e.source_url from pipeline.evidence_artifacts e
-     where e.entity_id = p_course and e.storage_path is not null and coalesce(e.source_url, '') <> '' and coalesce(e.content_hash, '') ~ '^[0-9a-f]{64}$' and (e.valid_to is null or e.valid_to > now())
-       and not exists (select 1 from be where lower(split_part(be.source_url, '#', 1)) = lower(split_part(e.source_url, '#', 1)))
-     order by lower(split_part(e.source_url, '#', 1)), e.captured_at desc nulls last, e.id),
+    select distinct on (f.address) f.id, false is_bound from f
+     where f.evidence_type is distinct from 'provider_course_page_text'  -- a text derived from a page, not the page
+       and not exists (select 1 from be where lower(split_part(be.source_url, '#', 1)) = f.address) and not exists (select 1 from n where n.address = f.address)
+     order by f.address, f.captured_at desc nulls last, f.id),
   g as (select be.id, be.is_bound from be union all select o.id, o.is_bound from o)
   select e.id, g.is_bound, e.captured_at::timestamptz, e.source_url, e.content_hash, e.storage_path, e.valid_to::timestamptz, t.job_id, t.printed, q.input, security.untether_course_entry_rank_ref_v1(p_keys, t.printed, q.input)
     from g join pipeline.evidence_artifacts e on e.id = g.id

@@ -3,10 +3,10 @@
 -- stand-ins this test makes from an invented wording, as in s2255; the container is not called.
 --   (A) a course with its bound copy only answers exactly as the definition of s2255 does, field by field (made again below under another name, in this rolled-back transaction);
 --   (B) the list of readings holds one line for each readable copy, the bound one among them; every other copy is filed under that very course, at another
---       address, and is the newest there;
+--       address, and is the newest there; an address refused or blocked for the course and a derived text file are never among them;
 --   (C) a course whose bound copy prints no such rank and whose own stored copy does is proved from that copy; the writer writes one row with the quote cut
 --       from it, names own_copy in the row and the receipt, and both feeds answer from the table; no page is bound or rebound;
---   (D) a second rank on another copy, a copy with no signed reading, a closed page and a manual lock hold the course by name; nothing is written;
+--   (D) a refusal of the address leaves the copy that prints the rank out; a second rank on another copy, a copy with no signed reading, a closed page and a manual lock hold the course by name; nothing is written;
 --   (E) the reverse takes the rank back, and no copy brings it back (RANK_WITHDRAWN_BEFORE).
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '95s';  -- fixed: below the Management API's answer limit
@@ -93,7 +93,7 @@ do $t$
 declare
   c_rank constant text := '\m[A-Z]{4}(?::| of at least)\s+([0-9]{2})\M';  -- fixed: the invented wording of s2255's test
   v_t0 timestamptz := clock_timestamp(); v_year int := extract(year from now() at time zone 'Australia/Melbourne')::int + 1; v_unis uuid[]; v_own uuid[]; v_one uuid[]; v_pool uuid[]; v_def text; r jsonb; u record; x record; y record;
-  v_build text := security.reader_build_intended_v1() ->> 'build'; v_m text[]; v_k int; v_g text; v_ans jsonb; v_n int; v_same int; v_list int; v_id uuid; v_pid uuid; v_ev uuid; v_row uuid; v_pages text; v_counts text; v_ids uuid[]; v_done int := 0;
+  v_build text := security.reader_build_intended_v1() ->> 'build'; v_m text[]; v_k int; v_g text; v_ans jsonb; v_n int; v_same int; v_list int; v_id uuid; v_pid uuid; v_ev uuid; v_row uuid; v_pages text; v_counts text; v_ids uuid[]; v_left jsonb := '{}';
 begin
   -- the courses: the newest own copy at another address prints the wording and the bound copy does not (own), or there is no other copy (one)
   with pv as materialized (select distinct m.provider_id from catalogue.provider_entry_matrix m where m.status = 'active' and m.course_id is null and m.matrix_kind in ('band_ladder', 'rank_band') and m.benchmark_band ~ '^[0-9]{2}$'),
@@ -136,6 +136,17 @@ begin
   select count(*), count(*) filter (where z.intake_id = v_own[1]) into v_list, v_n from security.untether_op_cases_v1('course_entry_rank', v_pid) z;
   if v_n is distinct from (select count(*) from security.course_rank_copies_v1(v_pid, v_own[1], security.untether_course_entry_rank_keys_v1(v_pid)) k where k.printed is not null and security.provider_page_host_v1(v_pid, k.source_url) = 'own')
      and exists (select 1 from security.course_rank_table_v1(v_own[1])) then raise exception 's2281 (B): the list of readings does not hold each copy of the course: %', v_n; end if;
+
+  -- real refusals and real derived files at these and other universities, a sample of each
+  for x in select q.k, count(*) n, count(*) filter (where exists (select 1 from security.course_rank_copies_v1(q.provider_id, q.id, null) z where lower(split_part(z.source_url, '#', 1)) = q.ad and not z.is_bound and (q.k = 'refused' or z.evidence_id = q.ev))) taken
+             from (select w.* from (select c.provider_id, c.id, a.id ev, lower(split_part(a.source_url, '#', 1)) ad, y1.k, row_number() over (partition by y1.k order by c.id, a.id) rn
+                     from pipeline.evidence_artifacts a join catalogue.courses c on c.id = a.entity_id and c.lifecycle_status = 'active'
+                     cross join lateral (select 'derived' k where a.evidence_type = 'provider_course_page_text' union all select 'refused' where security.page_refused_v1(c.id, a.source_url)) y1
+                    where a.storage_path is not null and a.entity_id = any (array(select r1.course_id from pipeline.page_rejections r1 join pipeline.evidence_artifacts e1 on e1.entity_id = r1.course_id and e1.source_url = r1.url and e1.storage_path is not null limit 60) || v_pool)) w where w.rn <= 20) q group by 1 loop
+    if x.taken <> 0 then raise exception 's2281 (B): % of % % copies are taken', x.taken, x.n, x.k; end if;
+    v_left := v_left || jsonb_build_object(x.k, x.n);
+  end loop;
+  if not (v_left ? 'refused' and v_left ? 'derived') then raise exception 's2281 setup: no refused address or no derived file to test with: %', v_left; end if;
 
   -- (A) with one copy every field is the same; only a proven answer's detail names its basis as well
   if cardinality(v_one) > 0 then
@@ -190,6 +201,14 @@ begin
   end;
   if v_g is distinct from 'NO_SIGNED_READING' then raise exception 's2281 (D): a copy with no signed reading does not hold the course: %', v_g; end if;
   begin
+    insert into pipeline.course_page_blocks (course_id, url, reason) select v_id, split_part(k.source_url, '#', 1), 'rolled-back test s2281' from security.course_rank_copies_v1(v_pid, v_id, security.untether_course_entry_rank_keys_v1(v_pid)) k where not k.is_bound;
+    select p.reason into v_g from security.admit_now_course_rank_proofs_v1(array[v_id], v_year) p;
+    if exists (select 1 from security.course_rank_copies_v1(v_pid, v_id, security.untether_course_entry_rank_keys_v1(v_pid)) k where not k.is_bound) then v_g := 'A BLOCKED COPY IS TAKEN'; end if;
+    raise exception 's2281 undo this step' using errcode = 'P0099';
+  exception when sqlstate 'P0099' then null;
+  end;
+  if v_g is distinct from 'NO_RANK_PRINTED' then raise exception 's2281 (D): a refused address still gives its rank: %', v_g; end if;
+  begin
     insert into pipeline.manual_locks (entity, entity_id, field, mode) select 'course', v_id, 'entry_requirements', coalesce((select m.mode from pipeline.manual_locks m limit 1), 'locked');
     select p.reason into v_g from security.admit_now_course_rank_proofs_v1(array[v_id], v_year) p;
     raise exception 's2281 undo this step' using errcode = 'P0099';
@@ -205,6 +224,6 @@ begin
   if v_g is distinct from 'AUDIENCE_NOT_OFFERED' then raise exception 's2281 (D): a closed page does not hold: %', v_g; end if;
   if (select p.reason from security.admit_now_course_rank_proofs_v1(array[v_id], v_year) p) is distinct from 'ROW_VERIFIED' then raise exception 's2281 (D): the course is not open again'; end if;
   if v_pages is distinct from (select md5(string_agg(g::text, '|' order by g.course_id)) from pipeline.coverage_course_pages g where g.course_id = any (v_pool)) then raise exception 's2281: a page was bound or rebound'; end if;
-  raise exception 'CF-DBTEST-PASSED s2281: % courses whose own copy prints the rank and the bound one does not: %; % with one copy answer as before; list of one university % readings; written, read back, reversed; holds by name; % s',
-    cardinality(v_own), v_counts, coalesce(cardinality(v_one), 0), v_list, round(extract(epoch from clock_timestamp() - v_t0));
+  raise exception 'CF-DBTEST-PASSED s2281: % courses whose own copy prints the rank and the bound one does not: %; % with one copy answer as before; list of one university % readings; written, read back, reversed; holds by name; never taken: %; % s',
+    cardinality(v_own), v_counts, coalesce(cardinality(v_one), 0), v_list, v_left, round(extract(epoch from clock_timestamp() - v_t0));
 end $t$;

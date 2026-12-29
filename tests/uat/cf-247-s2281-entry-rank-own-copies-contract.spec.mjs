@@ -22,13 +22,22 @@ test('it replaces exactly the text of s2255, drops, schedules and binds nothing,
 test('the copies: the bound one, then the newest open copy of each other address filed under this very course', () => {
   expect(copies).toContain("gg.course_id = p_course and gg.status = 'bound' order by gg.bound_at desc nulls last limit 1")
   expect(copies).toContain('where e.entity_id = p_course and e.storage_path is not null')
-  expect(copies).toContain("distinct on (lower(split_part(e.source_url, '#', 1)))")
-  expect(copies).toContain("order by lower(split_part(e.source_url, '#', 1)), e.captured_at desc nulls last, e.id)")
+  expect(copies).toContain("lower(split_part(e.source_url, '#', 1)) address")
+  expect(copies).toContain('distinct on (f.address)')
+  expect(copies).toContain('order by f.address, f.captured_at desc nulls last, f.id)')
   expect(copies).toContain("not exists (select 1 from be where")
   // the text and the question are those of s2255, word for word
   const page = bodyOf(before, 'course_rank_page_v1')
   for (const part of [page.slice(page.indexOf("(select r.job_id"), page.indexOf(') t on')), page.slice(page.indexOf('(select jsonb_build_object('), page.indexOf(') q') + 3)]) expect(flat(copies)).toContain(flat(part))
   for (const f of ['untether_course_entry_rank_requests_v1', 'admit_now_course_rank_proofs_v1']) { expect(bodyOf(sql, f)).toContain('security.course_rank_copies_v1('); expect(bodyOf(sql, f)).not.toContain('course_rank_page_v1') }
+})
+
+test('a refused or blocked address is left out with every copy of it, and a derived text file is no page', () => {
+  expect(copies).toContain("select distinct f.address from f where security.page_refused_v1(p_course, f.source_url) or security.page_refused_v1(p_course, split_part(f.source_url, '#', 1))")
+  expect(copies).toContain('not exists (select 1 from n where n.address = f.address)')
+  expect(copies).toContain("f.evidence_type is distinct from 'provider_course_page_text'")
+  // the refusal is asked of every copy of the address, the derived ones too
+  expect(copies.slice(copies.indexOf('f as materialized'), copies.indexOf('n as materialized'))).not.toContain('provider_course_page_text')
 })
 
 test('each copy passes every check of s2255 on its own', () => {
