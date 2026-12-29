@@ -9,6 +9,8 @@ create trigger manual_lock_guard before insert or delete or update on catalogue.
 create trigger mdg_write_fence before insert or delete or update on catalogue.course_intakes for each row execute function security.mdg_write_fence_trg_v1();
 insert into search.enrichment_gates (projection_code, domain_code, gate_status, approval_ref) values ('courses', 'course_intake', 'approved', 'fixture');
 insert into ref.countries (id, iso_alpha2, iso_alpha3, name) values (fx.id('abroad'), 'NZ', 'NZL', 'Fixture second country'), (fx.id('unset'), 'CA', 'CAN', 'Fixture third country, not configured');
+-- s2224 (Identity-EveryCountry): the second country's course register is configuration, as the first's
+insert into ref.registration_schemes (scheme, kind, country_code, authority, label) values ('nzqa', 'course_registration', 'NZ', 'Fixture authority', 'Fixture course number');
 insert into pipeline.coverage_admission_countries (country_id, currency_code, identities, approved_ref)
 values (fx.id('abroad'), 'NZD', '{"tuition": ["nzqa_code", "exact_title", "manual"], "intakes": ["adapter_code", "nzqa_code", "exact_title", "manual"]}', 'fixture');
 insert into pipeline.reader_rules_country (country_code, field, rule_key, value, reason) values ('NZ', 'fees', 'aud_markers', '["\\mNZ[$][[:space:]]*"]', 'fixture'), ('NZ', 'fees', 'foreign_currency_codes', '["USD","AUD"]', 'fixture');
