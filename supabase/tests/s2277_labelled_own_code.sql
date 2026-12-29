@@ -9,7 +9,8 @@ do $t$
 declare
   u record; c record; v jsonb; v_build text := security.reader_build_intended_v1() ->> 'build'; v_days int := security.pipeline_num_v1('reader.reread_after_days', 7)::int; v_out text := '';
   p1 uuid; e1 uuid; p2 uuid; e2 uuid; v_tries int := 0; v_rule jsonb; v_n int; v_before jsonb; v_after jsonb; v_lab jsonb; v_bad text;
-  k_copies constant int := 150;  -- fixed: test sample size for each university
+  v_shut int := 0;
+  k_copies constant int := 210;  -- fixed: test sample size for each university, enough for every bound page of the two
 begin
   if v_build is null then raise exception 's2277-setup: no confirmed intended build'; end if;
   if exists (select 1 from pipeline.reader_rules r where r.rule_key = 'own_code_labels') then raise exception 's2277-setup: the key holds a value already'; end if;
@@ -43,11 +44,11 @@ begin
     -- the newest copies with both signed readings, bound pages first
     select jsonb_object_agg(z.id, z.codes) into v_lab from (
       select e.id, (select coalesce(jsonb_agg(distinct m[1]), '[]'::jsonb) from regexp_matches(t.output ->> 'text', u.rule ->> 0, 'g') m) codes
-        from (select a.id, a.content_hash from pipeline.evidence_artifacts a where a.entity_id = u.pid and a.content_hash ~ '^[0-9a-f]{64}$'
-               order by exists (select 1 from pipeline.coverage_course_pages g where g.evidence_id = a.id and g.status = 'bound') desc, a.captured_at desc limit 900) e
+        from (select a.id, a.content_hash, row_number() over (order by exists (select 1 from pipeline.coverage_course_pages g where g.evidence_id = a.id and g.status = 'bound') desc, a.captured_at desc) o from pipeline.evidence_artifacts a where a.entity_id = u.pid and a.content_hash ~ '^[0-9a-f]{64}$'
+               order by o limit 700) e
         join lateral (select r.output from pipeline.reader_job_results r where r.evidence_id = e.id and r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 = e.content_hash order by r.recorded_at desc limit 1) t on true
        where exists (select 1 from pipeline.reader_job_results f join pipeline.reader_job_items i on i.evidence_id = f.evidence_id and i.route = f.route and i.result_reader_version = f.reader_version and i.fenced
-                      where f.evidence_id = e.id and f.route = 'fields_v1' and f.status = 'ok' and f.evidence_sha256 = e.content_hash) limit k_copies) z;
+                      where f.evidence_id = e.id and f.route = 'fields_v1' and f.status = 'ok' and f.evidence_sha256 = e.content_hash) order by e.o limit k_copies) z;
     select count(*) into v_n from jsonb_object_keys(coalesce(v_lab, '{}'::jsonb));
     if v_n < 10 then raise exception 's2277-setup: % copies of % with both readings', v_n, u.pid; end if;
     select jsonb_object_agg(k, (select jsonb_build_array(o.outcome, o.reason, o.course_id, o.basis) from security.course_identity_outcome_v2(u.pid, k::uuid) o)) into v_before from jsonb_object_keys(v_lab) k;
@@ -71,12 +72,15 @@ begin
                                                           having count(distinct k.id) = 1)
        else false end;
     if v_bad is not null then raise exception 's2277 (C): %', left(v_bad, 900); end if;
+    v_shut := v_shut + (select count(*) from jsonb_each(v_after) a where v_before -> a.key ->> 0 = 'matched' and (a.value ->> 0 <> 'matched' or a.value -> 2 is distinct from v_before -> a.key -> 2));
     v_out := v_out || format(' | %s: %s copies, proved %s before and %s after, %s opened, %s closed, %s to another course', (select p.canonical_name from catalogue.providers p where p.id = u.pid), v_n,
       (select count(*) from jsonb_each(v_before) b where b.value ->> 0 = 'matched'), (select count(*) from jsonb_each(v_after) a where a.value ->> 0 = 'matched'),
       (select count(*) from jsonb_each(v_after) a where a.value ->> 0 = 'matched' and v_before -> a.key ->> 0 <> 'matched'),
       (select count(*) from jsonb_each(v_after) a where a.value ->> 0 <> 'matched' and v_before -> a.key ->> 0 = 'matched'),
       (select count(*) from jsonb_each(v_after) a where a.value ->> 0 = 'matched' and v_before -> a.key ->> 0 = 'matched' and a.value -> 2 is distinct from v_before -> a.key -> 2));
   end loop;
+  -- the other side must be seen too: a page whose name matched and whose label names another course, or none of the university's
+  if v_shut = 0 then raise exception 's2277-setup: no page whose label speaks against its name was read:%', v_out; end if;
 
   -- (D)
   perform security.reader_rule_set_v1('provider', p1, 'all', 'own_code_labels', '["s2277 rolled back ([0-9]{9})"]'::jsonb, 's2277 rolled-back test');
