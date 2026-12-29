@@ -7,7 +7,7 @@ import { loadOps } from '../../cloudflare/reader-burst/test/c1/fee-compare.mjs'
 
 const file = (n) => fs.readFileSync(`supabase/migrations/${fs.readdirSync('supabase/migrations').find((x) => x.endsWith(n))}`, 'utf8')
 const sql = file('_cf247_s2269_entry_country_rows.sql')
-const parts = sql.slice(sql.indexOf('create or replace function security.entry_country_rows_rule_v1'), sql.indexOf('CREATE OR REPLACE FUNCTION security.reader_rule_check_v1')) + sql.slice(sql.indexOf('do $lists$'), sql.indexOf('do $post$'))
+const parts = sql.slice(sql.indexOf('create or replace function security.entry_country_rows_rule_v1'), sql.indexOf('-- the new key\'s format in the rule check')) + sql.slice(sql.indexOf('do $lists$'), sql.indexOf('do $post$'))
 const uid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`, q = (s) => `'${String(s).replace(/'/g, "''")}'`, uni = uid(1), courses = 'array(select id from catalogue.courses order by id)'
 const RULE = ['row:AA|percentage|below|Award One=Award One', 'row:BB|gpa|beside|Award Two=Award Two with GPA ([0-9.]+)', 'year=For ([0-9]{4}) entry']
 const PAGES = [['one', '\u{1F393} For 2027 entry\nAward One\n60%\nAward Two with GPA 2.8 and English at 60'], ['two marks', 'For 2027 entry\nAward One\n60%\nAward One\n65%\nAward Two with GPA 2.8'], ['old year', 'For 2026 entry\nAward One\n60%'],
@@ -20,7 +20,8 @@ test('question, signed answer, proofs, write, both feeds, second run, reverse; e
   const C = (await loadOps()).countryRows
   pg = cluster()
   const run = (s) => pg.sql(s).split('\n').pop()
-  pg.sql(fs.readFileSync('tests/fixtures/s2269/stand-ins.sql', 'utf8') + parts)
+  pg.sql(fs.readFileSync('tests/fixtures/s2269/stand-ins.sql', 'utf8') + 'set check_function_bodies = off;\n' + fs.readFileSync('tests/fixtures/s2269/reader_rule_check_v1.live.sql', 'utf8') + parts)
+  expect(run("select md5(prosrc) from pg_proc where proname = 'reader_rule_check_v1'")).toBe('7d61bfbb26c2102dfa62b46a02d79d74')  // the live rule check with one branch added, nothing else
   pg.sql(`insert into pipeline.reader_rules values(${q(uni)},${q(JSON.stringify(RULE))}); insert into pipeline.manual_locks values('course',${q(uid(14))},'entry_matrix');` + PAGES.map(([n, t], i) => {
     const c = uid(10 + i), e = uid(100 + i), h = String(i).repeat(64)
     return `insert into catalogue.courses(id,provider_id,course_code,canonical_title,stable_key) values('${c}','${uni}','C${i}',${q(n)},'k${i}'); insert into pipeline.coverage_course_pages(course_id,evidence_id,provider_id) values('${c}','${e}','${uni}');
