@@ -3,7 +3,8 @@
 --   security.admit_now_entry_clause_proofs_v1 (s2226, live) passed the fee reader's rule key fees.currency_patterns to the locator so that a clause
 --   holding a fee line is refused. That key also drives the live fee reader, where an entry releases readings, so a value broad enough for the
 --   entry check cannot be set without touching fee readings. The proofs now read a rule key of their own, aer.clause_fee_line_patterns (registered
---   here with no value), and pass it to the unchanged security.entry_clause_locate_v1 in the same place, used only to refuse (FEE_LINE_NOT_ENTRY
+--   here with no value), and pass each of its patterns, under one label in the locator's "label=pattern" form, to the unchanged
+--   security.entry_clause_locate_v1 in the same place, used only to refuse (FEE_LINE_NOT_ENTRY
 --   as today). No value: the course is held FEE_LINE_RULE_NOT_SET before the locator runs (a gap, as CURRENCY_RULE_NOT_SET was). Nothing else in the
 --   proofs, the locator or the writer changes. The key's value is configuration (security.reader_rule_set_v1), never code.
 -- No catalogue value. G3 untouched. Nothing dropped or deleted. No table, job or schedule. No temporary objects. Nothing written but the key row.
@@ -81,6 +82,9 @@ begin
       v_fee := security.reader_rule_v1(r.pid, 'aer', 'clause_fee_line_patterns', null);
       if jsonb_typeof(v_fee) is distinct from 'array' or not exists (select 1 from jsonb_array_elements_text(v_fee) x where btrim(x) <> '') then
         v_reason := 'FEE_LINE_RULE_NOT_SET';
+      else
+        -- the locator takes "label=pattern" entries (the fee reader's form); each pattern of this key is passed under one label
+        v_fee := (select jsonb_agg('fee_line=' || x) from jsonb_array_elements_text(v_fee) x where btrim(x) <> '');
       end if;
     end if;
     if v_reason is null then
@@ -102,7 +106,7 @@ grant execute on function security.admit_now_entry_clause_proofs_v1(uuid[]) to s
 
 do $rb$
 begin
-  if (select md5(prosrc) from pg_proc where oid = 'security.admit_now_entry_clause_proofs_v1(uuid[])'::regprocedure) is distinct from 'b99e87133298d9ffc29dbf33fc897b85' then
+  if (select md5(prosrc) from pg_proc where oid = 'security.admit_now_entry_clause_proofs_v1(uuid[])'::regprocedure) is distinct from '06a10b2dccd727a4ab2219f35b6f0a7f' then
     raise exception 's2237 read-back: security.admit_now_entry_clause_proofs_v1 is not the definition written'; end if;
   if (select prosrc from pg_proc where oid = 'security.admit_now_entry_clause_proofs_v1(uuid[])'::regprocedure) like '%''fees'', ''currency_patterns''%' then
     raise exception 's2237 read-back: the proofs still read the fee reader''s key'; end if;

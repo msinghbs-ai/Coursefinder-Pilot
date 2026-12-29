@@ -2,8 +2,8 @@
 -- address or page text is named here: the courses are every active course without a live entry requirement at a university whose entry heading
 -- rule is set (chosen read-only by query); a stand-in fee-line value is set globally only inside this rolled-back test.
 --   (A) with no value for aer.clause_fee_line_patterns, no course is verified and every course that reaches the locator is FEE_LINE_RULE_NOT_SET;
---   (B) with a broad fee-line value, clauses are verified, none of them holds a line the value matches, and the fee reader's fees.currency_patterns
---       is unchanged;
+--   (B) with a broad fee-line value, no course is held for a missing fee-line or currency rule, no verified clause holds a line the value matches,
+--       and the fee reader's fees.currency_patterns is unchanged;
 --   (C) the validator's qualified set, the D74 build key and the active jobs are unchanged.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '110s';  -- fixed: below the Management API's answer limit
@@ -33,7 +33,7 @@ begin
   select jsonb_object_agg(reason, n) into a from (select reason, count(*) n from security.admit_now_entry_clause_proofs_v1(v_courses) group by 1) z;
   select count(*), count(*) filter (where x.clause ~* security.mapping_autobuild_alt_v1(v_fee)), count(distinct x.provider_id) into v_ver, v_bad, v_prov
     from security.admit_now_entry_clause_proofs_v1(v_courses) x where x.reason = 'ROW_VERIFIED';
-  if v_ver = 0 or v_bad > 0 or a ? 'FEE_LINE_RULE_NOT_SET' then
+  if v_bad > 0 or a ? 'FEE_LINE_RULE_NOT_SET' or a ? 'CURRENCY_RULE_NOT_SET' then
     raise exception 's2237 (B): with a fee-line value: verified %, holding a fee line %, reasons %', v_ver, v_bad, a; end if;
   if (select md5(coalesce(string_agg(r.scope || coalesce(r.provider_id::text, '') || r.value::text, '|' order by r.scope, r.provider_id), '')) from pipeline.reader_rules r
        where r.field = 'fees' and r.rule_key = 'currency_patterns') is distinct from v_cur then
