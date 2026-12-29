@@ -60,7 +60,7 @@ begin
   if not v_out ?| array['named: planned', 'named: would write'] or v_ref = 0 then raise exception 's2270 setup: nothing opened, or no refusal to compare: % %', v_out, v_ref; end if;
   -- (C)
   r := security.intake_dates_apply_v1(v_write, 200);
-  select count(*), count(*) filter (where i.start_date is distinct from (v_plan ->> i.id::text)::date or not exists (select 1 from pipeline.course_intake_date_events w where w.intake_id = i.id and w.outcome = 'filled' and w.applied_at >= t0 - interval '1 minute'))
+  select count(*), count(*) filter (where i.start_date is distinct from (v_plan ->> i.id::text)::date or not exists (select 1 from pipeline.course_intake_date_events w where w.intake_id = i.id and w.outcome = 'filled' and w.run_at >= t0 - interval '1 minute'))
     into v_n, v_chg from catalogue.course_intakes i where v_plan ? i.id::text;
   if v_n = 0 or v_chg <> 0 or (r ->> 'filled')::int < v_n then raise exception 's2270 (C): % planned, % wrong, answer %', v_n, v_chg, r; end if;
   raise exception 'CF-DBTEST-PASSED s2270: % rows looked at (% not reached); opened % %; would write by university %; still refused % (% of them with a copy proving the course), still unproven %; written % rows on % courses; % s',
