@@ -395,16 +395,21 @@ export function readSchedule(R: FeeRules, rows: string[], headingRows: string[],
   let header: string[] | null = null, table: string | null = null;
   if (!split && retained && sc.codes?.length && ctx.context) {
     const scope = headingRows === rows ? tableScope(R, rows, ctx.context, sc) : { ...tableScope(R, [], null, sc), hold: "format" };
-    if (scope.hold) return { ok: false as const, reason: "FEE_SCHEDULE_TABLE_SCOPE_UNPROVED", detail: scope.hold };
-    const inner = parseRows(R, scope.rows);
-    const shifted = { ...inner, rows: inner.rows.map((r) => ({ ...r, line: r.line + scope.from })), rejected: inner.rejected.map((x) => ({ ...x, line: x.line + scope.from })) };
-    const inScope = scheduleRules(R, shifted, period, resolve);
-    const plain = scope.excluded.filter((x) => !scope.contradicted.includes(x));
-    parsed = { ...inScope, rows: inScope.rows.filter((r) => !scope.excluded.includes(r.code)),
-      skipped: { ...inScope.skipped, held_identity: [...inScope.skipped.held_identity,
-        ...(plain.length ? [{ codes: plain, reason: "CODE_NOT_UNIQUE_IN_TABLE" }] : []),
-        ...(scope.contradicted.length ? [{ codes: scope.contradicted, reason: "ROW_AUDIENCE_OR_YEAR_CONTRADICTS_TABLE" }] : [])] } };
-    header = scope.header; table = scope.table;
+    // s2308 (releases 467 §3, 471 §2): a list that prints one heading over several tables has no single table to scope to. When its registration names the amount column by its heading
+    // (amount_by_header), every listed row is read and bindRows ties each to its own heading and its own column; without that the list is refused by name, as before
+    if (scope.hold === "heading_not_unique" && sc.amount_by_header && sc.amount_header) table = null;
+    else {
+      if (scope.hold) return { ok: false as const, reason: "FEE_SCHEDULE_TABLE_SCOPE_UNPROVED", detail: scope.hold };
+      const inner = parseRows(R, scope.rows);
+      const shifted = { ...inner, rows: inner.rows.map((r) => ({ ...r, line: r.line + scope.from })), rejected: inner.rejected.map((x) => ({ ...x, line: x.line + scope.from })) };
+      const inScope = scheduleRules(R, shifted, period, resolve);
+      const plain = scope.excluded.filter((x) => !scope.contradicted.includes(x));
+      parsed = { ...inScope, rows: inScope.rows.filter((r) => !scope.excluded.includes(r.code)),
+        skipped: { ...inScope.skipped, held_identity: [...inScope.skipped.held_identity,
+          ...(plain.length ? [{ codes: plain, reason: "CODE_NOT_UNIQUE_IN_TABLE" }] : []),
+          ...(scope.contradicted.length ? [{ codes: scope.contradicted, reason: "ROW_AUDIENCE_OR_YEAR_CONTRADICTS_TABLE" }] : [])] } };
+      header = scope.header; table = scope.table;
+    }
   }
   const flat = (x: string) => String(x || "").replace(/\s+/g, " ").trim();
   const want = flat(sc.amount_header || "");
@@ -531,7 +536,7 @@ function boundary(R: FeeRules, line: string, sc: { fee_year: number; fee_period?
 }
 // tableHeads: a web capture's table header blocks (htmlRows' blocks, release 226 §3); a PDF or Markdown capture has none
 export type Placement = { rows: string[]; headings: string[]; place: (rowLine: number) => number; header?: (rowLine: number) => string | null;
-  tableHeads?: { start: number; end: number; head?: number; skipped?: true }[] };
+  tableHeads?: { start: number; end: number; head?: number; skipped?: true }[]; placed?: Placed };
 /**
  * The nearest proven heading above a row (release 212 §3: shared by bindRows and the equivalence proof, so both walk the same lines): passing only data
  * lines and neutral lines, the first heading window met; otherwise the reason of the first boundary line met and its place in the heading stream
@@ -588,7 +593,8 @@ export function bindRows(R: FeeRules, kept: Row[], P: Placement, sc: Schedule, p
     if (!heading) { drop(r, near.reason); continue; }
     // s2225 (release 287 §2): a registration that names its amount column by the printed heading takes the amount under that heading, on every row
     if (sc.amount_by_header && r.codeLine === undefined) {
-      const under = amountUnderHeading(R, r, P.rows[r.line] ?? "", P.header?.(r.line) ?? null, sc.amount_header ?? "");
+      let under = amountUnderHeading(R, r, P.rows[r.line] ?? "", P.header?.(r.line) ?? null, sc.amount_header ?? "");
+      if ("reason" in under && under.reason === "AMOUNT_HEADING_NOT_FOUND" && P.placed) under = placedAmount(R, r, P.rows, P.placed, sc.amount_header ?? "");  // s2308: a PDF's heading by its place on the page
       if ("reason" in under) { drop(r, under.reason); continue; }
       if (Object.entries(R.amountUnit).some(([u, ps]) => u !== want && ps.some((p) => p.test(under.row.cell ?? "")))) { drop(r, "PERIOD_CONTRADICTION"); continue; }
       rows.push({ ...under.row, period_source: "printed", heading });
@@ -725,31 +731,55 @@ export function namedTable(R: FeeRules, P: NamedPlacement, sc: Schedule): NamedT
 export type PlacedCell = { x: number; w: number };
 export type BelowRead = { rows: Row[]; held: Held[]; excluded: Excluded[] };
 const HEADING_LINES_ABOVE = 3;  // fixed: a column heading is printed on at most four lines
+/** The heading a row stands under, by place (s2285; shared by s2308): the nearest line above it on its page with fee cells, each cell joined with the words printed over it. at: the line, then its fee cells; named: the cells that print the wanted heading. */
+export function placedHeading(R: FeeRules, rows: string[], cells: PlacedCell[][], page: (l: number) => number | undefined, wanted: string, row: number): { at: number[]; named: number[] } | null {
+  const flat = (x: string) => String(x || "").replace(/\s+/g, " ").trim(), text = (l: number) => (rows[l] ?? "").split(" | ");
+  const shared = (a: PlacedCell, b: PlacedCell) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), over = (a: PlacedCell, b: PlacedCell) => shared(a, b) > 0;
+  // a heading word stands over a column when it touches that column only and at least half of the word is over it: a title above the table is no column's word
+  const ownColumn = (w: PlacedCell | undefined, base: PlacedCell[]) => { const on = w ? base.map((b, j) => (over(w, b) ? j : -1)).filter((j) => j >= 0) : []; return on.length === 1 && shared(w!, base[on[0]]) * 2 >= w!.w ? on[0] : -1; };
+  for (let i = row - 1; i >= 0 && page(i) === page(row); i--) {
+    if (isRow(R, rows[i]) || text(i).length < 3 || text(i).length !== cells[i].length) continue;
+    const base = text(i).map((t) => [t]);
+    for (let k = i - 1; k >= 0 && k >= i - HEADING_LINES_ABOVE && page(k) === page(row) && !isRow(R, rows[k]); k--) {
+      const add = base.map(() => [] as string[]);
+      text(k).forEach((t, c) => { const j = ownColumn(cells[k][c], cells[i]); if (j >= 0) add[j].push(t); });
+      add.forEach((w, j) => base[j].unshift(...w));
+    }
+    const full = base.map((w) => flat(w.join(" "))), fees = full.map((t, j) => (R.headFee.some((p) => p.test(t)) ? j : -1)).filter((j) => j >= 0);
+    if (!fees.length) continue;
+    return { at: [i, ...fees], named: full.map((t, j) => (t.includes(wanted) ? j : -1)).filter((j) => j >= 0) };
+  }
+  return null;
+}
+/**
+ * s2308 (releases 467 §3, 471 §2): the amount under the registration's named heading, by its place on the page, for a row that prints its own code and stands under a heading whose cells cannot be
+ * counted against the row's (words over several lines, a line between). The row prints as many amounts as the heading prints fee cells, each under its own one. Otherwise the reason, by name.
+ */
+export type Placed = { cells: PlacedCell[][]; page: (l: number) => number | undefined };
+export function placedAmount(R: FeeRules, r: Row, rows: string[], P: Placed, amountHeader: string): { row: Row } | { reason: string } {
+  const wanted = String(amountHeader || "").replace(/\s+/g, " ").trim(), text = (rows[r.line] ?? "").split(" | "), at = P.cells[r.line] ?? [];
+  const h = wanted.length >= 4 && text.length === at.length ? placedHeading(R, rows, P.cells, P.page, wanted, r.line) : null;  // fixed: the registration's own lower bound on a header
+  if (!h || !h.named.length) return { reason: "AMOUNT_HEADING_NOT_FOUND" };
+  if (h.named.length > 1) return { reason: "AMOUNT_HEADING_NOT_UNIQUE" };
+  const [base, ...fees] = h.at, over = (a: PlacedCell, b: PlacedCell) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0;
+  const amounts = text.map((c, j) => (R.cells.some((p) => p.test(c.trim())) ? j : -1)).filter((j) => j >= 0);
+  const under = amounts.map((j) => fees.filter((f) => over(at[j], P.cells[base][f])));
+  if (amounts.length !== fees.length || under.some((u) => u.length !== 1) || new Set(under.flat()).size !== fees.length) return { reason: "AMOUNTS_DIFFER_FROM_HEADINGS" };
+  const col = amounts[under.findIndex((u) => u[0] === h.named[0])], cell = col === undefined ? "" : text[col].trim(), codeAt = r.codeCol ?? -1;
+  if (col === undefined || col <= codeAt || text.slice(codeAt + 1, col).some((c) => cellCodes(R, c.trim()).codes.length)) return { reason: "AMOUNT_COLUMN_OUTSIDE_ROW" };
+  const amount = Number(cell.replace(/\/.*$/, "").replace(/[^0-9.]/g, ""));  // read exactly as parseRows reads an amount cell
+  if (!cell || !(amount >= R.range[0] && amount <= R.range[1])) return { reason: "AMOUNT_UNDER_HEADING_NOT_READ" };
+  return { row: { ...r, amount, feeAt: col, feeCol: col, cell } };
+}
 export function codeBelowRows(R: FeeRules, rows: string[], cells: PlacedCell[][], page: (l: number) => number | undefined, amountHeader: string): BelowRead {
   const flat = (x: string) => String(x || "").replace(/\s+/g, " ").trim(), wanted = flat(amountHeader);
   const out: BelowRead = { rows: [], held: [], excluded: [] };
   const text = (l: number) => (rows[l] ?? "").split(" | ");
   const shared = (a: PlacedCell, b: PlacedCell) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
   const over = (a: PlacedCell, b: PlacedCell) => shared(a, b) > 0;
-  // a heading word stands over a column when it touches that column only and at least half of the word is over it: a title above the table is no column's word
-  const ownColumn = (w: PlacedCell | undefined, base: PlacedCell[]) => { const on = w ? base.map((b, j) => (over(w, b) ? j : -1)).filter((j) => j >= 0) : []; return on.length === 1 && shared(w!, base[on[0]]) * 2 >= w!.w ? on[0] : -1; };
   const marks = (l: number) => text(l).every((c) => !/[\p{L}\p{N}]/u.test(c));
   const isAmount = (c: string) => R.cells.some((p) => p.test(c.trim()));
-  const heading = (row: number): { at: number[]; named: number[] } | null => {
-    for (let i = row - 1; i >= 0 && page(i) === page(row); i--) {
-      if (isRow(R, rows[i]) || text(i).length < 3 || text(i).length !== cells[i].length) continue;
-      const base = text(i).map((t) => [t]);
-      for (let k = i - 1; k >= 0 && k >= i - HEADING_LINES_ABOVE && page(k) === page(row) && !isRow(R, rows[k]); k--) {
-        const add = base.map(() => [] as string[]);
-        text(k).forEach((t, c) => { const j = ownColumn(cells[k][c], cells[i]); if (j >= 0) add[j].push(t); });
-        add.forEach((w, j) => base[j].unshift(...w));
-      }
-      const full = base.map((w) => flat(w.join(" "))), fees = full.map((t, j) => (R.headFee.some((p) => p.test(t)) ? j : -1)).filter((j) => j >= 0);
-      if (!fees.length) continue;
-      return { at: [i, ...fees], named: full.map((t, j) => (t.includes(wanted) ? j : -1)).filter((j) => j >= 0) };
-    }
-    return null;
-  };
+  const heading = (row: number) => placedHeading(R, rows, cells, page, wanted, row);
   for (let l = 0; l < rows.length; l++) {
     const codes = [...new Set(codesIn(R, rows[l]))];
     if (!codes.length) continue;

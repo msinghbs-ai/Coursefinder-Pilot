@@ -169,7 +169,7 @@ async function feeScheduleBlock(req: OpRequest, bytes: Uint8Array, ctx: OpContex
   const read = fee.readSchedule(R, rows, headings, sc, true, false, named, below);
   const rowsDigest = await sha256(rows.join("\n"));
   if (!read.ok) return { ok: false, refusal: "NO_MATCH", detail: read.reason + (read.detail ? `:${read.detail}` : ""), rows_digest: rowsDigest };
-  const binding = fee.bindRows(R, read.rows, { rows, headings, place, header, tableHeads }, sc, proof);
+  const binding = fee.bindRows(R, read.rows, { rows, headings, place, header, tableHeads, ...(cells ? { placed: { cells, page } } : {}) }, sc, proof);
   const resolved = fee.resolveBound(binding.rows);
   const listed = sc.codes ? new Set(sc.codes) : null;
   const bound = { rows: resolved.rows, excluded: [...(below?.excluded ?? []).filter((x) => !listed || listed.has(x.code)), ...binding.excluded] };
