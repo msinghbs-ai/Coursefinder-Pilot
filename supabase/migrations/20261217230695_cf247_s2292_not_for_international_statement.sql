@@ -388,7 +388,7 @@ as $function$
   select jsonb_build_object(
     'sections', jsonb_build_array(
       jsonb_build_object('key', 'course', 'title', 'Course', 'body', jsonb_build_object(
-        'Course', coalesce(nullif(c.display_title, ''), c.canonical_title), 'University', (select coalesce(p.display_name, p.canonical_name) from catalogue.providers p where p.id = i.provider_id),
+        'Course', coalesce(nullif(c.display_title, ''), c.canonical_title), 'Provider', (select coalesce(p.display_name, p.canonical_name) from catalogue.providers p where p.id = i.provider_id),
         'Outcome proposed', security.course_not_international_line_v1(i.id))),
       jsonb_build_object('key', 'statements', 'title', 'The university''s own words', 'body',
         (select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('Country', k.name, 'Study levels', to_jsonb(t.level_codes), 'Words', t.words, 'On the page', t.quote, 'Address', t.source_url,
