@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import crypto from 'node:crypto'
 
-const sql = fs.readFileSync('supabase/migrations/20261217229862_cf247_s2263_intakes_reproof_receipt.sql', 'utf8')
+const sql = fs.readFileSync('supabase/migrations/20261217229853_cf247_s2263_intakes_reproof_receipt.sql', 'utf8')
 const before = fs.readFileSync('supabase/migrations/20261217229833_cf247_s2240_intake_gate_identity_step2.sql', 'utf8')
 const bodyOf = (t) => t.match(/CREATE OR REPLACE FUNCTION security\.reader_job_admit_intakes_v1\([\s\S]*?AS \$function\$([\s\S]*?)\$function\$/)[1]
 const fn = bodyOf(sql), old = bodyOf(before)
