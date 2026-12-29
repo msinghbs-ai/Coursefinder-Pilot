@@ -30,6 +30,7 @@ import { ENTRY_GRID_READER, entryGridCompleteness, entryGridHeadingList, entryGr
 
 // Untether-Core C1 (COORD-S1 UI-6 B): the generic read operations, chosen and parameterised only by reader rule keys (route /ops-v1)
 import { answer as jsonRows, entryAnswer as jsonRowsEntry, JSON_ROWS_READER, jsonRowsProblem } from "./reader/op-json-rows.ts";  // s2272 Reader-JsonRows (mapping shape json_rows)
+import { scopePages, scopeRules } from "./reader/op-pdf-cell-grid.ts";  // s2276: the page scope by configuration, the same selection as the operation
 import { runOp } from "./reader/op-index.ts";  // copied with the readers, so the image code hash covers it (s1999)
 const MAX_RAW = 200 * 1024 * 1024;  // fixed: decompression guard (a stored copy that inflates past this is refused)
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -64,6 +65,16 @@ function pdfTablesScoped(pages0: Awaited<ReturnType<typeof pdfPages>>, opts: Pdf
   let pages = pages0, t = pdfTables(pages, opts);
   if (t.status !== "ok") { const sc = entryTablePageScope(pages); if (sc && (sc.first > pages[0].p || sc.last < pages[pages.length - 1].p)) { let sp = pages.filter((q) => q.p >= sc.first && q.p <= sc.last), st = pdfTables(sp, opts); if (st.status !== "ok") { const cp = clipRunningFooter(sp); if (cp !== sp) { sp = cp; st = pdfTables(sp, opts) } } if (st.status === "ok") { pages = sp; t = { ...st, reason: `scoped to pages ${sc.first}-${sc.last}` } } } }
   return { pages, t };
+}
+
+// CF-247 s2276 (COORD-S1 release 443 §5): the pages the university's own rule all.pdf_page_scope_patterns selects, read by the same proven reader. Used only when
+// the whole document and today's titled scope are both held; a scope that is still not proven changes nothing, and the pages read are named in the reason.
+function pdfTablesByScope(pages: Awaited<ReturnType<typeof pdfPages>>, scope: RegExp[], opts: PdfTableOptions = {}) {
+  const sel = scope.length ? scopePages(pages, scope) : [];
+  if (!sel.length || sel.length === pages.length) return null;
+  let sp = pages.filter((q) => sel.includes(q.p)), t = pdfTables(sp, opts);
+  if (t.status !== "ok") { const cp = clipRunningFooter(sp); if (cp !== sp) { sp = cp; t = pdfTables(sp, opts) } }
+  return t.status === "ok" ? { pages: sp, t: { ...t, reason: `scoped by rule to pages ${sel.join(", ")}` } } : null;
 }
 
 // CF-247 s1999 Engine-ReaderImageBuildBinding: the hash of this image's reader code, written when the image is built (Dockerfile)
@@ -192,7 +203,12 @@ Deno.serve({ port: 8080 }, async (req) => {
         const aliases0 = j.aliases && typeof j.aliases === "object" ? j.aliases : {}, opts0 = j.opts && typeof j.opts === "object" ? j.opts : {};
         const doc = await getDocumentProxy(raw); const { OPS } = await getResolvedPDFJS();
         const hc = Array.isArray(j.mapping?.header_columns) ? j.mapping.header_columns.map(String) : [];  // PR-A A3: the mapping's column names by position
-        const { pages, t } = pdfTablesScoped(await pdfPages(doc, OPS, Number(opts0.maxPages) || 400), { columns: hc });  // fixed: the Worker's MAX_PAGES bound
+        const all = await pdfPages(doc, OPS, Number(opts0.maxPages) || 400);  // fixed: the Worker's MAX_PAGES bound
+        let { pages, t } = pdfTablesScoped(all, { columns: hc });
+        // s2276: the university's own page scope, carried by the job; with none, exactly as before
+        const scope = scopeRules(j.page_scope_patterns);
+        if (!scope) return out(200, { ok: true, request_id: rid, proven: false, reader: AER_TABLE_MAP_READER, reason: "page scope refused: a pattern that does not translate exactly", outline: [], wall_ms: Math.round(performance.now() - t0) });
+        if (t.status !== "ok") { const s = pdfTablesByScope(all, scope, { columns: hc }); if (s) ({ pages, t } = s) }
         const outline = t.tables.slice(0, 60).map((tb, i) => ({ index: i, page: tb.page, rows: tb.rows, head: [tb.header.join(" | ").slice(0, 200)] }));  // fixed: outline bounds
         // s2241 (release 352 §1): a PDF with no proven ruled table, or none its pdf_rows mapping reads, is tried by the aligned grid reader when the job switches
         // it on: the same pdf-grid-v1 proof and cell reader as the edge entry-matrix job (fail closed per page), with the job's governed heading list
