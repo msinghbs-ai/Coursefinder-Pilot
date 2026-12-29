@@ -97,21 +97,22 @@ as $function$
 $function$;
 comment on function security.untether_course_entry_rank_shape_v1(jsonb) is 'CF-247 s2255: a course_entry_rank answer with the place and words of its span; it parses and fills nothing.';
 
-create or replace function security.course_rank_bands_v1(p_course uuid)
-returns text[] language sql stable security definer set search_path to ''
+create or replace function security.course_rank_table_v1(p_course uuid)
+returns table(band text, country_code text) language sql stable security definer set search_path to ''
 as $function$
-  -- the plain ranks that key the same university's own table for this course's level, as the resolver reads the level; null when it has no such table
+  -- the same university's own table for this course's level, as the resolver reads the level: each plain rank that keys it, with the country it answers;
+  -- no row when it has no such table
   -- (each level label of the table is read once, not once a row)
   with c as materialized (select x.provider_id, array_remove(array[x.study_level_id] || array(
                             select l2.id from jsonb_array_elements_text(coalesce(security.toolset_setting('pipeline', 'entry.level_equivalents'), '[]'::jsonb)) p
                               join ref.study_levels l2 on l2.short_code = split_part(p, '=', 2) where split_part(p, '=', 1) = l.short_code), null) ids
                             from catalogue.courses x left join ref.study_levels l on l.id = x.study_level_id where x.id = p_course),
-  m as materialized (select distinct t.study_level_id, t.level_label, t.benchmark_band from c join catalogue.provider_entry_matrix t on t.provider_id = c.provider_id and t.status = 'active' and t.course_id is null
+  m as materialized (select distinct t.study_level_id, t.level_label, t.benchmark_band, t.country_code from c join catalogue.provider_entry_matrix t on t.provider_id = c.provider_id and t.status = 'active' and t.course_id is null
                       where t.matrix_kind in ('band_ladder', 'rank_band') and coalesce(t.audience, 'international') in ('international', 'all') and t.benchmark_band ~ '^[0-9]{1,2}(\.[0-9]{1,2})?$'),
   lv as materialized (select z.level_label, security.entry_label_levels_v1(z.level_label) ids from (select distinct m.level_label from m) z)
-  select array_agg(distinct m.benchmark_band) from c cross join m join lv on lv.level_label is not distinct from m.level_label where m.study_level_id = any (c.ids) or lv.ids && c.ids
+  select distinct m.benchmark_band, m.country_code from c cross join m join lv on lv.level_label is not distinct from m.level_label where m.study_level_id = any (c.ids) or lv.ids && c.ids
 $function$;
-comment on function security.course_rank_bands_v1(uuid) is 'CF-247 s2255: the ranks that key the same university''s own entry table for a course''s level.';
+comment on function security.course_rank_table_v1(uuid) is 'CF-247 s2255: the ranks that key the same university''s own entry table for a course''s level, with the countries they answer.';
 
 create or replace function security.course_rank_page_v1(p_provider uuid, p_course uuid, p_keys jsonb)
 returns table(evidence_id uuid, source_url text, content_hash text, storage_path text, valid_to timestamptz, job_id uuid, printed text, input jsonb, ref jsonb)
@@ -139,7 +140,7 @@ as $function$
   -- lists' shared column). today is null: the database has no reading of its own
   with k as materialized (select security.untether_course_entry_rank_keys_v1(p_provider) keys)
   select pg.evidence_id, c.id, pg.printed, k.keys, pg.input, pg.ref, null::jsonb
-    from k join catalogue.courses c on k.keys is not null and c.provider_id = p_provider and c.lifecycle_status = 'active' and security.course_rank_bands_v1(c.id) is not null
+    from k join catalogue.courses c on k.keys is not null and c.provider_id = p_provider and c.lifecycle_status = 'active' and exists (select 1 from security.course_rank_table_v1(c.id))
     cross join lateral security.course_rank_page_v1(p_provider, c.id, k.keys) pg
    where pg.printed is not null and security.provider_page_host_v1(p_provider, pg.source_url) = 'own'
 $function$;
@@ -151,14 +152,14 @@ language plpgsql
 stable
 set search_path = ''
 as $p$
-declare r record; pg record; v_ident jsonb; v_loc jsonb; v_reason text; v_keys jsonb; v_bands text[]; v_live text[]; v_back jsonb; v_build text := security.reader_build_intended_v1() ->> 'build';
+declare r record; pg record; v_ident jsonb; v_loc jsonb; v_reason text; v_keys jsonb; v_bands text[]; v_live text[]; v_back jsonb; v_aud jsonb; v_build text := security.reader_build_intended_v1() ->> 'build';
 begin
   for r in
     select x.id rid, c.id, c.provider_id pid, c.lifecycle_status
       from (select distinct u id from unnest(coalesce(p_courses, '{}'::uuid[])) u where u is not null) x left join catalogue.courses c on c.id = x.id
      order by c.provider_id, x.id
   loop
-    v_loc := null; v_ident := null; v_bands := null; v_live := null; v_back := null; pg := null;
+    v_loc := null; v_ident := null; v_bands := null; v_live := null; v_back := null; v_aud := null; pg := null;
     v_keys := security.untether_course_entry_rank_keys_v1(r.pid);
     select z.* into pg from security.course_rank_page_v1(r.pid, r.id, v_keys) z;
     v_reason := case
@@ -169,6 +170,7 @@ begin
       when pg.evidence_id is null then 'NO_BOUND_PAGE'
       when pg.storage_path is null or coalesce(pg.content_hash, '') !~ '^[0-9a-f]{64}$' or (pg.valid_to is not null and pg.valid_to <= now()) then 'COPY_NOT_OPEN'
       when security.provider_page_host_v1(r.pid, pg.source_url) is distinct from 'own' then 'LINK_NOT_OWN_HOST'
+      when security.d74_domestic_course_url_v2(r.pid, pg.source_url) then 'DOMESTIC_VIEW_SELECTED'
       -- a year in the page's own address, as a whole part of it, is the year the page is for
       when exists (select 1 from regexp_split_to_table(split_part(split_part(pg.source_url, '#', 1), '?', 1), '/') s where s ~ '^(19|20)[0-9]{2}$' and s::int is distinct from p_year) then 'ADDRESS_OF_ANOTHER_YEAR'
       when pg.printed is null then 'PAGE_TEXT_NOT_READ'
@@ -176,6 +178,16 @@ begin
     if v_reason is null then
       select jsonb_build_object('n', count(*), 'this', bool_and(i.course_id = r.id)) into v_ident from security.course_identity_v2(r.pid, pg.evidence_id) i;
       if coalesce((v_ident->>'n')::int, 0) <> 1 or (v_ident->>'this')::boolean is distinct from true then v_reason := 'IDENTITY_NOT_THIS_COURSE'; end if;
+    end if;
+    if v_reason is null then
+      -- the rank answers international students, so the page must be theirs: the newest fields reading of this copy's own bytes says so, and the page does
+      -- not say that the course is closed to them (the university's own not_offered wording, all.audience_patterns); a page that cannot be checked is held
+      if (select x.output->'international_view' from pipeline.reader_job_results x where x.evidence_id = pg.evidence_id and x.route = 'fields_v1' and x.status = 'ok' and x.evidence_sha256 = pg.content_hash
+           order by x.recorded_at desc limit 1) is distinct from 'true'::jsonb then v_reason := 'INTERNATIONAL_VIEW_NOT_PROVED';
+      else
+        v_aud := security.page_audience_outcome_v1(r.pid, pg.evidence_id);
+        if v_aud is not null then v_reason := 'AUDIENCE_' || upper(coalesce(v_aud->>'outcome', 'unread')); end if;
+      end if;
     end if;
     if v_reason is null then
       -- the container's signed reading of exactly this text, course and rule keys, on the confirmed reader build. There is no other reading
@@ -191,7 +203,7 @@ begin
     end if;
     if v_reason is null then
       -- the same university's own table at exactly this rank; the band is kept as the table writes it
-      select array_agg(b) into v_bands from unnest(security.course_rank_bands_v1(r.id)) b where b::numeric = (v_loc->>'rank')::numeric;
+      select array_agg(distinct b.band) into v_bands from security.course_rank_table_v1(r.id) b where b.band::numeric = (v_loc->>'rank')::numeric;
       if coalesce(cardinality(v_bands), 0) <> 1 then v_reason := 'RANK_NOT_ON_OWN_TABLE';
       else
         select array_agg(distinct q.benchmark_band) into v_live from catalogue.course_entry_requirements q
@@ -206,7 +218,7 @@ begin
     course_id := r.rid; provider_id := r.pid; evidence_id := pg.evidence_id; job_id := pg.job_id; url := pg.source_url;
     start_at := (v_loc->>'start')::int; quote_length := (v_loc->>'length')::int; quote := v_loc->>'quote'; printed_rank := v_loc->>'rank'; band := case when cardinality(v_bands) = 1 then v_bands[1] end;
     audience := v_loc->>'audience'; reason := v_reason;
-    detail := case when v_reason = 'IDENTITY_NOT_THIS_COURSE' then v_ident when v_reason = 'ANOTHER_BAND_LIVE' then jsonb_build_object('live', to_jsonb(v_live)) when v_reason = 'RANK_WITHDRAWN_BEFORE' then jsonb_build_object('withdrawn_rows', v_back)
+    detail := case when v_reason = 'IDENTITY_NOT_THIS_COURSE' then v_ident when v_aud is not null then v_aud when v_reason = 'ANOTHER_BAND_LIVE' then jsonb_build_object('live', to_jsonb(v_live)) when v_reason = 'RANK_WITHDRAWN_BEFORE' then jsonb_build_object('withdrawn_rows', v_back)
                    when v_loc is not null then (v_loc - 'quote') || jsonb_build_object('answer', pg.ref || jsonb_build_object('operation', 'course_entry_rank', 'reader_build', v_build)) end;
     return next;
   end loop;
@@ -220,7 +232,7 @@ set search_path = ''
 as $w$
 -- CF-247 s2255: the entry rank of each named course's own page, one row a course, live when proven; every other course is answered with its reason
 declare
-  item record; again record; v_feed jsonb; v_seen jsonb; v_k int; v_row jsonb; v_event bigint; v_disp text; v_msg text; v_id uuid; v_rows jsonb := '[]'; v_counts jsonb := '{}'; v_done uuid[] := '{}'; v_pub jsonb; v_cc text; v_ans jsonb;
+  item record; again record; v_feed jsonb; v_seen jsonb; v_name text; v_row jsonb; v_event bigint; v_disp text; v_msg text; v_id uuid; v_rows jsonb := '[]'; v_counts jsonb := '{}'; v_done uuid[] := '{}'; v_pub jsonb; v_cc text; v_ans jsonb;
   v_max int := greatest(1, security.pipeline_num_v1('admit_now.entry_courses_per_call', 50)::int); v_t0 timestamptz := clock_timestamp();
   v_now int := extract(year from now() at time zone 'Australia/Melbourne')::int;
 begin
@@ -266,44 +278,45 @@ begin
                                      'decision', 'COORD-S1 releases 365 §6 and 443 §1 (Entry-CourseOwnAtar)'),
                   auth.uid())
           returning id into v_event;
+          -- read back inside this course's own write, for every country its table answers at this rank: the resolver, then what the website and the Zoho feed
+          -- serve that country's student, row by row (qualification, mark, band). No answer, an error, or another answer undoes this course's row and receipt
+          v_seen := '{}';
+          for v_cc in select t.country_code from security.course_rank_table_v1(item.course_id) t where t.band = item.band and t.country_code is not null order by 1 loop
+            v_ans := security.entry_resolve_v3(item.course_id, v_cc);
+            -- the table answers at this band, or an earlier step already did (the course's own override, or its own row for the country)
+            if not (v_ans->>'rule' = 'band_ladder' and v_ans->>'band' = item.band or v_ans->>'rule' = 'course_country_row'
+                    or v_ans->>'rule' = 'course_override' and security.entry_resolve_v1(item.course_id, v_cc)->>'step' = '1') then
+              raise exception 'arank:NOT_ANSWERED_FROM_TABLE: country %, the resolver says % %', v_cc, v_ans->>'rule', v_ans->>'band';
+            end if;
+            foreach v_name in array array['website', 'zoho'] loop
+              begin
+                select case v_name when 'website' then public.website_v3_course(c.stable_key, v_cc) else public.zoho_v3_course(c.stable_key, v_cc) end into v_feed from catalogue.courses c where c.id = item.course_id;
+              exception when others then v_feed := null;
+              end;
+              if v_feed is null or v_feed ? 'error' or jsonb_typeof(v_feed #> '{item,entry,resolution,rows}') is distinct from 'array' then
+                raise exception 'arank:FEED_NO_ANSWER: the % feed, country %', v_name, v_cc;
+              elsif (v_feed #>> '{item,entry,resolution,rule}', v_feed #>> '{item,entry,resolution,band}') is distinct from (v_ans->>'rule', v_ans->>'band')
+                 or (select jsonb_agg(jsonb_build_array(z->'qualification', z->'min_grade', z->'band') order by o) from jsonb_array_elements(v_feed #> '{item,entry,resolution,rows}') with ordinality t(z, o))
+                    is distinct from (select jsonb_agg(jsonb_build_array(z->'qualification', z->'min_grade', z->'band') order by o) from jsonb_array_elements(v_ans->'rows') with ordinality t(z, o)) then
+                raise exception 'arank:FEED_ANSWERS_OTHERWISE: the % feed, country %', v_name, v_cc;
+              end if;
+            end loop;
+            v_seen := v_seen || jsonb_build_object(v_cc, v_ans->>'rule');
+          end loop;
+          if v_seen = '{}'::jsonb then raise exception 'arank:NOT_ANSWERED_FROM_TABLE: no country'; end if;
           v_disp := 'ADMITTED'; v_done := v_done || item.course_id;
         end if;
       exception when others then
         get stacked diagnostics v_msg = message_text;
-        v_disp := 'WRITE_REFUSED'; v_id := null; v_event := null;
+        v_disp := case when v_msg like 'arank:%' then split_part(v_msg, ':', 2) else 'WRITE_REFUSED' end; v_id := null; v_event := null;  -- this course's row and receipt are undone
       end;
       v_row := null;
-    end if;
-    v_ans := null;
-    if v_disp = 'ADMITTED' then
-      -- read back for every country the university's table holds at this band: the resolver, and what the website and Zoho feeds serve that country's
-      -- student, row by row (qualification, mark, band). A feed that says anything else stops the whole call, so nothing is kept
-      v_seen := '{}';
-      for v_cc in select distinct m.country_code from catalogue.provider_entry_matrix m where m.provider_id = item.provider_id and m.status = 'active' and m.course_id is null
-                     and m.matrix_kind in ('band_ladder', 'rank_band') and m.benchmark_band = item.band and m.country_code is not null order by 1 loop
-        v_ans := security.entry_resolve_v3(item.course_id, v_cc);
-        if v_ans->>'rule' = 'band_ladder' and v_ans->>'band' is distinct from item.band then
-          raise exception 'arank:READ_BACK: the resolver answers course % with band %, not %, for %; nothing was kept', item.course_id, v_ans->>'band', item.band, v_cc;
-        end if;
-        for v_k in 1 .. 2 loop  -- fixed: the two consumer feeds
-          begin
-            select case v_k when 1 then public.website_v3_course(c.stable_key, v_cc) else public.zoho_v3_course(c.stable_key, v_cc) end into v_feed from catalogue.courses c where c.id = item.course_id;
-          exception when others then v_feed := null;
-          end;
-          if v_feed is null or v_feed ? 'error' or v_feed #> '{item,entry,resolution}' is null then v_seen := v_seen || jsonb_build_object(v_cc || case v_k when 1 then '_website' else '_zoho' end, 'not_in_feed');
-          elsif (v_feed #>> '{item,entry,resolution,rule}', v_feed #>> '{item,entry,resolution,band}') is distinct from (v_ans->>'rule', v_ans->>'band')
-             or (select jsonb_agg(jsonb_build_array(z->'qualification', z->'min_grade', z->'band') order by o) from jsonb_array_elements(v_feed #> '{item,entry,resolution,rows}') with ordinality t(z, o))
-                is distinct from (select jsonb_agg(jsonb_build_array(z->'qualification', z->'min_grade', z->'band') order by o) from jsonb_array_elements(v_ans->'rows') with ordinality t(z, o)) then
-            raise exception 'arank:CONSUMER_MISMATCH: the % feed answers another entry minimum for course % and %; nothing was kept', case v_k when 1 then 'website' else 'Zoho' end, item.course_id, v_cc;
-          else v_seen := v_seen || jsonb_build_object(v_cc || case v_k when 1 then '_website' else '_zoho' end, v_ans->>'rule'); end if;
-        end loop;
-      end loop;
     end if;
     v_counts := jsonb_set(v_counts, array[v_disp], to_jsonb(coalesce((v_counts->>v_disp)::int, 0) + 1));
     v_rows := v_rows || jsonb_build_object('course_id', item.course_id, 'provider_id', item.provider_id, 'outcome', v_disp, 'evidence_id', item.evidence_id, 'reading', item.job_id,
                                            'printed_rank', item.printed_rank, 'band', item.band, 'audience', item.audience, 'row_id', v_id, 'receipt_id', v_event,
                                            'answers', case when v_disp = 'ADMITTED' then v_seen end,
-                                           'detail', case when v_disp = 'WRITE_REFUSED' then to_jsonb(left(v_msg, 300)) else item.detail end);  -- fixed: display width of a refusal message
+                                           'detail', case when v_msg is not null then to_jsonb(left(v_msg, 300)) else item.detail end);  -- fixed: display width of a refusal message
   end loop;
   if cardinality(v_done) > 0 then v_pub := security.gdam_publish_v1(v_done, 'courses', 'entry'); end if;
   return jsonb_build_object('route', 'security.admit_now_course_rank_v1', 'year', p_year, 'counts', v_counts, 'admitted', cardinality(v_done), 'rows', v_rows, 'publish', v_pub);
@@ -354,7 +367,7 @@ revoke all on function security.untether_course_entry_rank_ref_v1(jsonb, text, j
 revoke all on function security.untether_course_entry_rank_shape_v1(jsonb) from public, anon, authenticated;
 revoke all on function security.untether_course_entry_rank_requests_v1(uuid) from public, anon, authenticated;
 revoke all on function security.course_rank_page_v1(uuid, uuid, jsonb) from public, anon, authenticated;
-revoke all on function security.course_rank_bands_v1(uuid) from public, anon, authenticated;
+revoke all on function security.course_rank_table_v1(uuid) from public, anon, authenticated;
 revoke all on function security.admit_now_course_rank_proofs_v1(uuid[], integer) from public, anon, authenticated;
 revoke all on function security.admit_now_course_rank_v1(uuid[], integer, text) from public, anon, authenticated;
 grant execute on function security.admit_now_course_rank_v1(uuid[], integer, text) to service_role;
