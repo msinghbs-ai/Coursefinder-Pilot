@@ -105,6 +105,7 @@ begin
       if v_g = 'MANUAL_LOCK' then insert into pipeline.manual_locks (entity, entity_id, field, mode) select 'course', v_id, 'english', coalesce((select l.mode from pipeline.manual_locks l limit 1), 'locked');
       elsif v_g = 'LAYER4_PENDING' then insert into pipeline.layer4_review_items (entity_type, entity_id, field_code, before_value, proposed_value, layer2_state, layer3_state, status, escalation_reason, change_control_ref)
               values ('course', v_id, 'course_english', '{}', '{}', '{}', '{}', 'pending', 'rolled-back test s2294', 's2294');
+              update pipeline.layer4_review_items i set status = 'pending' where i.entity_id = v_id and i.escalation_reason = 'rolled-back test s2294';  -- the platform settles some items on arrival; this one waits
       elsif v_g = 'PAGE_REFUSED' then insert into pipeline.course_page_blocks (course_id, url, reason) select v_id, e.source_url, 'rolled-back test s2294' from pipeline.coverage_course_pages g join pipeline.evidence_artifacts e on e.id = g.evidence_id where g.course_id = v_id and g.status = 'bound';
       elsif v_g = 'NO_FRESH_SIGNED_READ' then update pipeline.reader_jobs k set finished_at = now() - interval '30 days', created_at = now() - interval '30 days' where k.id in (select s.job_id from pipeline.reader_job_item_results s join pipeline.coverage_course_pages g on g.evidence_id = s.evidence_id where g.course_id = v_id and g.status = 'bound');
       else update catalogue.courses set lifecycle_status = 'suspended' where id = v_id; end if;
