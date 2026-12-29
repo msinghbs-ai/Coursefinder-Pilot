@@ -1,4 +1,5 @@
 -- Guards: CF-247 s2274 Entry-CountryRowsFromPageData (COORD-S1 release 444 section 1). Run after the migrations of s2269 and s2274 in one transaction, then rolled back.
+-- The container is not called: the signed answers are stand-ins stored through the store function.
 -- One university is test data (its course pages pass the page checks of s2269); its rule, its mapping and the signed readings below are invented and rolled back.
 --   (A) the rule line: data=json_rows alone is taken; another shape, or row lines beside it, is refused;
 --   (B) without a mapping, a reading, a proven reading or the present mapping's reading each course has one named hold;
@@ -6,23 +7,31 @@
 --       a reading of other bytes counts for nothing;
 --   (D) the preview writes nothing; the writer adds exactly the verified rows with a receipt each and what the reading says; the entry answer gives them; a second
 --       run writes nothing; the reverse withdraws one;
---   (F) an answer of its own: the code the course page prints finds the one stored answer whose address holds it; none stored, two addresses and a page whose
---       register code beside it is another course's are held; the row cites the answer, and names the course page;
+--   (F) an answer of its own: while one page of the university has no signed code reading, no code is said to be one course's (OWN_CODES_NOT_ALL_READ). The whole
+--       route with every hold runs on a scratch database in tests/uat/cf-247-s2274-page-data-chain-contract.spec.mjs;
 --   (E) the submit: a copy already read is not sent again, an unread one is one job with this university's mapping; closed to anon and authenticated.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh), the submitted request with it. No temporary objects.
 set local statement_timeout = '110s';  -- fixed: below the Management API's answer limit
 do $t$
 declare p uuid := '543b87b8-f0dd-4bc7-80d6-76252cfaabec'; v_ids uuid[]; v_c uuid; v_c2 uuid; v_ev uuid; v_sha text; v_url text; v_ver int; q record; r jsonb; v_n int; v_c0 bigint; v_max bigint; v_row uuid; v_cc text[]; v_held jsonb; v_job uuid;
-  v_rows jsonb; v_out jsonb; v_cc1 text; v_ans uuid; v_ans_url text; v_f text := '';
+  v_rows jsonb; v_out jsonb; v_pool uuid[];
 begin
   -- (A)
   if security.entry_country_rows_rule_v1('["data=json_rows"]') -> 'data' is distinct from 'true'::jsonb or not security.entry_country_rows_rule_v1('["data=other"]') ? 'problem'
      or not security.entry_country_rows_rule_v1('["data=json_rows","code=(x)"]') ? 'problem' or not security.entry_country_rows_rule_v1('["data=json_rows","code=x","address={code}"]') ? 'problem'
      or not security.entry_country_rows_rule_v1('["data=json_rows","row:AA|gpa|below|A=x"]') ? 'problem' then raise exception 's2274 (A): the rule line'; end if;
   perform security.reader_rule_set_v1('provider', p, 'aer', 'course_country_rows', '["data=json_rows"]'::jsonb, 's2274 rolled-back proof');
-  -- two courses whose bound page passes every page check
-  for q in select z.course_id, z.reason from security.admit_now_country_rows_proofs_v1(array(select g.course_id from pipeline.coverage_course_pages g join catalogue.courses c on c.id = g.course_id and c.lifecycle_status = 'active'
-              where c.provider_id = p and g.status = 'bound' and g.evidence_id is not null order by g.course_id limit 60)) z where z.reason like 'PAGE_DATA%' loop
+  -- two courses whose bound page passes every page check, with a stand-in for the container's signed answer about each page
+  v_pool := array(select g.course_id from pipeline.coverage_course_pages g join catalogue.courses c on c.id = g.course_id and c.lifecycle_status = 'active'
+                   where c.provider_id = p and g.status = 'bound' and g.evidence_id is not null order by g.course_id limit 60);
+  if exists (select 1 from security.admit_now_country_rows_proofs_v1(v_pool[1:10]) z where z.reason like 'PAGE_DATA%') then raise exception 's2274 (B): data was looked for without a signed page answer'; end if;
+  for q in select z.* from security.untether_op_cases_v1('course_country_rows', p) z where z.intake_id = any (v_pool) loop
+    r := public.svc_untether_op_answer_store_v1('course_country_rows', q.evidence_id, q.ref, jsonb_build_object('op', 'course_country_rows', 'ok', true, 'build', security.reader_build_intended_v1() ->> 'build', 'signature', repeat('ab', 32),
+           'unbacked_values', '[]'::jsonb, 'evidence_sha256', q.ref ->> 'copy', 'request', jsonb_build_object('evidence_id', q.evidence_id), 'spans', '[]'::jsonb,
+           'result', jsonb_build_object('hold', null, 'course', q.intake_id, 'year', null, 'rows', '[]'::jsonb, 'codes', '[]'::jsonb, 'data', true)), 's2274 test');
+    if (r ->> 'stored')::boolean is distinct from true and r ->> 'reason' is distinct from 'ALREADY_STORED' then raise exception 's2274: the store refused a stand-in answer: %', r; end if;
+  end loop;
+  for q in select z.course_id, z.reason from security.admit_now_country_rows_proofs_v1(v_pool) z where z.reason like 'PAGE_DATA%' loop
     if q.reason <> 'PAGE_DATA_NO_MAPPING' then raise exception 's2274 (B): no mapping is answered %', q.reason; end if;
     v_ids := v_ids || q.course_id; end loop;
   if coalesce(cardinality(v_ids), 0) < 2 then raise exception 's2274: fewer than two courses pass the page checks'; end if;
@@ -69,7 +78,7 @@ begin
      and m.conditions ->> 'mapping_version' = p::text || ':v' || v_ver and strpos(m.quote, m.min_grade) > 0 and m.content_hash = v_sha;
   if v_n <> 2 then raise exception 's2274 (D): % of 2 rows with their receipt and reading', v_n; end if;
   if not exists (select 1 from catalogue.provider_entry_matrix m where m.course_id = v_c and m.qualification_name = 'Award One' and m.conditions #>> '{further,0,value}' = '2.9') then raise exception 's2274 (D): the further mark is lost'; end if;
-  v_out := r -> 'website_v3';
+  v_out := r -> 'feeds';
   r := security.admit_now_country_rows_v1(array[v_c], 's2274 rolled-back proof', false);
   if (r ->> 'admitted')::int <> 0 or (r -> 'counts' ->> 'ALREADY')::int is distinct from 2 then raise exception 's2274 (D): the second run: %', r; end if;
   select m.id into v_row from catalogue.provider_entry_matrix m where m.course_id = v_c and m.qualification_name = 'Award Two';
@@ -82,33 +91,15 @@ begin
   if has_function_privilege('anon', 'security.entry_page_data_rows_v1(uuid, uuid, text, text)', 'execute') or has_function_privilege('authenticated', 'security.entry_page_data_submit_v1(uuid[], text, text)', 'execute') then
     raise exception 's2274 (E): open to a signed-in or public role'; end if;
   begin perform security.entry_page_data_submit_v1(array[v_c], 'x'); raise exception 's2274 (E): a short reason was taken'; exception when others then if sqlerrm not like 'INVALID_INPUT%' then raise; end if; end;
-  -- (F) the code printed on the page is, for this test, the course's own register code; a course whose code stands on no other course's page is taken
-  for q in select k.id, upper(k.course_code) cc, g.evidence_id ev, e.source_url u from unnest(v_ids) with ordinality z(id, o) join catalogue.courses k on k.id = z.id
-              join lateral (select gg.evidence_id from pipeline.coverage_course_pages gg where gg.course_id = k.id and gg.status = 'bound' order by gg.bound_at desc nulls last limit 1) g on true
-              join pipeline.evidence_artifacts e on e.id = g.evidence_id where k.id <> v_c order by z.o limit 8 loop
-    perform security.reader_rule_set_v1('provider', p, 'aer', 'course_country_rows', jsonb_build_array('data=json_rows', 'code=\m(' || q.cc || ')\M', 'address=/s2274-answer/[0-9]/{code}$'), 's2274 rolled-back proof');
-    if jsonb_array_length(coalesce(security.entry_page_data_codes_v1(p) -> q.cc, '[]'::jsonb)) = 1 then v_c2 := q.id; v_cc1 := q.cc; v_ev := q.ev; v_url := q.u; exit; end if;
-  end loop;
-  if v_cc1 is null then raise exception 's2274 (F): no course whose code stands on its own page only'; end if;
-  if (select string_agg(z.reason, ',') from security.admit_now_country_rows_proofs_v1(array[v_c2]) z) is distinct from 'PAGE_DATA_NOT_STORED' then raise exception 's2274 (F): no answer stored'; end if;
-  v_ans_url := substring(v_url from '^https?://[^/]+') || '/s2274-answer/1/' || v_cc1; v_sha := repeat('cd', 32);
-  insert into pipeline.evidence_artifacts (entity_id, evidence_type, source_url, storage_path, content_hash, mime_type, metadata)
-  values (p, 'source_snapshot', v_ans_url, 'layer2/AU/s2274-test/' || v_sha || '.html.gz', v_sha, 'text/html', jsonb_build_object('provider_id', p, 'url', v_ans_url)) returning id into v_ans;
-  if (select string_agg(z.reason, ',') from security.admit_now_country_rows_proofs_v1(array[v_c2]) z) is distinct from 'PAGE_DATA_NOT_READ' then raise exception 's2274 (F): an unread answer'; end if;
-  v_cc := array(select k.iso_alpha2 from ref.countries k where k.iso_alpha2 ~ '^[A-Z]{2}$' and not exists (select 1 from catalogue.provider_entry_matrix m where m.course_id = v_c2 and m.country_code = k.iso_alpha2)
-                 and security.entry_resolve_v1(v_c2, k.iso_alpha2) ->> 'step' is distinct from '1' order by k.iso_alpha2 limit 1);
-  insert into pipeline.reader_job_results (evidence_id, route, reader_version, job_id, status, output, recorded_at, evidence_sha256)
-  values (v_ans, 'entry_tables_v1', 's2274-test-answer', gen_random_uuid(), 'ok', jsonb_build_object('ok', true, 'proven', true, 'reader', 's2274-test', 'result', jsonb_build_object('mapping_version', p::text || ':v' || v_ver, 'rows',
-            jsonb_build_array(jsonb_build_object('country_code', v_cc[1], 'qualification_name', 'Award Five', 'grade_scale', 'percentage', 'min_grade', '64%', 'min_value', 64, 'quote', 'Award Five | 64%')))), now(), v_sha);
-  r := security.admit_now_country_rows_v1(array[v_c2], 's2274 rolled-back proof', false);
-  if (r ->> 'admitted')::int <> 1 or not exists (select 1 from catalogue.provider_entry_matrix m where m.course_id = v_c2 and m.qualification_name = 'Award Five' and m.evidence_id = v_ans and m.source_url = v_ans_url
-       and m.content_hash = v_sha and m.conditions ->> 'course_page' = v_ev::text and m.conditions ->> 'own_code' = v_cc1) then raise exception 's2274 (F): the row of the answer: %', r; end if;
-  perform security.reader_rule_set_v1('provider', p, 'aer', 'course_country_rows', jsonb_build_array('data=json_rows', 'code=\m(' || left(v_cc1, 5) || ')(' || substr(v_cc1, 6) || ')\M', 'address=/s2274-answer/[0-9]/{code}'), 's2274 rolled-back proof');
-  if (select string_agg(z.reason, ',') from security.admit_now_country_rows_proofs_v1(array[v_c2]) z) is distinct from 'OWN_CODE_OF_ANOTHER_COURSE' then raise exception 's2274 (F): another code beside it'; end if;
-  perform security.reader_rule_set_v1('provider', p, 'aer', 'course_country_rows', jsonb_build_array('data=json_rows', 'code=\m(' || v_cc1 || ')\M', 'address=/s2274-answer/[0-9]/{code}$'), 's2274 rolled-back proof');
-  insert into pipeline.evidence_artifacts (entity_id, evidence_type, source_url, storage_path, content_hash, mime_type, metadata)
-  values (p, 'source_snapshot', replace(v_ans_url, '/1/', '/2/'), 'layer2/AU/s2274-test/' || repeat('ef', 32) || '.html.gz', repeat('ef', 32), 'text/html', jsonb_build_object('provider_id', p));
-  if (select string_agg(z.reason, ',') from security.admit_now_country_rows_proofs_v1(array[v_c2]) z) is distinct from 'DATA_ADDRESS_AMBIGUOUS' then raise exception 's2274 (F): two addresses'; end if;
-  v_f := 'an answer of its own: one row, citing the answer; four holds';
-  raise exception 'CF-DBTEST-PASSED s2274: % of 60 bound pages pass the page checks; reading %; 2 rows written, read back (website %), one reversed; submit: one read copy skipped, one job for the other; %', cardinality(v_ids), v_held, v_out, v_f;
+  -- (F) a rule with a code line asks every page again; with one page answered, its code is not yet said to be one course's
+  perform security.reader_rule_set_v1('provider', p, 'aer', 'course_country_rows', '["data=json_rows","code=([0-9]{6}[0-9A-Z])","address=/s2274-answer/{code}$"]'::jsonb, 's2274 rolled-back proof');
+  select z.* into q from security.untether_op_cases_v1('course_country_rows', p) z where z.intake_id = v_c;
+  r := public.svc_untether_op_answer_store_v1('course_country_rows', q.evidence_id, q.ref, jsonb_build_object('op', 'course_country_rows', 'ok', true, 'build', security.reader_build_intended_v1() ->> 'build', 'signature', repeat('ab', 32),
+         'unbacked_values', '[]'::jsonb, 'evidence_sha256', q.ref ->> 'copy', 'request', jsonb_build_object('evidence_id', q.evidence_id),
+         'spans', jsonb_build_array(jsonb_build_object('id', 'c0', 'start', 0, 'end', 4, 'text', left(q.printed, 4))),
+         'result', jsonb_build_object('hold', null, 'course', v_c, 'year', null, 'rows', '[]'::jsonb, 'data', true, 'codes', jsonb_build_array(jsonb_build_object('own', upper(left(q.printed, 4)), 'beside', null, 'span', 'c0')))), 's2274 test');
+  if (r ->> 'stored')::boolean is distinct from true then raise exception 's2274 (F): the store refused a stand-in answer: %', r; end if;
+  if (select string_agg(z.reason, ',') from security.admit_now_country_rows_proofs_v1(array[v_c]) z) is distinct from 'OWN_CODES_NOT_ALL_READ' then
+    raise exception 's2274 (F): %', (select string_agg(z.reason, ',') from security.admit_now_country_rows_proofs_v1(array[v_c]) z); end if;
+  raise exception 'CF-DBTEST-PASSED s2274: % of 60 bound pages pass the page checks; reading %; 2 rows written, read back (feeds %), one reversed; submit: one read copy skipped, one job for the other', cardinality(v_ids), v_held, v_out;
 end $t$;

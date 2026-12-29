@@ -37,7 +37,7 @@ test('the reading counts only when it is signed, proven, of the bound copy\'s ow
 })
 
 test('its rows join after the page checks, so identity, view, audience, lock and year still hold them', () => {
-  const at = base.indexOf('v_loc := security.entry_country_rows_locate_v1(v_text, v_rule);')
+  const at = base.indexOf("when v_loc is null then 'NO_SIGNED_READING'")
   expect(at).toBeGreaterThan(-1)
   expect(base.indexOf('    course_id := r.rid; provider_id := r.pid;')).toBeGreaterThan(at)
   expect(sql).toContain("if v_reason is null and coalesce((security.entry_country_rows_rule_v1(v_rule) ->> 'data')::boolean, false) then")
@@ -48,8 +48,10 @@ test('an answer of its own is found only by a code the course page alone prints,
   for (const h of ['OWN_CODE_NOT_PRINTED', 'OWN_CODE_AMBIGUOUS', 'OWN_CODE_OF_ANOTHER_COURSE', 'OWN_CODE_ON_TWO_COURSES', 'PAGE_DATA_NOT_STORED', 'DATA_ADDRESS_AMBIGUOUS', 'COPY_NOT_OWN_HOST']) expect(source).toContain(`'${h}'`)
   expect(source).toContain('a.entity_id = p_provider and a.source_url ~* v_rx')  // by university, never over the whole table (release 446 §2)
   expect(source).toContain("regexp_replace(v_code[1], '([^A-Za-z0-9])', '\\\\\\1', 'g')")  // the code is text in the address pattern
-  for (const f of [codes, source]) expect(f).toContain("'gin')")  // line by line: one pattern never hides a second code
-  expect(codes).toContain('coalesce(upper(m[2]), t.own)')
+  // the codes come from the container's signed answers, never from the page (MANDATE-V743 section 2 rule 3), and only once every page asked about is read
+  for (const f of [codes, source, rows]) expect(f).not.toMatch(/regexp_match|->> 'text'/)
+  expect(codes).toContain("security.untether_course_country_rows_shape_v1(a.answer)")
+  expect(source).toContain("'OWN_CODES_NOT_ALL_READ'")
   // the identity gate of s2269 is not touched
   expect(sql).not.toMatch(/a := \$a\$[^$]*IDENTITY_NOT_THIS_COURSE/)
 })

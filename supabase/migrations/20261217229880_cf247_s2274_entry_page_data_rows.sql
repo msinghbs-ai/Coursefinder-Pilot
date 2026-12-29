@@ -7,16 +7,17 @@
 --       university's present json_rows mapping. Each gives its country, qualification, mark and quote; two marks for one qualification, a mark outside its
 --       quote, a band's row or a row of no country is held by name; no such reading is one hold.
 --       Where the marks stand in an answer of their own (one address a course), two more lines say which one is the course's: code= (how the course's own page
---       prints the university's own code for it) and address= (how the answer's address holds that code). security.entry_page_data_source_v1 finds the stored
---       answer: the page prints exactly one code (with this course's own register code beside it, where the wording names one), it is no
---       other course's, and exactly one stored address holds it. Otherwise nothing is read.
+--       prints the university's own code for it) and address= (how the answer's address holds that code). security.entry_page_data_codes_v1 takes the codes
+--       from the container's signed answers (operation course_country_rows, s2269), never from the page. security.entry_page_data_source_v1 finds the stored
+--       answer: the page prints exactly one code (with this course's own register code beside it, where the wording names one), it is no other course's (every
+--       page of the university asked about has been read), and exactly one stored address holds it. Otherwise nothing is read.
 --   (3) security.admit_now_country_rows_proofs_v1 adds those rows to the text's own, behind the same checks: bound page on the own site, identity exactly this
---       course, open copy, international view, audience, year, locks, overrides, other live rows. security.admit_now_country_rows_v1 keeps what the reading
---       says about a row (reader, mapping version, further marks) beside it.
+--       course, open copy, international view, audience, year, locks, overrides, other live rows. The writer of s2269 keeps what the reading says about a
+--       row (reader, mapping version, further marks) beside it.
 --   (4) security.entry_page_data_submit_v1: sends those copies of the named courses to the container route entry_tables_v1. Stored copies only: nothing is
 --       fetched. Nothing runs by itself: no job, schedule or setting.
 -- Consumer API: untouched (G3). Nothing dropped or deleted. No table. No temporary objects. Spend: none.
--- Replaces: security.entry_country_rows_rule_v1, security.admit_now_country_rows_proofs_v1, security.admit_now_country_rows_v1 (edited in place; every other line is s2269's)
+-- Replaces: security.entry_country_rows_rule_v1, security.admit_now_country_rows_proofs_v1 (edited in place; every other line is s2269's)
 -- Retires: nothing
 -- Guards: tests/uat/cf-247-s2274-entry-page-data-rows-contract.spec.mjs; rolled-back database test supabase/tests/s2274_entry_page_data_rows.sql
 set local lock_timeout = '5s';  -- fixed: lock wait for the function definitions
@@ -25,10 +26,8 @@ do $pre$
 begin
   if (select md5(prosrc) from pg_proc where oid = 'security.entry_country_rows_rule_v1(jsonb)'::regprocedure) is distinct from 'c034cb55db9fa4ef69592c5e29e0aaf5' then
     raise exception 's2274 pre-flight: security.entry_country_rows_rule_v1 is not the definition of s2269 this change edits'; end if;
-  if (select md5(prosrc) from pg_proc where oid = 'security.admit_now_country_rows_proofs_v1(uuid[])'::regprocedure) is distinct from '186f00c3b181ed740eafd25eac9c8e7b' then
+  if (select md5(prosrc) from pg_proc where oid = 'security.admit_now_country_rows_proofs_v1(uuid[])'::regprocedure) is distinct from '27268a3f1038498dc4be18dedfb183a9' then
     raise exception 's2274 pre-flight: security.admit_now_country_rows_proofs_v1 is not the definition of s2269 this change edits'; end if;
-  if (select md5(prosrc) from pg_proc where oid = 'security.admit_now_country_rows_v1(uuid[],text,boolean)'::regprocedure) is distinct from '4900e1f032da169db04bec5349cc92fb' then
-    raise exception 's2274 pre-flight: security.admit_now_country_rows_v1 is not the definition of s2269 this change edits'; end if;
 end $pre$;
 
 update pipeline.reader_rule_keys set help = help || ' "data=json_rows": the marks stand in the page''s own data; they are read by the university''s table mapping of shape json_rows, and no row line is given. "code=<regular expression>" (its capture group is the code the course page prints; a second group is the register code printed beside it, which must be the course''''s own) and "address=<regular expression with {code}>" name the stored answer whose address holds that code; without them the marks stand in the course page itself.'
@@ -73,42 +72,42 @@ comment on function security.entry_page_data_rows_v1(uuid, uuid, text, text) is 
 create or replace function security.entry_page_data_codes_v1(p_provider uuid)
 returns jsonb language sql stable security definer set search_path to ''
 as $function$
-  -- line by line (flag n), so that one pattern never runs over several lines and hides a second code
-  -- the university's own codes its bound course pages print (rule line code=), each with the register code printed beside it (the pattern's
-  -- second group), else the register codes of the courses whose page prints it
-  with w as (select security.entry_country_rows_rule_v1(security.reader_rule_v1(p_provider, 'aer', 'course_country_rows', null)) ->> 'code' rx),
-  t as (select upper(k.course_code) own, x.txt from w
-          join pipeline.coverage_course_pages g on g.provider_id = p_provider and g.status = 'bound'
-          join catalogue.courses k on k.id = g.course_id and k.lifecycle_status = 'active'
-          join pipeline.evidence_artifacts e on e.id = g.evidence_id
-          cross join lateral (select r.output ->> 'text' txt from pipeline.reader_job_results r where r.evidence_id = e.id and r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 = e.content_hash
-                               order by r.recorded_at desc, r.job_id limit 1) x
-         where w.rx is not null)
-  select coalesce(jsonb_object_agg(c.code, c.owns), '{}'::jsonb)
-    from (select upper(m[1]) code, jsonb_agg(distinct coalesce(upper(m[2]), t.own)) owns from t cross join w cross join lateral regexp_matches(t.txt, w.rx, 'gin') m where m[1] is not null group by 1) c
+  -- the university's own codes its bound course pages print (rule line code=), from the container's signed answers: each course's, and each code with the
+  -- register code printed beside it, else the register codes of the courses whose page prints it. unread: pages asked about that have no signed answer
+  -- yet; while there is one, nothing says that a code is no other course's
+  with k as materialized (select security.untether_course_country_rows_keys_v1(p_provider) keys, security.reader_build_intended_v1() ->> 'build' build),
+  t as materialized (select c.id, upper(c.course_code) own, security.untether_course_country_rows_shape_v1(a.answer) said, pg.printed
+          from k join catalogue.courses c on k.keys is not null and c.provider_id = p_provider and c.lifecycle_status = 'active'
+          cross join lateral security.course_country_rows_page_v1(p_provider, c.id, k.keys) pg
+          left join pipeline.untether_op_answers a on a.operation = 'course_country_rows' and a.copy_digest = pg.ref ->> 'copy' and a.registration = pg.ref ->> 'registration'
+                and a.rule_set_version = pg.ref ->> 'rules' and a.reader_build = k.build
+         where pg.printed is not null and security.provider_page_host_v1(p_provider, pg.source_url) = 'own'),
+  w as (select t.id, t.own, x ->> 'own' code, x ->> 'beside' beside from t, jsonb_array_elements(coalesce(t.said -> 'codes', '[]'::jsonb)) x)
+  select jsonb_build_object('unread', (select count(*) from t where t.said is null),
+           'courses', coalesce((select jsonb_object_agg(z.id, z.codes) from (select w.id, jsonb_agg(jsonb_build_object('own', w.code, 'beside', w.beside)) codes from w group by 1) z), '{}'::jsonb),
+           'owners', coalesce((select jsonb_object_agg(z.code, z.owns) from (select w.code, jsonb_agg(distinct coalesce(w.beside, w.own)) owns from w group by 1) z), '{}'::jsonb))
 $function$;
-comment on function security.entry_page_data_codes_v1(uuid) is 'CF-247 s2274: the codes of its own a university''s bound course pages print, each with the register codes of the courses whose page prints it. Reads only.';
+comment on function security.entry_page_data_codes_v1(uuid) is 'CF-247 s2274: the codes of its own a university''s bound course pages print, from the signed answers, with whose they are and how many pages are still unread. Reads only.';
 
 create or replace function security.entry_page_data_source_v1(p_course uuid, p_provider uuid, p_page uuid, p_codes jsonb)
 returns jsonb language plpgsql stable security definer set search_path to ''
 as $function$
 -- the stored copy that states one course page's marks: the page itself, or (rule lines code and address) the one stored answer whose address holds the page's own code
-declare v_rule jsonb := security.entry_country_rows_rule_v1(security.reader_rule_v1(p_provider, 'aer', 'course_country_rows', null)); e record; v_text text; v_code text[]; v_beside text[]; v_own text; v_rx text; v_n int;
+declare v_rule jsonb := security.entry_country_rows_rule_v1(security.reader_rule_v1(p_provider, 'aer', 'course_country_rows', null)); e record; v_said jsonb := coalesce(p_codes -> 'courses' -> p_course::text, '[]'::jsonb); v_code text[]; v_beside text[]; v_own text; v_rx text; v_n int;
 begin
   select a.id, a.source_url, a.content_hash into e from pipeline.evidence_artifacts a where a.id = p_page;
   if v_rule ->> 'address' is null then return jsonb_build_object('ev', e.id, 'url', e.source_url, 'sha', e.content_hash, 'more', '{}'::jsonb); end if;
-  select r.output ->> 'text' into v_text from pipeline.reader_job_results r
-   where r.evidence_id = p_page and r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 = e.content_hash order by r.recorded_at desc, r.job_id limit 1;
-  v_code := array(select distinct upper(m[1]) from regexp_matches(coalesce(v_text, ''), v_rule ->> 'code', 'gin') m where m[1] is not null);
+  if coalesce((p_codes ->> 'unread')::int, 1) > 0 then return jsonb_build_object('hold', 'OWN_CODES_NOT_ALL_READ', 'unread', p_codes -> 'unread'); end if;
+  v_code := array(select distinct z ->> 'own' from jsonb_array_elements(v_said) z);
   if cardinality(v_code) = 0 then return jsonb_build_object('hold', 'OWN_CODE_NOT_PRINTED'); end if;
   if cardinality(v_code) > 1 then return jsonb_build_object('hold', 'OWN_CODE_AMBIGUOUS', 'codes', to_jsonb(v_code)); end if;
   -- where the wording also names the register code printed beside it (a second capture group), that code is this course's own and no other
-  v_beside := array(select distinct upper(m[2]) from regexp_matches(v_text, v_rule ->> 'code', 'gin') m where m[2] is not null);
+  v_beside := array(select distinct z ->> 'beside' from jsonb_array_elements(v_said) z where z ->> 'beside' is not null);
   if cardinality(v_beside) > 0 then
     select upper(c.course_code) into v_own from catalogue.courses c where c.id = p_course;
     if cardinality(v_beside) > 1 or v_beside[1] is distinct from v_own then return jsonb_build_object('hold', 'OWN_CODE_OF_ANOTHER_COURSE', 'codes', to_jsonb(v_beside)); end if;
   end if;
-  if jsonb_array_length(coalesce(p_codes -> v_code[1], '[]'::jsonb)) <> 1 then return jsonb_build_object('hold', 'OWN_CODE_ON_TWO_COURSES', 'codes', p_codes -> v_code[1]); end if;
+  if jsonb_array_length(coalesce(p_codes -> 'owners' -> v_code[1], '[]'::jsonb)) <> 1 then return jsonb_build_object('hold', 'OWN_CODE_ON_TWO_COURSES', 'codes', p_codes -> 'owners' -> v_code[1]); end if;
   v_rx := replace(v_rule ->> 'address', '{code}', regexp_replace(v_code[1], '([^A-Za-z0-9])', '\\\1', 'g'));
   select count(distinct a.source_url) into v_n from pipeline.evidence_artifacts a
    where a.entity_id = p_provider and a.source_url ~* v_rx and a.storage_path is not null and a.content_hash ~ '^[0-9a-f]{64}$' and (a.valid_to is null or a.valid_to > now());
@@ -158,7 +157,7 @@ begin
                                    where m0.provider_id = s.pid and m0.state <> 'retired' and m0.source_id is null and s.src ->> 'url' like m0.url_like and m0.mapping ->> 'shape' = 'json_rows'
                                    order by m0.version desc limit 1) m on true)
     select c.pid, c.hold, count(*)::int n, array_agg(distinct c.ev order by c.ev) evs,
-           case when c.hold is null then jsonb_object_agg(c.ev::text, jsonb_build_object('mapping', c.mapping, 'version', c.pid::text || ':v' || c.version, 'provider_country', c.home)) end maps
+           jsonb_object_agg(c.ev::text, jsonb_build_object('mapping', c.mapping, 'version', c.pid::text || ':v' || c.version, 'provider_country', c.home)) filter (where c.hold is null) maps
       from c group by c.pid, c.hold
   loop
     if g.hold is not null then v_held := jsonb_set(coalesce(v_held, '{}'::jsonb), array[g.hold], to_jsonb(coalesce((v_held ->> g.hold)::int, 0) + g.n)); continue; end if;
@@ -226,7 +225,7 @@ end$b$;
   d := replace(d, a, b);
   a := $a$    course_id := r.rid; provider_id := r.pid;$a$;
   b := $b$    -- s2274: the marks the page states in its own data, from the container's signed reading of these very bytes; every check above and below is the same
-    if v_reason is null and coalesce((security.entry_country_rows_rule_v1(v_rule) ->> 'data')::boolean, false) then
+    if v_reason is null and coalesce((security.entry_country_rows_rule_v1(v_keys -> 'aer.course_country_rows') ->> 'data')::boolean, false) then
       if v_codes_of is distinct from r.pid then v_codes := security.entry_page_data_codes_v1(r.pid); v_codes_of := r.pid; end if;
       v_src := security.entry_page_data_source_v1(r.id, r.pid, r.ev, v_codes);
       v_loc := jsonb_set(v_loc, '{rows}', (v_loc -> 'rows') || case when v_src ? 'hold' then jsonb_build_array(v_src) else (
@@ -245,16 +244,8 @@ end$b$;
   b := $b$and w.evidence_id = coalesce((x ->> 'ev')::uuid, r.ev) and$b$;
   if (length(d) - length(replace(d, a, ''))) <> length(a) then raise exception 's2274: a statement to change is not found exactly once'; end if;
   d := replace(d, a, b);
-  a := $a$then v_live end;
-      return next;$a$;
-  b := $b$then v_live when reason = 'ROW_VERIFIED' then x -> 'more' end;
-      return next;$b$;
-  if (length(d) - length(replace(d, a, ''))) <> length(a) then raise exception 's2274: a statement to change is not found exactly once'; end if;
-  d := replace(d, a, b);
-  execute d;
-  d := pg_get_functiondef('security.admit_now_country_rows_v1(uuid[],text,boolean)'::regprocedure);
-  a := $a$'unit_printed', item.unit_printed), 'international'$a$;
-  b := $b$'unit_printed', item.unit_printed) || coalesce(item.detail, '{}'::jsonb), 'international'$b$;
+  a := $a$jsonb_build_object('line', x -> 'line')$a$;
+  b := $b$coalesce(x -> 'more', jsonb_build_object('line', x -> 'line'))$b$;
   if (length(d) - length(replace(d, a, ''))) <> length(a) then raise exception 's2274: a statement to change is not found exactly once'; end if;
   d := replace(d, a, b);
   execute d;
@@ -267,10 +258,8 @@ do $post$
 begin
   if (select md5(prosrc) from pg_proc where oid = 'security.entry_country_rows_rule_v1(jsonb)'::regprocedure) is distinct from '3059839ddae286db64483c7f1442f70a' then
     raise exception 's2274 read-back: security.entry_country_rows_rule_v1 is not the definition of this change'; end if;
-  if (select md5(prosrc) from pg_proc where oid = 'security.admit_now_country_rows_proofs_v1(uuid[])'::regprocedure) is distinct from 'dfd928eff72f0f62a35a9693d8f584b4' then
+  if (select md5(prosrc) from pg_proc where oid = 'security.admit_now_country_rows_proofs_v1(uuid[])'::regprocedure) is distinct from '16b5e0c2b3ea97bb9a8eb89befd004b0' then
     raise exception 's2274 read-back: security.admit_now_country_rows_proofs_v1 is not the definition of this change'; end if;
-  if (select md5(prosrc) from pg_proc where oid = 'security.admit_now_country_rows_v1(uuid[],text,boolean)'::regprocedure) is distinct from 'e94e561b0ab1715998141a01462c0c0b' then
-    raise exception 's2274 read-back: security.admit_now_country_rows_v1 is not the definition of this change'; end if;
   if has_function_privilege('anon', 'security.entry_page_data_submit_v1(uuid[], text, text)', 'execute') or has_function_privilege('authenticated', 'security.entry_page_data_submit_v1(uuid[], text, text)', 'execute') then
     raise exception 's2274 read-back: the submit function is open to more than the service'; end if;
 end $post$;
