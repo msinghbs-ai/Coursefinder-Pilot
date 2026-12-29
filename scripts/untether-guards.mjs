@@ -81,10 +81,31 @@ export function literalsAgainst(f, baseline) {
   }
   return { failures, added }
 }
+// COORD-S1 releases 329 §1 and 330 §1 (i): a finding joins the baseline only as a reviewed entry. Each entry names one file, one kind, one
+// finding identity that the new baseline holds for that file and kind, a reason and the approval; an entry missing any of them is itself a
+// failure. Only the entries the base baseline does not already hold may raise a count or add an identity, by exactly one each.
+const REVIEWED_FIELDS = ['file', 'kind', 'id', 'reason', 'approved']
+export function reviewedAdditions(prev, next) {
+  const was = new Set((prev?.literals?.reviewed || []).map((r) => r?.id))
+  const ids = new Set(next?.literals?.ids || [])
+  const invalid = []; const added = []
+  for (const r of next?.literals?.reviewed || []) {
+    const missing = REVIEWED_FIELDS.filter((k) => typeof r?.[k] !== 'string' || !r[k].trim())
+    if (missing.length) { invalid.push(`literals: reviewed entry without ${missing.join(', ')}`); continue }
+    if (!/^[0-9a-f]{20}$/.test(r.id) || !ids.has(r.id)) { invalid.push(`literals: reviewed entry ${r.id} is not a finding identity the baseline holds`); continue }
+    if (!(next.literals.files?.[r.file]?.[r.kind] > 0)) { invalid.push(`literals: reviewed entry ${r.id} names no ${r.kind} finding in ${r.file}`); continue }
+    if (!was.has(r.id)) added.push(r)
+  }
+  return { invalid, added }
+}
 // The baseline only falls: every object and file in the new baseline is in the old one, and no count is higher.
 export function baselineOnlyFalls(prev, next) {
   const out = []
   if (!prev) return out
+  const rv = reviewedAdditions(prev, next)
+  out.push(...rv.invalid)
+  const allowRise = {}; for (const r of rv.added) allowRise[`${r.file}\u0000${r.kind}`] = (allowRise[`${r.file}\u0000${r.kind}`] || 0) + 1
+  const allowId = new Set(rv.added.map((r) => r.id))
   for (const scope of Object.keys(next.allowlist || {})) {
     const p = prev.allowlist?.[scope]; if (!p) { out.push(`allowlist.${scope}: added scope`); continue }
     const known = new Set(p.objects)
@@ -94,15 +115,15 @@ export function baselineOnlyFalls(prev, next) {
   }
   for (const [file, kinds] of Object.entries(next.literals?.files || {})) for (const [k, n] of Object.entries(kinds)) {
     const was = prev.literals?.files?.[file]?.[k] || 0
-    if (n > was) out.push(`literals: ${file} ${k} rose ${was} -> ${n}`)
+    if (n > was + (allowRise[`${file}\u0000${k}`] || 0)) out.push(`literals: ${file} ${k} rose ${was} -> ${n}`)
   }
   // release 246 §1: the identities only fall too; one that the base baseline does not hold is a new finding, whatever the counts do
   if (!Array.isArray(next.literals?.ids)) out.push('literals: the new baseline holds no finding identities')
   else if (!Array.isArray(prev.literals?.ids)) out.push('literals: the base baseline holds no finding identities')
-  else { const was = new Set(prev.literals.ids); for (const id of next.literals.ids) if (!was.has(id)) out.push(`literals: added finding ${id}`) }
+  else { const was = new Set(prev.literals.ids); for (const id of next.literals.ids) if (!was.has(id) && !allowId.has(id)) out.push(`literals: added finding ${id}`) }
   return out
 }
-export function recordBaseline({ live = null, repository, literals, source = '' }) {
+export function recordBaseline({ live = null, repository, literals, source = '', reviewed = [] }) {
   const scope = (f) => ({ judged: f.judged, outside: f.outside, byKindClass: f.byKindClass, objects: f.objects.map(objKey).sort() })
   const files = {}; const ids = new Set()
   for (const s of Object.values(literals.areas)) for (const x of s.files) {
@@ -111,7 +132,9 @@ export function recordBaseline({ live = null, repository, literals, source = '' 
   }
   return { _comment: 'UNTETHER-01 phase 7 guard baseline (COORD-S1 release 243 §4, release 246 §1). Recorded by `node scripts/untether-guards.mjs record`; it only falls (baseline-check). Object names, counts and opaque literal finding identities (a digest of file, kind and normalised literal) only, never a literal value.',
            source, allowlist: { ...(live ? { live: scope(live) } : {}), repository: scope(repository) },
-           literals: { total: literals.total, files: Object.fromEntries(Object.entries(files).sort()), ids: [...ids].sort() } }
+           literals: { total: literals.total, files: Object.fromEntries(Object.entries(files).sort()), ids: [...ids].sort(),
+                       // release 330 §1 (i): reviewed entries carry forward while their finding is still there
+                       ...(reviewed.some((r) => ids.has(r?.id)) ? { reviewed: reviewed.filter((r) => ids.has(r?.id)) } : {}) } }
 }
 
 const EMPTY_SNAPSHOT = { functions: [], relations: [], jobs: [], triggers: [], view_refs: [], rollup_targets: [], admission_rules: [], register: [], settings: [], consumer: [{}] }
@@ -228,8 +251,8 @@ export async function main(argv) {
     if (a['allowlist-json']) live = JSON.parse(fs.readFileSync(a['allowlist-json'], 'utf8'))
     else if (a.snapshot) live = allowlistFindings({ snap: readSnapshot(a.snapshot), deployed: a.deployed ? JSON.parse(fs.readFileSync(a.deployed, 'utf8')).map((x) => x.slug || x.name) : [], namedDocs: a.named ? readNamed(a.named) : [] })
     if (live && live.scope !== 'live') throw new Error('the live allow-list findings are not live-scoped')
-    const next = recordBaseline({ live, repository: allowlistFindings(), literals: literalFindings(), source: a.source || '' })
     const prev = fs.existsSync(BASELINE_FILE) ? readBaseline() : null
+    const next = recordBaseline({ live, repository: allowlistFindings(), literals: literalFindings(), source: a.source || '', reviewed: prev?.literals?.reviewed || [] })
     const up = baselineOnlyFalls(prev, next)
     if (up.length && !a.first) { for (const x of up.slice(0, 50)) console.error(`  ${x}`); console.error('record: the baseline may only fall (give --first only for the first recording)'); return 1 }
     fs.writeFileSync(BASELINE_FILE, JSON.stringify(next, null, 1) + '\n')
