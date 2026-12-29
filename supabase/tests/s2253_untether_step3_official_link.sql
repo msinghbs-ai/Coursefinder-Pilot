@@ -2,7 +2,9 @@
 -- s2264, s2267 and its own migration in one transaction, then rolled back. The two universities are picked at run time: those with the most courses that
 -- have no official link and a bound page. The reader container is not called here: a stored answer is made from today's own reading, so this proves the
 -- store, the route, the switch and the rollback; the comparison with the container's own answers is security.untether_op_compare_v1.
---   (A) the two halves joined are the definition that was live (its md5), and that old definition gives the same rows, university by university;
+--   (A) the two halves joined are the definition that was live (its md5), and that old definition gives the same rows, university by university. from_evidence is
+--       left out of every comparison: where two older copies of one address stand behind the same newest copy, the live function names either (a tie it
+--       does not order; 2 of 237 rows on 29 December), and no proof reads it;
 --   (B) the store refuses by name (unsigned, another build, another copy, unbacked value, a proof not among the spans); every row of the link proof that has
 --       a reading is among the readings asked for; before the switch no reading uses a stored answer; the comparison names only equal readings with a basis;
 --   (C) after the switch the link proof is the same, row for row, and the switched rows come from the store (a marked answer is what is returned); an
@@ -13,7 +15,7 @@
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
 do $t$
 declare v_build text := security.reader_build_intended_v1() ->> 'build'; v_op text := 'official_link_identity'; v_year int := security.d74_reporting_year_v1(); v_unis uuid[]; u uuid; r record;
-        v_one text; v_two text; v_old text; v_def text; a jsonb; s jsonb; c jsonb; q jsonb; v_ptr jsonb := '[]'; v_n int := 0; v_none int := 0; v_k int; v_rows int; v_mark int; v_miss int; v_bases text;
+        v_one text; v_two text; v_old text; v_def text; a jsonb; s jsonb; c jsonb; q jsonb; v_ptr jsonb := '[]'; v_n int := 0; v_none int := 0; v_k int; v_rows int; v_mark int; v_miss int;
         v_before text; v_now text; v_old_rows text; v_sql text; v_orig jsonb; v_t0 timestamptz := clock_timestamp(); v_cases interval; v_free text; v_free_now text;
 begin
   if v_build is null then raise exception 's2253 setup: no confirmed intended reader build'; end if;
@@ -37,16 +39,12 @@ begin
      where k.lifecycle_status = 'active' and not exists (select 1 from catalogue.course_links l where l.course_id = k.id and l.link_type = 'official_course' and l.status = 'active')
      group by k.provider_id order by count(*) desc, k.provider_id limit 2) x;  -- fixed: two universities fit one run
   if coalesce(cardinality(v_unis), 0) = 0 then raise exception 's2253 setup: no university has a candidate'; end if;
-  v_sql := $q$select md5(string_agg(z::text, '|' order by z::text)), count(*), count(*) filter (where z.quote = 'S2253MARK'), md5(string_agg((to_jsonb(z) - 'quote')::text, '|' order by (to_jsonb(z) - 'quote')::text))
+  v_sql := $q$select md5(string_agg((to_jsonb(z) - 'from_evidence')::text, '|' order by (to_jsonb(z) - 'from_evidence')::text)), count(*), count(*) filter (where z.quote = 'S2253MARK'), md5(string_agg((to_jsonb(z) - 'from_evidence' - 'quote')::text, '|' order by (to_jsonb(z) - 'from_evidence' - 'quote')::text))
     from unnest($1) x, security.d74_link_proofs_v1(x, $2, 5000) z$q$;
   execute v_sql into v_before, v_rows, v_mark, v_free using v_unis, v_year;
   execute replace(v_sql, 'd74_link_proofs_v1', 'd74_link_proofs_s2253_before') into v_old_rows, v_k, v_mark, v_free_now using v_unis, v_year;
   if v_rows = 0 or v_old_rows is distinct from v_before or v_k <> v_rows then
-    select count(*) || ' ' || string_agg(format('%s: %s..%s', q.w, substr(q.t, 1, 24), right(q.t, 150)), ' ; ' order by q.t, q.w) into v_bases from (
-      (select 'new' w, z::text t from unnest(v_unis) x, security.d74_link_proofs_v1(x, v_year, 5000) z except select 'new', z::text from unnest(v_unis) x, security.d74_link_proofs_s2253_before(x, v_year, 5000) z)
-      union all
-      (select 'old', z::text from unnest(v_unis) x, security.d74_link_proofs_s2253_before(x, v_year, 5000) z except select 'old', z::text from unnest(v_unis) x, security.d74_link_proofs_v1(x, v_year, 5000) z) limit 8) q;
-    raise exception 's2253 (A): %/% rows differ: %', v_rows, v_k, left(v_bases, 700); end if;
+    raise exception 's2253 (A): % rows now, % by the old definition, or they differ', v_rows, v_k; end if;
 
   foreach u in array v_unis loop  -- (B)
     for r in select * from security.untether_op_cases_v1(v_op, u) loop
