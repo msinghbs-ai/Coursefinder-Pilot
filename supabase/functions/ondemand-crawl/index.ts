@@ -43,13 +43,13 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { checkProfiles, fcClient, fcFailed, type FcProfiles, type ScrapeProfile } from "../coverage-sweep/firecrawl.ts";  // the one Firecrawl client (logged in pipeline.firecrawl_calls)
 import { htmlToText, pageDataItems, robotsAllows } from "../coverage-sweep/extract.ts";
-import { challengeMarker, choicesMade, landingHostRefusal, pageActions, pageIsEnglish, readableType, sameAddress } from "./page.ts";  // s2170: landingHostRefusal  // v7.2 close items 4 and 8: readableType, pageActions
+import { challengeMarker, landingHostRefusal, pageActions, pageIsEnglish, readableType, sameAddress } from "./page.ts";  // s2170: landingHostRefusal  // v7.2 close items 4 and 8: readableType, pageActions
 import { providerDocumentStructure } from "../coverage-sweep/provider-document-structure.ts";
 import { isSpreadsheet, readProviderDocument, retainedDocumentBytes } from "./provider-document.ts";
 import { pageScripts } from "./scripts.ts";  // s1673  // s1614; s1647 challengeMarker
 
 // s1677 (6 Dec 2026, COORD-20261206-213): v1.4.0 deploys with s1677; s1673's Deploy on merge stopped at its migration, before any edge function.
-const VERSION = "ondemand-crawl-v1.15.0";  // CF-247 s2273 (COORD-S1 release 441 section 2 ): original_file stores a spreadsheet as the file itself; a declared page view may choose one option of a list box // v1.14.0: CF-247 s2170 (COORD-S1 release 160 P0): a read that ends on another host is checked against that host's robots.txt before anything is stored
+const VERSION = "ondemand-crawl-v1.15.0";  // CF-247 s2273 (COORD-S1 release 441 section 2 ): original_file stores a spreadsheet as the file itself // v1.14.0: CF-247 s2170 (COORD-S1 release 160 P0): a read that ends on another host is checked against that host's robots.txt before anything is stored
 // was v1.13.0:  // CF-247 s1930 (part A, Platform Admin 12 Dec 2026 07:38 and 07:59): a page capture asks Firecrawl for what its capture lane's format profile says (lanes capture_<via>, or the lane the database names); a screenshot the profile asks for is fetched at once and kept beside the stored page, never a value source
 // was v1.12.0:  // v7.2 close (Platform Admin 10 Dec 2026 07:52): a direct read keeps JSON and plain text; declared Firecrawl steps
 // was v1.11.0 (s1819, COORD-20261208-440): one read order for every capture (reader rule all.read_order; Firecrawl first by default)
@@ -163,8 +163,6 @@ async function readPage(c: any, url: string, read: string, provider: string, coo
       // s1647: the reason names what failed (not accepted, empty, or the challenge marker); a challenge is never accepted
       const mark = html ? challengeMarker(html) : null;
       const why = !r?.accepted ? `FIRECRAWL_NOT_ACCEPTED_${r?.code ?? "NO_ANSWER"}` : !html ? "FIRECRAWL_EMPTY" : mark ? `FIRECRAWL_CHALLENGE:${mark}` : "";
-      const unmade = why ? "" : choicesMade(actions, r?.d?.data?.actions?.javascriptReturns);  // s2273: a choice that did not report is never stored
-      if (unmade) { errors.push(unmade); continue }
       if (why) { errors.push(why); continue }
       return { html, markdown: String(r?.markdown || ""), via: "firecrawl", credits, finalUrl: String(r?.finalUrl || url), screenshot: r?.screenshot ?? null,
                fc: r?.profile ? { profile: r.profile.key, profile_version: r.profile.version, formats: r.profile.formats, max_age_ms: r.profile.max_age_ms, fresh: r.profile.fresh,

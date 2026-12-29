@@ -39,33 +39,10 @@ export function readableType(contentType: string | null | undefined) {
 // security.page_view_actions_check_v1): click a selector, wait milliseconds or for a selector, scroll. Nothing is typed, pressed or submitted, so no
 // sign-in is used and no challenge is passed. Returns the steps to send, or null when there are none or any step may not be sent.
 const SELECTOR = /^[A-Za-z0-9_#.:='"()[\]>+~*^$|, -]{1,200}$/;
-// CF-247 s2273 (COORD-S1 release 441 section 2 (b)): a step may choose one option of one list box (type choose: selector and value, from configuration), as a
-// visitor does. Firecrawl has no such step, so the engine sends its own fixed script; configuration supplies only the two texts, sent as quoted strings, and
-// can never supply script. It sets that list box and tells the page; a form the page would send in answer is stopped and refuses the capture. The script
-// reports back, and a capture whose choices did not all report is not stored (choicesMade): the page's first view is never kept as the chosen one.
-export const CHOICE_VALUE = /^[^\u0000-\u001f\u007f<>]{1,120}$/;
-export function choiceScript(selector: string, value: string, n: number): string {
-  return `(() => { const q = ${JSON.stringify(selector)}, v = ${JSON.stringify(value)};
-const l = document.querySelectorAll(q); if (l.length !== 1 || l[0].tagName !== "SELECT" || l[0].disabled) return "CHOICE_NO_LIST:${n}";
-const s = l[0], o = Array.from(s.options).filter((x) => x.value === v && !x.disabled); if (o.length !== 1) return "CHOICE_NO_OPTION:${n}";
-let sent = false; const f = s.form;
-if (f) { f.addEventListener("submit", (e) => { sent = true; e.preventDefault(); e.stopImmediatePropagation(); }, true); f.submit = () => { sent = true; }; f.requestSubmit = () => { sent = true; }; }
-s.value = v; s.dispatchEvent(new Event("input", { bubbles: true })); s.dispatchEvent(new Event("change", { bubbles: true }));
-return sent ? "CHOICE_SUBMITS:${n}" : s.value === v ? "CHOICE_MADE:${n}" : "CHOICE_NOT_KEPT:${n}"; })()`;
-}
-/** "" when every choice sent reported that it was made; otherwise why not. answers: Firecrawl's data.actions.javascriptReturns, in the order sent. */
-export function choicesMade(actions: Record<string, unknown>[] | null, answers: unknown): string {
-  const sent = (actions || []).filter((a) => a.type === "executeJavascript").length;
-  if (!sent) return "";
-  const got = (Array.isArray(answers) ? answers : []).map((x) => (JSON.stringify(x) || "").match(/CHOICE_[A-Z_]+:\d+/)?.[0] ?? "");
-  for (let n = 0; n < sent; n++) if (got[n] !== `CHOICE_MADE:${n}`) return got[n] && got[n].endsWith(`:${n}`) ? got[n] : `CHOICE_NOT_REPORTED:${n}`;
-  return "";
-}
 export function pageActions(x: unknown, maxSteps = 20, maxWaitMs = 60000): Record<string, unknown>[] | null {  // fixed: Firecrawl's own bounds; the database applies the settings
   if (!Array.isArray(x) || x.length === 0 || x.length > maxSteps) return null;
   const out: Record<string, unknown>[] = [];
-  let choices = 0;
-  for (const [i, a] of (x as any[]).entries()) {
+  for (const a of x as any[]) {
     if (!a || typeof a !== "object" || Array.isArray(a)) return null;
     const keys = Object.keys(a);
     if (a.type === "click" && keys.every((k) => ["type", "selector", "all"].includes(k)) && SELECTOR.test(String(a.selector ?? "")) && (a.all === undefined || typeof a.all === "boolean")) {
@@ -75,9 +52,6 @@ export function pageActions(x: unknown, maxSteps = 20, maxWaitMs = 60000): Recor
       else if (SELECTOR.test(String(a.selector ?? ""))) out.push({ type: "wait", selector: String(a.selector) }); else return null;
     } else if (a.type === "scroll" && keys.every((k) => ["type", "direction"].includes(k)) && [undefined, "up", "down"].includes(a.direction)) {
       out.push({ type: "scroll", direction: a.direction ?? "down" });
-    } else if (a.type === "choose" && keys.length === 3 && SELECTOR.test(String(a.selector ?? "")) && typeof a.value === "string" && CHOICE_VALUE.test(a.value)
-               && (x as any[])[i + 1]?.type === "wait") {  // s2273: a wait follows, so the page has redrawn before it is read
-      out.push({ type: "executeJavascript", script: choiceScript(String(a.selector), a.value, choices++) });
     } else return null;
   }
   return out;

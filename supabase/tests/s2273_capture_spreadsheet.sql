@@ -1,9 +1,9 @@
--- Guards: CF-247 s2273 Capture-SpreadsheetAndChoice (COORD-S1 release 441 section 2). Run after its migration in one transaction, then rolled back. Invented addresses.
+-- Guards: CF-247 s2273 Capture-Spreadsheet (COORD-S1 release 441 section 2). Run after its migration in one transaction, then rolled back. Invented addresses.
 --   (A) an original file recorded at the spreadsheet path has the spreadsheet type and queues no page text read; (B) a PDF and a page are recorded as before;
---   (C) the spreadsheet type needs an original_file capture and the exact path; (D) a page view choice is checked. Ends with CF-DBTEST-PASSED. No temporary objects.
+--   (C) the spreadsheet type needs an original_file capture and the exact path. Ends with CF-DBTEST-PASSED. No temporary objects.
 set local statement_timeout = '60s';  -- fixed: below the Management API's answer limit
 do $t$
-declare p uuid; cid uuid; ev uuid; r jsonb; q record; v_job text; v_mime text; v_reads int; v_rec int := 0; v_steps int := 0; sha text := repeat('ab', 32);
+declare p uuid; cid uuid; ev uuid; r jsonb; q record; v_job text; v_mime text; v_reads int; v_rec int := 0; sha text := repeat('ab', 32);
 begin
   select x.id into p from catalogue.providers x order by x.id limit 1;
   for q in select * from (values
@@ -25,16 +25,5 @@ begin
     if (v_reads > 0) is distinct from q.reads then raise exception 's2273 (A, B): % has % reads queued or refused', q.n, v_reads; end if;
     v_rec := v_rec + 1;
   end loop;
-  for q in select * from (values
-      ('a choice and a wait', '[{"type":"choose","selector":"#c","value":"one"},{"type":"wait","milliseconds":500}]', true),
-      ('click, wait and scroll as before', '[{"type":"click","selector":"#a"},{"type":"wait","selector":"#b"},{"type":"scroll"}]', true),
-      ('no wait after it', '[{"type":"choose","selector":"#c","value":"one"}]', false),
-      ('no value', '[{"type":"choose","selector":"#c"},{"type":"wait","milliseconds":500}]', false),
-      ('markup in the value', '[{"type":"choose","selector":"#c","value":"<b>"},{"type":"wait","milliseconds":500}]', false),
-      ('a script', '[{"type":"executeJavascript","script":"x"},{"type":"wait","milliseconds":500}]', false),
-      ('typing', '[{"type":"write","text":"x"}]', false)) v(n, j, ok) loop
-    if (security.page_view_actions_check_v1(q.j::jsonb) is null) is distinct from q.ok then raise exception 's2273 (D): % is answered %', q.n, security.page_view_actions_check_v1(q.j::jsonb); end if;
-    v_steps := v_steps + 1;
-  end loop;
-  raise exception 'CF-DBTEST-PASSED s2273: % captures recorded with their own type and reads; % page view step lists answered as expected', v_rec, v_steps;
+  raise exception 'CF-DBTEST-PASSED s2273: % captures recorded with their own type and reads', v_rec;
 end $t$;
