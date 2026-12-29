@@ -164,6 +164,51 @@ test('a page script: the JSON assigned to one name is read, never run; each row 
     expect(await no(PLAIN, { ...RULES, fields: f }), f.join(' ')).toBe('RULE_VALUE_INVALID')
 })
 
+test('an assignment that is not code is no assignment: comments, quoted texts, patterns, a commented-out script, another script type', async () => {
+  const one = `window.DATA = ${DATA};`, other = `window.DATA = ${DATA.replace(/70/g, '71')};`, rows = async (html) => { const a = await read(html, SCRIPT_RULES); return a.ok ? short(a) : a.refusal }
+  const want = await rows(page(one))
+  expect(want).toHaveLength(3)
+  for (const aside of [`// ${other}`, `/* ${other} */`, `<!-- ${other}`, `var s = 'window.DATA = {}';`, 'var s = `window.DATA = {}`;', 'var s = "a\\"window.DATA = {}";', 'var p = /window.DATA = "/;', 'var q = 4 / 2; var r = 8 / 2;']) {
+    expect(await rows(page(`${aside}\n${one}`)), aside.slice(0, 30)).toEqual(want)  // beside the real one: set aside, and the real one is read
+    if (aside.includes('window')) expect(await rows(page(aside)), aside.slice(0, 30)).toBe('NO_MATCH')  // the only one: nothing is read
+  }
+  expect(await rows(page('', '').replace('</script>', `</script><!-- <script>${one}</script> -->`))).toBe('NO_MATCH')
+  expect(await rows(page(one).replace('text/javascript', 'text/template'))).toBe('NO_MATCH')
+  expect(await rows(page(`${one}\n${other}`))).toBe('AMBIGUOUS')
+  for (const broken of ['var s = "open', '/* open', 'var s = `a ${"b"} c`;']) expect(await rows(page(`${broken}\n${one}`)), broken).toBe('NO_MATCH')  // what cannot be told apart is not read
+})
+
+test('one property of an object that is a script\'s own notation: the value alone is whole JSON, the name printed once in that script (release 445 section 2)', async () => {
+  const obj = (inner) => `var Page = { title: 'x', run: function () { return 1 }, ${inner}, last: undefined };`, rules = { ...SCRIPT_RULES, fields: SCRIPT_RULES.fields.map((f) => f === 'script=window.DATA' ? 'property=marks' : f) }
+  const rows = async (html, r = rules) => { const a = await read(html, r); return a.ok ? short(a) : a.refusal }
+  const want = await rows(page(`window.DATA = ${DATA};`), SCRIPT_RULES)
+  for (const key of ['marks', '"marks"', "'marks'"]) expect(await rows(page(obj(`${key}: ${DATA}`))), key).toEqual(want)
+  const a = await read(page(obj(`"marks": ${DATA}`)), rules)
+  for (const s of a.spans) expect(page(obj(`"marks": ${DATA}`)).slice(s.start, s.end)).toBe(s.text)  // each value at its place in the stored page
+  expect(await rows(page(`Page = { "marks": ${DATA} };`), { ...rules, fields: ['script=Page', ...rules.fields] })).toEqual(want)
+  expect(await rows(page(`Other = { "marks": ${DATA} };`), { ...rules, fields: ['script=Page', ...rules.fields] })).toBe('NO_MATCH')
+  expect(await rows(page(obj(`marks: ${DATA}, more: { marks: 1 }`)))).toBe('AMBIGUOUS')
+  expect(await rows(page(`// marks\n${obj(`marks: ${DATA}`)}`))).toBe('AMBIGUOUS')  // printed twice, wherever it stands
+  expect(await rows(page(obj("marks: { aland: [] }")))).toBe('NO_MATCH')  // the value is a script's own notation too
+  expect(await rows(page(`/* { marks: ${DATA} } */`))).toBe('NO_MATCH')
+  expect(await rows(page(`var a = ok ? marks : 1;`))).toBe('NO_MATCH')
+  expect(await rows(page(obj('bookmarks: {}')))).toBe('NO_MATCH')
+  expect(await rows(page(obj(`marks: ${DATA.slice(0, -3)}`)))).toBe('NO_MATCH')
+})
+
+test('alternatives are never paired against their own names; one mark with two different conditions is held, not merged', async () => {
+  const list = (q, m) => JSON.stringify([{ land: 'Aland', name: q, need: m }]), R = { fields: ['list=', 'country=land', 'qualification=name', 'mark=need'], marks: ['percentage=([0-9.]+)%', 'gpa=GPA ([0-9.]+)'], split: ['qualification= / ', 'mark=; '] }
+  const ask = async (q, m) => short(await read(list(q, m), R)).map((x) => x[3])
+  expect(await ask('First Paper (FP) / Second Paper (SP)', 'FP 60%; SP 70%')).toEqual(['60', '70'])
+  expect(await ask('First Paper (FP) / Second Paper (SP)', '60%; 70%')).toEqual(['60', '70'])
+  expect(await ask('First Paper (FP) / Second Paper (SP)', 'SP 70%; FP 60%')).toEqual(['ALTERNATIVES_MISORDERED'])
+  expect(await ask('First Paper (FP) / Second Paper (SP)', '60%; First Paper 70%')).toEqual(['ALTERNATIVES_MISORDERED'])
+  const two = async (a, b) => { const x = await read(JSON.stringify([{ land: 'Aland', name: 'First Paper', need: a }, { land: 'Aland', name: 'First Paper', need: b }]), { ...R, split: [] }); const e = J.entryAnswer(x.result.rows, { shape: 'json_rows', records: R, study_level: 'Bachelor' }, [{ a2: 'AA', a3: 'AAA', name: 'Aland' }]); return [e.answer.rows.length, [...new Set(e.dropped.map((d) => d.reason))].join()] }
+  expect(await two('60%', '60%')).toEqual([1, ''])
+  expect(await two('60%, GPA 2.9', '60%')).toEqual([0, 'one_mark_with_different_conditions'])
+  expect(await two('60%', '65%')).toEqual([0, 'two_marks_for_one_qualification'])
+})
+
 test('one answer with many qualifications: a mark line is for the records it names, the rest are set aside and counted; a label opens its own part', async () => {
   const body = JSON.stringify({ rows: [{ q: 'Board paper OR State paper', L1: 'Board - Min 65% of fourState - Min 70% of four', E: '70% in words' }, { q: 'World Paper', L1: 'Total 24 or higher' }, { q: 'Other ways', L1: '60% of something' }] })
   const rules = { fields: ['list=rows', 'qualification=q', 'mark:country=AL;level=one;only=^Board=L1', 'mark:country=any;scale=points;only=^World Paper$=L1'], marks: ['percentage=Min[[:space:]]+([0-9.]+)%', 'points=Total[[:space:]]+([0-9]+)'],

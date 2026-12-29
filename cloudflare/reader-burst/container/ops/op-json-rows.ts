@@ -8,7 +8,10 @@
 //     entry of an object, its name readable as the field "$key"). Spreadsheet place: a pattern of the whole column header.
 //       list=<path>                 the list of records (JSON), or sheet=<pattern of the sheet name> (spreadsheet)
 //       script=<name>               with list=: the JSON is the value a page's own script assigns to this name ("a.b.name = {…};"). The script is never run: the
-//                                   text after the name is read as JSON only, must end the statement, and must be assigned once on the page.
+//                                   text after the name is read as JSON only, must end the statement, and must be assigned once on the page. An
+//                                   assignment inside a comment, a quoted text or a pattern is no assignment.
+//       property=<name>             with list=, alone or beside script=: the JSON is the value of this one property of a script's object ("name": [...]), where the
+//                                   object as a whole is a script's own notation. That value alone must be whole JSON, and the name printed once in that script.
 //       within=<.class or #id>      with script=: only scripts inside the one element that has this class or id
 //       country= qualification= level= note= course=<place>     what the record says about itself
 //       mark=<place>                the field that prints the mark; mark:<name>=<value>;…=<place> gives a mark its own fixed country, qualification,
@@ -42,7 +45,7 @@ class Bad extends Error { constructor(public refusal: "RULE_VALUE_INVALID" | "NO
 
 // ---- JSON, with where each character came from ----------------------------------------------------------------------------------------------------------
 const WS = /[\s\ufeff]/;
-function parseJson(a: Atom[], statement = false): Val {
+function parseJson(a: Atom[], ends = ""): Val {
   let i = 0;
   const skip = () => { while (i < a.length && WS.test(a[i].c)) i++ };
   const fail = (): never => { throw new Bad("NO_MATCH", `not JSON at character ${i < a.length ? a[i].s : -1}`) };
@@ -93,12 +96,36 @@ function parseJson(a: Atom[], statement = false): Val {
     return fail();
   };
   const v = value(0); skip();
-  if (statement ? i < a.length && a[i].c !== ";" : i < a.length) fail();  // in a script the value ends its statement
+  if (i < a.length && !ends.includes(a[i].c)) fail();  // in a script the value ends its statement, or its property
   return v;
 }
-/** The value one script of the page assigns to a name, read as JSON only (never run); the whole value, ending its statement, assigned once. */
-function openScript(raw: string, name: string, within: string | null): Val {
-  const tags = tagList(raw);
+/** Which characters of a script are code: comments, quoted texts and patterns are not (0 code, 1 inside one of them). Each quoted text with its place. A script
+ *  that ends inside one of them, or a text broken by a line end, is not read. Nothing is run. */
+function scan(js: string): { inert: Uint8Array; texts: { at: number; end: number }[] } | null {
+  const inert = new Uint8Array(js.length), texts: { at: number; end: number }[] = [];
+  let last = "", word = "";  // the last character and word of code, to tell a pattern from a division
+  for (let i = 0; i < js.length;) {
+    const c = js[i], two = js.slice(i, i + 2), from = i;
+    if (two === "//" || js.startsWith("<!--", i)) { while (i < js.length && !/[\n\r\u2028\u2029]/.test(js[i])) i++; inert.fill(1, from, i); continue }
+    if (two === "/*") { const e = js.indexOf("*/", i + 2); if (e < 0) return null; i = e + 2; inert.fill(1, from, i); continue }
+    if (c === '"' || c === "'" || c === "`") {
+      for (i++; ; i++) { if (i >= js.length || c !== "`" && /[\n\r]/.test(js[i])) return null; if (js[i] === "\\") { i++; continue } if (js[i] === c) break; if (c === "`" && js.startsWith("${", i)) return null }  // a text with code inside it is not judged
+      i++; inert.fill(1, from, i); texts.push({ at: from, end: i }); last = c; word = ""; continue;
+    }
+    if (c === "/" && (!last || "(,=:[!&|?{};+-*%~^<>".includes(last) || /^(?:return|typeof|case|in|of|delete|void|throw|new|else|do)$/.test(word))) {
+      let set = false;
+      for (i++; ; i++) { if (i >= js.length || /[\n\r]/.test(js[i])) return null; if (js[i] === "\\") { i++; continue } if (js[i] === "[") set = true; else if (js[i] === "]") set = false; else if (js[i] === "/" && !set) break }
+      i++; inert.fill(1, from, i); last = "/"; word = ""; continue;
+    }
+    if (/[\w$]/.test(c)) { word = /[\w$]/.test(js[i - 1] ?? "") && !inert[i - 1] ? word + c : c; last = c } else if (!/\s/.test(c)) { last = c; word = "" }
+    i++;
+  }
+  return { inert, texts };
+}
+const literal = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** The value one script of the page assigns to a name, or gives one property, read as JSON only (never run); the whole value, printed once. */
+function openScript(raw: string, name: string | null, property: string | null, within: string | null): Val {
+  const tags = tagList(raw), what = [name, property].filter(Boolean).join(" / ");
   let from = 0, to = raw.length;
   if (within) {
     const want = within.slice(1), box = tags.filter((x) => !x.close && (within[0] === "#" ? x.attrs.get("id") === want : (x.attrs.get("class") ?? "").split(/\s+/).includes(want)));
@@ -106,15 +133,35 @@ function openScript(raw: string, name: string, within: string | null): Val {
     const c = closeOf(tags, box[0]); if (!c) throw new Bad("NO_MATCH", `${within} is not closed`);
     from = c.innerStart; to = c.innerEnd;
   }
-  const at: number[] = [], named = new RegExp(`(?<![\\w$.])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*=(?!=)\\s*`, "g"), ends: number[] = [];
-  for (const s of raw.matchAll(/<script\b[^>]*>([\s\S]*?)(<\/script\s*>|$)/gi)) {
-    const inner = s.index! + s[0].indexOf(">") + 1, end = inner + s[1].length;
-    if (inner < from || end > to) continue;
-    for (const m of s[1].matchAll(named)) { if (!s[2]) throw new Bad("NO_MATCH", "the script is cut off"); at.push(inner + m.index! + m[0].length); ends.push(end) }
+  const at: { from: number; end: number }[] = [];
+  const named = name ? new RegExp(`(?<![\\w$.])${literal(name)}\\s*=(?!=)\\s*`, "g") : null, printed = property ? new RegExp(`(?<![\\w$])${literal(property)}(?![\\w$])`, "g") : null;
+  for (const [n, s] of tags.entries()) {
+    // the page's own script elements only: one inside a page comment is no script, and one of another type is never run (a data block may hold a property)
+    if (s.name !== "script" || s.close || s.self) continue;
+    const type = (s.attrs.get("type") ?? "").toLowerCase().split(";")[0].trim();
+    if (type && type !== "module" && !/^(?:text|application)\/(?:x-)?(?:java|ecma)script$/.test(type) && (named || !/^application\/(?:[a-z.-]+\+)?json$/.test(type))) continue;
+    const shut = tags[n + 1]?.name === "script" && tags[n + 1].close ? tags[n + 1] : null, inner = s.end, end = shut ? shut.at : raw.length, js = raw.slice(inner, end);
+    if (inner < from || end > to || !(named ?? printed)!.test(js)) continue;
+    (named ?? printed)!.lastIndex = 0;
+    if (!shut) throw new Bad("NO_MATCH", "the script is cut off");
+    const code = scan(js); if (!code) throw new Bad("NO_MATCH", "a script whose texts and comments do not close");
+    const set = named ? [...js.matchAll(named)].filter((m) => !code.inert.slice(m.index!, m.index! + m[0].trimEnd().length).includes(1)) : [];
+    if (!printed) { for (const m of set) at.push({ from: inner + m.index! + m[0].length, end }); continue }
+    if (named && !set.length) continue;
+    if (set.length > 1) throw new Bad("AMBIGUOUS", `${name} is assigned ${set.length} times`);
+    const hits = [...js.matchAll(printed)];
+    if (hits.length > 1) throw new Bad("AMBIGUOUS", `${property} is printed ${hits.length} times in one script`);  // wherever it stands: a second printing is never judged
+    for (const m of hits) {
+      const q = code.texts.find((x) => x.at === m.index! - 1 && x.end === m.index! + m[0].length + 1), a = q ? q.at : m.index!, b = q ? q.end : m.index! + m[0].length;
+      let k = a - 1; while (k >= 0 && (code.inert[k] || /\s/.test(js[k]))) k--;  // what stands before it in the code: the object's opening, or the property before
+      const colon = /^\s*:\s*/.exec(js.slice(b));
+      if (!q && code.inert[a] || !colon || !"{,".includes(js[k] ?? " ") || set.length && a < set[0].index!) throw new Bad("NO_MATCH", `${property} is not a property of the object`);
+      at.push({ from: inner + b + colon[0].length, end });
+    }
   }
-  if (at.length !== 1) throw new Bad(at.length ? "AMBIGUOUS" : "NO_MATCH", `${name} is assigned ${at.length} times`);
-  const atoms = Array.from({ length: ends[0] - at[0] }, (_, i) => ({ c: raw[at[0] + i], s: at[0] + i, e: at[0] + i + 1 }));
-  return nested(parseJson(atoms, true));
+  if (at.length !== 1) throw new Bad(at.length ? "AMBIGUOUS" : "NO_MATCH", `${what} is given ${at.length} times`);
+  const atoms = Array.from({ length: at[0].end - at[0].from }, (_, i) => ({ c: raw[at[0].from + i], s: at[0].from + i, e: at[0].from + i + 1 }));
+  return nested(parseJson(atoms, property ? ",}" : ";"));
 }
 /** The stored text's JSON: as it is, or inside the page's one <pre>. */
 function openJson(raw: string): Val {
@@ -206,7 +253,7 @@ async function openSheet(b: Uint8Array, name: RegExp, limit: number): Promise<{ 
 
 // ---- configuration --------------------------------------------------------------------------------------------------------------------------------------
 type Role = { role: string; place: string; fixed: Record<string, string>; only: RegExp | null };
-type Rules = { list: string | null; sheet: RegExp | null; script: string | null; within: string | null; roles: Role[]; marks: { scale: string; rx: RegExp }[]; split: Map<string, RegExp>; refused: RegExp[] };
+type Rules = { list: string | null; sheet: RegExp | null; script: string | null; property: string | null; within: string | null; roles: Role[]; marks: { scale: string; rx: RegExp }[]; split: Map<string, RegExp>; refused: RegExp[] };
 /** A rule pattern read as PostgreSQL reads it, case ignored (d74-proof.ts pgRegex); one that does not translate exactly is refused. Its own copy: no shared state. */
 const rx = (p: string, what: string): RegExp => { const r = p ? pgRegex(p, true, true) : null; if (!r) throw new Bad("RULE_VALUE_INVALID", `${what}: ${p.slice(0, 120)}`); return new RegExp(r.source, r.flags) };
 const whole = (r: RegExp, t: string) => { r.lastIndex = 0; const m = r.exec(t); return !!m && m[0].length === t.length };
@@ -214,13 +261,14 @@ export function compile(records: unknown): Rules {
   const conf = (records && typeof records === "object" ? records : {}) as Record<string, unknown>;
   for (const k of Object.keys(conf)) if (!["fields", "marks", "split", "refused"].includes(k)) throw new Bad("RULE_VALUE_INVALID", `records.${k} is not known`);
   const lines = (k: string) => (Array.isArray(conf[k]) ? (conf[k] as unknown[]).map(String) : []).map((x) => x.trim()).filter(Boolean);
-  const R: Rules = { list: null, sheet: null, script: null, within: null, roles: [], marks: [], split: new Map(), refused: lines("refused").map((x) => rx(x, "refused")) };
+  const R: Rules = { list: null, sheet: null, script: null, property: null, within: null, roles: [], marks: [], split: new Map(), refused: lines("refused").map((x) => rx(x, "refused")) };
   const bad = (x: string): never => { throw new Bad("RULE_VALUE_INVALID", x.slice(0, 160)) };
   for (const l of lines("fields")) {
     const m = /^(mark):([^=]*(?:=[^;=]*;[^=]*)*=[^;=]*)=(.*)$/.exec(l) ?? /^([a-z]+)()=(.*)$/.exec(l); if (!m) bad(l);
     const [, role, fx, place] = m!;
     if (role === "list") { if (R.list !== null) bad(l); R.list = place.trim(); continue }
     if (role === "script") { if (R.script || !/^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/.test(place.trim())) bad(l); R.script = place.trim(); continue }
+    if (role === "property") { if (R.property || !/^[A-Za-z_$][\w$]*$/.test(place.trim())) bad(l); R.property = place.trim(); continue }
     if (role === "within") { if (R.within || !/^[.#][\w-]+$/.test(place.trim())) bad(l); R.within = place.trim(); continue }
     if (role === "sheet") { if (R.sheet) bad(l); R.sheet = rx(place, "sheet"); continue }
     if (!ROLES.includes(role) || !place.trim()) bad(l);
@@ -232,7 +280,7 @@ export function compile(records: unknown): Rules {
     R.roles.push({ role, place: place.trim(), fixed, only: fixed.only ? rx(fixed.only, "only") : null });
   }
   if ((R.list === null) === (R.sheet === null)) bad("records.fields needs one list= or one sheet=");
-  if (R.script && R.list === null || R.within && !R.script) bad("records.fields: script= goes with list=, within= with script=");
+  if ((R.script || R.property) && R.list === null || R.within && !R.script && !R.property) bad("records.fields: script= and property= go with list=, within= with one of them");
   const own = R.roles.filter((x) => x.role === "mark"); if (!own.length) bad("records.fields needs a mark=");
   for (const need of ["country", "qualification"]) if (!R.roles.some((x) => x.role === need) && own.some((x) => !x.fixed[need])) bad(`records.fields: no ${need}`);
   for (const l of lines("marks")) {
@@ -308,6 +356,8 @@ function marks(R: Rules, text: string, scale?: string): { mark?: Found; more: Fo
   return found.length ? { mark: found[0], more: found.slice(1) } : { more: [], hold: "MARK_NOT_READ" };
 }
 
+/** Words compared: letters and digits only, one space between them, case ignored. */
+const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 type Rec = { get: (place: string) => Field | null; n: number };
 // deno-lint-ignore no-explicit-any
 export async function answer(records: unknown, bytes: Uint8Array, maxBytes: number): Promise<Record<string, any>> {
@@ -328,7 +378,7 @@ export async function answer(records: unknown, bytes: Uint8Array, maxBytes: numb
     else {
       if (R.list === null) throw new Bad("RULE_VALUE_INVALID", "a JSON answer needs list=");
       raw = new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
-      listOf(R.script ? openScript(raw, R.script, R.within) : openJson(raw), R.list).forEach((v, n) => recs.push({ n, get: (p) => printedField(follow(v, p)) }));
+      listOf(R.script || R.property ? openScript(raw, R.script, R.property, R.within) : openJson(raw), R.list).forEach((v, n) => recs.push({ n, get: (p) => printedField(follow(v, p)) }));
     }
     if (!recs.length) throw new Bad("NO_MATCH", "no record");
     if (recs.length > MAX_ROWS) throw new Bad("TRUNCATED", `${recs.length} records, allowance ${MAX_ROWS}`);
@@ -366,6 +416,12 @@ export async function answer(records: unknown, bytes: Uint8Array, maxBytes: numb
         }
         if (qp.length && qp.length !== mp.length) { hold("ALTERNATIVES_DIFFER", { alternatives: { qualification: qp.length, mark: mp.length } }); continue }
         if (!qp.length && mp.length > 1) { hold("ALTERNATIVES_DIFFER", { alternatives: { qualification: 1, mark: mp.length } }); continue }
+        // the alternatives are paired in the printed order; a mark whose own words name another of the qualifications shows that the order is not theirs
+        if (qp.length > 1) {
+          const says = qp.map((x) => q!.text.slice(...x)), names = says.map((s) => [s, s.replace(/\([^()]*\)/g, " "), ...[...s.matchAll(/\(([^()]+)\)/g)].map((m) => m[1])].map((s) => plain(s)).filter((s) => s.length > 1));
+          const wrong = mp.some(([a, b], i) => { const w = ` ${plain(f.text.slice(a, b))} `, hit = names.map((n) => n.some((s) => w.includes(` ${s} `))); return hit.includes(true) && !hit[i] });
+          if (wrong) { hold("ALTERNATIVES_MISORDERED", { alternatives: { qualification: qp.length, mark: mp.length } }); continue }
+        }
         mp.forEach(([a, b], i) => {
           const words = f.text.slice(a, b), one = { ...base, qualification: m.fixed.qualification ?? q!.text.slice(...qp[i]), head: head(q ? q.text.slice(...qp[i]) : null), alternative: i + 1, of: mp.length, printed: words, mark_span: span(f, a, b),
             ...(q ? { qualification_span: span(q, ...qp[i]) } : {}) };
@@ -430,12 +486,16 @@ export function entryAnswer(rows: any[], m: JsonRowsMapping, refs: EntryCountryR
       conditions: { reader: JSON_ROWS_READER, ...(code ? { qualification_code: code } : {}), audience: m.audience ?? "international", record: r.record, ...(r.level ? { level_label: flat(r.level) } : {}), ...(r.of > 1 ? { alternative: r.alternative, of: r.of } : {}),
         ...(r.conditions?.length ? { further: r.conditions.map((c: { scale: string; number: string; words: string }) => ({ scale: c.scale, value: c.number, words: flat(c.words) })) } : {}), ...(r.note ? { note: flat(r.note).slice(0, QUOTE) } : {}) }, quote });
   }
-  // two different marks for one country and qualification (and level, and course) prove neither: both are held; the same mark twice is one row
+  // two different marks for one country and qualification (and level, and course) prove neither: both are held. The same mark twice is one row only when every
+  // further condition and note is the same too; otherwise both are held, so that no condition is lost
   const marksOf = new Map<string, Set<string>>();
   out.forEach((x, i) => marksOf.set(keys[i], (marksOf.get(keys[i]) ?? new Set()).add(`${x.min_value}|${x.grade_scale}`)));
+  const besides = (x: { conditions: { further?: unknown; note?: unknown } }) => JSON.stringify([x.conditions.further ?? null, x.conditions.note ?? null]), besidesOf = new Map<string, Set<string>>();
+  out.forEach((x, i) => besidesOf.set(keys[i], (besidesOf.get(keys[i]) ?? new Set()).add(besides(x))));
   const seen = new Set<string>();
   out = out.filter((x, i) => {
     if (marksOf.get(keys[i])!.size > 1) { dropped.push({ reason: "two_marks_for_one_qualification", country: x.country_name, quote: lines[i].slice(0, QUOTE) }); return false }
+    if (besidesOf.get(keys[i])!.size > 1) { dropped.push({ reason: "one_mark_with_different_conditions", country: x.country_name, quote: lines[i].slice(0, QUOTE) }); return false }
     if (seen.has(keys[i])) return false;
     seen.add(keys[i]); return true;
   });
