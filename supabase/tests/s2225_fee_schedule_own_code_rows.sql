@@ -49,9 +49,23 @@ begin
   if ev->'before' is distinct from '{"row_code": "registry", "amount_by_header": false}'::jsonb or ev->'after' is distinct from '{"row_code": "own_code", "amount_by_header": true}'::jsonb
      or ev->>'reverse' not like format('select security.fee_schedule_registration_row_reading_set_v1(%L, %L, false, <reason>)', v_key, 'registry') then
     raise exception 's2225 (4): the control event is %', ev; end if;
+  -- (5) s2285: the code on the line below its row needs the amount read under its heading and no named table, and no table is named beside it
+  v_refused := false;
+  begin perform security.fee_schedule_registration_row_reading_set_v1(v_key, 'registry_below', false, 's2285 rolled-back test'); exception when others then v_refused := sqlerrm like 'INVALID_INPUT: registry_below needs%'; end;
+  if not v_refused then raise exception 's2285 (5): registry_below without the amount column was not refused'; end if;
+  perform security.fee_schedule_registration_table_set_v1(v_key, 'Invented table heading', 's2285 rolled-back test: table named');
+  v_refused := false;
+  begin perform security.fee_schedule_registration_row_reading_set_v1(v_key, 'registry_below', true, 's2285 rolled-back test'); exception when others then v_refused := sqlerrm like 'INVALID_INPUT: registry_below needs%'; end;
+  if not v_refused then raise exception 's2285 (5): registry_below beside a named table was not refused'; end if;
+  perform security.fee_schedule_registration_table_set_v1(v_key, null, 's2285 rolled-back test: table cleared');
+  perform security.fee_schedule_registration_row_reading_set_v1(v_key, 'registry_below', true, 's2285 rolled-back test: code below its row');
+  if public.svc_fee_schedule_registrations_v2(true) -> v_key ->> 'rowCode' is distinct from 'registry_below' then raise exception 's2285 (5): the registrations read does not hand registry_below on'; end if;
+  v_refused := false;
+  begin perform security.fee_schedule_registration_table_set_v1(v_key, 'Invented table heading', 's2285 rolled-back test'); exception when others then v_refused := sqlerrm like 'INVALID_INPUT: name the amount column first%'; end;
+  if not v_refused then raise exception 's2285 (5): a table was named beside registry_below'; end if;
   perform security.fee_schedule_registration_row_reading_set_v1(v_key, 'registry', false, 's2225 rolled-back test: reverse');
   reg := public.svc_fee_schedule_registrations_v2(true) -> v_key;
   if reg ? 'rowCode' or reg ? 'amountByHeader' then raise exception 's2225 (4): the reverse left %', reg; end if;
-  raise exception 'CF-DBTEST-PASSED s2225 (key registered with no value; % registrations keep the defaults; route refused 3 inputs; set, read and reversed on one registration)',
+  raise exception 'CF-DBTEST-PASSED s2225 (key registered with no value; % registrations keep the defaults; route refused 3 inputs; set, read and reversed on one registration; the code below its row set only as allowed)',
     (select count(*) from pipeline.fee_schedule_registrations);
 end $t$;
