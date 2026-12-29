@@ -36,8 +36,10 @@ test('source: no lane name is written into the screen', () => {
 
 test('browser: a claimed university names the lane, field and time; an unclaimed one says Nobody; the details list every claim', async ({ page }) => {
   await open(page, [claim(1, 'Lane B', 'Fees', '2026-12-28T23:00:00Z'), claim(1, 'Lane A', 'English', '2026-12-27T22:00:00Z')])
-  await expect(row(page, /Sample University North/).locator('[data-claim=open]')).toHaveText('Lane A · English · since 28 Dec, 09:00 · and 1 more')
-  await expect(row(page, /Sample University South/).locator('[data-claim=none]')).toHaveText('Nobody')
+  await expect(row(page, /Sample University North/).locator('[data-claim=open]')).toHaveText('Working now: Lane A · English · since 28 Dec, 09:00 · and 1 more')
+  await expect(row(page, /Sample University South/).locator('[data-claim=none]')).toHaveText('Working now: Nobody')
+  // read as written, not as a capital heading
+  await expect(page.locator('[data-claim=open]')).toHaveCSS('text-transform', 'none')
   // the total row has no claim of its own
   await expect(page.locator('[data-claim]')).toHaveCount(2)
   await page.getByRole('button', { name: /Sample University North/ }).click()

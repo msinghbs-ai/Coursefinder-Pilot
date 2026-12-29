@@ -6,9 +6,9 @@ import {claimText} from './claims.js'
 export function ClaimLine({claims, provider}) {
   if (!claims) return null
   const list = claims.get(provider) || []
-  if (!list.length) return <span className={cx('claim none')} data-claim="none">Nobody</span>
+  if (!list.length) return <span className={cx('claim none')} data-claim="none">Working now: Nobody</span>
   const all = list.map(c => claimText(c)).join('; ')
-  return <span className={cx('claim')} data-claim="open" title={all}>{claimText(list[0])}{list.length > 1 && <> · and {list.length - 1} more</>}</span>
+  return <span className={cx('claim')} data-claim="open" title={all}>Working now: {claimText(list[0])}{list.length > 1 && <> · and {list.length - 1} more</>}</span>
 }
 
 export function ClaimList({claims, provider}) {
