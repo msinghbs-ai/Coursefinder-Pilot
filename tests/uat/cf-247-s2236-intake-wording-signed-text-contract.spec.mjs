@@ -19,7 +19,7 @@ test('housekeeping header, pre-flight on the live definitions, grants, read-back
   expect(lines && w2 && w1 && fp && beside && refuse && gate).toBeTruthy()
   expect(sql).toMatch(/^-- Replaces: the empty-wording answer of security\.intake_page_wording_v1/m)
   expect(sql).toMatch(/^-- Retires: nothing$/m)
-  for (const md5 of ['099cc64f27e9633c614c4eadbc3caffb', 'bd47c134595aa9613b6adf0dec929c7a', 'e7fd42a79056e2ea08bbdeab2e65ecf7', 'ca170c65d1bfc2c9747576484605bf0f']) expect(body).toContain(`'${md5}'`)
+  for (const md5 of ['099cc64f27e9633c614c4eadbc3caffb', 'bd47c134595aa9613b6adf0dec929c7a', 'e7fd42a79056e2ea08bbdeab2e65ecf7', '26462477c351268f1cbd389cb84abfce']) expect(body).toContain(`'${md5}'`)
   expect(body).toMatch(/do \$rb\$[\s\S]*s2236 read-back[\s\S]*end \$rb\$/)
   expect(body).toContain("is distinct from current_setting('s2236.plan_md5')")
   for (const sig of ['security.intake_wording_signed_lines_v1(text, text, integer)', 'security.intake_page_wording_v2(uuid, uuid, text)', 'security.intake_years_beside_words_v1(text, text)',
@@ -62,6 +62,11 @@ test('(b) gate: only a year beside the start words refuses when the words are se
   expect(gate).toContain("v_ywords := security.mapping_autobuild_alt_v1(security.reader_rule_v1(i.provider_id, 'intakes', 'year_context_words', '[]'::jsonb));")
   expect(gate).toContain("if security.intake_page_years_refuse_v1(v_years, v_signed, v_ywords, v_year) then return jsonb_build_object('hold', 'TARGET_YEAR_UNPROVED'); end if;")
   expect(gate).not.toContain("if jsonb_array_length(v_years) > 0 and not (v_years @> to_jsonb(v_year)) then return")
+  // the words and a signed reading decide through the helper whether or not the reading carries the page-wide list (S1-Acceptance 29 Dec 13:12)
+  expect(gate).toContain("if jsonb_typeof(v_years) = 'array' or (nullif(btrim(v_ywords), '') is not null and nullif(v_signed, '') is not null) then")
+  for (const s of ["'s2236 (F1): with the words and no year list, a year beside the start wording does not refuse'",
+                   "'s2236 (F2): with the words and no year list, a footer year alone refuses'",
+                   "'s2236 (F3): with no words and no year list, the whole-page check no longer works as before'"]) expect(dbt).toContain(s)
   // the signed-match step before it is unchanged
   expect(gate).toContain('v_proof := security.intake_commencement_year_proof_v1(v_facts, p_page_text, p_periods, v_year);')
   expect(gate).toContain("t.evidence_id = i.evidence_id and t.route = 'page_text_v1' and t.evidence_sha256 = v_hash")

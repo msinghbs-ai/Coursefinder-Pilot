@@ -293,9 +293,10 @@ begin
   if v_proof ? 'hold' then return jsonb_build_object('hold', v_proof->>'hold'); end if;
   if v_proof->>'basis' is distinct from 'signed_match' then
     -- the approved calendar rule for a term the page does not date: page-wide years only ever refuse, never prove (s2100 3c)
-    if jsonb_typeof(v_years) = 'array' then
+    if jsonb_typeof(v_years) = 'array' or (nullif(btrim(v_ywords), '') is not null and nullif(v_signed, '') is not null) then
       -- CF-247 s2236 (release 403): with intakes.year_context_words set and a signed reading of the same bytes, only a year printed beside the start
-      -- wording may refuse (security.intake_page_years_refuse_v1); otherwise the page-wide list refuses as before. Nothing here proves a year.
+      -- wording may refuse (security.intake_page_years_refuse_v1), whether or not the reading carries the page-wide year list (S1-Acceptance 29 Dec
+      -- 13:12); otherwise the page-wide list, or with no list the whole-page check, refuses as before. Nothing here proves a year.
       if security.intake_page_years_refuse_v1(v_years, v_signed, v_ywords, v_year) then return jsonb_build_object('hold', 'TARGET_YEAR_UNPROVED'); end if;
     elsif security.d74_quote_other_year_only_v1(v_text, v_year) then
       return jsonb_build_object('hold', 'TARGET_YEAR_UNPROVED');
@@ -330,7 +331,7 @@ revoke all on function security.intake_fill_gate_v2(uuid, text[], text, text, bo
 
 do $rb$
 begin
-  if (select md5(prosrc) from pg_proc where oid = 'security.intake_fill_gate_v2(uuid,text[],text,text,boolean,text[],integer)'::regprocedure) is distinct from 'ca170c65d1bfc2c9747576484605bf0f' then
+  if (select md5(prosrc) from pg_proc where oid = 'security.intake_fill_gate_v2(uuid,text[],text,text,boolean,text[],integer)'::regprocedure) is distinct from '26462477c351268f1cbd389cb84abfce' then
     raise exception 's2236 read-back: security.intake_fill_gate_v2 is not the definition written'; end if;
   if (select md5(prosrc) from pg_proc where oid = 'security.intake_dates_plan_v3(uuid[],integer)'::regprocedure) is distinct from current_setting('s2236.plan_md5') then
     raise exception 's2236 read-back: the planner changed'; end if;

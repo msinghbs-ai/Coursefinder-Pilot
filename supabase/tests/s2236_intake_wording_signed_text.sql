@@ -10,6 +10,8 @@
 --       qualification trial gives one date for each month;
 --   (D) a row whose wording comes from intake_context keeps its fingerprint; an intake whose own copy has no signed reading takes no wording from
 --       another copy of the same course;
+--   (F) #2646: through the gate, on real intakes whose reading carries no page-wide year list, with the words set a year beside the start wording
+--       refuses and a footer year alone does not; with no words the whole-page check is as before;
 --   (E) the validator's qualified set, the D74 build key, the planner and the active jobs are unchanged.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '110s';  -- fixed: below the Management API's answer limit
@@ -22,6 +24,7 @@ declare
   b_fill int := 0; b_pass int := 0; b_year int := 0; a_fill int := 0; a_pass int := 0; a_year int := 0; a_badcal int := 0;
   w_before int; w_after int; w_signed int := 0; w_notlabel int := 0; q jsonb; m text; v_n int; v_c record;
   labels jsonb := '["^\\s*intake( periods)?\\s*$", "^\\s*starting dates\\s*$"]';
+  f_y int; f_sel int := 0; f_provs uuid[] := '{}'; f_g1 jsonb; f_g2 jsonb;
   words jsonb := '["\\mintake", "\\mcommencement", "\\mstart", "\\msemester", "\\mtrimester", "\\mterm\\M", "\\mstudy period"]';
 begin
   select count(*) into v_cron from cron.job where active;
@@ -110,11 +113,52 @@ begin
       raise exception 's2236 (D2): wording was taken from another copy of the course'; end if;
   end loop;
 
+  -- (F) #2646 (QA) through the writer's own gate on real undated intakes whose reading carries no page-wide year list (international view proved,
+  -- a signed reading of the same bytes stored), one per university, up to three. The signed reading is replaced inside this rolled-back test by
+  -- invented shapes for the target year y. Selected only when the gate reaches step 3c's page check: with no words, a page reading "About" passes
+  -- it and one reading "Commencement y-1" refuses. Then: with no words, "Commencement y-1 / About / Contact / © y" passes as before (F3); with the
+  -- words set, the same page refuses (F1) and "Commencement / About / Contact / © y-1" does not (F2). The year-list case is (A) and (B).
+  f_y := extract(year from now() at time zone 'Australia/Melbourne')::int + 1;
+  for v_c in select x.id, x.evidence_id, c2.provider_id, e.content_hash,
+                    (select r2.output from pipeline.reader_job_item_results r2 where r2.evidence_id = x.evidence_id and r2.status = 'ok' order by r2.recorded_at desc limit 1) o
+               from catalogue.course_intakes x join catalogue.courses c2 on c2.id = x.course_id and c2.lifecycle_status = 'active'
+               join pipeline.evidence_artifacts e on e.id = x.evidence_id
+              where x.status = 'active' and x.start_date is null
+                and c2.provider_id in (select z.provider_id from pipeline.provider_policy_proposals z where z.kind = 'intake_calendar' and z.status = 'approved')
+                and exists (select 1 from pipeline.reader_job_results t where t.evidence_id = x.evidence_id and t.route = 'page_text_v1' and t.status = 'ok' and t.evidence_sha256 = e.content_hash)
+              order by x.id limit 2000 loop  -- fixed: candidates read for the test
+    exit when f_sel >= 3;  -- fixed: three universities are enough for the test
+    continue when v_c.o->'international_view' is distinct from 'true'::jsonb or jsonb_typeof(v_c.o->'year_presence'->'intake_years') = 'array'
+               or v_c.provider_id = any (f_provs) or security.reader_rule_v1(v_c.provider_id, 'intakes', 'year_context_words', null) is not null;
+    insert into pipeline.reader_job_results (evidence_id, route, reader_version, job_id, status, output, evidence_sha256)
+    select v_c.evidence_id, 'page_text_v1', 's2236-test-fixture', t.job_id, 'ok', jsonb_build_object('text', E'About\nContact'), v_c.content_hash
+      from pipeline.reader_job_results t where t.evidence_id = v_c.evidence_id limit 1;
+    f_g1 := security.intake_fill_gate_v2(v_c.id, '{}'::text[], null, null, false, '{}'::text[], f_y);
+    update pipeline.reader_job_results set output = jsonb_build_object('text', 'Commencement ' || (f_y - 1))
+     where evidence_id = v_c.evidence_id and route = 'page_text_v1' and reader_version = 's2236-test-fixture';
+    f_g2 := security.intake_fill_gate_v2(v_c.id, '{}'::text[], null, null, false, '{}'::text[], f_y);
+    continue when f_g2->>'hold' is distinct from 'TARGET_YEAR_UNPROVED' or f_g1->>'hold' = 'TARGET_YEAR_UNPROVED';
+    f_sel := f_sel + 1; f_provs := f_provs || v_c.provider_id;
+    update pipeline.reader_job_results set output = jsonb_build_object('text', format(E'Commencement %s\nAbout\nContact\n© %s', f_y - 1, f_y))
+     where evidence_id = v_c.evidence_id and route = 'page_text_v1' and reader_version = 's2236-test-fixture';
+    if security.intake_fill_gate_v2(v_c.id, '{}'::text[], null, null, false, '{}'::text[], f_y)->>'hold' = 'TARGET_YEAR_UNPROVED' then
+      raise exception 's2236 (F3): with no words and no year list, the whole-page check no longer works as before'; end if;
+    perform security.reader_rule_set_v1('provider', v_c.provider_id, 'intakes', 'year_context_words', '["\\mcommencement"]'::jsonb, 's2236 rolled-back test');
+    if security.intake_fill_gate_v2(v_c.id, '{}'::text[], null, null, false, '{}'::text[], f_y)->>'hold' is distinct from 'TARGET_YEAR_UNPROVED' then
+      raise exception 's2236 (F1): with the words and no year list, a year beside the start wording does not refuse'; end if;
+    update pipeline.reader_job_results set output = jsonb_build_object('text', format(E'Commencement\nAbout\nContact\n© %s', f_y - 1))
+     where evidence_id = v_c.evidence_id and route = 'page_text_v1' and reader_version = 's2236-test-fixture';
+    if security.intake_fill_gate_v2(v_c.id, '{}'::text[], null, null, false, '{}'::text[], f_y)->>'hold' = 'TARGET_YEAR_UNPROVED' then
+      raise exception 's2236 (F2): with the words and no year list, a footer year alone refuses'; end if;
+  end loop;
+  raise notice 's2236 (F): % intakes with no year list reached step 3c and gave #2646''s two cases', f_sel;
+  if f_sel = 0 then raise exception 's2236 (F): no intake without a year list reached step 3c, so #2646''s cases were not shown'; end if;
+
   -- (E)
   if security.pilot_write_validator_md5_v1() is distinct from v_vmd5 or security.d74_build_key_v1() is distinct from v_bkey
      or (select md5(prosrc) from pg_proc where oid = 'security.intake_dates_plan_v3(uuid[],integer)'::regprocedure) is distinct from v_plan
      or (select count(*) from cron.job where active) <> v_cron then
     raise exception 's2236 (E): the validator, the D74 build key, the planner or the active jobs changed'; end if;
-  raise exception 'CF-DBTEST-PASSED s2236: (B) fills % passed % -> %, year holds % -> %; (C) planner rows % -> %, signed wordings %, Rule B months %',
-    a_fill, b_pass, a_pass, b_year, a_year, w_before, w_after, w_signed, q->'dates';
+  raise exception 'CF-DBTEST-PASSED s2236: (B) fills % passed % -> %, year holds % -> %; (C) planner rows % -> %, signed wordings %, Rule B months %; (F) no-list intakes %',
+    a_fill, b_pass, a_pass, b_year, a_year, w_before, w_after, w_signed, q->'dates', f_sel;
 end $t$;
