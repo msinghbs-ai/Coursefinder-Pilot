@@ -2,7 +2,7 @@
 -- No university, course, address or phrase is written here: they are picked at run time. The rule rows are the universities' own newest values, saved or
 -- drafted, set for this rolled-back test only. The container is not called: the signed answers are stand-ins made by the retired
 -- security.entry_clause_locate_v1, which the container's operation follows line for line.
---   (A) a course with its bound copy only, open to international students and not a domestic view, answers as the definition before does, field by field;
+--   (A) a course with its bound copy only, open to international students and not a domestic view, answers as the definition before does, field by field, the new list of copies and the named text job aside;
 --   (B) a course whose own page closes it, or whose bound address is the domestic view, is refused by name although the definition before proves it or could;
 --       the writer refuses it by itself too, called directly with the clause of that very page;
 --   (C) a course whose bound page has no such heading is proved from its own other copy; one is written by the governed route, read back and taken back;
@@ -125,9 +125,10 @@ begin
   end loop;
 
   -- (A)
-  select count(*), count(*) filter (where to_jsonb(p) = to_jsonb(o)) into v_n, v_same from security.admit_now_entry_clause_proofs_v1(v_one) p join security.s2291_before_proofs_v1(v_one) o on o.course_id = p.course_id;
-  if v_n = 0 or v_same <> v_n then raise exception 's2291 (A): % of % courses with one copy answer as before: %', v_same, v_n, (select jsonb_agg(jsonb_build_array(p.reason, o.reason)) from security.admit_now_entry_clause_proofs_v1(v_one) p
-    join security.s2291_before_proofs_v1(v_one) o on o.course_id = p.course_id where to_jsonb(p) <> to_jsonb(o)); end if;
+  -- two things are new in the answer and are set aside: the list of the copies looked at (a stored copy that is not read counts), and the text's job named also where the page is refused before its text is used
+  select count(*), count(*) filter (where to_jsonb(p) - 'job_id' - 'detail' = to_jsonb(o) - 'job_id' - 'detail' and nullif(p.detail - 'copies', '{}'::jsonb) is not distinct from nullif(o.detail, '{}'::jsonb) and (o.job_id is null or p.job_id = o.job_id)) into v_n, v_same from security.admit_now_entry_clause_proofs_v1(v_one) p join security.s2291_before_proofs_v1(v_one) o on o.course_id = p.course_id;
+  if v_n = 0 or v_same <> v_n then raise exception 's2291 (A): % of % courses with one copy answer as before: %', v_same, v_n, (select jsonb_agg(jsonb_build_array(to_jsonb(p) - 'clause', to_jsonb(o) - 'clause')) from security.admit_now_entry_clause_proofs_v1(v_one) p
+    join security.s2291_before_proofs_v1(v_one) o on o.course_id = p.course_id where not (to_jsonb(p) - 'job_id' - 'detail' = to_jsonb(o) - 'job_id' - 'detail' and nullif(p.detail - 'copies', '{}'::jsonb) is not distinct from nullif(o.detail, '{}'::jsonb) and (o.job_id is null or p.job_id = o.job_id))); end if;
   -- (B)
   if v_shut is null then raise exception 's2291 setup: no closed page to test with'; end if;
   if exists (select 1 from security.admit_now_entry_clause_proofs_v1(v_shut || coalesce(v_dom[1:10], '{}')) p where p.reason = 'ROW_VERIFIED') then raise exception 's2291 (B): a closed course or a domestic view is proved'; end if;
