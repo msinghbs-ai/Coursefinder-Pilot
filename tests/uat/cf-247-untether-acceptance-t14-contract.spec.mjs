@@ -4,10 +4,10 @@ import { runCase } from '../fixtures/untether-acceptance/pg.mjs'
 
 const FEE = 'tests/fixtures/untether-acceptance/fee.sql'
 const steps = (list) => [...new Set(list.map((s) => Number(/^T14\.(\d+) /.exec(s)[1])))]
-const ALL = Array.from({ length: 8 }, (_, i) => i + 1)
+const ALL = Array.from({ length: 9 }, (_, i) => i + 1)
 
 test('T14: neither writer returns a withdrawn date or fee from the same copy or drops a campus, and the valid sessions stay', () => {
   const passed = runCase('t14.sql', { set: 'dates', before: [FEE] })
   expect(steps(passed)).toEqual(ALL)
-  expect(passed).toHaveLength(17)
+  expect(passed).toHaveLength(21)
 })

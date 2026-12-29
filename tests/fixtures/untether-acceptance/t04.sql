@@ -68,3 +68,10 @@ select fx.copy('c5-b', 'c5', '?for=overseas', 'j6', 'Period A ' || fx.say(fx.d(8
 select fx.write('p3', 'j6');
 select fx.is('T04.11 two views read in one run: neither date is written', split_part(fx.kept('c5'), ' ', 1) || ' ' || fx.last('c5'), 'no-start INTAKE_VIEWS_DISAGREE');
 select fx.is('T04.11 one item for a person, naming both copies', fx.waiting('c5') || ' ' || (select jsonb_array_length(l.layer2_state->'evidence_ids')::text from pipeline.layer4_review_items l where l.entity_id = fx.id('c5')), '1 2');
+-- two views in one run, and one view's date was already withdrawn from that very copy: it is no view any more, so the other page's date is written (s2282)
+select fx.course('p3', 'c6', 'Fixture award with a withdrawn view'), fx.job('p3', 'j7');
+select fx.copy('c6-a', 'c6', '', 'j7', 'Period A ' || fx.say(fx.d(8, 14)), jsonb_build_array(fx.read('c6', 'Period A', fx.d(8, 14))));
+select fx.copy('c6-b', 'c6', '?for=overseas', 'j7', 'Period A ' || fx.say(fx.d(8, 21)), jsonb_build_array(fx.read('c6', 'Period A', fx.d(8, 21))));
+insert into catalogue.course_intakes (course_id, intake_year, intake_label, start_date, status, evidence_id) values (fx.id('c6'), fx.yr(), 'Period A', fx.d(8, 14), 'withdrawn', fx.id('c6-a'));
+select fx.write('p3', 'j7');
+select fx.is('T04.12 the withdrawn view does not keep the other date out', split_part(fx.kept('c6'), ' ', 1) || ' ' || fx.waiting('c6'), fx.d(8, 21) || ' 0');
