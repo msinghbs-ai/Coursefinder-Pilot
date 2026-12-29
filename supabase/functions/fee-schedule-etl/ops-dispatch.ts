@@ -14,12 +14,13 @@ export const FEE_FIELD = "fees";
 export const SUBJECT_KIND = "fee_schedule_registration";  // one pointer row per registered list (321 §2: per list and copy, never per university)
 const GATEWAY_TIMEOUT_MS = 110000;  // fixed: API time-out of one /ops-v1 read, below the edge function's own limit
 /** The rule keys fee_schedule_block reads (op-fee-schedule-block.ts KEYS, names only; the spec holds the two lists equal). */
-export const FEE_OP_KEYS = ["all.cricos_code_patterns", "fees.schedule_amount_cell_patterns", "fees.schedule_amount_range", "fees.schedule_range_patterns",
+const STEP_KEYS = ["all.cricos_code_patterns", "fees.schedule_amount_cell_patterns", "fees.schedule_amount_range", "fees.schedule_range_patterns",
   "fees.schedule_amount_marker_patterns", "fees.schedule_heading_fee_patterns", "fees.schedule_heading_audience_patterns", "fees.schedule_period_heading_patterns",
   "fees.schedule_table_end_patterns", "fees.schedule_exclude_title_patterns", "fees.schedule_document_audience_patterns", "fees.schedule_other_audience_patterns",
   "fees.period_patterns", "fees.schedule_block_year_patterns", "fees.schedule_block_fee_patterns", "fees.schedule_block_heading_patterns", "fees.schedule_block_end_patterns",
   "fees.schedule_inline_amount_patterns", "fees.schedule_amount_footnote_patterns", "fees.schedule_bare_amount_patterns", "fees.schedule_bare_amount_prefix",
-  "fees.schedule_amount_unit_patterns", "fees.schedule_not_fee_year_patterns", "fees.schedule_own_code_cell_patterns"];
+  "fees.schedule_amount_unit_patterns", "fees.schedule_not_fee_year_patterns"];
+export const FEE_OP_KEYS = [...STEP_KEYS, "fees.schedule_own_code_cell_patterns"];  // s2225: read only for a registration whose rows are keyed by the own code
 
 // deno-lint-ignore no-explicit-any
 type Reg = Record<string, any>;
@@ -60,8 +61,8 @@ export function mapAnswer(a: any): { ok: true; rows: MappedRow[]; rejected: stri
     const cs = spans.get(String(r.code_span)), as = spans.get(String(r.span));
     const code = String(r.code ?? ""), amount = Number(r.amount);
     if (!cs || !as || typeof cs.text !== "string" || typeof as.text !== "string" || !code || !Number.isFinite(amount)) return { ok: false, reason: "FEE_OPERATION_SPAN_MISSING" };
-    const numbersOf = (t: string) => (t.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => Number(n.replace(/,/g, "")));
-    const numbers = [...numbersOf(as.text), ...(as.kind === "cell" ? numbersOf(as.text.split(" ").join("")) : [])];  // s2285: one amount cell printed with spaces between its thousands
+    const numbers = (as.text.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => Number(n.replace(/,/g, "")));
+    if (as.kind === "cell") numbers.push(Number([...as.text].filter((ch) => ch === "." || (ch >= "0" && ch <= "9")).join("")));  // s2285: one amount cell printed with spaces between its thousands
     if (!cs.text.includes(code) || !numbers.includes(amount)) return { ok: false, reason: "FEE_OPERATION_SPAN_DIFFERS" };
     const raw = cs === as ? cs.text : cs.row === as.row && cs.kind === "cell" ? `${cs.text} | ${as.text}` : `${cs.text}\n${as.text}`;
     rows.push({ course_cricos: code, title: String(r.title ?? ""), amount, raw, ...(r.period_source ? { period_source: String(r.period_source) } : {}) });

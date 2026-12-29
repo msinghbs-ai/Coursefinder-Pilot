@@ -123,7 +123,7 @@ test('an answer from another build, a broken signature, a refusal or a closed ga
 })
 
 test('the fee function dispatches only a stored-copy dry run or apply; a refused core read writes nothing; old is today\'s parser unchanged', () => {
-  expect(W).toContain('import { feeDispatch, FEE_OP, FEE_OP_VERSION, type Dispatch } from "./ops-dispatch.ts";')
+  expect(W).toContain('import { feeDispatch, FEE_OP, FEE_OP_VERSION, operationOnly, type Dispatch } from "./ops-dispatch.ts";')
   expect(W).toContain('let dispatch: Dispatch = { route: "old", why: "NOT_A_STORED_COPY_READ" };')
   expect(W).toContain('if (retainedOnly && capture && !overlayMode && (mode === "dry_run" || mode === "apply") && reg[t(body.schedule)]) {')
   const refused = W.indexOf('reason: "FEE_OPERATION_REFUSED"'), apply = W.indexOf('svc_fee_schedule_apply_verified_v1'), preview = W.indexOf('c.rpc("svc_fee_schedule_preview"')
