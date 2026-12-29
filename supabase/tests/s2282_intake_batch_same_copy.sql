@@ -1,5 +1,5 @@
 -- Guards: CF-247 s2282 Intakes-BatchSameCopyHold (COORD-S1 releases 438 section 4 and 462 section 5). Run after its migration in one transaction, then rolled back.
--- A recorded dates job whose settings are still qualified is given to the batch again, after its live starts are withdrawn by the governed route. The job is picked at run time; nothing is
+-- A recent recorded reading whose settings are still qualified is given to the batch, after its live starts are withdrawn by the governed route. The job is picked at run time; nothing is
 -- fetched or read again, and no university, course or date is written here.
 --   (A) course A: the start was withdrawn from the very copy the job read, under a key that is not the batch's own (as a start of Admit now): held as WITHDRAWN_FROM_THIS_COPY, nothing live;
 --   (B) course B: the same, but withdrawn from another copy: written again, with its receipt; (C) the reason is on the register.
@@ -8,8 +8,11 @@ set local statement_timeout = '110s';  -- fixed: below the Management API's answ
 do $t$
 declare j record; r jsonb; w jsonb; i int; v_rows jsonb; a jsonb; b jsonb; v_other uuid; v_seen int := 0; v_why text := ''; v_ids uuid[]; x jsonb; v_reason text; v_live int; v_receipt bigint;
 begin
-  for j in select q.* from (select distinct on (d.job_id) d.provider_id, d.job_id, d.reporting_year y, d.created_at from pipeline.d74_field_batches d join pipeline.reader_jobs rj on rj.id = d.job_id and rj.state = 'done' and rj.items_total <= 60
-             where d.field = 'intakes' order by d.job_id, d.created_at desc) q where security.d74_job_mapping_qualified_v1(q.provider_id, q.job_id, 'intakes') order by q.created_at desc loop
+  for j in select q.* from (select rj.id job_id, rj.created_at, security.d74_reporting_year_v1() y, (m.mappings->0->>'provider_id')::uuid provider_id
+               from pipeline.reader_jobs rj join pipeline.reader_job_manifests m on m.job_id = rj.id
+              where rj.route = 'fields_v1' and rj.state = 'done' and rj.items_total between 4 and 40 and rj.created_at > now() - interval '6 days'  -- fixed: recent small jobs, so that one test holds in its time
+                and jsonb_typeof(m.mappings) = 'array' and jsonb_array_length(m.mappings) = 1 offset 0) q
+             where q.provider_id is not null and security.d74_job_mapping_qualified_v1(q.provider_id, q.job_id, 'intakes') order by q.created_at desc loop
     exit when extract(epoch from clock_timestamp() - now()) > 70;
     v_seen := v_seen + 1;
     for i in 1 .. 6 loop
