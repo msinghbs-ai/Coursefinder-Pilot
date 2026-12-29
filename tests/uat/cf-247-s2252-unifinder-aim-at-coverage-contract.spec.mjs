@@ -22,13 +22,17 @@ test('candidates: live coverage of the reporting year, readable gaps only, no sw
   expect(cand).toContain('stable security definer')
   expect(cand).not.toContain('gap_register')
   expect(cand).toContain('security.d74_reporting_year_v1() y')
-  expect(cand).toContain("coalesce(g.status = 'bound' and g.evidence_id is not null, false) readable")
+  expect(cand).toMatch(/coalesce\(g\.status = 'bound' and g\.evidence_id is not null\s+and exists \(select from pipeline\.reader_job_results x where x\.evidence_id = g\.evidence_id and x\.route = 'page_text_v1' and x\.status = 'ok'\), false\) readable/)
+  expect(cand).toContain("a.absence_class in ('not_on_this_page', 'explicitly_not_stated', 'not_published_for_year')")
   for (const t of ['course_fees', 'course_intakes', 'course_english_requirements', 'course_entry_requirements']) expect(cand).toMatch(new RegExp(`not exists \\(select from catalogue\\.${t} `))
   expect(cand).toContain('per.readable_gaps > 0')
   expect(cand).toContain('order by m.switched_on, per.readable_gaps desc, per.provider_id, per.field')
   expect(cand).toContain("security.pipeline_num_v1('unifinder.retry_hours', 24)")
   expect(cand).toContain('(p_provider is not null and p_field is not null)')
-  expect(cand).not.toMatch(/iso_alpha|country/i)
+  // the countries are a setting, never written here (RULE 0 §7); a named university is taken from any country
+  expect(cand).toContain('case when p_provider is not null then p.id = p_provider')
+  expect(cand).toContain("security.toolset_setting('pipeline', 'd74.countries')")
+  expect(cand).not.toMatch(/'[A-Z]{2}'/)
 })
 
 test('the runner is the live one with four exact edits: its name, the named refusals, the list and the receipt', () => {
@@ -46,4 +50,12 @@ test('the runner is the live one with four exact edits: its name, the named refu
 test('the rolled-back test starts no run and counts the first groups again by hand', () => {
   for (const k of ['(A)', '(B)', '(C)', '(D)', '(E)', 'by hand', "'UNIFINDER_FIELD_NOT_AUTHORED'", "'UNIFINDER_PROVIDER_NOT_FOUND'", 'a run was started', 'CF-DBTEST-PASSED s2252']) expect(dbt).toContain(k)
   expect([...dbt.matchAll(/security\.unifinder_run_v[12]\(([^;]*)\);/g)].map((m) => m[1])).toEqual(["null, 'not_a_field'", 'gen_random_uuid(), null'])
+})
+
+test('the second rolled-back test sends a named run through a submit that cannot reach the reader or a model', () => {
+  const run = fs.readFileSync('supabase/tests/s2252_unifinder_named_run.sql', 'utf8')
+  expect(run).toMatch(/^-- Guards: CF-247 s2252/)
+  expect(run.indexOf('create or replace function public.svc_ondemand_submit_v1(')).toBeLessThan(run.indexOf('security.unifinder_run_v2(r.p, r.f)'))
+  expect(run).toMatch(/as \$stub\$\s+select jsonb_build_object\('jobs', jsonb_build_array\(gen_random_uuid\(\)\)/)
+  for (const k of ["'UNIFINDER_DAILY_CAP'", "detail->'named'->>'field'", 'security.unifinder_run_v1()', 'CF-DBTEST-PASSED s2252']) expect(run).toContain(k)
 })

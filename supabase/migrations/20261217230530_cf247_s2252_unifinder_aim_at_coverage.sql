@@ -2,11 +2,14 @@
 -- release 426 §3; order of 428 §4 and S1-BUILD-2-STANDING-ORDER.md item 3; author lane S1-Build-2; S1-Build numbers, merges and deploys). General engine
 -- change: no screen, no frozen API, no setting, no job, no run started, nothing deleted.
 -- Read live on 29 Dec 2026: security.unifinder_candidates_v1 takes its groups from pipeline.gap_register, last written on 20 December, largest group 37;
--- the largest groups of courses that lack a value today and have a stored page to read hold 180 to 344 courses, most of them absent from that list.
+-- the largest groups of courses that lack a value today and have a stored page to read hold hundreds of courses, most of them absent from that list.
 --   (1) security.unifinder_candidates_v2(limit, university, field): one row per university and field, counted from the catalogue when it is asked:
 --       - an active course not closed to international students lacks fees (no active provider fee of the reporting year), intakes (no active dated start
 --         of the reporting year), english or entry (no active row); a university with no published scholarship lacks scholarships;
---       - readable_gaps are those whose course has a bound page with a stored copy: what an authored rule could fill. A group with none is not offered;
+--       - with no university named, only the countries the pipeline works on (setting d74.countries, as the admission candidates): a draft for another
+--         country could not be admitted. A university named is taken from any country;
+--       - readable_gaps are those whose course has a bound page with a stored copy whose text is read, and is not known to lack the field on that page (the
+--         three absence classes the page sample leaves out): what a run can sample and an authored rule could fill. A group with none is not offered;
 --       - groups with no switched-on version of that field come first, then the largest; ties by id;
 --       - a group already tried within unifinder.retry_hours waits, unless the cause of its gap changed since (as before). A group named by the caller,
 --         university and field both, does not wait; pages that failed before on unchanged bytes are still left out by the run.
@@ -18,7 +21,7 @@
 -- pipeline.gap_register is no longer read by UniFinder; it is not changed or dropped.
 -- Replaces: the bodies of security.unifinder_candidates_v1 (md5 16c77a09) and security.unifinder_run_v1 (md5 27fc6699)
 -- Retires: UniFinder's use of pipeline.gap_register
--- Guards: tests/uat/cf-247-s2252-unifinder-aim-at-coverage-contract.spec.mjs; rolled-back database test supabase/tests/s2252_unifinder_aim_at_coverage.sql
+-- Guards: tests/uat/cf-247-s2252-unifinder-aim-at-coverage-contract.spec.mjs; rolled-back database test supabase/tests/s2252_unifinder_aim_at_coverage.sql and s2252_unifinder_named_run.sql
 set local lock_timeout = '5s';  -- fixed: lock wait for the function definitions
 
 do $pre$
@@ -36,33 +39,43 @@ stable security definer
 set search_path to ''
 as $function$
   with yr as materialized (select security.d74_reporting_year_v1() y),
-  course as (
-    select c.id, c.provider_id, coalesce(g.status = 'bound' and g.evidence_id is not null, false) readable
-      from catalogue.courses c left join pipeline.coverage_course_pages g on g.course_id = c.id
-     where c.lifecycle_status = 'active' and c.open_to_international is not false and (p_provider is null or c.provider_id = p_provider)),
+  unis as materialized (  -- nothing named: the countries the pipeline works on (setting d74.countries, as the admission candidates); a named university: any country
+    select p.id from catalogue.providers p join ref.countries k on k.id = p.country_id
+     where case when p_provider is not null then p.id = p_provider
+                else p.lifecycle_status = 'active'
+                     and k.iso_alpha2 = any (array(select jsonb_array_elements_text(coalesce(security.toolset_setting('pipeline', 'd74.countries'), '[]'::jsonb)))) end),
+  course as materialized (  -- readable: a bound page whose stored copy has its text read, which is what a run can sample
+    select c.id, c.provider_id, coalesce(g.status = 'bound' and g.evidence_id is not null
+             and exists (select from pipeline.reader_job_results x where x.evidence_id = g.evidence_id and x.route = 'page_text_v1' and x.status = 'ok'), false) readable
+      from unis join catalogue.courses c on c.provider_id = unis.id left join pipeline.coverage_course_pages g on g.course_id = c.id
+     where c.lifecycle_status = 'active' and c.open_to_international is not false),
   lacks as (
-    select c.provider_id, 'fees' field, c.readable from course c
+    select c.id, c.provider_id, 'fees' field, c.readable from course c
      where (p_field is null or p_field = 'fees')
        and not exists (select from catalogue.course_fees f where f.course_id = c.id and f.fee_year = (select y from yr) and f.status = 'active' and f.fee_type ~ '^provider_current_')
     union all
-    select c.provider_id, 'intakes', c.readable from course c
+    select c.id, c.provider_id, 'intakes', c.readable from course c
      where (p_field is null or p_field = 'intakes')
        and not exists (select from catalogue.course_intakes i where i.course_id = c.id and i.intake_year = (select y from yr) and i.status = 'active' and i.start_date is not null)
     union all
-    select c.provider_id, 'english', c.readable from course c
+    select c.id, c.provider_id, 'english', c.readable from course c
      where (p_field is null or p_field = 'english')
        and not exists (select from catalogue.course_english_requirements e where e.course_id = c.id and coalesce(e.status, 'active') = 'active')
     union all
-    select c.provider_id, 'entry', c.readable from course c
+    select c.id, c.provider_id, 'entry', c.readable from course c
      where (p_field is null or p_field = 'entry')
        and not exists (select from catalogue.course_entry_requirements q where q.course_id = c.id and q.status = 'active')
     union all
-    select c.provider_id, 'scholarships', bool_or(c.readable) from course c
+    select null::uuid, c.provider_id, 'scholarships', bool_or(c.readable) from course c
      where (p_field is null or p_field = 'scholarships')
        and not exists (select from scholarship.scholarships s where s.provider_id = c.provider_id and s.publication_status = 'published')
      group by c.provider_id),
-  per as (
-    select l.provider_id, l.field, count(*) filter (where l.readable) readable_gaps, count(*) open_gaps from lacks l group by l.provider_id, l.field)
+  per as (  -- a course known to lack the field on its page is still open, but not readable: the page sample leaves it out too (security.field_sample_pick_v1)
+    select l.provider_id, l.field, count(*) filter (where l.readable and not exists (
+             select from pipeline.course_field_absence a where a.course_id = l.id and a.resolved_at is null
+                and (a.field = l.field or (l.field = 'entry' and a.field = 'entry_requirements'))
+                and a.absence_class in ('not_on_this_page', 'explicitly_not_stated', 'not_published_for_year'))) readable_gaps,  -- fixed: the absence classes the sample leaves out
+           count(*) open_gaps from lacks l group by l.provider_id, l.field)
   select per.provider_id, per.field, per.readable_gaps, per.open_gaps, m.switched_on
     from per
    cross join lateral (select exists (select from pipeline.mapping_module_state s
