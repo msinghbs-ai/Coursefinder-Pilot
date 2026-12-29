@@ -338,19 +338,288 @@ begin
 end $function$;
 comment on function security.admit_now_country_rows_v1(uuid[], text, boolean) is 'CF-247 s2269: writes the entry marks by country a course''s own page prints, for the courses named, each with its quote and a reversible receipt; a preview (the default) writes nothing. Service role only.';
 
--- one route writes a course's rows for a country (COORD-S1 release 455 section 3): the older route's approvals take the same course locks as the writer above
-create or replace function security.entry_run_course_lock_v1(p_run uuid)
-returns void language plpgsql volatile security definer set search_path to ''
-as $function$
-declare v_c uuid;
+-- one route writes a course's rows for a country (COORD-S1 release 455 section 3). The live text of two functions of the older route with one place added in each: the rows the
+-- machine leaves out, and the approval. The third (partial admission) takes the course locks, below
+CREATE OR REPLACE FUNCTION security.aer_matrix_machine_exclusions_v1(p_run uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  -- the proposed rows of one read that fail a row rule of the machine check, each with its rule (the same rules, in the same order); S671 (18 Nov 2026): the level printed
+  -- over the table, "Year N equivalent" labels and completion-only rows
+  with cfg as materialized (select security.pipeline_num_v1('aer.matrix_machine_min_confidence', 0.9) conf, security.pipeline_num_v1('aer.machine_min_quote_chars', 8)::int qmin,
+                                   security.pipeline_num_v1('aer.course_link_on', 1) >= 1 link_on,
+                                   security.pipeline_num_v1('aer.matrix_level_inherit_on', 0) >= 1 inh_on,
+                                   security.pipeline_num_v1('aer.matrix_completion_only_on', 0) >= 1 cmp_on,
+                                   security.pipeline_num_v1('aer.matrix_completion_clauses_on', 0) >= 1 cl_on,
+                                   security.pipeline_num_v1('aer.matrix_course_link_rules_on', 0) >= 1 clk_on,
+                                   coalesce((select s.value from pipeline.platform_toolset_settings s where s.toolset_key = 'pipeline' and s.key = 'aer.matrix_course_link_awards'
+                                              and jsonb_typeof(s.value) = 'array'), '[]'::jsonb) awards,
+                                   coalesce((select s.value from pipeline.platform_toolset_settings s where s.toolset_key = 'pipeline' and s.key = 'aer.matrix_level_inherit_codes'
+                                              and jsonb_typeof(s.value) = 'array'), '[]'::jsonb) inh_codes),
+  run as materialized (select r.id, r.source_id, coalesce(r.result->'completeness'->>'heading', '') heading,
+                              regexp_replace(regexp_replace(rtrim(regexp_replace(coalesce(f.url, ''), '[?#].*$', ''), '/'), '^.*/', ''), '\.[A-Za-z0-9]{2,5}$', '') slug
+                         from pipeline.entry_matrix_runs r left join pipeline.entry_matrix_sources f on f.id = r.source_id where r.id = p_run),
+  words as materialized (select distinct l.id, l.code from run, regexp_split_to_table(lower(run.heading || ' ' || run.slug), '[^a-z]+') w
+                           join ref.study_levels l on l.id = security.entry_level_map_v1(w) where w <> ''),
+  m0 as materialized (select m.*, m.level_label is not null and m.level_label ~* '^\s*(australian\s+)?year\s*1[0-2]\s+equivalent\s*$' eqv
+                        from catalogue.provider_entry_matrix m join run on m.run_id = run.id where m.status = 'proposed'),
+  q0 as materialized (select q.*, q.level_label is not null and q.level_label ~* '^\s*(australian\s+)?year\s*1[0-2]\s+equivalent\s*$' eqv
+                        from catalogue.provider_qualification_requirements q join run on q.run_id = run.id where q.status = 'proposed'),
+  lvl as materialized (select case when cfg.inh_on and (select count(*) from words) = 1 and cfg.inh_codes ? (select min(w.code) from words w)
+                                    and not exists (select 1 from m0 where m0.level_label is not null and not m0.eqv)
+                                    and not exists (select 1 from q0 where q0.level_label is not null and not q0.eqv)
+                               then (select (array_agg(w.id))[1] from words w) end id,
+                              (select min(w.code) from words w) code, (select run.heading from run) heading, (select run.slug from run) slug
+                         from cfg),
+  -- S741 (19 Nov 2026, aer.matrix_course_link_rules_on): a course row the insert-time linker left unlinked links to exactly one active course of the provider when
+  --   (a) its label, less a leading national training package code ("CPC30220 – "), is that course's exact title, or
+  --   (b) the level printed for it names one award of aer.matrix_course_link_awards and "<award> of|in <label>" is that course's exact title, the label naming no stream ([...] or (...));
+  -- never where a person recorded "no catalogue course" for the label, and never where a twin of the course is active ("<title> (...)", "<title> - ...", "<title> [...]"), so
+  -- variant twins stay apart (Decision 276). The title key is the insert-time linker's own (security.entry_course_title_key_v1).
+  lk0 as materialized (select m0.id, c.id course_id, b.basis
+                         from m0 cross join cfg
+                         cross join lateral (select 'title' basis, security.entry_course_title_key_v1(regexp_replace(m0.course_label, '^\s*[A-Za-z]{3}[0-9]{5}\s*[–-]\s*', '')) k
+                                             union all
+                                             select 'award_field', security.entry_course_title_key_v1(a.aw || ' ' || p.pre || ' ' || m0.course_label)
+                                               from jsonb_array_elements_text(cfg.awards) a(aw) cross join (values ('of'), ('in')) p(pre)
+                                              where m0.level_label ~* ('^\s*' || a.aw || '(\s+(program(me)?s?|courses?))?\s*$') and m0.course_label !~ '[\[\]()]') b
+                         join catalogue.courses c on c.provider_id = m0.provider_id and c.lifecycle_status = 'active'
+                                                 and (security.entry_course_title_key_v1(c.canonical_title) = b.k or security.entry_course_title_key_v1(c.display_title) = b.k)
+                        where cfg.clk_on and cfg.link_on and m0.course_id is null and nullif(btrim(m0.course_label), '') is not null and b.k is not null
+                          and not exists (select 1 from catalogue.entry_course_links x where x.provider_id = m0.provider_id
+                                             and x.label_key = security.entry_course_title_key_v1(m0.course_label) and x.state = 'rejected')
+                          and not exists (select 1 from catalogue.courses t where t.provider_id = m0.provider_id and t.lifecycle_status = 'active' and t.id <> c.id
+                                             and (lower(t.canonical_title) like lower(c.canonical_title) || ' (%' or lower(t.canonical_title) like lower(c.canonical_title) || ' - %'
+                                                  or lower(t.canonical_title) like lower(c.canonical_title) || ' [%'))),
+  lnk as materialized (select id, min(course_id::text)::uuid course_id, min(basis) basis from lk0 group by id having count(distinct course_id) = 1),
+  -- a completion requirement with no score: completion words, no percentage, no number but a schooling year/grade/form/level or a duration, no score words
+  m as materialized (select m0.*, (m0.study_level_id is null and (m0.level_label is null or m0.eqv) and lvl.id is not null) inh,
+                            -- S741 (19 Nov 2026, aer.matrix_completion_clauses_on): the academic part is read without the English-language clause the reader carried into the quote; an age,
+                            -- a CRICOS code or a training package code is not a score; the English clause itself may hold no percentage or academic score word
+                            coalesce(cfg.cmp_on and m0.min_value is null and (nullif(btrim(coalesce(m0.min_grade, '')), '') is null or m0.min_grade ~* '^\s*(successful(ly)?\s+)?complet')
+                             and (case when cfg.cl_on then regexp_replace(m0.quote, '(?i)\m(english\s+(language\s+)?(requirements?|proficiency)|ielts|toefl|pte|duolingo)\M.*$', '') else m0.quote end) ~* '\m(successful(ly)?\s+)?complet(e|ed|ion)\M' and (case when cfg.cl_on then regexp_replace(m0.quote, '(?i)\m(english\s+(language\s+)?(requirements?|proficiency)|ielts|toefl|pte|duolingo)\M.*$', '') else m0.quote end) !~ '%'
+                             and regexp_replace(lower((case when cfg.cl_on then regexp_replace(m0.quote, '(?i)\m(english\s+(language\s+)?(requirements?|proficiency)|ielts|toefl|pte|duolingo)\M.*$', '') else m0.quote end)), case when cfg.cl_on then '(year|yr|grade|form|level|class|standard|std)\s*\d+|\d+[\s-]*(years?|semesters?|months?|terms?|sessions?|weeks?)|\m(19|20)\d\d\M|cricos(\s+course)?\s+code\s*:?\s*\d{5,6}[a-z]?|\m[a-z]{3}\d{5}\M' else '(year|yr|grade|form|level|class|standard|std)\s*\d+|\d+\s*(years?|semesters?|months?|terms?|sessions?)|\m(19|20)\d\d\M' end, ' ', 'g') !~ '\d'
+                             and (case when cfg.cl_on then regexp_replace(m0.quote, '(?i)\m(english\s+(language\s+)?(requirements?|proficiency)|ielts|toefl|pte|duolingo)\M.*$', '') else m0.quote end) !~* '\m(gpa|cgpa|average|aggregate|marks?|scores?|points?|pass(es)?|credits?|distinctions?|division|atar|percent(age)?)\M|\mgrade\s+[a-e]\M|\m[a-e]\s+grade|''[a-e]'''
+                             and (not cfg.cl_on or ((case when cfg.cl_on then coalesce(substring(m0.quote from '(?i)(\m(english\s+(language\s+)?(requirements?|proficiency)|ielts|toefl|pte|duolingo)\M.*)$'), '') else '' end) !~ '%' and (case when cfg.cl_on then coalesce(substring(m0.quote from '(?i)(\m(english\s+(language\s+)?(requirements?|proficiency)|ielts|toefl|pte|duolingo)\M.*)$'), '') else '' end) !~* '\m(gpa|cgpa|average|aggregate|marks?|atar|percent(age)?)\M|\mgrade\s+[a-e]\M|''[a-e]''')), false) cmp,
+                            -- S741: a linked row's identity is the one the identity trigger will give it with its course (same keys as security.entry_matrix_identity_tg)
+                            case when lnk.course_id is not null
+                                 then security.entry_matrix_row_hash_v1(m0.provider_id, lnk.course_id, m0.country_code,
+                                        coalesce(m0.study_level_id, case when (m0.level_label is null or m0.eqv) then lvl.id end), m0.benchmark_band, m0.qualification_name,
+                                        (case when jsonb_typeof(m0.conditions) = 'array' then m0.conditions else '[]'::jsonb end)
+                                        || case when nullif(btrim(m0.level_label), '') is not null then jsonb_build_array(jsonb_build_object('key', 'level: ' || btrim(m0.level_label))) else '[]'::jsonb end
+                                        || case when nullif(btrim(m0.course_label), '') is not null then jsonb_build_array(jsonb_build_object('key', 'course: ' || btrim(m0.course_label))) else '[]'::jsonb end)
+                                 when m0.study_level_id is null and (m0.level_label is null or m0.eqv) and lvl.id is not null
+                                 then security.entry_matrix_row_hash_v1(m0.provider_id, m0.course_id, m0.country_code, lvl.id, m0.benchmark_band, m0.qualification_name, m0.conditions)
+                                 else m0.row_hash end h2,
+                            lnk.course_id link, lnk.basis link_basis
+                       from m0 cross join lvl cross join cfg left join lnk on lnk.id = m0.id),
+  q as materialized (select q0.*, (q0.study_level_id is null and (q0.level_label is null or q0.eqv) and lvl.id is not null) inh,
+                            -- S741 (19 Nov 2026, aer.matrix_completion_clauses_on): the academic part is read without the English-language clause the reader carried into the quote; an age,
+                            -- a CRICOS code or a training package code is not a score; the English clause itself may hold no percentage or academic score word
+                            coalesce(cfg.cmp_on and q0.min_value is null and (nullif(btrim(coalesce(q0.min_grade, '')), '') is null or q0.min_grade ~* '^\s*(successful(ly)?\s+)?complet')
+                             and (case when cfg.cl_on then regexp_replace(q0.quote, '(?i)\m(english\s+(language\s+)?(requirements?|proficiency)|ielts|toefl|pte|duolingo)\M.*$', '') else q0.quote end) ~* '\m(successful(ly)?\s+)?complet(e|ed|ion)\M' and (case when cfg.cl_on then regexp_replace(q0.quote, '(?i)\m(english\s+(language\s+)?(requirements?|proficiency)|ielts|toefl|pte|duolingo)\M.*$', '') else q0.quote end) !~ '%'
+                             and regexp_replace(lower((case when cfg.cl_on then regexp_replace(q0.quote, '(?i)\m(english\s+(language\s+)?(requirements?|proficiency)|ielts|toefl|pte|duolingo)\M.*$', '') else q0.quote end)), case when cfg.cl_on then '(year|yr|grade|form|level|class|standard|std)\s*\d+|\d+[\s-]*(years?|semesters?|months?|terms?|sessions?|weeks?)|\m(19|20)\d\d\M|cricos(\s+course)?\s+code\s*:?\s*\d{5,6}[a-z]?|\m[a-z]{3}\d{5}\M' else '(year|yr|grade|form|level|class|standard|std)\s*\d+|\d+\s*(years?|semesters?|months?|terms?|sessions?)|\m(19|20)\d\d\M' end, ' ', 'g') !~ '\d'
+                             and (case when cfg.cl_on then regexp_replace(q0.quote, '(?i)\m(english\s+(language\s+)?(requirements?|proficiency)|ielts|toefl|pte|duolingo)\M.*$', '') else q0.quote end) !~* '\m(gpa|cgpa|average|aggregate|marks?|scores?|points?|pass(es)?|credits?|distinctions?|division|atar|percent(age)?)\M|\mgrade\s+[a-e]\M|\m[a-e]\s+grade|''[a-e]'''
+                             and (not cfg.cl_on or ((case when cfg.cl_on then coalesce(substring(q0.quote from '(?i)(\m(english\s+(language\s+)?(requirements?|proficiency)|ielts|toefl|pte|duolingo)\M.*)$'), '') else '' end) !~ '%' and (case when cfg.cl_on then coalesce(substring(q0.quote from '(?i)(\m(english\s+(language\s+)?(requirements?|proficiency)|ielts|toefl|pte|duolingo)\M.*)$'), '') else '' end) !~* '\m(gpa|cgpa|average|aggregate|marks?|atar|percent(age)?)\M|\mgrade\s+[a-e]\M|''[a-e]''')), false) cmp
+                       from q0, lvl, cfg),
+  why as (
+    select m.id, case when coalesce(m.confidence, 0) < cfg.conf then 'low_confidence' when length(btrim(coalesce(m.quote, ''))) < cfg.qmin then 'short_quote'
+                      when m.study_level_id is null and not m.inh and m.eqv then 'level_equivalence_only'
+                      when m.study_level_id is null and not m.inh then 'level_unmapped'
+                      when not m.cmp and not ((m.min_value is not null and coalesce(m.grade_scale, 'none') <> 'none') or nullif(btrim(coalesce(m.min_grade, '')), '') is not null) then 'no_minimum'
+                      when not m.cmp and not security.aer_quote_has_value_v1(m.quote, m.min_grade, m.min_value) then 'minimum_not_in_quote'
+                      -- s2185 T08: a number above the highest value its scale can have (setting entry.scale_max) is left to a person
+                      when exists (select 1 from jsonb_array_elements_text(coalesce(security.toolset_setting('pipeline', 'entry.scale_max'), '[]'::jsonb)) x
+                                    where split_part(x, '=', 1) = m.grade_scale
+                                      and m.min_value > case when split_part(x, '=', 2) ~ '^[0-9]+(\.[0-9]+)?$' then split_part(x, '=', 2)::numeric end) then 'scale_out_of_range'
+                      when cfg.link_on and m.course_label is not null and m.course_id is null and m.link is null then 'course_unlinked'
+                      when exists (select 1 from m m2 where m2.h2 = m.h2 and m2.id <> m.id) then 'duplicate_identity'
+                      -- CF-247 s2269: the marks printed on the course's own page are live for this country: that route writes the course's rows, this one leaves them
+                      when exists (select 1 from catalogue.provider_entry_matrix a where a.course_id = coalesce(m.course_id, m.link) and a.country_code = m.country_code and a.status = 'active'
+                                      and a.provenance ->> 'contract' = 's2269') then 'course_own_row_live'
+                      when exists (select 1 from catalogue.provider_entry_matrix a, run where a.row_hash = m.h2 and a.status = 'active' and a.id <> m.id
+                                      and a.source_id is distinct from run.source_id) then 'conflicting_active' end w
+      from m, cfg
+    union all
+    select q.id, case when q.applicability = 'unresolved' then 'applicability_unresolved' when coalesce(q.confidence, 0) < cfg.conf then 'low_confidence'
+                      when length(btrim(coalesce(q.quote, ''))) < cfg.qmin then 'short_quote'
+                      when q.study_level_id is null and not q.inh and q.eqv then 'level_equivalence_only'
+                      when q.study_level_id is null and not q.inh then 'level_unmapped'
+                      when not q.cmp and not ((q.min_value is not null and coalesce(q.grade_scale, 'none') <> 'none') or nullif(btrim(coalesce(q.min_grade, '')), '') is not null) then 'no_minimum'
+                      when not q.cmp and not security.aer_quote_has_value_v1(q.quote, q.min_grade, q.min_value) then 'minimum_not_in_quote'
+                      -- s2185 T08: a number above the highest value its scale can have (setting entry.scale_max) is left to a person
+                      when exists (select 1 from jsonb_array_elements_text(coalesce(security.toolset_setting('pipeline', 'entry.scale_max'), '[]'::jsonb)) x
+                                    where split_part(x, '=', 1) = q.grade_scale
+                                      and q.min_value > case when split_part(x, '=', 2) ~ '^[0-9]+(\.[0-9]+)?$' then split_part(x, '=', 2)::numeric end) then 'scale_out_of_range'
+                      when cfg.link_on and q.course_label is not null and q.course_id is null then 'course_unlinked'
+                      when exists (select 1 from q q2 where q2.qualification_code = q.qualification_code and q2.level_label is not distinct from q.level_label
+                                      and q2.course_label is not distinct from q.course_label and q2.id <> q.id) then 'duplicate_identity'
+                      when exists (select 1 from catalogue.provider_qualification_requirements a, run where a.provider_id = q.provider_id and a.qualification_code = q.qualification_code
+                                      and a.level_label is not distinct from q.level_label and a.course_label is not distinct from q.course_label and a.status = 'active'
+                                      and a.source_id is distinct from run.source_id) then 'conflicting_active' end
+      from q, cfg)
+  select jsonb_build_object('ids', coalesce(jsonb_agg(why.id order by why.id) filter (where why.w is not null), '[]'::jsonb),
+                            'by_rule', coalesce((select jsonb_object_agg(z.w, z.n) from (select w, count(*) n from why where w is not null group by w) z), '{}'::jsonb),
+                            'level_inherit_ids', coalesce((select jsonb_agg(x.id order by x.id) from (select id from m where inh union all select id from q where inh) x
+                                                          where not exists (select 1 from why where why.id = x.id and why.w is not null)), '[]'::jsonb),
+                            'completion_only_ids', coalesce((select jsonb_agg(x.id order by x.id) from (select id from m where cmp union all select id from q where cmp) x
+                                                            where not exists (select 1 from why where why.id = x.id and why.w is not null)), '[]'::jsonb),
+                            'course_links', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'course_id', m.link, 'basis', m.link_basis, 'rule', 'S741') order by m.id) from m
+                                                       where m.link is not null and not exists (select 1 from why where why.id = m.id and why.w is not null)), '[]'::jsonb),
+                            'inherit', (select case when lvl.id is not null then jsonb_build_object('study_level_id', lvl.id, 'code', lvl.code, 'rule', 'S671 level printed over the table',
+                                                       'heading', nullif(lvl.heading, ''), 'file_title', nullif(lvl.slug, '')) end from lvl))
+    from why
+$function$;
+
+CREATE OR REPLACE FUNCTION security.entry_matrix_review_apply_v1(p_item uuid, p_action text, p_final jsonb, p_reason text, p_run uuid DEFAULT NULL::uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare r pipeline.entry_matrix_runs%rowtype; v_ex uuid[]; v_on int := 0; v_off int := 0; v_sup int := 0; v_map jsonb; v_ret int := 0; v_gate jsonb;
+        v_qon int := 0; v_qoff int := 0; v_qsup int := 0;  -- 12 Nov 2026 (F-AER.03): qualification rows of the read
 begin
-  -- in the order of the courses' ids, as the writer takes them
-  for v_c in select distinct m.course_id from catalogue.provider_entry_matrix m where m.run_id = p_run and m.status = 'proposed' and m.course_id is not null order by m.course_id loop
-    perform pg_advisory_xact_lock(hashtextextended('course_country_rows:' || v_c::text, 0));
-  end loop;
+  if p_item is not null then select * into r from pipeline.entry_matrix_runs where review_item_id = p_item;
+  else select * into r from pipeline.entry_matrix_runs where id = p_run; end if;
+  if r.id is null then raise exception 'no entry matrix run for this review item'; end if;
+  -- D-R3 (Platform Admin 2 Nov 2026 23:24): a person's approval (Approve, Approve except, or confirming "no matrix published here") is refused,
+  -- with nothing changed, while the whole read cannot be shown complete (security.entry_matrix_gate_v1); Reject and the automatic path are unchanged
+  if p_action = 'approve' and p_item is not null then
+    v_gate := security.entry_matrix_gate_v1(r.id, coalesce(array(select jsonb_array_elements_text(coalesce(p_final->'exclude_row_ids', '[]'::jsonb))::uuid), '{}'));
+    if v_gate is not null and not coalesce((v_gate->>'complete')::boolean, true) then
+      raise exception 'Held (D-R3, incomplete read): %. Nothing was changed',
+        (select string_agg(w, '; ') from jsonb_array_elements_text(v_gate->'reasons') w) using errcode = '55000';
+    end if;
+  end if;
+  -- Step C (29 Oct 2026): a rendered page with no requirements table; approval confirms "no matrix published here" and changes no row
+  if r.rows_admitted = 0 and r.result->>'outcome' = 'no_requirements_table' then
+    return jsonb_build_object('entry_matrix_run', r.id, 'admitted', 0, 'quarantined', 0, 'superseded', 0, 'outcome', 'no_requirements_table', 'decision', p_action);
+  end if;
+  if p_action = 'approve' then
+    v_ex := coalesce(array(select jsonb_array_elements_text(coalesce(p_final->'exclude_row_ids', '[]'::jsonb))::uuid), '{}');
+    -- RMIT band fix (26 Oct 2026): rows of one run that share an identity (a lost band or level) are never admitted
+    if exists (select 1 from catalogue.provider_entry_matrix m where m.run_id = r.id and m.status = 'proposed' and not (m.id = any(v_ex))
+                group by m.row_hash having count(*) > 1) then
+      -- D4 C1 (Platform Admin 30 Oct 2026 08:45): conflicting approved replacements hold the whole decision
+      raise exception 'Held (decision D4): entry matrix run %: approved rows % share one identity, so it is not clear which replaces the active value; nothing was changed. Leave out all but one of them, or Reject the read', r.id,
+        (select string_agg(g.ids, '; ') from (select '[' || string_agg(m.id::text, ', ' order by m.id) || ']' ids from catalogue.provider_entry_matrix m
+                                                where m.run_id = r.id and m.status = 'proposed' and not (m.id = any(v_ex)) group by m.row_hash having count(*) > 1) g)
+        using errcode = '23505';
+    end if;
+    -- completeness guard (26 Oct 2026): a read that has not passed it is never admitted
+    if coalesce(r.result->'completeness'->>'status', 'missing') in ('incomplete', 'unparsed')
+       or (security.entry_completeness_required_v1(r.provider_id) and coalesce(r.result->'completeness'->>'status', 'missing') <> 'complete') then
+      raise exception 'entry matrix run %: the read has not passed the completeness guard (%); nothing admitted', r.id,
+        coalesce(r.result->'completeness'->>'status', 'no verdict') using errcode = '23514';
+    end if;
+    -- complete admission (26 Oct 2026), with A1 (Platform Admin 30 Oct 2026 06:53): under the guard the whole complete read is accounted for;
+    -- every row it matched still waits, and is admitted or explicitly excluded by the reviewer (Approve except), never silently lost
+    if security.entry_completeness_required_v1(r.provider_id)
+       and (select count(*) from catalogue.provider_entry_matrix m where m.run_id = r.id and m.status = 'proposed' and not coalesce(m.provenance ? 'reread_missing_country', false))
+           is distinct from nullif(r.result->'completeness'->>'matched', '')::int then
+      raise exception 'entry matrix run %: % rows wait but the complete read matched %; every row of a complete read is admitted or explicitly excluded', r.id,
+        (select count(*) from catalogue.provider_entry_matrix m where m.run_id = r.id and m.status = 'proposed' and not coalesce(m.provenance ? 'reread_missing_country', false)),
+        coalesce(r.result->'completeness'->>'matched', '?') using errcode = '23514';
+    end if;
+    -- D4 C2: an approved row whose identity is already active on a row this decision does not replace holds the whole decision
+    -- CF-247 s2269 (COORD-S1 release 455 section 3): one route writes a course's rows for a country. Where the marks printed on the course's own page are live, this read's row for the
+    -- same course and country is never made active beside them, however its qualification is worded
+    perform pg_advisory_xact_lock(hashtextextended('course_country_rows:' || z.course_id::text, 0))  -- the writer's own course locks, in its order
+       from (select distinct m.course_id from catalogue.provider_entry_matrix m where m.run_id = r.id and m.status = 'proposed' and m.course_id is not null order by m.course_id) z;
+    if exists (select 1 from catalogue.provider_entry_matrix p join catalogue.provider_entry_matrix a on a.course_id = p.course_id and a.country_code = p.country_code and a.status = 'active'
+                 and a.provenance ->> 'contract' = 's2269' where p.run_id = r.id and p.status = 'proposed' and not (p.id = any(v_ex))) then
+      raise exception 'Held (COURSE_OWN_ROW_LIVE): entry matrix run %: approved row(s) are for a course and country whose own page''s marks are live (%); nothing was changed. Leave the row(s) out, or Reject the read', r.id,
+        (select string_agg(distinct p.id::text, ', ') from catalogue.provider_entry_matrix p join catalogue.provider_entry_matrix a on a.course_id = p.course_id and a.country_code = p.country_code
+            and a.status = 'active' and a.provenance ->> 'contract' = 's2269' where p.run_id = r.id and p.status = 'proposed' and not (p.id = any(v_ex)))
+        using errcode = '23505';
+    end if;
+    if exists (select 1 from catalogue.provider_entry_matrix p join catalogue.provider_entry_matrix a on a.row_hash = p.row_hash and a.status = 'active' and a.id <> p.id
+                where p.run_id = r.id and p.status = 'proposed' and not (p.id = any(v_ex))
+                  and not coalesce(a.provider_id = r.provider_id and a.source_id = r.source_id and (a.run_id is distinct from r.id or coalesce(a.provenance ? 'reread_earlier', false)), false)) then
+      raise exception 'Held (decision D4): entry matrix run %: approved row(s) have the identity of an active row this decision does not replace (%); nothing was changed. Leave the row(s) out, or Reject the read and escalate', r.id,
+        (select string_agg('approved ' || p.id || ' = active ' || a.id || ' (source ' || coalesce(a.source_id::text, 'none') || ')', '; ' order by p.id)
+           from catalogue.provider_entry_matrix p join catalogue.provider_entry_matrix a on a.row_hash = p.row_hash and a.status = 'active' and a.id <> p.id
+          where p.run_id = r.id and p.status = 'proposed' and not (p.id = any(v_ex))
+            and not coalesce(a.provider_id = r.provider_id and a.source_id = r.source_id and (a.run_id is distinct from r.id or coalesce(a.provenance ? 'reread_earlier', false)), false))
+        using errcode = '23505';
+    end if;
+    if cardinality(v_ex) = 0 then
+    update catalogue.provider_entry_matrix m set status = 'superseded', status_reason = 'replaced by run ' || r.id, updated_at = now()
+     where m.provider_id = r.provider_id and m.source_id = r.source_id and m.status = 'active' and (m.run_id is distinct from r.id or coalesce(m.provenance ? 'reread_earlier', false));
+    get diagnostics v_sup = row_count;
+    else
+      -- D4 (Platform Admin 30 Oct 2026 08:45): under Approve except an earlier active row of this source is superseded only when an approved
+      -- waiting row has its identity (row_hash); an active row whose replacement was excluded, or that the new read does not carry, stays
+      -- active and is not written to. The map is taken before anything changes and is returned for the decision's event.
+      v_map := jsonb_build_object(
+        'replaced', (select coalesce(jsonb_agg(jsonb_build_object('active_row_id', a.id, 'replaced_by_row_id', p.id) order by a.id), '[]'::jsonb)
+                       from catalogue.provider_entry_matrix a join catalogue.provider_entry_matrix p
+                         on p.run_id = r.id and p.status = 'proposed' and not (p.id = any(v_ex)) and p.row_hash = a.row_hash
+                      where a.provider_id = r.provider_id and a.source_id = r.source_id and a.status = 'active' and (a.run_id is distinct from r.id or coalesce(a.provenance ? 'reread_earlier', false))),
+        'retained_excluded', (select coalesce(jsonb_agg(jsonb_build_object('active_row_id', a.id, 'excluded_row_id', x.id) order by a.id, x.id), '[]'::jsonb)
+                       from catalogue.provider_entry_matrix a join catalogue.provider_entry_matrix x
+                         on x.run_id = r.id and x.status = 'proposed' and x.id = any(v_ex) and x.row_hash = a.row_hash
+                      where a.provider_id = r.provider_id and a.source_id = r.source_id and a.status = 'active' and (a.run_id is distinct from r.id or coalesce(a.provenance ? 'reread_earlier', false))
+                        and not exists (select 1 from catalogue.provider_entry_matrix p where p.run_id = r.id and p.status = 'proposed'
+                                          and not (p.id = any(v_ex)) and p.row_hash = a.row_hash)),
+        'retained_not_in_read', (select coalesce(jsonb_agg(a.id order by a.id), '[]'::jsonb)
+                       from catalogue.provider_entry_matrix a
+                      where a.provider_id = r.provider_id and a.source_id = r.source_id and a.status = 'active' and (a.run_id is distinct from r.id or coalesce(a.provenance ? 'reread_earlier', false))
+                        and not exists (select 1 from catalogue.provider_entry_matrix p where p.run_id = r.id and p.status = 'proposed' and p.row_hash = a.row_hash)));
+      v_ret := (select count(distinct v->>'active_row_id') from jsonb_array_elements(v_map->'retained_excluded') v)
+             + jsonb_array_length(v_map->'retained_not_in_read');
+      update catalogue.provider_entry_matrix m set status = 'superseded', status_reason = 'replaced by run ' || r.id,
+             provenance = coalesce(m.provenance, '{}'::jsonb) || jsonb_build_object('aer_supersede', jsonb_build_object('review_item_id', coalesce(p_item, r.review_item_id),
+               'run_id', r.id, 'replaced_by_row_id', p.id, 'decision', 'approve_except (D4)', 'at', now())),
+             updated_at = now()
+        from catalogue.provider_entry_matrix p
+       where p.run_id = r.id and p.status = 'proposed' and not (p.id = any(v_ex)) and p.row_hash = m.row_hash
+         and m.provider_id = r.provider_id and m.source_id = r.source_id and m.status = 'active' and (m.run_id is distinct from r.id or coalesce(m.provenance ? 'reread_earlier', false));
+      get diagnostics v_sup = row_count;
+    end if;
+    -- A1: an excluded row stays unadmitted and identifiable: inactive, its reason names the item and the reviewer, provenance keeps the record
+    update catalogue.provider_entry_matrix m set status = 'inactive',
+           status_reason = 'excluded by approve except (Layer 4 item ' || coalesce(p_item, r.review_item_id)::text || ', reviewer ' || coalesce(p_final->>'reviewer', 'unknown') || '): ' || coalesce(p_reason, ''),
+           provenance = coalesce(m.provenance, '{}'::jsonb) || jsonb_build_object('aer_exclusion', jsonb_build_object('review_item_id', coalesce(p_item, r.review_item_id),
+             'run_id', r.id, 'content_hash', m.content_hash, 'reviewer', p_final->>'reviewer', 'reason', p_reason, 'at', now(), 'decision', 'approve_except (A1)',
+             -- D4: the active row this excluded proposal would have replaced, kept active and unchanged (null when an approved row replaced it)
+             'retains_active_row_id', (select a.id from catalogue.provider_entry_matrix a where a.row_hash = m.row_hash and a.status = 'active'
+                                         and a.provider_id = r.provider_id and a.source_id = r.source_id and (a.run_id is distinct from r.id or coalesce(a.provenance ? 'reread_earlier', false))),
+             'retains_active_row_hash', (select a.row_hash from catalogue.provider_entry_matrix a where a.row_hash = m.row_hash and a.status = 'active'
+                                         and a.provider_id = r.provider_id and a.source_id = r.source_id and (a.run_id is distinct from r.id or coalesce(a.provenance ? 'reread_earlier', false))))),
+           updated_at = now()
+     where m.run_id = r.id and m.status = 'proposed' and m.id = any(v_ex);
+    get diagnostics v_off = row_count;
+    update catalogue.provider_entry_matrix m set status = 'active', status_reason = null, updated_at = now()
+     where m.run_id = r.id and m.status = 'proposed';
+    get diagnostics v_on = row_count;
+    -- 12 Nov 2026 (F-AER.03): the read's qualification rows follow the same decision: a row left out stays out; an earlier active row of this source for the same
+    -- qualification is replaced by the approved one; the rest become active
+    update catalogue.provider_qualification_requirements q set status = 'inactive',
+           status_reason = 'excluded by approve except (Layer 4 item ' || coalesce(p_item, r.review_item_id)::text || '): ' || coalesce(p_reason, ''), updated_at = now()
+     where q.run_id = r.id and q.status = 'proposed' and q.id = any(v_ex);
+    update catalogue.provider_qualification_requirements a set status = 'superseded', status_reason = 'replaced by run ' || r.id, updated_at = now()
+     where a.provider_id = r.provider_id and a.source_id = r.source_id and a.status = 'active' and (a.run_id is distinct from r.id or coalesce(a.provenance ? 'reread_earlier', false))
+       and exists (select 1 from catalogue.provider_qualification_requirements p where p.run_id = r.id and p.status = 'proposed' and p.qualification_code = a.qualification_code
+                    and coalesce(p.applicable_countries, '{}'::text[]) = coalesce(a.applicable_countries, '{}'::text[]));  -- s1803: the same countries only
+    get diagnostics v_qsup = row_count;
+    update catalogue.provider_qualification_requirements q set status = 'active', status_reason = null, updated_at = now() where q.run_id = r.id and q.status = 'proposed';
+    get diagnostics v_qon = row_count;
+  else
+    update catalogue.provider_entry_matrix m set status = 'inactive', status_reason = 'quarantined (' || p_action || '): ' || coalesce(p_reason, ''), updated_at = now()
+     where m.run_id = r.id and m.status = 'proposed';
+    get diagnostics v_off = row_count;
+    update catalogue.provider_qualification_requirements q set status = 'inactive', status_reason = 'quarantined (' || p_action || '): ' || coalesce(p_reason, ''), updated_at = now()
+     where q.run_id = r.id and q.status = 'proposed';
+    get diagnostics v_qoff = row_count;
+  end if;
+  return jsonb_build_object('entry_matrix_run', r.id, 'admitted', v_on, 'quarantined', v_off, 'superseded', v_sup)
+         || jsonb_build_object('qualification_admitted', v_qon, 'qualification_quarantined', v_qoff, 'qualification_superseded', v_qsup)
+         || case when v_map is not null then jsonb_build_object('retained', v_ret, 'supersede_map', v_map) else '{}'::jsonb end;  -- D4 audit
 end $function$;
-comment on function security.entry_run_course_lock_v1(uuid) is 'CF-247 s2269: takes the course locks of security.admit_now_country_rows_v1 for every course one entry read has proposed rows for.';
-revoke all on function security.entry_run_course_lock_v1(uuid) from public, anon, authenticated;
 
 -- the new key's format in the rule check, the older route's three places, and one line in each list by operation; each place is found exactly once, whatever other families were added
 do $lists$
@@ -365,27 +634,10 @@ $a$, $b$    x := security.term_row_layout_problem_v1(p_value);
     x := security.entry_country_rows_rule_v1(p_value) ->> 'problem';
     if x is not null then raise exception '%.%: %', p_field, p_key, x using errcode = '22023'; end if;
 $b$),
-    ('security.aer_matrix_machine_exclusions_v1(uuid)', $a$                      when exists (select 1 from catalogue.provider_entry_matrix a, run where a.row_hash = m.h2 and a.status = 'active' and a.id <> m.id
-$a$, $b$                      -- CF-247 s2269: the marks printed on the course's own page are live for this country: that route writes the course's rows, this one leaves them
-                      when exists (select 1 from catalogue.provider_entry_matrix a where a.course_id = coalesce(m.course_id, m.link) and a.country_code = m.country_code and a.status = 'active'
-                                      and a.provenance ->> 'contract' = 's2269') then 'course_own_row_live'
-                      when exists (select 1 from catalogue.provider_entry_matrix a, run where a.row_hash = m.h2 and a.status = 'active' and a.id <> m.id
-$b$),
-    ('security.entry_matrix_review_apply_v1(uuid,text,jsonb,text,uuid)', $a$    if exists (select 1 from catalogue.provider_entry_matrix p join catalogue.provider_entry_matrix a on a.row_hash = p.row_hash and a.status = 'active' and a.id <> p.id
-$a$, $b$    -- CF-247 s2269 (COORD-S1 release 455 section 3): one route writes a course's rows for a country. Where the marks printed on the course's own page are live, this read's row for the
-    -- same course and country is never made active beside them, however its qualification is worded
-    perform security.entry_run_course_lock_v1(r.id);
-    if exists (select 1 from catalogue.provider_entry_matrix p join catalogue.provider_entry_matrix a on a.course_id = p.course_id and a.country_code = p.country_code and a.status = 'active'
-                 and a.provenance ->> 'contract' = 's2269' where p.run_id = r.id and p.status = 'proposed' and not (p.id = any(v_ex))) then
-      raise exception 'Held (COURSE_OWN_ROW_LIVE): entry matrix run %: approved row(s) are for a course and country whose own page''s marks are live (%); nothing was changed. Leave the row(s) out, or Reject the read', r.id,
-        (select string_agg(distinct p.id::text, ', ') from catalogue.provider_entry_matrix p join catalogue.provider_entry_matrix a on a.course_id = p.course_id and a.country_code = p.country_code
-            and a.status = 'active' and a.provenance ->> 'contract' = 's2269' where p.run_id = r.id and p.status = 'proposed' and not (p.id = any(v_ex)))
-        using errcode = '23505';
-    end if;
-    if exists (select 1 from catalogue.provider_entry_matrix p join catalogue.provider_entry_matrix a on a.row_hash = p.row_hash and a.status = 'active' and a.id <> p.id
-$b$),
     ('security.aer_partial_admit_v1()', $a$      v_ex := security.aer_matrix_machine_exclusions_v1(v_run.id);
-$a$, $b$      perform security.entry_run_course_lock_v1(v_run.id);  -- CF-247 s2269: one writer a course
+$a$, $b$      -- CF-247 s2269: one writer a course
+      perform pg_advisory_xact_lock(hashtextextended('course_country_rows:' || z.course_id::text, 0))  -- the writer's own course locks, in its order
+         from (select distinct m.course_id from catalogue.provider_entry_matrix m where m.run_id = v_run.id and m.status = 'proposed' and m.course_id is not null order by m.course_id) z;
       v_ex := security.aer_matrix_machine_exclusions_v1(v_run.id);
 $b$),
     ('security.untether_op_version_v1(text)', $a$select case p_operation when $a$, $b$select case p_operation when 'course_country_rows' then 1 when $b$),
@@ -411,9 +663,9 @@ grant execute on function security.admit_now_country_rows_proofs_v1(uuid[]), sec
 
 do $post$
 begin
-  if (select md5(prosrc) from pg_proc where oid = 'security.entry_matrix_review_apply_v1(uuid,text,jsonb,text,uuid)'::regprocedure) is distinct from '5c1aaa467271693b1cfdb8107d8c079c' then
+  if (select md5(prosrc) from pg_proc where oid = 'security.entry_matrix_review_apply_v1(uuid,text,jsonb,text,uuid)'::regprocedure) is distinct from 'a7ae6d9f707a7ab5371886e43002b046' then
     raise exception 's2269 read-back: security.entry_matrix_review_apply_v1 is not the definition of this change'; end if;
-  if (select md5(prosrc) from pg_proc where oid = 'security.aer_partial_admit_v1()'::regprocedure) is distinct from 'f5eb30aaa60d2963d9552de2b2655e63' then
+  if (select md5(prosrc) from pg_proc where oid = 'security.aer_partial_admit_v1()'::regprocedure) is distinct from 'fc07ec28113c162d8dd49f67b1d59ef5' then
     raise exception 's2269 read-back: security.aer_partial_admit_v1 is not the definition of this change'; end if;
   if (select md5(prosrc) from pg_proc where oid = 'security.aer_matrix_machine_exclusions_v1(uuid)'::regprocedure) is distinct from 'ed77af51703ab8877fc101c8d626192e' then
     raise exception 's2269 read-back: security.aer_matrix_machine_exclusions_v1 is not the definition of this change'; end if;
