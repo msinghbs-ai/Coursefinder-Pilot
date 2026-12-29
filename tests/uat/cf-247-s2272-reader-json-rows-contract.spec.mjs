@@ -249,3 +249,40 @@ test('the mapping save accepts the shape in place: checksums before and after, n
   const dbt = fs.readFileSync('supabase/tests/s2272_reader_json_rows.sql', 'utf8')
   for (const s of ['json_rows needs records', 'band ladder as before', 'shape is label_by_level', 'CF-DBTEST-PASSED s2272']) expect(dbt).toContain(s)
 })
+
+test('a page that names its own column (releases 445 section 3, 454 section 6): only when every place of study states the same one; never another place\'s column', async () => {
+  const R = { fields: ['property=needs', 'list=', 'country=land', 'qualification=name', 'note=how', 'pick=places:column', 'mark=col_{pick}'], marks: ['percentage=([0-9.]+)%'] }
+  const needs = JSON.stringify([{ land: 'Aland', name: 'First Paper', col_1: '60%', col_2: '70.5%', how: '<ul><li>best four</li></ul>' }, { land: 'Bland', name: 'Second Paper', col_1: '55 - 60%', col_2: '', how: null }])
+  const html = (places, extra = '') => page(`var Page = { run: function () { return 1 }, needs: ${needs}, ${places === null ? '' : `places: ${places},`} ${extra} last: 1 };`)
+  const ask = async (places, r = R, extra) => { const a = await read(html(places, extra), r); return a.ok ? a.result.rows.map((x) => x.mark ?? x.reason) : [a.refusal, a.detail] }
+  expect(await ask('[{"campus":"X","column":"1"}]')).toEqual(['60', 'MARK_IS_A_RANGE'])
+  expect(await ask('[{"campus":"X","column":2},{"campus":"Y","column":"2"}]')).toEqual(['70.5', 'MARK_EMPTY'])
+  expect(await ask('[{"campus":"X","column":"1"},{"campus":"Y","column":"2"}]')).toEqual(['AMBIGUOUS', 'places: 2 entries state 2 different columns'])
+  for (const none of ['[{"campus":"X","column":"1"},{"campus":"Y"}]', '[{"campus":"X","column":null}]', '[{"campus":"X","column":""}]']) expect(await ask(none), none).toEqual(['NO_MATCH', 'places: an entry states no column'])
+  expect((await ask('[]'))[0]).toBe('NO_MATCH')
+  expect((await ask(null))[0]).toBe('NO_MATCH')
+  expect(await ask('[{"column":"9"}]')).toEqual(['NO_MATCH', 'no record has the column 9'])
+  expect((await ask('[{"column":"1 or 2"}]'))[0]).toBe('NO_MATCH')
+  expect((await ask('[{"column":"1"}]', R, 'places: [{"column":"2"}],'))[0]).toBe('AMBIGUOUS')
+  const a = await read(html('[{"column":"1"},{"column":"1"}]'), R), e = J.entryAnswer(a.result.rows, { shape: 'json_rows', records: R, study_level: 'Bachelor' }, [{ a2: 'AA', a3: 'AAA', name: 'Aland' }, { a2: 'BB', a3: 'BBB', name: 'Bland' }])
+  expect(e.answer.rows.map((x) => [x.country_code, x.min_grade, x.conditions.own_column, x.conditions.note])).toEqual([['AA', '60%', { column: '1', stated: 2 }, 'best four']])
+  // the settings belong together
+  const without = (x) => ({ ...R, fields: R.fields.filter((f) => !f.startsWith(x)) })
+  for (const bad of [without('pick='), without('property='), { ...R, fields: R.fields.map((f) => f === 'mark=col_{pick}' ? 'mark=col_1' : f) }, { ...R, fields: R.fields.map((f) => f === 'note=how' ? 'note=how_{pick}' : f) }, { ...R, fields: [...R.fields, 'pick=a:b'] }, { ...R, fields: R.fields.map((f) => f.startsWith('pick=') ? 'pick=places' : f) }])
+    expect(await read(html('[{"column":"1"}]'), bad)).toMatchObject({ ok: false, refusal: 'RULE_VALUE_INVALID' })
+})
+
+test('a condition is never cut: the quote keeps its width, the whole printed line and the whole note stand beside it; one too long to keep holds the mark', async () => {
+  const long = `except ${Array.from({ length: 60 }, (_, i) => `subject ${i}`).join(', ')} and the last one`, R = { fields: ['list=', 'country=land', 'qualification=name', 'note=how', 'mark=need'], marks: ['percentage=([0-9.]+)%'] }
+  const one = async (need, how) => { const a = await read(JSON.stringify([{ land: 'Aland', name: 'First Paper', need, how }]), R); return J.entryAnswer(a.result.rows, { shape: 'json_rows', records: R, study_level: 'Bachelor' }, [{ a2: 'AA', a3: 'AAA', name: 'Aland' }]) }
+  const x = await one(`60% ${long}`, long), row = x.answer.rows[0]
+  expect(row.quote.length).toBeLessThanOrEqual(300)
+  expect(row.conditions.line).toBe(`Aland | First Paper | 60% ${long}`)
+  expect(row.conditions.note).toBe(long)
+  const p = E.entryMatrixParsed(x.answer, x.text, Object.assign([], { forms: [] }), {})
+  expect(p.rows).toHaveLength(1)
+  expect(p.rows[0].conditions).toMatchObject({ line: row.conditions.line, note: long })
+  expect((await one('60%', 'short')).answer.rows[0].conditions).not.toHaveProperty('line')
+  const cut = await one('60%', 'x'.repeat(8001))
+  expect([cut.answer.rows.length, cut.dropped[0].reason]).toEqual([0, 'condition_too_long'])
+})
