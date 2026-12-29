@@ -9,7 +9,7 @@ const G = await load('supabase/functions/fee-schedule-etl/group-rows.ts')
 const H = await load('supabase/functions/fee-schedule-etl/html-rows.ts')
 const W = fs.readFileSync('supabase/functions/fee-schedule-etl/index.ts', 'utf8')
 const GR = fs.readFileSync('supabase/functions/fee-schedule-etl/group-rows.ts', 'utf8')
-const MIG = fs.readFileSync('supabase/migrations/20261217229970_cf247_s2238_fee_schedule_group_row.sql', 'utf8')
+const MIG = fs.readFileSync('supabase/migrations/20261217229867_cf247_s2238_fee_schedule_group_row.sql', 'utf8')
 const TRIAL = fs.readFileSync('supabase/tests/s2238_group_row_trial.sql', 'utf8')
 
 // the worker hands in its own compiler (periodPatternMap); the same "key=pattern" reading here
