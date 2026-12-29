@@ -74,7 +74,7 @@ test('the reader on invented pages: own card, neighbours, two cards, domestic bl
     const fns = M.slice(M.indexOf('create or replace function security.intake_award_cards_rule_v1('), M.indexOf('create or replace function security.intake_award_card_v1('))
     fs.writeFileSync(`${dir}/c.sql`, `create schema security;\n${fns}\n${fs.readFileSync(`${F}/cases.sql`, 'utf8')}`); fs.chmodSync(`${dir}/c.sql`, 0o644)
     const rows = run('psql', ['-h', dir, '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qAt', '-f', `${dir}/c.sql`]).trim().split('\n').map((l) => l.split('|'))
-    expect(rows).toHaveLength(24)
+    expect(rows).toHaveLength(26)
     for (const [name, want, says, state, text] of rows) expect(`${name}: ${state} ${text}`).toBe(`${name}: ${want} ${says}`)
   } finally {
     try { run(`${bin}/pg_ctl`, ['-D', `${dir}/d`, '-m', 'immediate', 'stop']) } catch { /* never started */ }

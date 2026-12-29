@@ -14,6 +14,8 @@ select t.name || '|' || t.want || '|' || t.says || '|' || (x.a->>'state') || '|'
     ('the same code in a card and in one without its end', 'refuse', 'this course''s code stands in 2 international cards', h || d || i || E'Starts:\nJune\nReg code: AAA1\n', 'AAA1', r),
     ('own code only in a card of the domestic block', 'refuse', 'this course''s code stands only in a card that is not in the international block', h || replace(d, E'Masters of X\nStarts:\nApril\nLocal code 78', E'Masters of X\nStarts:\nApril\nReg code: AAA8') || i, 'AAA8', r),
     ('a domestic card with the same code does not count', 'own', 'Starts: March July', h || replace(d, 'Local code 78', E'Local code 78\nReg code: AAA1') || i, 'AAA1', r),
+    ('words without a digit beside the code', 'own', 'Starts: March', h || d || replace(i, 'Reg code: AAA2', 'Reg code: AAA2 (full fee)'), 'AAA2', r),
+    ('one line with two codes is neither of them', 'refuse', 'the page prints award cards and none has this course''s code', h || d || replace(i, 'Reg code: AAA2', 'Reg code: AAA2, AAA7'), 'AAA2', r),
     ('two codes in the own card', 'refuse', 'the card with this course''s code does not have exactly one start line, one code and an end', h || d || replace(i, 'Reg code: AAA2', E'Reg code: AAA2\nReg code: AAA7'), 'AAA2', r),
     ('two start lines in the own card', 'refuse', 'the card with this course''s code does not have exactly one start line, one code and an end', h || d || replace(i, 'Reg code: AAA2', E'Starts:\nMay\nReg code: AAA2'), 'AAA2', r),
     ('a card without its end runs into the next one', 'refuse', 'the card with this course''s code does not have exactly one start line, one code and an end', h || d || replace(i, E'AAA2\nMore on fees', 'AAA2'), 'AAA2', r),

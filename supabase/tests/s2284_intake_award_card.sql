@@ -5,7 +5,7 @@
 --   to three courses are written, each start in a month of its own card; (D) those rows sleep again. Ends with CF-DBTEST-PASSED and the counts. Rolled back (scripts/ci/db-test.sh).
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
 do $t$
-declare v_rule jsonb := '["start=^start dates?:", "code=^cricos code:", "end=^further information on fees listed", "international=^cricos code:", "domestic=^satac code", "block=^(courses?|fast facts)$"]';
+declare v_rule jsonb := '["start=^start dates?:", "code=^cricos code:", "end=^further information on fees listed", "international=^cricos code:", "domestic=^satac code"]';
         v_p uuid; o record; n int; m int; v_c uuid[]; v_own uuid[]; v_same int := 0; v_plan jsonb; v_gate jsonb; v_noy jsonb; v_pass uuid[]; v_c3 uuid[]; v_fams text[]; v_filled int; v_why jsonb; v_cost interval; t0 timestamptz;
         v_newly int; v_a jsonb;
 begin

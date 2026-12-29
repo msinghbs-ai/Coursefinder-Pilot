@@ -85,12 +85,15 @@ begin
     v_intl := v_intl or l ~* (q->>'international'); v_dom := v_dom or (q ? 'domestic' and l ~* (q->>'domestic'));
     if l ~* (q->>'code') then
       v_in := false;
-      -- the code is the rest of the label's line, whole, or the next printed line, whole
+      -- the code is what follows the label on its line, or the next printed line. Words without a digit beside it ("full fee") are not part of it; a second word with a
+      -- digit is, so a line that prints two codes is neither of them
       v_rest := btrim(regexp_replace(l, q->>'code', '', 'i'), ' :.');
       if v_rest = '' then
         j := i + 1; while j < n and btrim(v_lines[j], ' ' || chr(9)) = '' loop j := j + 1; end loop;
         v_rest := case when j <= n then btrim(v_lines[j], ' :.' || chr(9)) else '' end;
       end if;
+      v_rest := coalesce((select string_agg(w, ' ' order by o) from unnest(string_to_array(translate(v_rest, '(),;/|' || chr(9), '       '), ' ')) with ordinality u(w, o)
+                           where translate(w, '0123456789', '') <> w), v_rest);
       v_codes := v_codes || upper(v_rest);
     elsif l ~* (q->>'start') then
       v_starts := v_starts + 1; v_in := true; v_word := concat_ws(' ', v_word, l);
