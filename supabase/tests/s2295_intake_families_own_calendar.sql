@@ -44,7 +44,7 @@ begin
   for r in select d.intake_id, d.provider_id, d.page_quote q, d.next_action na, array(select distinct regexp_replace(lower(btrim(p)), '[ _-]*[0-9]+$', '') from unnest(d.periods) p where btrim(p) <> '') plan
              from pipeline.course_intake_dates d where d.intake_id = any (v_cand) loop
     declare np text[] := array(select x from unnest(v_pool) x where r.q ~* ('\m' || regexp_replace(x, '[ _-]+', '[ _-]*', 'g') || 's?\M'));
-            nw text[] := array(select x from unnest(np || r.plan) x where (coalesce(v_own->(r.provider_id::text), '[]'::jsonb) ? x or x = any (r.plan)) and r.q ~* ('\m' || regexp_replace(x, '[ _-]+', '[ _-]*', 'g') || 's?\M'));
+            nw text[] := array(select x from unnest(np || r.plan) x where x ~ '^[a-z][a-z _-]*$' and (coalesce(v_own->(r.provider_id::text), '[]'::jsonb) ? x or x = any (r.plan)) and r.q ~* ('\m' || regexp_replace(x, '[ _-]+', '[ _-]*', 'g') || 's?\M'));
             hp boolean := cardinality(np) > 0 and cardinality(r.plan) > 0 and not r.plan <@ np; hw boolean := cardinality(nw) > 0 and cardinality(r.plan) > 0 and not r.plan <@ nw;
     begin
       if hw and not hp then raise exception '(B) a row would be held that was not: %', r.intake_id; end if;

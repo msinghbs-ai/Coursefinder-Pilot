@@ -22,7 +22,7 @@ test('the families are read for each row from its own university, before the gat
   expect(now).not.toContain('calendar_dated_periods_v2(pp.provider_id)')
   const own = now.indexOf('if not v_ownf ? p.provider_id::text then'), fams = now.indexOf('v_fams := array(select jsonb_array_elements_text(v_ownf->(p.provider_id::text))'), gate = now.indexOf('v_gate := security.intake_fill_gate_v2(p.intake_id')
   expect(own).toBeGreaterThan(now.indexOf('for p in select * from security.intake_dates_plan_v3')); expect(fams).toBeGreaterThan(own); expect(gate).toBeGreaterThan(fams)
-  expect(now).toContain("union select regexp_replace(lower(btrim(x)), '[ _-]*[0-9]+$', '') from unnest(coalesce(p.periods, '{}'::text[])) x where btrim(x) <> '');")
+  expect(now).toContain("union select z.w from (select regexp_replace(lower(btrim(x)), '[ _-]*[0-9]+$', '') w from unnest(coalesce(p.periods, '{}'::text[])) x) z\n                       where z.w ~ '^[a-z][a-z _-]*$');")
   expect(now.match(/calendar_dated_periods_v2\(p\.provider_id\)/g)).toHaveLength(1); expect(now.match(/v_fams := /g)).toHaveLength(1)
 })
 

@@ -47,7 +47,8 @@ $a$;
                                                                        from security.calendar_dated_periods_v2(p.provider_id) s where s.kind = 'start' and s.period ~ '^[a-z][a-z _-]*[0-9]+$'));
       end if;
       v_fams := array(select jsonb_array_elements_text(v_ownf->(p.provider_id::text))
-                      union select regexp_replace(lower(btrim(x)), '[ _-]*[0-9]+$', '') from unnest(coalesce(p.periods, '{}'::text[])) x where btrim(x) <> '');  -- the planned period's own, also when its calendar gives it no number
+                      union select z.w from (select regexp_replace(lower(btrim(x)), '[ _-]*[0-9]+$', '') w from unnest(coalesce(p.periods, '{}'::text[])) x) z
+                       where z.w ~ '^[a-z][a-z _-]*$');  -- the planned period's own, also when its calendar gives it no number; plain words only, as the gate reads the list as patterns
       v_gate := security.intake_fill_gate_v2(p.intake_id, $b$;
   if (length(d) - length(replace(d, a, ''))) <> length(a) then raise exception 's2295: a statement to change is not found exactly once'; end if;
   d := replace(d, a, b);
@@ -59,6 +60,6 @@ update pipeline.course_intake_dates d set next_revisit_at = now() where d.outcom
 
 do $post$
 begin
-  if (select md5(prosrc) from pg_proc where oid = 'security.intake_dates_apply_v1(integer,uuid[])'::regprocedure) is distinct from '4eafe4703bb05b307dcbc0dbeae3e677' then
+  if (select md5(prosrc) from pg_proc where oid = 'security.intake_dates_apply_v1(integer,uuid[])'::regprocedure) is distinct from 'a52eff34cebeb12a57dbbc36ca810401' then
     raise exception 's2295 read-back: security.intake_dates_apply_v1 is not the definition of this change'; end if;
 end $post$;
