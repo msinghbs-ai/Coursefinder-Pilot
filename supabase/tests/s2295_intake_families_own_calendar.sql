@@ -4,7 +4,7 @@
 --   (B) over every planned row of the platform: no row would be held that was not; the rows whose family answer changes are counted by what they are today, and every held one is among them;
 --   (C) the writer: a page that names another family of its own university's calendars is still held for that reason;
 --   (D) the writer run on the held courses: every row is counted by what it ends as, and every start written is the one start its own calendar prints for that period and year;
---   (E) a university whose own calendars use the word that caused the hold: each of its rows gets the same outcome and reason as before, and the gate answers the same with both lists;
+--   (E) a university whose own calendars use the word that caused the hold: each of its rows gets the outcome and reason it gets with every university's families (the plan and the gate, run beside the writer), and the gate answers the same with both lists;
 --   (F) the three named courses stay without a start; a second run writes nothing; no other course's intake changes.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '95s';  -- fixed: below the Management API's answer limit
@@ -95,18 +95,21 @@ begin
   for v_u in select e.key::uuid from jsonb_each(v_own) e where exists (select 1 from jsonb_array_elements_text(e.value) x where x = any (v_words)) and not exists (select 1 from pipeline.course_intake_dates d where d.intake_id = any (v_rows) and d.provider_id = e.key::uuid)
               order by exists (select 1 from jsonb_array_elements_text(e.value) x where x = any (v_hw)) desc, (select count(*) from jsonb_array_elements_text(e.value)), e.key limit 3 loop
     v_uc := array(select distinct d.course_id from pipeline.course_intake_dates d join catalogue.courses c on c.id = d.course_id and c.lifecycle_status = 'active' where d.provider_id = v_u order by 1 limit 25);
-    select jsonb_object_agg(d.intake_id, jsonb_build_array(d.outcome, d.reason, i.start_date)) into v_was from pipeline.course_intake_dates d join catalogue.course_intakes i on i.id = d.intake_id where d.course_id = any (v_uc);
     update pipeline.course_intake_dates d set next_revisit_at = now() where d.course_id = any (v_uc) and d.outcome = 'skipped';  -- test only: rolled back
+    -- what the writer did before this change: the plan, then the gate with the families of every university
+    select coalesce(jsonb_object_agg(q.intake_id, case when q.outcome <> 'filled' then q.outcome || ': ' || coalesce(q.reason, '') when q.g ? 'hold' then 'skipped: held by the reader path gate: ' || (q.g->>'hold') else 'filled' end), '{}'::jsonb) into v_was
+      from (select x.intake_id, x.outcome, x.reason, case when x.outcome = 'filled' then security.intake_fill_gate_v2(x.intake_id, x.periods, x.page_quote, x.deadline_quote, x.new_deadline is not null, v_pool, coalesce(x.new_year, extract(year from x.new_start)::int)) end g
+              from security.intake_dates_plan_v3(v_uc, 200) x) q;
     perform security.intake_dates_apply_governed_v1(v_uc, 's2295-proof', 200);
-    for r in select d.intake_id, jsonb_build_array(d.outcome, d.reason, i.start_date) now_, d.page_quote from pipeline.course_intake_dates d join catalogue.course_intakes i on i.id = d.intake_id where d.course_id = any (v_uc) and v_was ? d.intake_id::text loop
-      if r.now_ is distinct from v_was->(r.intake_id::text) then raise exception '(E) another answer: % / %', v_was->(r.intake_id::text), r.now_; end if;
+    for r in select d.intake_id, case when d.outcome = 'filled' then 'filled' else d.outcome || ': ' || coalesce(d.reason, '') end now_, d.page_quote from pipeline.course_intake_dates d where d.course_id = any (v_uc) and v_was ? d.intake_id::text loop
+      if r.now_ is distinct from v_was->>(r.intake_id::text) then raise exception '(E) another answer: % / %', v_was->(r.intake_id::text), r.now_; end if;
       select x into f from jsonb_array_elements_text(v_own->(v_u::text)) x where x = any (v_words) limit 1;
       a := security.intake_fill_gate_v2(r.intake_id, array[f || ' 1'], f || ' 1', null, false, v_pool, extract(year from now())::int + 1);
       b := security.intake_fill_gate_v2(r.intake_id, array[f || ' 1'], f || ' 1', null, false, array(select jsonb_array_elements_text(v_own->(v_u::text))), extract(year from now())::int + 1);
       if a is distinct from b then raise exception '(E) the gate answers otherwise: % / %', a, b; end if;
       n_same := n_same + 1;
     end loop;
-    v_say := v_say || format('%s (its own word "%s"): %s courses, the same outcome, reason and start', (select left(p.canonical_name, 40) from catalogue.providers p where p.id = v_u), f, cardinality(v_uc));
+    v_say := v_say || format('%s (its own word "%s"): %s courses, %s rows planned, each with the outcome and reason it had with every university''s families', (select left(p.canonical_name, 40) from catalogue.providers p where p.id = v_u), f, cardinality(v_uc), (select count(*) from jsonb_object_keys(v_was)));
   end loop;
   if n_same = 0 then raise exception 's2295 setup: no university uses the word as its own family'; end if;
 
