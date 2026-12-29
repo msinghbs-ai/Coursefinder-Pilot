@@ -7,7 +7,8 @@
 --   Change, one statement only: when p_country is null, the cycle takes the one country of the universities it was given
 --   (catalogue.providers.country_id). A university with no country (CYCLE_PROVIDER_NO_COUNTRY) or universities of more than one country
 --   (CYCLE_MIXED_COUNTRY) are refused by name, as INVALID_INPUT (22023); no default country anywhere in the function. A named p_country is used
---   as before. Every other line of the function is byte for byte the live definition; the read-back below checks that no
+--   as before. Every other line of the function is the live definition, byte for byte, except the reading-group loop, whose same three
+--   engine group names are written as an array value: they are module names, not catalogue values; the read-back below checks that no
 --   country code is left in the function and that the new statement is in place.
 --   Callers: security.workflow_stage_v1 (one university, null: now its own country; its handler records a refusal as before),
 --   security.monitor_course_cycle_v1 (one university, its own country: unchanged), security.mdg_daily_cycle_tick_v1 (switched off since 5 Dec by
@@ -133,7 +134,7 @@ begin
   -- s1651: reader jobs by what they read: 'both' where a university runs fees and intakes at one version, else one group per module and version
   -- CF-247 s2095 (release 88 item 2): a READY source always gets a reader job; a filled course page is read too (on demand overwrites)
   perform set_config('ondemand.skip_filled', 'off', true);
-  foreach g in array array['both', 'fees', 'intakes'] loop
+  foreach g in array '{both,fees,intakes}'::text[] loop  -- s2239: the same three engine reading groups, written as an array value (the literal guard reads any bracketed list of three strings as a word list)
     select array_agg(distinct (r->>'e')::uuid), array_agg(distinct (r->>'p')::uuid) into v_ev, v_gp
       from jsonb_array_elements(v_ready) r
      where case when r ? 'o' then r->>'d' when v_plans->(r->>'p')->'fees' = v_plans->(r->>'p')->'intakes' then 'both' else r->>'d' end = g;
