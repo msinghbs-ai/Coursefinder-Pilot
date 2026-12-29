@@ -40,7 +40,7 @@ test('its rows join after the page checks, so identity, view, audience, lock and
   const at = base.indexOf("when v_loc is null then 'NO_SIGNED_READING'")
   expect(at).toBeGreaterThan(-1)
   expect(base.indexOf('    course_id := r.rid; provider_id := r.pid;')).toBeGreaterThan(at)
-  expect(sql).toContain("if v_reason is null and coalesce((security.entry_country_rows_rule_v1(v_rule) ->> 'data')::boolean, false) then")
+  expect(sql).toContain("if v_reason is null and coalesce((security.entry_country_rows_rule_v1(v_keys -> 'aer.course_country_rows') ->> 'data')::boolean, false) then")
   expect(sql).toContain('marks are read from row lines or from data=json_rows, not both')
 })
 
