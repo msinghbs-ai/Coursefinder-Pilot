@@ -74,7 +74,9 @@ test('a table with no header row reads with the mapped names; without them its f
 test('the container passes the mapping names to every pdfTables call; /process is unchanged; the save checks the list; no names in code', () => {
   expect(SV).toContain('const hc = Array.isArray(j.mapping?.header_columns) ? j.mapping.header_columns.map(String) : [];')
   expect(SV).toContain('{ columns: hc });')
-  expect((SV.match(/pdfTables\((pages|sp), opts\)/g) || []).length).toBe(3)
+  // s2276 adds two calls (pdfTablesByScope); every call in the container takes the options
+  expect((SV.match(/\bpdfTables\((pages|sp), opts\)/g) || []).length).toBe(5)
+  expect((SV.match(/\bpdfTables\((?!pages, opts\)|sp, opts\))/g) || []).length).toBe(0)
   expect(SV).toContain('let { pages, t } = pdfTablesScoped(await pdfPages(doc, OPS, maxPages));')
   expect(PDF).toContain('export function pdfTables(pages: PdfPage[], opts: PdfTableOptions = {}): PdfResult {')
   const added = PDF.split('\n').filter((l) => l.includes('PR-A A3') || l.includes('cols') || l.includes('leftOut')).join('\n')

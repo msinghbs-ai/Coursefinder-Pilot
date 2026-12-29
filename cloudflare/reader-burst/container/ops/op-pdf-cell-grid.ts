@@ -39,6 +39,12 @@ function topLines(pg: PdfPage): string[] {
   return [...rows.keys()].sort((a, b) => b - a).slice(0, TOP_LINES).map((k) => rows.get(k)!.sort((a, b) => a.x - b.x).map((i) => i.s).join(" ").replace(/\s+/g, " ").trim());
 }
 const drawsTable = (pg: PdfPage) => pg.rules.some((r) => r.o === "h") && pg.rules.some((r) => r.o === "v");
+/** The values of all.pdf_page_scope_patterns as patterns, or null when one does not translate exactly. */
+export function scopeRules(values: unknown): RegExp[] | null {
+  const out: RegExp[] = [];
+  for (const p of Array.isArray(values) ? values : []) { const rx = pgRegex(String(p), true, false); if (!rx) return null; out.push(rx); }
+  return out;
+}
 /** The pages the scope rule selects: runs that start at a page a pattern matches in its top lines and that draws a table, while each next page draws one. */
 export function scopePages(pages: PdfPage[], scope: RegExp[]): number[] {
   const out: number[] = []; let open = false;
@@ -55,12 +61,8 @@ export async function answer(req: OpRequest, bytes: Uint8Array, ctx: GridContext
   const type = String(req.evidence.content_type || "").toLowerCase().split(";")[0].trim();
   if (type !== "application/pdf" || !ctx.pdfPositioned) return { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED" };
   const keys = req.rules.keys || {};
-  const scope: RegExp[] = [];
-  for (const p of (keys["all.pdf_page_scope_patterns"] as string[] | undefined) ?? []) {
-    const rx = pgRegex(p, true, false);
-    if (!rx) return { ok: false, refusal: "RULE_VALUE_INVALID", key: "all.pdf_page_scope_patterns", detail: "a pattern that does not translate exactly" };
-    scope.push(rx);
-  }
+  const scope = scopeRules(keys["all.pdf_page_scope_patterns"]);
+  if (!scope) return { ok: false, refusal: "RULE_VALUE_INVALID", key: "all.pdf_page_scope_patterns", detail: "a pattern that does not translate exactly" };
   const roles = keys["all.table_column_roles"] === undefined ? null : compileRoles(keys["all.table_column_roles"]);
   if (keys["all.table_column_roles"] !== undefined && !roles) return { ok: false, refusal: "RULE_VALUE_INVALID", key: "all.table_column_roles" };
   const input = (req.input ?? {}) as { header_columns?: unknown };

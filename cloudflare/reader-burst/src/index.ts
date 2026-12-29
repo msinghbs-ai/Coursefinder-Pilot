@@ -349,6 +349,8 @@ export class ReaderContainer extends DurableObject<Env> {
           body: JSON.stringify({ mapping: ev?.mapping || null, mapping_version: ev?.version || null, url: it.page_url || null, provider_country: ev?.provider_country || null,
                                  refs: m.settings?.refs || [], quals: m.settings?.quals || [], aliases: m.settings?.aliases || {}, opts: m.settings?.opts || {},
                                  minimum_patterns: m.settings?.minimum_patterns || [], grade_scale_patterns: m.settings?.grade_scale_patterns || [],
+                                 // s2276: the page scope patterns of the job's university (absent: the container reads as before)
+                                 ...(m.settings?.page_scope_patterns?.length ? { page_scope_patterns: m.settings.page_scope_patterns } : {}),
                                  // s2241 Reader-EntryGridOnDemand: the job's aligned grid switch and governed heading list (absent: the container reads as before)
                                  ...(m.settings?.grid ? { grid: m.settings.grid } : {}), capture: b64 }) });  // gold1-fix item 10
       } else {
