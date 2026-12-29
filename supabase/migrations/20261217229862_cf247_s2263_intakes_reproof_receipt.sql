@@ -9,10 +9,14 @@
 --   this copy, international view, calendar scope, Rule B. No receipt is left when the newest start receipt already names the same copy and date, under
 --   a manual lock, when more than one live row holds this start, or when the copy is not the one that was read, not on the university's own host, or
 --   older than the row's own. A refused re-proof never changes the start or stops the other starts.
---   Rows of the answer are as before, plus reproof_receipt (or reproof_refused) on an unchanged start. Month-only starts are not touched.
+--   Widened by release 437 section 3: a new dated start this writer adds keeps one reversible receipt too (contract pilot_write_v1, action dated_insert),
+--   written with the row, whichever caller ran the writer. Today only a month-only start has one here, so a dated start added by a job and not yet
+--   closed by its on-demand request names no row, copy or date anywhere. If the receipt cannot be written, the start is held by the reason, not written.
+--   Rows of the answer are as before, plus reproof_receipt (or reproof_refused) on an unchanged start and insert_receipt on a new one. Month-only
+--   starts are not touched.
 -- Built on the body IntakeGate-IdentityStep2 (s2240, 20261217229833) leaves, which the pre-flight demands: this file goes after it.
 -- No catalogue value. G3 untouched. Nothing dropped or deleted. No table, job, setting or schedule. No temporary objects. Spend: none.
--- Replaces: the unchanged branch for a dated start inside security.reader_job_admit_intakes_v1
+-- Replaces: the unchanged branch and the new-row branch for a dated start inside security.reader_job_admit_intakes_v1
 -- Retires: nothing
 -- Guards: tests/uat/cf-247-s2263-intakes-reproof-receipt-contract.spec.mjs; rolled-back database tests supabase/tests/s2263_*.sql
 set local lock_timeout = '5s';  -- fixed: lock wait for the function definition
@@ -82,6 +86,7 @@ begin
        and (jsonb_typeof(p_fence->'scope_courses') is distinct from 'array' or p_fence->'scope_courses' ? g.course_id::text)  -- CF-247 s2117: the write scope
   loop
     v_res := null; v_id := null; v_campus := null;
+    v_rcpt := null;  -- CF-247 s2263
     -- CF-247 s2123 (release 111 §1(b)): the one calendar month the entry's own period names, if it names exactly one
     v_mon := (select min(m) from generate_series(1, 12) m
                where lower(coalesce(r.period, '')) ~ ('\m' || lower(to_char(make_date(2000, m, 1), 'FMMonth')) || '\M') having count(*) = 1);
@@ -232,6 +237,24 @@ begin
     'first_cycle_after',jsonb_build_object('course_id',r.course_id,'intake_year',r.y,
       'intake_label',coalesce(r.period,to_char(r.d,'FMMonth')),'start_date',r.d,'campus_id',v_campus,
       'status','active','source_id',security.coverage_sweep_source(r.provider_id),'evidence_id',r.evidence_id)); v_courses := v_courses || r.course_id; end if;
+          -- CF-247 s2263 (release 437 s3): a new dated start keeps its own reversible receipt, whichever caller ran the writer, as a month-only start does
+          -- (s2126). It is written with the row: if it cannot be written, the start is not written either and is held by the reason
+          if v_id is not null then
+            insert into pipeline.admin_control_events (area, action, target, detail)
+            select 'intakes', 'dated_insert', v_id::text,
+                   jsonb_build_object('contract', 'pilot_write_v1', 'by', 'reader_job', 'table', 'catalogue.course_intakes', 'field', 'intakes', 'write', 'insert',
+                                      'row_id', v_id, 'course_id', r.course_id, 'provider_id', r.provider_id, 'source_id', i.source_id,
+                                      'reader_job_id', p_job, 'reader_build', r.read_build, 'quote', left(r.quote, 300), 'before', null,
+                                      'after', jsonb_build_object('start_date', i.start_date, 'intake_year', i.intake_year, 'intake_label', i.intake_label,
+                                                                  'campus_id', i.campus_id, 'evidence_id', i.evidence_id),
+                                      'evidence', jsonb_build_object('id', r.evidence_id, 'sha256', r.read_sha, 'url', e.source_url, 'storage_path', e.storage_path),
+                                      'reversible', true, 'reverse', jsonb_build_object('deactivate', v_id),
+                                      'decision', 'COORD-S1 release 437 s3: every dated start this writer adds names its row, its stored copy and its date')
+              from catalogue.course_intakes i join pipeline.evidence_artifacts e on e.id = r.evidence_id where i.id = v_id
+            returning id into v_rcpt;
+            if v_rcpt is null then raise exception 'START_RECEIPT_NOT_WRITTEN'; end if;
+            v_res := v_res || jsonb_build_object('insert_receipt', v_rcpt);
+          end if;
         exception when others then
           v_res := jsonb_build_object('outcome', 'held', 'reason', left(sqlerrm, 200));
         end;
@@ -253,6 +276,6 @@ end $function$
 
 do $post$
 begin
-  if (select md5(prosrc) from pg_proc where oid = 'security.reader_job_admit_intakes_v1(uuid,jsonb)'::regprocedure) is distinct from 'ace626b1885ee162ec3ec04ed148f747' then
+  if (select md5(prosrc) from pg_proc where oid = 'security.reader_job_admit_intakes_v1(uuid,jsonb)'::regprocedure) is distinct from 'd6f707f4d3b2f023b340ee29a23be4be' then
     raise exception 's2263 read-back: security.reader_job_admit_intakes_v1 is not the definition of this change'; end if;
 end $post$;
