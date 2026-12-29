@@ -1,4 +1,5 @@
--- Guards: CF-247 s2250 Validator-OnDemandReceipts, the receipts judged again and again (COORD-S1 release 397 §1, second item). Run after part 1 of the
+-- Guards: CF-247 s2250 Validator-OnDemandReceipts, the receipts judged again and again (COORD-S1 release 397 §1, second item). Part 2 of 2: half of
+-- the receipts (by their number), so one run keeps inside one API answer. Run after part 1 of the
 -- migration (20261217230500), then rolled back.
 --   (A) every receipt inside validator.lookback_days whose latest outcome is invalid is judged again, after the later receipts that replaced its row or its
 --       course's address (so a later write can count as valid), and counted by table and outcome: replaced by a later write, or still invalid;
@@ -10,13 +11,14 @@ set local statement_timeout = '110s';  -- fixed: below the Management API's answ
 
 do $t$
 declare
+  c_part constant int := 2;  -- fixed: which half this file judges
   r record; v jsonb; v_rows jsonb := '[]'::jsonb; v_t0 timestamptz := clock_timestamp(); v_counts text; v_inv text; v_bad int; v_left int := 0; v_later int := 0;
   v_ids bigint[]; v_settled bigint[]; v_again int; v_days int := security.pipeline_num_v1('validator.lookback_days', 14)::int;
 begin
   if not pg_try_advisory_xact_lock(hashtext('cf247_s1621_validator_run')) then raise exception 's2250: a validator run is in progress; run this test again'; end if;
   select array_agg(e.id) into v_ids from pipeline.admin_control_events e
    cross join lateral (select o.state from pipeline.pilot_write_outcomes o where o.receipt_event_id = e.id order by o.id desc limit 1) l
-   where e.created_at >= now() - make_interval(days => v_days) and l.state = 'invalid';
+   where e.created_at >= now() - make_interval(days => v_days) and l.state = 'invalid' and e.id % 2 = c_part - 1;
   -- the newest later link receipt of each course, and every later receipt that names one of the rows among those it replaced, first
   for r in
     select q.id from (
@@ -56,6 +58,6 @@ begin
   v := security.pilot_write_validate_batch_v1(60);
   if exists (select 1 from pipeline.pilot_write_outcomes o where o.id > v_again and o.receipt_event_id = any (v_settled)) then
     raise exception 's2250 (D): the batch judged a settled receipt again'; end if;
-  raise exception 'CF-DBTEST-PASSED s2250 replaced receipts: % invalid before; % later receipts judged first (not reached %); % s | % | batch of % took none of the % settled | STILL INVALID: %',
-    cardinality(v_ids), v_later, v_left, round(extract(epoch from clock_timestamp() - v_t0)), v_counts, v->>'validated', cardinality(v_settled), coalesce(v_inv, 'none');
+  raise exception 'CF-DBTEST-PASSED s2250 replaced receipts, part % of 2: % invalid before; % later receipts judged first (not reached %); % s | % | batch of % took none of the % settled | STILL INVALID: %',
+    c_part, cardinality(v_ids), v_later, v_left, round(extract(epoch from clock_timestamp() - v_t0)), v_counts, v->>'validated', cardinality(v_settled), coalesce(v_inv, 'none');
 end $t$;
