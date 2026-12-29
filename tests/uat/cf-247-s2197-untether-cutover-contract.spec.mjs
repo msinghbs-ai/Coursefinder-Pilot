@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import { buildManifest, parseCsv, sqlTest } from '../../scripts/untether/cutover-manifest.mjs'
 import { literalCounts } from '../../scripts/untether-inventory.mjs'
 
-const MIG = 'supabase/migrations/20261217229700_cf247_s2197_untether_cutover.sql'
+const MIG = 'supabase/migrations/20261217229840_cf247_s2197_untether_cutover.sql'
 const sql = fs.readFileSync(MIG, 'utf8')
 const body = sql.replace(/--[^\n]*/g, '')
 
