@@ -63,8 +63,8 @@ begin
   if v_i is null then raise exception 's2243: no job, course and receipted start row to test with (tried % jobs)', v_tried; end if;
   -- the proofs below read the chosen course page and up to 39 other pages of the job (d74_course_pages_v1's own page scope), inside the time limit
   perform set_config('cf.d74_proof_pages', (select string_agg(x::text, ',') from (select v_cpage x union all
-           (select distinct r.evidence_id from pipeline.reader_job_item_results r where r.job_id = v_j and r.status = 'ok' and r.evidence_id <> v_cpage
-             order by r.evidence_id limit 39)) y), true);
+           (select distinct ji.evidence_id from pipeline.reader_job_item_results ji where ji.job_id = v_j and ji.status = 'ok' and ji.evidence_id <> v_cpage
+             order by ji.evidence_id limit 39)) y), true);
   v_fmt := security.reader_rule_v1(v_p, 'intakes', 'date_formats', null)->>0;
   -- an own-host stored page of the same university that is not a course page of the job: it carries the invented central reading
   select e.id, e.source_url, e.content_hash into v_page, v_url, v_hash from pipeline.evidence_artifacts e
@@ -81,8 +81,8 @@ begin
 
   insert into pipeline.reader_rules(scope, provider_id, field, rule_key, value, state, reason, created_by)
   values ('provider', v_p, 'intakes', 'central_term_pages', jsonb_build_array('^' || regexp_replace(v_url, '([.^$*+?()\[\]{}|\\])', '\\\1', 'g') || '$'),
-          'active', 's2243 rolled-back test', 's2243-test'),
-         ('provider', v_p, 'intakes', 'central_term_layout', lay, 'active', 's2243 rolled-back test', 's2243-test');
+          'active', 's2243 rolled-back test', null),
+         ('provider', v_p, 'intakes', 'central_term_layout', lay, 'active', 's2243 rolled-back test', null);
 
   -- (2) one closing date, 30 days before the exact start
   v_dl := v_start - 30;
@@ -145,7 +145,7 @@ begin
 
   -- (7) a course section layout keeps the course section proof
   insert into pipeline.reader_rules(scope, provider_id, field, rule_key, value, state, reason, created_by)
-  values ('provider', v_p, 'intakes', 'course_section_layout', '["open=Invented open","close=Invented close","term=Term A"]', 'active', 's2243 rolled-back test', 's2243-test');
+  values ('provider', v_p, 'intakes', 'course_section_layout', '["open=Invented open","close=Invented close","term=Term A"]', 'active', 's2243 rolled-back test', null);
   select count(*), count(*) filter (where x.reason in ('START_ROW_RECEIPT_MISSING') or x.quote like 'start row %') into v_n, v_bad
     from security.d74_deadline_central_proofs_v1(v_p, v_j, v_year) x;
   if v_bad <> 0 then raise exception 's2243 (7) % of % rows took the start-row route under a course section layout', v_bad, v_n; end if;
