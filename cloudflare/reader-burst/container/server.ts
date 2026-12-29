@@ -8,7 +8,7 @@ import { getDocumentProxy, getResolvedPDFJS } from "npm:unpdf@0.12.1";
 import { pdfPages, pdfTables, PDF_METHOD } from "./reader/pdf.ts";
 import type { PdfTableOptions } from "./reader/pdf.ts";  // v7.2 PR-A A3
 import { clipRunningFooter, entryTablePageScope } from "./reader/entry-pdf-scope.ts";
-import { plainText, readFields } from "./reader/ondemand.ts";  // s1571/s1575: the OnDemand readers, copied byte for byte
+import { keepLabelledNoscript, plainText, readFields, type NoscriptKeep } from "./reader/ondemand.ts";  // s1571/s1575: the OnDemand readers, copied byte for byte; s2233
 import { CALENDAR_V1, readCalendar } from "./reader/ondemand-calendar.ts";  // s1575: calendar-v1
 // s1592 (D26, D21): page-meta-v1 and description-v1, copied byte for byte
 import { readPageMeta } from "./reader/page-meta.ts";
@@ -63,6 +63,11 @@ function pdfTablesScoped(pages0: Awaited<ReturnType<typeof pdfPages>>, opts: Pdf
 }
 
 // CF-247 s1999 Engine-ReaderImageBuildBinding: the hash of this image's reader code, written when the image is built (Dockerfile)
+// CF-247 s2233 Reader-LabelledNoscriptBlock: the stored page as every route reads it. The university's page_source key (from its mapping) names the
+// labelled noscript blocks read as page text; without it the page is the stored text unchanged. The SHA-256 is always checked on the stored bytes first.
+const pageSource = (raw: Uint8Array, ps: unknown): NoscriptKeep =>
+  keepLabelledNoscript(new TextDecoder().decode(raw), (ps && typeof ps === "object" ? (ps as { noscript_keep_patterns?: unknown }).noscript_keep_patterns : undefined));
+const pageSourceNote = (k: NoscriptKeep) => k.status === "off" ? {} : { page_source: { reader: k.reader, status: k.status, kept: k.kept, dropped: k.dropped } };
 const CODE_SHA = (() => { try { return Deno.readTextFileSync("/app/code.sha").trim() } catch { return "unknown" } })();
 
 Deno.serve({ port: 8080 }, async (req) => {
@@ -78,7 +83,7 @@ Deno.serve({ port: 8080 }, async (req) => {
       const b = Uint8Array.from(atob(String(j.capture || "")), (ch) => ch.charCodeAt(0));
       const raw = b[0] === 0x1f && b[1] === 0x8b ? await gunzipCapped(b) : b;
       if (hex(await crypto.subtle.digest("SHA-256", raw)) !== want) return out(400, { ok: false, error: "SOURCE_HASH_MISMATCH", request_id: rid });
-      const page = new TextDecoder().decode(raw), text = plainText(page), year = Number(j.fee_year);
+      const ps = pageSource(raw, j.mapping?.page_source), page = ps.page, text = plainText(page), year = Number(j.fee_year);  // s2233
       const fields = { ...readFields(text, j.mapping || {}, year, j.url || null, page) }  // s1576: markup for the cricos meta tag
       // PR J: with a proof snapshot, the D74 page checks run on the page_text_v1 text of this same copy (the text D74 proves against); the fields above
       // are unchanged, so every current reader of fields_v1 reads the same result
@@ -92,7 +97,7 @@ Deno.serve({ port: 8080 }, async (req) => {
       // verified above and the evidence is the one this request names (x-ss-request-id, the item's evidence id), never the caller's
       const typed = j.typed && typeof j.typed === "object" ? typedCandidates(fields, j.mapping || {},
         { ...(j.typed.context || {}), url: j.url || null, source_sha256: want, evidence_id: rid || undefined, target_year: year }, j.typed.rules || {}, { text, raw: page }) : undefined
-      return out(200, { ok: true, request_id: rid, ...fields, ...(proof ? { d74_proof: proof } : {}), ...(typed ? { typed_candidates: typed } : {}), ...(j.prepared === true && prepared && !isPdf ? { prepared_page: prepared } : {}) });
+      return out(200, { ok: true, request_id: rid, ...fields, ...(proof ? { d74_proof: proof } : {}), ...(typed ? { typed_candidates: typed } : {}), ...(j.prepared === true && prepared && !isPdf ? { prepared_page: { ...prepared, ...pageSourceNote(ps) } } : {}), ...pageSourceNote(ps) });
     } catch (e) {
       return out(422, { ok: false, error: String((e as Error).message || "READ_FAILED").slice(0, 120), request_id: rid });
     }
@@ -115,7 +120,8 @@ Deno.serve({ port: 8080 }, async (req) => {
         for (let i = 1; i <= read; i++) pages.push(pdfPageText((await (await doc.getPage(i)).getTextContent()).items));
         return out(200, { ok: true, request_id: rid, ...readPageText(pages.join("\n"), j.url || null, j.opts || {}), format: "pdf", pdf_pages: doc.numPages, pdf_pages_read: read });
       }
-      return out(200, { ok: true, request_id: rid, ...readPageText(new TextDecoder().decode(raw), j.url || null, j.opts || {}) });
+      const ps = pageSource(raw, j.page_source);  // s2233: the item's university's page_source key, sent by the gateway
+      return out(200, { ok: true, request_id: rid, ...readPageText(ps.page, j.url || null, j.opts || {}), ...pageSourceNote(ps) });
     } catch (e) {
       return out(422, { ok: false, error: String((e as Error).message || "READ_FAILED").slice(0, 120), request_id: rid });
     }
@@ -127,9 +133,9 @@ Deno.serve({ port: 8080 }, async (req) => {
       const b = Uint8Array.from(atob(String(j.capture || "")), (ch) => ch.charCodeAt(0));
       const raw = b[0] === 0x1f && b[1] === 0x8b ? await gunzipCapped(b) : b;
       if (hex(await crypto.subtle.digest("SHA-256", raw)) !== want) return out(400, { ok: false, error: "SOURCE_HASH_MISMATCH", request_id: rid });
-      const page = new TextDecoder().decode(raw);
-      if (url.pathname === "/page-meta-v1") return out(200, { ok: true, request_id: rid, ...readPageMeta(page, j.url || null, j.mapping || {}) });
-      return out(200, { ok: true, request_id: rid, ...(await readDescription(page, j.mapping || {}, j.ctx || {})) });
+      const ps = pageSource(raw, url.pathname === "/page-meta-v1" ? j.mapping?.page_source : j.page_source), page = ps.page;  // s2233
+      if (url.pathname === "/page-meta-v1") return out(200, { ok: true, request_id: rid, ...readPageMeta(page, j.url || null, j.mapping || {}), ...pageSourceNote(ps) });
+      return out(200, { ok: true, request_id: rid, ...(await readDescription(page, j.mapping || {}, j.ctx || {})), ...pageSourceNote(ps) });
     } catch (e) {
       return out(422, { ok: false, error: String((e as Error).message || "READ_FAILED").slice(0, 120), request_id: rid });
     }
