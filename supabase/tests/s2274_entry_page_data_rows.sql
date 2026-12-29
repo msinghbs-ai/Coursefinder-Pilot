@@ -55,13 +55,13 @@ begin
     jsonb_build_object('country_code', v_cc[3], 'qualification_name', 'award four', 'grade_scale', 'percentage', 'min_grade', '75', 'min_value', 75, 'quote', '75'));
   v_out := jsonb_build_object('ok', true, 'proven', true, 'reader', 's2274-test', 'result', jsonb_build_object('rows', v_rows, 'mapping_version', p::text || ':v' || v_ver));
   for q in select * from (values
-      ('other bytes', repeat('ab', 32), v_out, 1, 'PAGE_DATA_NOT_READ'), ('another mapping', v_sha, jsonb_set(v_out, '{result,mapping_version}', '"x:v0"'), 2, 'PAGE_DATA_NOT_READ'),
+      ('other bytes', repeat('ab', 32), v_out, 1, 'PAGE_DATA_NOT_READ'), ('another build', v_sha, v_out, 0, 'PAGE_DATA_NOT_READ'), ('another mapping', v_sha, jsonb_set(v_out, '{result,mapping_version}', '"x:v0"'), 2, 'PAGE_DATA_NOT_READ'),
       ('not proven', v_sha, '{"ok":true,"proven":false,"reason":"NO_MATCH"}'::jsonb, 3, 'PAGE_DATA_NOT_PROVEN'), ('no row', v_sha, jsonb_set(v_out, '{result,rows}', '[]'), 4, 'PAGE_DATA_NO_ROW'),
       ('the reading', v_sha, v_out, 5, null)) v(n, sha, o, at, want) order by 4 loop
     -- a stored job that read another page: the live table takes a result only for a job it holds
     select j.id into strict v_job from pipeline.reader_jobs j where not exists (select 1 from pipeline.reader_job_results x where x.job_id = j.id and x.evidence_id = v_ev) order by j.id limit 1;
     insert into pipeline.reader_job_results (evidence_id, route, reader_version, job_id, status, output, recorded_at, evidence_sha256)
-    values (v_ev, 'entry_tables_v1', 's2274-test-' || q.at, v_job, 'ok', q.o, now() + make_interval(mins => q.at), q.sha);
+    values (v_ev, 'entry_tables_v1', 's2274-test-' || q.at || '#' || case q.n when 'another build' then 'x' else security.reader_build_intended_v1() ->> 'build' end || '#t', v_job, 'ok', q.o, now() + make_interval(mins => q.at), q.sha);
     if q.want is not null and (select string_agg(z.reason, ',') from security.admit_now_country_rows_proofs_v1(array[v_c]) z) is distinct from q.want then
       raise exception 's2274 (B, C) %: %', q.n, (select string_agg(z.reason, ',') from security.admit_now_country_rows_proofs_v1(array[v_c]) z); end if;
   end loop;

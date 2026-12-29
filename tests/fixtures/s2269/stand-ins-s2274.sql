@@ -8,3 +8,4 @@ create function pipeline.svc_pilot_submit_nonce(f text, b jsonb) returns void la
 create function public.svc_aer_qualifications_v1() returns jsonb language sql as 'select ''{"on":false}''::jsonb';
 create function public.svc_entry_country_refs_v1() returns jsonb language sql as 'select ''[]''::jsonb';
 create function security.toolset_setting(text,text) returns jsonb language sql as 'select null::jsonb';
+alter table pipeline.reader_job_results add column reader_version text default 'entry-tables-v1@x#b1#y';  -- the confirmed build of the stand-ins

@@ -35,7 +35,7 @@ test('one course, one code, one stored answer: its rows are written under the co
   const store = (a) => { const x = C.answer({ evidence: { content_type: 'text/plain' }, rules: { keys: a.keys }, input: a.input }, new TextEncoder().encode(a.printed)); expect(x.ok).toBe(true)
     pg.sql(`insert into pipeline.untether_op_answers values('course_country_rows','${a.ref.copy}','${a.ref.registration}','${a.ref.rules}','b1','${a.evidence_id}',${q(JSON.stringify(x))})`) }
   asked.slice(0, -1).forEach(store)
-  expect(held()).toMatchObject({ one: ['OWN_CODES_NOT_ALL_READ'], 'unread answer': ['NO_SIGNED_READING'] })  // while one page is unread, no code is said to be one course's
+  expect(held()).toMatchObject({ one: ['PAGE_DATA_NOT_READ'], 'unread answer': ['NO_SIGNED_READING'] })  // the page prints its register code beside its own code: it says itself whose the code is
   store(asked.at(-1))
   const want = { one: ['PAGE_DATA_NOT_READ'], 'wrong page': ['OWN_CODE_OF_ANOTHER_COURSE'], 'two codes': ['OWN_CODE_AMBIGUOUS'], 'no code': ['OWN_CODE_NOT_PRINTED'], 'not stored': ['PAGE_DATA_NOT_STORED'], 'two addresses': ['DATA_ADDRESS_AMBIGUOUS'], 'unread answer': ['PAGE_DATA_NOT_READ'] }
   expect(held()).toEqual(want)
@@ -51,7 +51,10 @@ test('one course, one code, one stored answer: its rows are written under the co
     const a = await O.jsonRows.answer(mapping.records, new TextEncoder().encode('[{"land":"Aland","name":"Award One","need":"62%","how":"best four"}]'), 1 << 20)
     rows = O.jsonRows.entryAnswer(a.result.rows, mapping, [{ a2: 'AA', a3: 'AAA', name: 'Aland' }]).answer.rows
   }
-  pg.sql(`insert into pipeline.reader_job_results(evidence_id,route,output,evidence_sha256) values('${uid(201)}','entry_tables_v1',${q(JSON.stringify({ ok: true, proven: true, reader: 'json-rows-v1', result: { rows, mapping_version: `${uni}:v3` } }))},'${'b'.repeat(64)}')`)
+  const reading = (version) => `insert into pipeline.reader_job_results(evidence_id,route,output,evidence_sha256,reader_version) values('${uid(201)}','entry_tables_v1',${q(JSON.stringify({ ok: true, proven: true, reader: 'json-rows-v1', result: { rows, mapping_version: `${uni}:v3` } }))},'${'b'.repeat(64)}','${version}')`
+  pg.sql(reading('entry-tables-v1@x#b0#y'))
+  expect(held()).toEqual(want)  // a reading of another reader build does not count
+  pg.sql(reading('entry-tables-v1@x#b1#y'))
   expect(held()).toEqual({ ...want, one: ['ROW_VERIFIED'] })
   expect(JSON.parse(run(`select security.admit_now_country_rows_v1(${courses},'chain spec proof',false)`))).toMatchObject({ admitted: 1, feeds: { website: { showing: 1 }, zoho: { showing: 1 } } })
   expect(JSON.parse(run('select jsonb_agg(to_jsonb(m)) from catalogue.provider_entry_matrix m'))).toMatchObject([{ course_id: uid(10), min_grade: '62%', evidence_id: uid(201), source_url: 'https://uni.invalid/answers/1/AB-100', content_hash: 'b'.repeat(64),
@@ -60,4 +63,10 @@ test('one course, one code, one stored answer: its rows are written under the co
   // a newer mapping makes the old reading count for nothing
   pg.sql(`insert into pipeline.aer_table_mappings(provider_id,url_like,version,mapping) values('${uni}','https://uni.invalid/answers/%',4,'{"shape":"json_rows"}')`)
   expect(held()).toMatchObject({ one: ['PAGE_DATA_NOT_READ'] })
+  // a rule that names only the page's own code: every active course must have been assessed before a code is said to be one course's, also one with no bound page
+  pg.sql(`update pipeline.reader_rules set v=${q(JSON.stringify(['data=json_rows', 'code=Own code: ([A-Z]{2}-[0-9]{3})', RULE[2]]))}; insert into catalogue.courses(id,provider_id,course_code,canonical_title,stable_key) values('${uid(30)}','${uni}','C30','no page','k30')`)
+  JSON.parse(run(`select jsonb_agg(to_jsonb(x)) from security.untether_op_cases_v1('course_country_rows','${uni}') x`)).forEach(store)
+  expect(held()).toMatchObject({ one: ['OWN_CODES_NOT_ALL_READ'], 'unread answer': ['OWN_CODES_NOT_ALL_READ'], 'no page': ['NO_BOUND_PAGE'] })
+  pg.sql(`update catalogue.courses set lifecycle_status='closed' where id='${uid(30)}'`)
+  expect(held()).toMatchObject({ one: ['OWN_CODE_ON_TWO_COURSES'], 'wrong page': ['OWN_CODE_ON_TWO_COURSES'], 'no code': ['OWN_CODE_NOT_PRINTED'], 'unread answer': ['PAGE_DATA_NOT_READ'] })
 })
