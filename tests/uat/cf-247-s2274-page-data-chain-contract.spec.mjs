@@ -45,12 +45,13 @@ test('one course, one code, one stored answer: its rows are written under the co
   expect(sent.evidence_ids).toEqual([uid(201), uid(205)])  // the newest copy of the one address; stored copies only
   expect(Object.keys(sent.settings.mappings_by_evidence)).toEqual([uid(201), uid(205)])
   // the data answer as the container's JSON reader reads it, where that reader is in the tree (s2272); its row shape otherwise
-  let rows = [{ country_code: 'AA', qualification_name: 'Award One', grade_scale: 'percentage', min_grade: '62%', min_value: 62, quote: 'Aland | Award One | 62%', conditions: { reader: 'json-rows-v1', note: 'best four' } }]
+  let rows = [{ country_code: 'AA', qualification_name: 'Award One', grade_scale: 'percentage', min_grade: '62%', min_value: 62, quote: 'Aland | Award One | 62%', conditions: { reader: 'json-rows-v1', note: 'best four', line: 'the whole line', own_column: { column: '1', stated: 2 } } }]
   if (O.jsonRows) {
     const mapping = { shape: 'json_rows', study_level: 'Bachelor', records: { fields: ['list=', 'country=land', 'qualification=name', 'mark=need', 'note=how'], marks: ['percentage=([0-9.]+)%'] } }
     const a = await O.jsonRows.answer(mapping.records, new TextEncoder().encode('[{"land":"Aland","name":"Award One","need":"62%","how":"best four"}]'), 1 << 20)
     rows = O.jsonRows.entryAnswer(a.result.rows, mapping, [{ a2: 'AA', a3: 'AAA', name: 'Aland' }]).answer.rows
   }
+  Object.assign(rows[0].conditions, { line: 'the whole line', own_column: { column: '1', stated: 2 } })
   const reading = (version) => `insert into pipeline.reader_job_results(evidence_id,route,output,evidence_sha256,reader_version) values('${uid(201)}','entry_tables_v1',${q(JSON.stringify({ ok: true, proven: true, reader: 'json-rows-v1', result: { rows, mapping_version: `${uni}:v3` } }))},'${'b'.repeat(64)}','${version}')`
   pg.sql(reading('entry-tables-v1@x#b0#y'))
   expect(held()).toEqual(want)  // a reading of another reader build does not count
@@ -58,7 +59,7 @@ test('one course, one code, one stored answer: its rows are written under the co
   expect(held()).toEqual({ ...want, one: ['ROW_VERIFIED'] })
   expect(JSON.parse(run(`select security.admit_now_country_rows_v1(${courses},'chain spec proof',false)`))).toMatchObject({ admitted: 1, feeds: { website: { showing: 1 }, zoho: { showing: 1 } } })
   expect(JSON.parse(run('select jsonb_agg(to_jsonb(m)) from catalogue.provider_entry_matrix m'))).toMatchObject([{ course_id: uid(10), min_grade: '62%', evidence_id: uid(201), source_url: 'https://uni.invalid/answers/1/AB-100', content_hash: 'b'.repeat(64),
-    conditions: { reader: 'entry_tables_v1', note: 'best four', course_page: uid(100), own_code: 'AB-100', register_code_beside: 'C0' } }])
+    conditions: { reader: 'entry_tables_v1', note: 'best four', line: 'the whole line', own_column: { column: '1', stated: 2 }, course_page: uid(100), own_code: 'AB-100', register_code_beside: 'C0' } }])
   expect(submit()).toMatchObject({ items: 1, held: { ALREADY_READ: 1 } })
   // a newer mapping makes the old reading count for nothing
   pg.sql(`insert into pipeline.aer_table_mappings(provider_id,url_like,version,mapping) values('${uni}','https://uni.invalid/answers/%',4,'{"shape":"json_rows"}')`)
