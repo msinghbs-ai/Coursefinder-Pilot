@@ -35,6 +35,7 @@ msg=$(head -c 4000 dbtest-r.json | tr -d '\n')
 if grep -q 'CF-DBTEST-PASSED' dbtest-r.json; then
   echo "::notice::$TEST passed and was rolled back (test md5 $(md5sum < "$t" | cut -c1-8))"
   printf '%s passed, rolled back (test md5 %s; migrations: %s)\n\n```\n%s\n```\n' "$TEST" "$(md5sum < "$t" | cut -c1-8)" "${*:-none}" "$msg" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+  echo "$msg"
   exit 0
 fi
 echo "::error::$TEST failed (HTTP $code): ${msg:0:800}"
