@@ -5,6 +5,8 @@
 //   - Called only on the service path this function already has (a one-time x-cf-run-nonce): action ops_read, one operation and one university.
 //   - The text, rule keys and question come from public.svc_untether_op_requests_v1; nothing here parses, fills or corrects a value.
 //   - One gate run (slot, budget) for one call; its readings go one after another on that slot, inside the time limit; the rest stay due.
+//   - s2253: an operation that reads the stored copy's own bytes names the stored file (copy_file) in place of a text. The file is read from the evidence
+//     store by the reader this function is handed, its SHA-256 must be the copy the reading is proved on, and it goes to the container as it is stored.
 //   - The answer of this action holds counts and fixed reason codes only: never the key, a signature, page text or a value.
 import { hmacHex, ruleDigest, sha256Hex, verifyAnswer, type ProbeRequest } from "../fee-schedule-etl/ops-verify.ts";
 
@@ -15,19 +17,28 @@ const NAME = /^[a-z][a-z0-9_]{2,60}$/;                                          
 // a refusal that every other reading of this university would meet too: stop, so the cause is fixed once
 const STOPS = /^RULE_/;  // the contract's rule refusals (op-contract.ts): a key missing, unknown, invalid or of another field
 
-type Due = { evidence_id: string; text: string; field: string; op_version: number; keys: Record<string, unknown>; input: Record<string, unknown>; ref: Record<string, string> };
-type OpReq = ProbeRequest & { evidence: ProbeRequest["evidence"] & { text: string } };
+type CopyFile = { path: string; content_type: string };
+type Due = { evidence_id: string; text: string | null; copy_file?: CopyFile | null; field: string; op_version: number; keys: Record<string, unknown>; input: Record<string, unknown>; ref: Record<string, string> };
+type OpReq = ProbeRequest & { evidence: ProbeRequest["evidence"] & { text?: string } };
+/** Reads one stored file of the evidence store, unpacked when it is stored packed; it throws when the file cannot be read. */
+export type ReadCopy = (path: string) => Promise<Uint8Array>;
 // deno-lint-ignore no-explicit-any
 type Rpc = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: any; error: { message: string } | null }>;
 export type OpsReadResult = { ok: boolean; error?: string; operation?: string; build?: string; due?: number; asked?: number; stored?: number; refused?: Record<string, number>; stopped?: string | null };
 
-export async function opRequest(operation: string, d: Due, rid: string): Promise<OpReq> {
+const base64 = (bytes: Uint8Array): string => {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));  // fixed: call-stack chunk
+  return btoa(s);
+};
+export async function opRequest(operation: string, d: Due, rid: string, bytes?: Uint8Array): Promise<OpReq> {
   const rules = { field: d.field, keys: d.keys };
-  return { job_id: rid, item_id: `${d.evidence_id}:${d.ref.key}`, op: operation, op_version: d.op_version,
-    evidence: { evidence_id: d.evidence_id, sha256: await sha256Hex(d.text), content_type: "text/plain", text: d.text }, rules, rule_digest: await ruleDigest(rules), input: d.input };
+  const evidence = bytes ? { evidence_id: d.evidence_id, sha256: await sha256Hex(bytes), content_type: d.copy_file!.content_type, bytes_b64: base64(bytes) }
+    : { evidence_id: d.evidence_id, sha256: await sha256Hex(d.text ?? ""), content_type: "text/plain", text: d.text ?? "" };
+  return { job_id: rid, item_id: `${d.evidence_id}:${d.ref.key}`, op: operation, op_version: d.op_version, evidence, rules, rule_digest: await ruleDigest(rules), input: d.input };
 }
 
-export async function opsRead(p: { rpc: Rpc; body: Record<string, unknown>; env: (k: string) => string | undefined; fetcher?: typeof fetch; now?: () => number }): Promise<{ status: number; body: OpsReadResult }> {
+export async function opsRead(p: { rpc: Rpc; body: Record<string, unknown>; env: (k: string) => string | undefined; readCopy?: ReadCopy; fetcher?: typeof fetch; now?: () => number }): Promise<{ status: number; body: OpsReadResult }> {
   const now = p.now ?? (() => Date.now()), t0 = now();
   const { action: _action, operation: op, provider_id, limit: lim, ...unknown } = p.body;
   const operation = String(op ?? ""), provider = String(provider_id ?? ""), limit = Number(lim ?? 40);
@@ -48,7 +59,11 @@ export async function opsRead(p: { rpc: Rpc; body: Record<string, unknown>; env:
   let http = 200;
   for (const d of due) {
     if (now() - t0 > RUN_LIMIT_MS) { out.stopped = "TIME"; break }
-    const rid = crypto.randomUUID(), req = await opRequest(operation, d, rid), body = JSON.stringify(req), ts = Math.floor(Date.now() / 1000), bodySha = await sha256Hex(body);
+    let bytes: Uint8Array | undefined;
+    if (d.copy_file) {
+      try { if (!p.readCopy) throw Error("NO_READER"); bytes = await p.readCopy(d.copy_file.path) } catch { refuse("COPY_NOT_READ"); continue }
+    } else if (typeof d.text !== "string") { refuse("NOTHING_TO_READ"); continue }
+    const rid = crypto.randomUUID(), req = await opRequest(operation, d, rid, bytes), body = JSON.stringify(req), ts = Math.floor(Date.now() / 1000), bodySha = await sha256Hex(body);
     if (req.evidence.sha256 !== d.ref.copy) { refuse("TEXT_DIGEST_DIFFERS"); continue }
     out.asked!++;
     let answer: Record<string, unknown> | null = null;
