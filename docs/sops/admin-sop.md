@@ -1,7 +1,7 @@
-<!-- sop-export: id=admin-sop; version=2.103; reviewed-release=2.17.0; source-commit=291825ceb4f1+local; content-sha256=3bd81ef938a74330b0ebcc60c1fa4b08d9a04d7ff20b978bdddeff36e1b765be -->
+<!-- sop-export: id=admin-sop; version=2.104; reviewed-release=2.17.0; source-commit=a9427cdd1812+local; content-sha256=f7d3d775ba886321f2ea709f8e114c1aaa736d900661b3661809706045adf30d -->
 # StudySearch – Platform Admin SOP
 
-**Version:** 2.103 (reviewed for platform release v2.17.0)  
+**Version:** 2.104 (reviewed for platform release v2.17.0)  
 **Audience:** Platform Admin (role rank 6)  
 **Change control:** CF-247  
 **Rule:** this SOP is reviewed with every release; a change to a screen, an automation or where a person decides changes it, raises its version and is recorded below. The in-app copy is Guides › Platform Admin SOP.
@@ -164,6 +164,7 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
 
 | Version | Date | Release | Change |
 |---|---|---|---|
+| 2.104 | 30 Dec 2026 | vUI-UniversityClaims | Coverage & completeness shows, under each university's name, the lane working it now, the field and since when, or Nobody. Check it before two people start on the same university. |
 | 2.103 | 30 Dec 2026 | vUI-CompletenessReasons | Coverage & completeness › Why missing shows every missing value as not published, not fetched yet, held for a check, or wrong and withdrawn. The 10-minute field check uses it to tell a value we have not read from one the university does not publish. |
 | 2.102 | 20 Dec 2026 | vUI-CoverageCompletenessSimplification | Coverage & completeness is Course coverage only: the Attributes tab, Every registered field, Pipeline and field ETA, the completeness score and daily trend, Admission diagnostics and Link refresh are retired from it; the Attributes tab's field targets, cross-check differences and delivery wording are on Settings › Pipeline settings › Field targets and checks. The 10-minute field check reads Course coverage, then Admission › Data delivery › Fill the gaps and stalled fields. |
 | 2.101 | 7 Dec 2026 | v2.17.0 | Entry requirements: with a student's education country chosen, Global qualifications shows the provider's IB, Cambridge, Pearson and other international qualifications that apply, are not yet confirmed, or are not for that country. |

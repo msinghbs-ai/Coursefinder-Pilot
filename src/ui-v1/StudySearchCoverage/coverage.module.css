@@ -273,3 +273,7 @@
 .sscRoot .why-table td{vertical-align:top}
 @container ssCoverage (max-width:810px){.sscRoot .why{padding-inline:17px}.sscRoot .why-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container ssCoverage (max-width:510px){.sscRoot .why{padding-inline:11px}.sscRoot .why-cards{gap:8px}.sscRoot .why-cards button{padding:9px 10px}}
+/* UI-UniversityClaims (release 474): who is working a university now */
+.sscRoot .claim{display:block;font-size:.8rem;font-weight:450;line-height:1.35;color:var(--green);margin-top:2px;white-space:normal}
+.sscRoot .claim.none{color:var(--muted)}
+.sscRoot .claims{margin:0;padding-left:18px}

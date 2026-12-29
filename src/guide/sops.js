@@ -45,7 +45,7 @@ const step = (o) => o
 
 export const SOPS = [
   {
-    id: 'admin-sop', title: 'Platform Admin SOP', version: '2.103', audience: 'Platform Admin (role rank 6)',
+    id: 'admin-sop', title: 'Platform Admin SOP', version: '2.104', audience: 'Platform Admin (role rank 6)',
     purpose: 'How the Platform Admin runs StudySearch day to day: the approvals only you can give, the budgets and models you own, and the checks that keep automatic admission trustworthy.',
     owns: ['Admitting university readers (Reader workbench › Universities)', 'Approving central pages: fee schedules, English policies, academic calendars', 'AI models, their order, AI admission and the AI allowances', 'Firecrawl and OpenRouter budgets and service keys', 'Onboarding settings, Retry and Stop', 'Users and roles; new countries; go-live'],
     schedule: [
@@ -150,7 +150,8 @@ export const SOPS = [
       'Scholarships withdrawn by the nightly review: a jump means a rule changed or a site moved its pages.',
     ],
     escalate: ['A job that fails the same way after a fix, a worker refusing work ("invalid key", "nonce"), or data written where it should not be: pause the job, note what you saw, raise it with the platform engineer with the change-control reference (CF-247).'],
-    changes: [{ version: '2.103', date: '30 Dec 2026', release: 'UI-CompletenessReasons', change: 'Coverage & completeness › Why missing shows every missing value as not published, not fetched yet, held for a check, or wrong and withdrawn. The 10-minute field check uses it to tell a value we have not read from one the university does not publish.' },
+    changes: [{ version: '2.104', date: '30 Dec 2026', release: 'UI-UniversityClaims', change: 'Coverage & completeness shows, under each university\'s name, the lane working it now, the field and since when, or Nobody. Check it before two people start on the same university.' },
+      { version: '2.103', date: '30 Dec 2026', release: 'UI-CompletenessReasons', change: 'Coverage & completeness › Why missing shows every missing value as not published, not fetched yet, held for a check, or wrong and withdrawn. The 10-minute field check uses it to tell a value we have not read from one the university does not publish.' },
       { version: '2.102', date: '20 Dec 2026', release: 'UI-CoverageCompletenessSimplification', change: 'Coverage & completeness is Course coverage only: the Attributes tab, Every registered field, Pipeline and field ETA, the completeness score and daily trend, Admission diagnostics and Link refresh are retired from it; the Attributes tab\'s field targets, cross-check differences and delivery wording are on Settings › Pipeline settings › Field targets and checks. The 10-minute field check reads Course coverage, then Admission › Data delivery › Fill the gaps and stalled fields.' },
       { version: '2.101', date: '7 Dec 2026', release: '2.17.0', change: 'Entry requirements: with a student\'s education country chosen, Global qualifications shows the provider\'s IB, Cambridge, Pearson and other international qualifications that apply, are not yet confirmed, or are not for that country.' },
       { version: '2.100', date: '7 Dec 2026', release: '2.17.0', change: 'Check Workflow & automations in the new Admin: where each step runs, each university’s last run, and the retiring and paused Supabase jobs.' },
@@ -351,7 +352,7 @@ export const SOPS = [
       { version: '2.03', date: '29 Oct 2026', release: '2.15.362', change: 'Academic entry requirements (AER programme): the Provider drawer lists each source with its latest read, so a held PDF, a refused page or a page with no row is visible with its reason; first reads of new providers wait in Layer 4 as Entry matrix (first run).' }],
   },
   {
-    id: 'operator-sop', title: 'Operator SOP', version: '2.40', audience: 'Curator (rank 3), Pipeline Operator (rank 4), PIM Admin (rank 5)',
+    id: 'operator-sop', title: 'Operator SOP', version: '2.41', audience: 'Curator (rank 3), Pipeline Operator (rank 4), PIM Admin (rank 5)',
     purpose: 'How operators keep the data flowing and decide what automation cannot: the review queues, stuck or failing work, and the records that need a person. Each step names the lowest role that does it.',
     owns: ['Curator: reading Layer 4 › Inbox items and correcting the records they point to, key dates and reference links, course and provider details, ranking links', 'Pipeline Operator: Layer 4 › Inbox decisions (except entry requirement items: Platform Admin), Task manager › Background jobs, failed jobs and worker errors (diagnose, record, escalate), onboarding follow-up, scholarship links, counsellor reports', 'PIM Admin: pacing, pausing, resuming and running again the automations marked PIM Admin, testing readers in the Reader workbench'],
     schedule: [
@@ -418,7 +419,8 @@ export const SOPS = [
       'Values marked as estimates (savings from CRICOS cost): quote them to students as estimates.',
     ],
     escalate: ['Tell the Platform Admin about anything needing approval, admitting, budgets, models, keys, users, or a fault that repeats after your fix. Write what you saw, where, and when.', 'Pace, pause, resume or run again: Pipeline Operator diagnoses, records and escalates; the PIM Admin (or a higher role) changes pace or pauses; automations marked Platform Admin go to the Platform Admin.', 'A StudySearch alert by push or e-mail: open Platform health and tell the Platform Admin you received it; the Platform Admin acknowledges it.'],
-    changes: [{ version: '2.40', date: '30 Dec 2026', release: 'UI-CompletenessReasons', change: 'Coverage & completeness › Why missing shows every missing value as not published, not fetched yet, held for a check, or wrong and withdrawn. The 10-minute field check uses it before a page is read again.' },
+    changes: [{ version: '2.41', date: '30 Dec 2026', release: 'UI-UniversityClaims', change: 'Coverage & completeness shows, under each university\'s name, the lane working it now, the field and since when, or Nobody. Check it before two people start on the same university.' },
+      { version: '2.40', date: '30 Dec 2026', release: 'UI-CompletenessReasons', change: 'Coverage & completeness › Why missing shows every missing value as not published, not fetched yet, held for a check, or wrong and withdrawn. The 10-minute field check uses it before a page is read again.' },
       { version: '2.39', date: '20 Dec 2026', release: 'UI-CoverageCompletenessSimplification', change: 'Coverage & completeness is Course coverage only (no Attributes tab, no sections below the dashboard). The 10-minute field check reads Course coverage for the low fields, then Fill the gaps on Admission › Data delivery.' },
       { version: '2.38', date: '22 Nov 2026', release: '2.16.84', change: 'Rankings: how each ranking arrives (THE and ARWU read by Layer 1 readers; QS by annual file upload), how to prepare and upload a file, and linking universities that did not match, so the next edition matches by itself.' },
       { version: '2.37', date: '20 Nov 2026', release: '2.16.71', change: 'Layer 4 Review: work Human Action Required; leave System Queues (Auto-Recovering) to the platform unless a card offers Re-read from stored copy ($0). Every card: the Main hold reason in plain English and one action bar. Preview & Settle Batch on a rule group settles it with one decision, one reason and the typed confirmation.' },
