@@ -1,4 +1,4 @@
--- Guards: CF-247 s2250 Validator-OnDemandReceipts (COORD-S1 releases 397 §1 and 424 §1). Run after the migration (20261217230580), then rolled back.
+-- Guards: CF-247 s2250 Validator-OnDemandReceipts (COORD-S1 releases 397 §1 and 424 §1). Run after the migration (20261217230610), then rolled back.
 -- Part 2 of 3 (a receipt belongs to the part of its id; the three files differ only in the part number, so each stays inside the statement limit).
 --   (A) every receipt of the last 3 days whose latest outcome is cannot_validate, except those already settled as replaced, is judged again by the new
 --       validator, consumer read-back included, and counted by action, state and reason;

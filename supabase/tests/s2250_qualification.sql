@@ -1,5 +1,5 @@
 -- Guards: CF-247 s2250 Validator-OnDemandReceipts, the qualification as its own step (COORD-S1 release 456 section 1). Run after the
--- migration (20261217230580), then rolled back. The same call is made for real, once, right after the merge.
+-- migration (20261217230610), then rolled back. The same call is made for real, once, right after the merge.
 --   (A) after the migration alone the validator is not qualified: a batch run is refused by name and judges nothing;
 --   (B) security.pilot_write_validator_run_v1('qualify') passes every case, the three new ones included, for the validator as it is now, inside the
 --       60 s of the rehearsal's own limit; no synthetic receipt, fixture row or outcome is left, and no setting moved;
