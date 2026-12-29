@@ -50,6 +50,6 @@ begin
   if security.course_page_sister_identity_v1(u, v_ev) is null then raise exception 's2290 (D): the page does not come back'; end if;
   -- (E) the bound pages of this university the value would prove, and those it would not
   select count(*) filter (where x.v->>'course_id' = x.course_id::text), count(*) filter (where x.v is not null and x.v->>'course_id' <> x.course_id::text) into n, m
-    from (select g.course_id, security.course_page_sister_identity_v1(u, g.evidence_id) v from pipeline.coverage_course_pages g join catalogue.courses c on c.id = g.course_id and c.provider_id = u and c.lifecycle_status = 'active' where g.evidence_id is not null) x;
+    from (select g.course_id, security.course_page_sister_identity_v1(u, g.evidence_id) v from pipeline.coverage_course_pages g join catalogue.courses k on k.id = g.course_id and k.provider_id = u and k.lifecycle_status = 'active' where g.evidence_id is not null) x;
   raise exception 'CF-DBTEST-PASSED s2290: proved, checked, decided and put back:%; no value: nothing changes; value writers still hold both copies; another provider''s name, an unknown code and a third provider''s code are refused; of this university''s bound pages % are proved for their own course, % for another', v_out, n, m;
 end $t$;
