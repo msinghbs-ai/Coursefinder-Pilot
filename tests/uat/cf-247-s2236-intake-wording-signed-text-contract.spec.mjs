@@ -58,7 +58,7 @@ test('(a) wording: intake_context first, unchanged; else the signed reading of t
   expect(body).toContain("'s2236 read-back: blank lines after a label are not skipped, or a blank line after a value or the next label does not end a block'")
   for (const s of ["'s2236 (A7): blank lines after the label are not skipped before the first value line'",
                    "'s2236 (A8): a blank line after a value line does not end the block, or the next label does not open its own'"]) expect(dbt).toContain(s)
-  expect(dbt).toMatch(/s2236 \(C, 412 §1\): skipping blank lines after a label did not add wording only/)
+  expect(fs.readFileSync('supabase/tests/s2236_blank_lines_trial.sql', 'utf8')).toContain("'s2236 trial (412 §1): skipping blank lines after a label did not add wording only")
   expect(lines).toContain('if p_text is null or p_labels is null')
   // the fingerprint takes the source for signed wording only, so intake_context rows keep theirs
   expect(fp).toContain("md5(case when v_src = 'signed_text' then 'signed_text|' else '' end")
