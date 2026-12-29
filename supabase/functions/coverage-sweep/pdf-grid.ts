@@ -113,7 +113,12 @@ export function pdfGridPage(pg: PdfPage, opt: GridOptions = {}): GridTable | nul
   const rot: PdfItem[] = [], headItems = new Set<PdfItem>();
   for (const it of above) {
     if (it.x + it.w < startX - tol) { labelItems.push(it); continue }
-    if (!over.includes(it)) continue;  // paragraph text (longer than five columns) and title type (taller than one and a half lines) are not headings
+    if (!over.includes(it)) {
+      // s2241: a rotated heading's line runs along its column, so its length is not a width: a line on the headings' baseline, of heading height and
+      // inside the value columns, is a heading line however long (it was dropped as paragraph text, losing a heading's first line)
+      if (rotated && Math.abs(it.y - base) <= 0.5 && it.h <= 1.5 * H && it.x >= startX - tol) { rot.push(it); headItems.add(it) }
+      continue;  // paragraph text (longer than five columns) and title type (taller than one and a half lines) are not headings
+    }
     let k: number;
     if (rotated) {
       if (Math.abs(it.y - base) <= 0.5) { rot.push(it); headItems.add(it); continue }

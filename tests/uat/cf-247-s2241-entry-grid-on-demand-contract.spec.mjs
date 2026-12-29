@@ -35,6 +35,8 @@ test('Charles Sturt: the matrix is proven; the course is the left-most label col
   expect(r.status).toBe('ok')
   expect(r.tables.map((t) => [t.page, t.rows, t.heads.length, t.labelHead])).toEqual([[1, 12, 23, 'Course'], [2, 7, 23, 'Course']])
   expect([...new Set(r.tables.flatMap((t) => t.cells.map((c) => c.label)))]).toEqual(COURSES)
+  // a rotated heading line longer than five columns is still a heading line on the headings' baseline (page 1 lost its first line before)
+  expect(r.tables.map((t) => t.heads[14])).toEqual(['OSSD with University Preparation Courses (2003 and onwards)', 'OSSD with University Preparation Courses (2003 and onwards)'])
   const cell = (label, head) => r.tables.flatMap((t) => t.cells).find((c) => c.label === label && c.head === head)
   // a row whose label stands a line above its values ("min" over "90*"): one row, the two lines one cell
   expect([cell('B Dental Science', 'ATAR').value, cell('B Dental Science', 'CRICOS').value, cell('B Dental Science', 'ATAR').more]).toEqual(['min 90*', '074610F', 'Or'])
