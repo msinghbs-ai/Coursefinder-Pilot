@@ -20,6 +20,8 @@ begin
   select array_agg(distinct d.course_id) into v_c from pipeline.course_intake_dates d join catalogue.course_intakes i on i.id = d.intake_id and i.status = 'active' and i.start_date is null
    where d.provider_id = v_p and d.reason like 'page not proved to be the course''s own%' and not security.course_held_v1(d.course_id);
   -- (A)
+  begin perform security.reader_rule_check_v1('intakes', 'award_cards', v_rule, null); raise exception 's2284 (A): the key is accepted outside a university' using errcode = 'P0002';
+  exception when invalid_parameter_value then null; end;
   if security.reader_rule_v1(v_p, 'intakes', 'award_cards', null) is not null then raise exception 's2284 (A): the key holds a value'; end if;
   select count(*) into n from security.intake_dates_plan_v3(v_c, 1000) q join pipeline.course_intake_dates d on d.intake_id = q.intake_id where q.inputs_fp is distinct from d.inputs_fp;
   if n <> 0 then raise exception 's2284 (A): % refused rows have another fingerprint with no value set', n; end if;

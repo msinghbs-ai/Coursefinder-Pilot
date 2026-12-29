@@ -50,7 +50,10 @@ test('wording: the own card and nothing else, no wording where the cards refuse;
   expect(now.word).toContain("if v_card->>'state' in ('own', 'refuse') then\n    wording := v_card->>'wording'; source := 'award_card'; return next; return;")
   expect(now.fp).toContain("when v_src = 'award_card' and v_w is not null then 'award_card|' else '' end")
   expect(M).toContain('join pipeline.evidence_artifacts e on e.id = t.evidence_id and e.content_hash = t.evidence_sha256')
-  expect(M).toContain("if v_rule is null or jsonb_typeof(v_rule) <> 'array' or v_rule = '[]'::jsonb then return jsonb_build_object('state', 'none'); end if;")
+  expect(M).toContain("if p_evidence is null or v_rule is null or jsonb_typeof(v_rule) <> 'array' or v_rule = '[]'::jsonb then return jsonb_build_object('state', 'none'); end if;")
+  // one index read a row where the key has no value; the key is refused outside a university
+  expect(M).toContain("r.scope = 'provider' and r.field = 'intakes' and r.rule_key = 'award_cards' and r.state = 'active'")
+  expect(now.chk).toContain("if p_provider is null then raise exception '%.% is set per university'")
 })
 
 test('one key with no value; housekeeping; no catalogue value', () => {
