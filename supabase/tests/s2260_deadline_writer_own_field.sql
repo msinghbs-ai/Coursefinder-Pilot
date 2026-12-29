@@ -4,12 +4,13 @@
 --       receipt, gives every other row its proof's own reason, and changes no other start of the university and no other column;
 --   (B) a finished job no switched-on version qualifies: all three writers still hold it by MAPPING_VERSION_NOT_QUALIFIED;
 --   (C) a university whose modules all run at one version: all three writers pass the gate as before;
---   (D) every finished job of the look-back: none that passed the all-module rule is refused by a new gate; none with no matching module passes one.
+--   (D) every finished job of the look-back: none that passed the all-module rule on the running build is refused by a new gate; none with no matching
+--       module passes one; for duration and delivery a job of an older build no longer passes (COORD-S1, 29 Dec 20:30), counted.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
 declare v_year int := security.d74_reporting_year_v1(); v_job uuid := '34095e52-b695-48a2-9050-a98fb2be130f'; v_pid uuid; v_proof jsonb; v_want int; v_all int; b jsonb;
-        v_batch uuid; v_before jsonb; v_after jsonb; v_dates jsonb; j record; f text; v_jobs int; v_old int; v_dl int; v_any int; v_lost int; v_leak int; v_seen int;
+        v_batch uuid; v_before jsonb; v_after jsonb; v_dates jsonb; j record; f text; v_jobs int; v_old int; v_dl int; v_any int; v_lost int; v_leak int; v_seen int; v_older int; v_build text := security.reader_build_intended_v1() ->> 'build';
 begin
   -- (A)
   select (map->>'provider_id')::uuid into v_pid from pipeline.reader_job_manifests m cross join lateral jsonb_array_elements(m.mappings) map
@@ -54,7 +55,7 @@ begin
               cross join lateral jsonb_array_elements(m.mappings) map where r.state = 'done' and r.route = 'fields_v1' and r.finished_at > now() - interval '7 days'
                and pg_input_is_valid(map->>'provider_id', 'uuid')) q
         where (select count(*) >= 2 and count(distinct s.active_version) = 1 from pipeline.mapping_module_state s where s.provider_id = q.pid)
-          and security.d74_job_mapping_qualified_v1(q.pid, q.jid)
+          and security.d74_job_mapping_qualified_v1(q.pid, q.jid) and exists (select 1 from pipeline.reader_jobs rj where rj.id = q.jid and rj.reader_build = v_build)
         order by q.finished_at desc limit 1)) z
   loop
     foreach f in array string_to_array('deadline duration delivery', ' ') loop
@@ -69,17 +70,20 @@ begin
   if v_leak is distinct from 6 then raise exception 's2260 (B, C): % of 6 writer answers read', v_leak; end if;
 
   -- (D)
-  select count(*), count(*) filter (where old_ok), count(*) filter (where dl_ok), count(*) filter (where any_ok), count(*) filter (where old_ok and not (dl_ok and any_ok)),
-         count(*) filter (where not any_ok and dl_ok)
-    into v_jobs, v_old, v_dl, v_any, v_lost, v_leak
+  select count(*), count(*) filter (where old_ok), count(*) filter (where dl_ok), count(*) filter (where any_ok), count(*) filter (where old_ok and not (dl_ok and (any_ok or not cur))),
+         count(*) filter (where not any_mod and (dl_ok or any_ok)), count(*) filter (where old_ok and not cur)
+    into v_jobs, v_old, v_dl, v_any, v_lost, v_leak, v_older
     from (select security.d74_job_mapping_qualified_v1(q.pid, q.jid) old_ok,
                  security.d74_job_mapping_qualified_v1(q.pid, q.jid, (select s.module from pipeline.mapping_module_state s where s.provider_id = q.pid and s.module = 'intakes')) dl_ok,
-                 exists (select 1 from pipeline.mapping_module_state s where s.provider_id = q.pid and security.d74_job_mapping_qualified_v1(q.pid, q.jid, s.module)) any_ok
-            from (select distinct (map->>'provider_id')::uuid pid, r.id jid from pipeline.reader_job_manifests m join pipeline.reader_jobs r on r.id = m.job_id
+                 q.build is not distinct from v_build cur,
+                 exists (select 1 from pipeline.mapping_module_state s where s.provider_id = q.pid and security.d74_job_mapping_qualified_v1(q.pid, q.jid, s.module)) any_mod,
+                 exists (select 1 from pipeline.mapping_module_state s join pipeline.reader_jobs rj on rj.id = q.jid and rj.reader_build = v_build
+                          where s.provider_id = q.pid and security.d74_job_mapping_qualified_v1(q.pid, q.jid, s.module)) any_ok
+            from (select distinct (map->>'provider_id')::uuid pid, r.id jid, r.reader_build build from pipeline.reader_job_manifests m join pipeline.reader_jobs r on r.id = m.job_id
                     cross join lateral jsonb_array_elements(m.mappings) map where r.state = 'done' and r.route = 'fields_v1' and r.finished_at > now() - interval '7 days'
                      and pg_input_is_valid(map->>'provider_id', 'uuid')) q offset 0) x;
   if v_lost <> 0 or v_leak <> 0 or v_jobs = 0 then raise exception 's2260 (D): % jobs, % lost, % passing with no matching module', v_jobs, v_lost, v_leak; end if;
 
-  raise exception 'CF-DBTEST-PASSED s2260: (A) % of % rows written with receipts, nothing else changed; (B) held by all three writers; (C) passed by all three; (D) % jobs: all-module % / closing date % / duration and delivery %, 0 lost',
-    v_want, v_all, v_jobs, v_old, v_dl, v_any;
+  raise exception 'CF-DBTEST-PASSED s2260: (A) % of % rows written with receipts, nothing else changed; (B) held by all three writers; (C) passed by all three; (D) % jobs: all-module % / closing date % / duration and delivery % (% passed before on an older build only), 0 lost',
+    v_want, v_all, v_jobs, v_old, v_dl, v_any, v_older;
 end $t$;

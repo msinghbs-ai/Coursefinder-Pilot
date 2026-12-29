@@ -1,4 +1,4 @@
-// Guards: CF-247 s2260 Deadline-WriterChecksOwnField (COORD-S1 release 430 §2): the closing-date writer asks whether a read is qualified for the intakes module; the duration and delivery writers for at least one switched-on module; a job no version qualifies stays held; RULE 0 §5.
+// Guards: CF-247 s2260 Deadline-WriterChecksOwnField (COORD-S1 release 430 §2): the closing-date writer asks whether a read is qualified for the intakes module; the duration and delivery writers for at least one switched-on module of the same university on the running build; a job no version qualifies stays held; RULE 0 §5.
 // Source contract on the migration (no database). The rolled-back database proof is supabase/tests/s2260_deadline_writer_own_field.sql.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
@@ -9,7 +9,8 @@ const body = sql.replace(/^\s*--.*$/gm, '')
 const dbt = fs.readFileSync('supabase/tests/s2260_deadline_writer_own_field.sql', 'utf8')
 const HELD = "then return jsonb_build_object('state','held','reason','MAPPING_VERSION_NOT_QUALIFIED'); end if;"
 const DEADLINE = `if not security.d74_job_mapping_qualified_v1(p_provider,p_job,(select s.module from pipeline.mapping_module_state s where s.provider_id=p_provider and s.module='intakes')) ${HELD}`
-const ANY = `if not exists (select from pipeline.mapping_module_state s where s.provider_id=p_provider and security.d74_job_mapping_qualified_v1(p_provider,p_job,s.module)) ${HELD}`
+const ANY = `if not exists (select from pipeline.mapping_module_state s join pipeline.reader_jobs rj on rj.id=p_job and rj.reader_build=security.reader_build_intended_v1()->>'build'
+                  where s.provider_id=p_provider and security.d74_job_mapping_qualified_v1(p_provider,p_job,s.module)) ${HELD}`
 const fns = Object.fromEntries([...sql.matchAll(/CREATE OR REPLACE FUNCTION security\.(d74_\w+_batch_v1)[\s\S]*?AS \$function\$([\s\S]*?)\$function\$/g)].map((m) => [m[1], m[2]]))
 
 test('housekeeping: three functions replaced after their live md5 is checked; nothing dropped, deleted or temporary; G3 untouched; no catalogue value', () => {

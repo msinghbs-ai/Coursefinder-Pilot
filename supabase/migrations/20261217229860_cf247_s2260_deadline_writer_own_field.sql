@@ -6,7 +6,8 @@
 --   Change, one statement in each of three functions; every other line is the live definition, byte for byte:
 --   * closing date: the intakes module, the module security.d74_proof_source_v1 already names for it. No intakes setup: the all-module rule as before.
 --   * duration and delivery: no mapping module holds them (pipeline.module_registry; d74_proof_source_v1 names none), so the job must have read the
---     switched-on setup of at least one module. A job no version qualifies is still held as MAPPING_VERSION_NOT_QUALIFIED.
+--     switched-on setup of at least one module of this university on the confirmed running build (COORD-S1, 29 Dec 20:30: current, not older). A job no
+--     version qualifies is still held as MAPPING_VERSION_NOT_QUALIFIED.
 --   Every row check after the gate (own-host evidence and hash, binding, audience, locks, first fill only, write stop) is unchanged.
 --   Not changed: security.d74_extra_candidates_v1, which chooses jobs for the scheduled tick, still asks the all-module rule.
 -- No catalogue value. G3 untouched. Nothing dropped or deleted. No table, job, setting or schedule. No temporary objects. Spend: none.
@@ -122,8 +123,9 @@ declare
 begin
   if not pg_try_advisory_xact_lock(hashtext('d74-duration:'||p_provider)) then return jsonb_build_object('state','busy'); end if;
   -- CF-247 s2260 (release 430 s2): a duration has no part in a mapping (its words are reader rules, proved by their own fingerprint), so the job must have read
-  -- the switched-on setup of at least one module; a job no version qualifies is still held
-  if not exists (select from pipeline.mapping_module_state s where s.provider_id=p_provider and security.d74_job_mapping_qualified_v1(p_provider,p_job,s.module)) then return jsonb_build_object('state','held','reason','MAPPING_VERSION_NOT_QUALIFIED'); end if;
+  -- the switched-on setup of at least one module of this university, on the confirmed running build; a job no version qualifies is still held
+  if not exists (select from pipeline.mapping_module_state s join pipeline.reader_jobs rj on rj.id=p_job and rj.reader_build=security.reader_build_intended_v1()->>'build'
+                  where s.provider_id=p_provider and security.d74_job_mapping_qualified_v1(p_provider,p_job,s.module)) then return jsonb_build_object('state','held','reason','MAPPING_VERSION_NOT_QUALIFIED'); end if;
   -- CF-247 PR N: no prior-batch gate; a university's writes stop only by its invalid share (security.d74_write_stop_v1) or the row holds below
   if security.d74_write_stop_v1(p_provider,'duration',p_year) is not null then
     return jsonb_build_object('state','busy','reason',security.d74_write_stop_v1(p_provider,'duration',p_year));
@@ -196,8 +198,9 @@ declare
 begin
   if not pg_try_advisory_xact_lock(hashtext('d74-delivery:'||p_provider)) then return jsonb_build_object('state','busy'); end if;
   -- CF-247 s2260 (release 430 s2): a delivery mode has no part in a mapping (its words are reader rules, proved by their own fingerprint), so the job must have read
-  -- the switched-on setup of at least one module; a job no version qualifies is still held
-  if not exists (select from pipeline.mapping_module_state s where s.provider_id=p_provider and security.d74_job_mapping_qualified_v1(p_provider,p_job,s.module)) then return jsonb_build_object('state','held','reason','MAPPING_VERSION_NOT_QUALIFIED'); end if;
+  -- the switched-on setup of at least one module of this university, on the confirmed running build; a job no version qualifies is still held
+  if not exists (select from pipeline.mapping_module_state s join pipeline.reader_jobs rj on rj.id=p_job and rj.reader_build=security.reader_build_intended_v1()->>'build'
+                  where s.provider_id=p_provider and security.d74_job_mapping_qualified_v1(p_provider,p_job,s.module)) then return jsonb_build_object('state','held','reason','MAPPING_VERSION_NOT_QUALIFIED'); end if;
   if security.d74_write_stop_v1(p_provider,'delivery',p_year) is not null then
     return jsonb_build_object('state','busy','reason',security.d74_write_stop_v1(p_provider,'delivery',p_year));
   end if;
@@ -267,8 +270,8 @@ do $post$
 begin
   if (select md5(prosrc) from pg_proc where oid = 'security.d74_deadline_batch_v1(uuid,uuid,integer,integer,uuid[])'::regprocedure) is distinct from '5a0b9306ce3896465b6846d6a34437c3' then
     raise exception 's2260 read-back: security.d74_deadline_batch_v1 is not the definition of this change'; end if;
-  if (select md5(prosrc) from pg_proc where oid = 'security.d74_duration_batch_v1(uuid,uuid,integer,integer)'::regprocedure) is distinct from '29ce3b6c873fbb74357a51880f2a68c2' then
+  if (select md5(prosrc) from pg_proc where oid = 'security.d74_duration_batch_v1(uuid,uuid,integer,integer)'::regprocedure) is distinct from '576a6ed691151defb7493eb964df68db' then
     raise exception 's2260 read-back: security.d74_duration_batch_v1 is not the definition of this change'; end if;
-  if (select md5(prosrc) from pg_proc where oid = 'security.d74_delivery_batch_v1(uuid,uuid,integer,integer)'::regprocedure) is distinct from '88fec04d0594a1b702cdd665bb4c6397' then
+  if (select md5(prosrc) from pg_proc where oid = 'security.d74_delivery_batch_v1(uuid,uuid,integer,integer)'::regprocedure) is distinct from 'e122936d8b618e2007eaf06dff7ed63b' then
     raise exception 's2260 read-back: security.d74_delivery_batch_v1 is not the definition of this change'; end if;
 end $post$;
