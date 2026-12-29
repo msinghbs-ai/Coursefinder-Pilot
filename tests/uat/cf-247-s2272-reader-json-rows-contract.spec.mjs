@@ -70,7 +70,12 @@ test('held by name: alternatives that differ in number, two marks of one scale, 
   const one = async (score, award = 'Paper', land = 'Aland', rules = RULES) => { const a = await read(JSON.stringify([LANDS[0], { Land: land, Award: award, Score: score }]), rules); return a.result.rows.slice(1).map((r) => [r.outcome, r.reason ?? r.mark]) }
   expect(await one('60%<br>65%')).toEqual([['held', 'ALTERNATIVES_DIFFER']])
   expect(await one('60%', 'A<br>Either<br>B')).toEqual([['held', 'ALTERNATIVES_DIFFER']])
-  expect(await one('60% to 70%')).toEqual([['held', 'TWO_MARKS_OF_ONE_SCALE']])
+  // a printed range is never one mark, whichever end the pattern takes and wherever its percent sign stands (S1-Acceptance 30 Dec 01:23)
+  for (const s of ['60% to 70%', '55 - 60%', '55-60%', '55% - 60%', '55 \u2013 60%', '55% \u2014 60%', '55 to 60%', 'Between 55 and 60%', '55\u00a0-\u00a060%', '60% - 65']) expect(await one(s), s).toEqual([['held', 'MARK_IS_A_RANGE']])
+  expect(await one('GPA 2.8 - 3.0', 'Paper', 'Aland', with_('marks', ['gpa=GPA ([0-9.]+)']))).toEqual([['held', 'MARK_IS_A_RANGE']])
+  for (const s of ['60% - with honours', 'Minimum - 60%', '60% or above, to be certified', 'at least 60% (Year 12)']) expect(await one(s), s).toEqual([['read', '60']])
+  expect(await one('60% Paper 60%', 'Paper', 'Aland', with_('marks', ['percentage=60% Paper ([0-9.]+)%']))).toEqual([['read', '60']])  // the number at the group's own place, not the first one like it
+  expect(await one('60%; 70%')).toEqual([['held', 'TWO_MARKS_OF_ONE_SCALE']])
   expect(await one('60% and again 60%')).toEqual([['read', '60']])
   expect(await one('160%')).toEqual([['held', 'MARK_OUT_OF_RANGE']])
   expect(await one('good marks')).toEqual([['held', 'MARK_NOT_READ']])

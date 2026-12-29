@@ -19,6 +19,8 @@ COPY supabase/functions/coverage-sweep/d74-proof.ts ./reader/
 COPY supabase/functions/coverage-sweep/typed-candidates.ts ./reader/
 # Untether-Core C1 (COORD-S1 UI-6 B): the generic read operations, parameterised only by reader rule keys
 COPY cloudflare/reader-burst/container/ops/op-contract.ts cloudflare/reader-burst/container/ops/op-fee-schedule-block.ts cloudflare/reader-burst/container/ops/op-rows.ts cloudflare/reader-burst/container/ops/op-index.ts cloudflare/reader-burst/container/ops/op-term-date-join.ts cloudflare/reader-burst/container/ops/op-table.ts cloudflare/reader-burst/container/ops/op-term-row-deadline.ts cloudflare/reader-burst/container/ops/op-central-deadline.ts cloudflare/reader-burst/container/ops/op-page-text.ts cloudflare/reader-burst/container/ops/op-official-link.ts cloudflare/reader-burst/container/ops/op-accordion.ts cloudflare/reader-burst/container/ops/op-labelled-value.ts cloudflare/reader-burst/container/ops/op-pg-regex.ts cloudflare/reader-burst/container/ops/op-list.ts cloudflare/reader-burst/container/ops/op-json-rows.ts cloudflare/reader-burst/container/ops/op-band-ladder.ts cloudflare/reader-burst/container/ops/op-entry-cells.ts cloudflare/reader-burst/container/ops/op-pdf.ts cloudflare/reader-burst/container/ops/op-pdf-cell-grid.ts cloudflare/reader-burst/container/ops/op-html.ts ./reader/
+# one rule for a printed range, shared by the operations that read an entry mark (s2269, s2272)
+COPY cloudflare/reader-burst/container/ops/op-mark-range.ts ./reader/
 COPY cloudflare/reader-burst/container/server.ts ./server.ts
 # CF-247 s1999 Engine-ReaderImageBuildBinding: the image records the hash of its own reader code; /health reports it
 RUN cat server.ts reader/*.ts | sha256sum | cut -c1-16 > code.sha

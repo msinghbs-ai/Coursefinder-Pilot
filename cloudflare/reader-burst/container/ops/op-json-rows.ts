@@ -31,6 +31,7 @@ import { readLines } from "./op-labelled-value.ts";
 import { pgRegex } from "./op-pg-regex.ts";
 import { closeOf, tagList } from "./op-html.ts";
 import { type EntryCountryRef, type EntryQualification, entryCellCountryIndex, entryCellLabel } from "./entry-cells.ts";
+import { inRange } from "./op-mark-range.ts";
 
 export const JSON_ROWS_READER = "json-rows-v1";
 export type Records = { fields: string[]; marks: string[]; split?: string[]; refused?: string[] };
@@ -255,7 +256,7 @@ async function openSheet(b: Uint8Array, name: RegExp, limit: number): Promise<{ 
 type Role = { role: string; place: string; fixed: Record<string, string>; only: RegExp | null };
 type Rules = { list: string | null; sheet: RegExp | null; script: string | null; property: string | null; within: string | null; roles: Role[]; marks: { scale: string; rx: RegExp }[]; split: Map<string, RegExp>; refused: RegExp[] };
 /** A rule pattern read as PostgreSQL reads it, case ignored (d74-proof.ts pgRegex); one that does not translate exactly is refused. Its own copy: no shared state. */
-const rx = (p: string, what: string): RegExp => { const r = p ? pgRegex(p, true, true) : null; if (!r) throw new Bad("RULE_VALUE_INVALID", `${what}: ${p.slice(0, 120)}`); return new RegExp(r.source, r.flags) };
+const rx = (p: string, what: string): RegExp => { const r = p ? pgRegex(p, true, true) : null; if (!r) throw new Bad("RULE_VALUE_INVALID", `${what}: ${p.slice(0, 120)}`); return new RegExp(r.source, r.flags + "d") };
 const whole = (r: RegExp, t: string) => { r.lastIndex = 0; const m = r.exec(t); return !!m && m[0].length === t.length };
 export function compile(records: unknown): Rules {
   const conf = (records && typeof records === "object" ? records : {}) as Record<string, unknown>;
@@ -345,8 +346,9 @@ function marks(R: Rules, text: string, scale?: string): { mark?: Found; more: Fo
     const hits: Found[] = [];
     for (const m of text.matchAll(p.rx)) {
       const n = m[1]; if (n === undefined) continue;
-      const at = m.index! + m[0].indexOf(n), before = text[at - 1] ?? "", after = text.slice(at + n.length);
+      const at = (m as RegExpMatchArray & { indices: [number, number][] }).indices[1][0], before = text[at - 1] ?? "", after = text.slice(at + n.length);
       if (!/^\d{1,4}(\.\d{1,3})?$/.test(n) || /[\d.,]/.test(before) && /\d/.test(text.slice(Math.max(0, at - 2), at)) || /^(?:\d|[.,]\d)/.test(after)) return { more: [], hold: "MARK_CUT" };
+      if (inRange(text, at, at + n.length)) return { more: [], hold: "MARK_IS_A_RANGE" };
       if (p.scale === "percentage" && Number(n) > 100 || Number(n) <= 0) return { more: [], hold: "MARK_OUT_OF_RANGE" };  // fixed: a percentage
       hits.push({ scale: p.scale, number: n, value: Number(n), words: m[0].trim() });
     }
