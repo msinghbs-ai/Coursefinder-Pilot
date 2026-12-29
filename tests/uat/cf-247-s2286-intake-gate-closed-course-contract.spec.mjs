@@ -11,8 +11,8 @@ const pairs = [...M.matchAll(/a := \$a\$([\s\S]*?)\$a\$;\n\s+b := \$b\$([\s\S]*?
 let now = BEFORE
 for (const [, a, b] of pairs) { expect(now.split(a).length).toBe(2); now = now.replace(a, () => b) }
 
-test('two places of the gate change and nothing else; checked by md5 before and after', () => {
-  expect(pairs).toHaveLength(2)
+test('three places of the gate change and nothing else; checked by md5 before and after', () => {
+  expect(pairs).toHaveLength(3)
   expect(M.slice(M.indexOf('do $pre$'), M.indexOf('end $pre$;'))).toContain(md5(BEFORE))
   expect(M.slice(M.indexOf('do $post$'))).toContain(md5(now))
 })
@@ -22,6 +22,12 @@ test('the row\'s own copy is asked first and holds on any answer; the bound page
   expect(own).toBeGreaterThan(now.indexOf("'AUDIENCE_INTERNATIONAL_EXCLUDED'")); expect(bound).toBeGreaterThan(own); expect(now.indexOf('v_year := coalesce(p_year')).toBeGreaterThan(bound)
   expect(now).toContain("if v_aud->>'outcome' is distinct from 'not_offered' then v_aud := null; end if;")
   expect(now).toContain("if v_aud is not null then return jsonb_build_object('hold', 'AUDIENCE_' || upper(coalesce(v_aud->>'outcome', 'unread'))); end if;")
+})
+
+test('the newest page reading is asked for, not the newest reading of any kind (release 473 section 4); the view is still required', () => {
+  expect(BEFORE).toContain("where r.evidence_id = i.evidence_id and r.status = 'ok' order by r.recorded_at desc limit 1;")
+  expect(now).toContain("where r.evidence_id = i.evidence_id and r.route = 'fields_v1' and r.status = 'ok' order by r.recorded_at desc limit 1;")
+  expect(now).toContain("if v_out->'international_view' is distinct from 'true'::jsonb then return jsonb_build_object('hold', 'INTERNATIONAL_VIEW_UNPROVED'); end if;")
 })
 
 test('housekeeping; no catalogue value', () => {

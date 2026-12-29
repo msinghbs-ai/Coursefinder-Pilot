@@ -4,11 +4,13 @@
 --   (B) the bound page alone: a phrase that stands on the bound page and not on the row's own copy holds a row that passes without it;
 --   (C) the order's own courses: the university's draft phrase is set and one undated row is written on a copy already read as the international view. The two closed courses are refused, the control
 --       answers exactly as without the phrase. One of the closed courses has its own page link made active first, so that its row reaches the new step.
+--   (D) release 473 section 4: the three courses of one page (109404H, 109405G, 109406F) whose newest reading is a description pass on the page reading behind it; a copy with no page reading
+--       stays held, and so does one whose newest page reading does not prove the view, whatever was read later.
 -- Ends with CF-DBTEST-PASSED and the counts. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
 do $t$
 declare r record; q record; v_u uuid; v_a jsonb; v_b jsonb; v_own text; v_bnd text; v_y int := extract(year from now())::int + 1; n_closed int := 0; n_new int := 0; n_other int := 0; n_unread int := 0; n_uni int := 0;
-        v_w text; v_c uuid[]; v_id uuid; v_fence jsonb; v_ans jsonb := '{}'; v_ev uuid; v_link text; k text;
+        v_w text; v_c uuid[]; v_id uuid; v_fence jsonb; v_ans jsonb := '{}'; v_ev uuid; v_link text; k text; n_vp int := 0; n_notread int := 0; n_noview int := 0; v_vp jsonb;
 begin
   -- (A)
   for v_u in select distinct x.provider_id from pipeline.reader_rules x where x.scope = 'provider' and x.field = 'all' and x.rule_key = 'audience_patterns' and x.state = 'active' and x.value::text like '%not_offered%' loop
@@ -46,6 +48,25 @@ begin
   end loop;
   if v_bnd is null then raise exception 's2286 (B): no row to prove the bound page on'; end if;
 
+  -- (D)
+  select g.evidence_id, c.provider_id into v_ev, v_u from pipeline.coverage_course_pages g join catalogue.courses c on c.id = g.course_id where c.course_code = '109406F' and c.lifecycle_status = 'active';
+  if (select x.route from pipeline.reader_job_item_results x where x.evidence_id = v_ev and x.status = 'ok' order by x.recorded_at desc limit 1) = 'fields_v1' then raise exception 's2286 (D): the case is gone, its newest reading is a page reading'; end if;
+  perform security.reader_rule_set_v1('provider', v_u, 'intakes', 'award_cards', '["start=^start dates?:", "code=^cricos code:", "end=^further information on fees listed", "international=^cricos code:", "domestic=^satac code"]'::jsonb, 's2286 rolled-back proof');
+  perform security.reader_rule_set_v1('provider', v_u, 'intakes', 'year_context_words', '["\\mstart dates?\\M"]'::jsonb, 's2286 rolled-back proof');
+  update catalogue.course_intakes i set evidence_id = v_ev from catalogue.courses c where c.id = i.course_id and c.provider_id = v_u and c.course_code in ('109404H', '109405G', '109406F') and i.status = 'active' and i.start_date is null;
+  select count(distinct z.course_id) filter (where z.h = 'pass'), jsonb_object_agg(z.course_code || ' ' || z.intake_label, z.h) into n_vp, v_vp from (select i.course_id, c.course_code, i.intake_label, coalesce(security.intake_fill_gate_v2(i.id, '{}', '', null, false, '{}', v_y)->>'hold', 'pass') h
+    from catalogue.course_intakes i join catalogue.courses c on c.id = i.course_id and c.provider_id = v_u and c.course_code in ('109404H', '109405G', '109406F') where i.status = 'active' and i.start_date is null) z;
+  if n_vp <> 3 then raise exception 's2286 (D): % of 3 courses pass: %', n_vp, v_vp; end if;
+  for r in select i.id, y.iv from catalogue.course_intakes i join catalogue.courses c on c.id = i.course_id and c.lifecycle_status = 'active'
+             cross join lateral (select x.route from pipeline.reader_job_item_results x where x.evidence_id = i.evidence_id and x.status = 'ok' order by x.recorded_at desc limit 1) nw
+             left join lateral (select x.output->'international_view' iv from pipeline.reader_job_item_results x where x.evidence_id = i.evidence_id and x.status = 'ok' and x.route = 'fields_v1' order by x.recorded_at desc limit 1) y on true
+            where i.status = 'active' and i.start_date is null and nw.route like 'description%' and y.iv is distinct from 'true'::jsonb limit 120 loop
+    v_a := security.intake_fill_gate_v2(r.id, '{}', '', null, false, '{}', v_y);
+    if not v_a ? 'hold' then raise exception 's2286 (D): row % passes without a page reading that proves the view', r.id; end if;
+    if v_a->>'hold' = 'INTAKE_EVIDENCE_NOT_READ' then n_notread := n_notread + 1; elsif r.iv is not null then n_noview := n_noview + 1; end if;
+  end loop;
+  if n_notread = 0 then raise exception 's2286 (D): no copy with only a description reading was tried'; end if;
+
   -- (C)
   select c.provider_id into v_u from catalogue.courses c where c.course_code = '0100884' and c.lifecycle_status = 'active';
   select array_agg(c.id) into v_c from catalogue.courses c where c.provider_id = v_u and c.course_code in ('105697M', '085430G', '0100884');
@@ -74,6 +95,6 @@ begin
     v_ans := v_ans || jsonb_build_object(k, jsonb_build_object('without the phrase', coalesce(v_b->>'hold', 'pass'), 'with it', coalesce(v_a->>'hold', 'pass')));
   end loop;
   if (select count(*) from jsonb_object_keys(v_ans)) <> 3 then raise exception 's2286 (C): % of 3 courses', v_ans; end if;
-  raise exception 'CF-DBTEST-PASSED s2286: (A) % universities with a phrase, % rows on a page that says not offered, 0 pass, % held by the new step; % other rows never held by it; % rows whose copy cannot be checked; (B) bound page alone holds %; (C) link %; %',
-    n_uni, n_closed, n_new, n_other, n_unread, v_bnd, v_link, v_ans;
+  raise exception 'CF-DBTEST-PASSED s2286: (A) % universities with a phrase, % rows on a page that says not offered, 0 pass, % held by the new step; % other rows never held by it; % rows whose copy cannot be checked; (B) bound page alone holds %; (C) link %; %; (D) % of 3 courses pass on the page reading behind a description; % copies without a page reading and % whose page reading does not prove the view stay held',
+    n_uni, n_closed, n_new, n_other, n_unread, v_bnd, v_link, v_ans, n_vp, n_notread, n_noview;
 end $t$;
