@@ -2,13 +2,15 @@
 -- No course, university, address, term name or page text of a real university is named here: the university, job, course and start row are
 -- chosen read-only by query, and the central page reading, its terms and its labels are invented and inserted only inside this transaction.
 --   (1) with no central configuration the university gives no central rows;
+--   (1b) without intakes.companion_pages the start-row route holds APPLY_PAGES_NOT_CONFIGURED; (1c) a central copy that does not print the
+--       configured audience line holds CENTRAL_AUDIENCE_UNPROVED (release 427 §1);
 --   (2) no course section layout: the course's receipted start row joined on its exact start date to one closing date gives ROW_VERIFIED, with
 --       that date and the receipt named in the quote;
 --   (3) a central start one day off the start row gives CENTRAL_TERM_MISMATCH;
---   (4) two closing dates for the same start date give CENTRAL_TERM_MISMATCH;
+--   (4) two closing dates for the same start date give CENTRAL_TERM_MISMATCH; (4b) so do two terms on that date with one closing date;
 --   (5) a closing date already past gives DEADLINE_PAST_DISPLAY_UNVERIFIED; a closing date on or after the start gives DEADLINE_DATE_INVALID;
 --   (6) on every row returned (the chosen page and up to 39 others of the job), START_ROW_RECEIPT_MISSING is given exactly when the start row has no receipt naming its own evidence and date
---       (checked here independently), and COURSE_PAGE_PRINTS_DEADLINE exactly when the job's page reads its own closing date;
+--       (checked here independently), and COURSE_PAGE_PRINTS_DEADLINE exactly when one of the course's pages in the job reads its own closing date;
 --   (7) with a course section layout configured, the course section proof is used as before: no row takes the start-row route;
 --   (8) the D74 build key, the validator's qualified set and the active cron jobs are unchanged.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
@@ -19,7 +21,8 @@ declare
   v_vmd5 text := security.pilot_write_validator_md5_v1(); v_bkey text := security.d74_build_key_v1(); v_cron bigint;
   jb record; v_p uuid; v_j uuid; v_c uuid; v_cpage uuid; v_i uuid; v_start date; v_year int; v_fmt text; v_page uuid; v_url text; v_hash text;
   v_today date := (now() at time zone 'Australia/Melbourne')::date; v_dl date; r record; v_n int; v_bad int; v_tried int := 0;
-  lay jsonb := '["block_heading={term} {year}","line_order=label_date","separator=:","deadline_label=Applications close","start_label=Starts","term=Term A","term=Term B"]';
+  v_audl text := E'International applicants\n';
+  lay jsonb := '["audience_line=International applicants","block_heading={term} {year}","line_order=label_date","separator=:","deadline_label=Applications close","start_label=Starts","term=Term A","term=Term B"]';
 begin
   select count(*) into v_cron from cron.job where active;
   -- choose: a recent finished reading job of a university with no central or course section configuration, a bound course page in it that
@@ -31,7 +34,7 @@ begin
      where j.route = 'fields_v1' and j.state = 'done' and pg_input_is_valid(mm->>'provider_id', 'uuid')
        and coalesce(j.finished_at, j.created_at) >= now() - make_interval(days => security.pipeline_num_v1('d74.intake_lookback_days', 7)::integer - 1)
        and not exists (select from pipeline.reader_rules x where x.provider_id = (mm->>'provider_id')::uuid and x.field = 'intakes'
-                         and x.rule_key in ('central_term_pages', 'central_term_layout', 'course_section_layout'))
+                         and x.rule_key in ('central_term_pages', 'central_term_layout', 'course_section_layout', 'companion_pages'))
        and jsonb_typeof(security.reader_rule_v1((mm->>'provider_id')::uuid, 'intakes', 'date_formats', null)) = 'array'
      order by (select count(*) from catalogue.course_intakes i join catalogue.courses c on c.id = i.course_id
                 where c.provider_id = (mm->>'provider_id')::uuid and i.status = 'active' and i.start_date > v_today + 70
@@ -84,11 +87,22 @@ begin
           'active', 's2243 rolled-back test', null),
          ('provider', v_p, 'intakes', 'central_term_layout', lay, 'active', 's2243 rolled-back test', null);
 
-  -- (2) one closing date, 30 days before the exact start
   v_dl := v_start - 30;
   insert into pipeline.reader_job_results(evidence_id, route, reader_version, job_id, status, output, evidence_sha256, recorded_at)
   values (v_page, 'page_text_v1', 's2243-test', v_j, 'ok', jsonb_build_object('text', 'Term A ' || v_year || E'\nApplications close: ' || to_char(v_dl, v_fmt)
           || E'\nStarts: ' || to_char(v_start, v_fmt) || E'\nOther words'), v_hash, now() + interval '1 hour');
+  -- (1b) release 427 §1 (a3): apply pages not configured
+  select * into r from security.d74_deadline_central_proofs_v1(v_p, v_j, v_year) x where x.intake_id = v_i;
+  if r.reason is distinct from 'APPLY_PAGES_NOT_CONFIGURED' then raise exception 's2243 (1b) unconfigured apply pages were not held: %', r.reason; end if;
+  insert into pipeline.reader_rules(scope, provider_id, field, rule_key, value, state, reason, created_by)
+  values ('provider', v_p, 'intakes', 'companion_pages', '[]', 'active', 's2243 rolled-back test', null);
+  -- (1c) release 427 §1 (a2): the central copy does not print the international audience line
+  select * into r from security.d74_deadline_central_proofs_v1(v_p, v_j, v_year) x where x.intake_id = v_i;
+  if r.reason is distinct from 'CENTRAL_AUDIENCE_UNPROVED' then raise exception 's2243 (1c) a page without the audience line was not held: %', r.reason; end if;
+
+  -- (2) one closing date, 30 days before the exact start, under the audience line
+  update pipeline.reader_job_results set output = jsonb_build_object('text', v_audl || 'Term A ' || v_year || E'\nApplications close: ' || to_char(v_dl, v_fmt)
+         || E'\nStarts: ' || to_char(v_start, v_fmt) || E'\nOther words') where evidence_id = v_page and route = 'page_text_v1' and reader_version = 's2243-test';
   select * into r from security.d74_deadline_central_proofs_v1(v_p, v_j, v_year) x where x.intake_id = v_i;
   if r.reason is distinct from 'ROW_VERIFIED' or r.deadline is distinct from v_dl then
     raise exception 's2243 (2) the receipted start row did not take the one closing date: % %', r.reason, r.deadline; end if;
@@ -96,33 +110,39 @@ begin
     raise exception 's2243 (2) the quote does not name the start row, its receipt and the central copy: %', left(r.quote, 300); end if;
 
   -- (3) the central start one day off
-  update pipeline.reader_job_results set output = jsonb_build_object('text', 'Term A ' || v_year || E'\nApplications close: ' || to_char(v_dl, v_fmt)
+  update pipeline.reader_job_results set output = jsonb_build_object('text', v_audl || 'Term A ' || v_year || E'\nApplications close: ' || to_char(v_dl, v_fmt)
          || E'\nStarts: ' || to_char(v_start + 1, v_fmt)) where evidence_id = v_page and route = 'page_text_v1' and reader_version = 's2243-test';
   select * into r from security.d74_deadline_central_proofs_v1(v_p, v_j, v_year) x where x.intake_id = v_i;
   if r.reason is distinct from 'CENTRAL_TERM_MISMATCH' then raise exception 's2243 (3) a start one day off was not held: %', r.reason; end if;
 
   -- (4) two closing dates for one start date
-  update pipeline.reader_job_results set output = jsonb_build_object('text', 'Term A ' || v_year || E'\nApplications close: ' || to_char(v_dl, v_fmt)
+  update pipeline.reader_job_results set output = jsonb_build_object('text', v_audl || 'Term A ' || v_year || E'\nApplications close: ' || to_char(v_dl, v_fmt)
          || E'\nStarts: ' || to_char(v_start, v_fmt) || E'\nTerm B ' || v_year || E'\nApplications close: ' || to_char(v_dl - 7, v_fmt)
          || E'\nStarts: ' || to_char(v_start, v_fmt)) where evidence_id = v_page and route = 'page_text_v1' and reader_version = 's2243-test';
   select * into r from security.d74_deadline_central_proofs_v1(v_p, v_j, v_year) x where x.intake_id = v_i;
   if r.reason is distinct from 'CENTRAL_TERM_MISMATCH' then raise exception 's2243 (4) two closing dates were not held: %', r.reason; end if;
+  -- (4b) release 427 §1 (a1): two terms on the same start date, even with one closing date
+  update pipeline.reader_job_results set output = jsonb_build_object('text', v_audl || 'Term A ' || v_year || E'\nApplications close: ' || to_char(v_dl, v_fmt)
+         || E'\nStarts: ' || to_char(v_start, v_fmt) || E'\nTerm B ' || v_year || E'\nApplications close: ' || to_char(v_dl, v_fmt)
+         || E'\nStarts: ' || to_char(v_start, v_fmt)) where evidence_id = v_page and route = 'page_text_v1' and reader_version = 's2243-test';
+  select * into r from security.d74_deadline_central_proofs_v1(v_p, v_j, v_year) x where x.intake_id = v_i;
+  if r.reason is distinct from 'CENTRAL_TERM_MISMATCH' then raise exception 's2243 (4b) two terms on one start date were not held: %', r.reason; end if;
 
   -- (5) past, and not before the start
-  update pipeline.reader_job_results set output = jsonb_build_object('text', 'Term A ' || v_year || E'\nApplications close: ' || to_char(v_today - 1, v_fmt)
+  update pipeline.reader_job_results set output = jsonb_build_object('text', v_audl || 'Term A ' || v_year || E'\nApplications close: ' || to_char(v_today - 1, v_fmt)
          || E'\nStarts: ' || to_char(v_start, v_fmt)) where evidence_id = v_page and route = 'page_text_v1' and reader_version = 's2243-test';
   select * into r from security.d74_deadline_central_proofs_v1(v_p, v_j, v_year) x where x.intake_id = v_i;
   if r.reason is distinct from 'DEADLINE_PAST_DISPLAY_UNVERIFIED' then raise exception 's2243 (5) a past closing date was not held: %', r.reason; end if;
-  update pipeline.reader_job_results set output = jsonb_build_object('text', 'Term A ' || v_year || E'\nApplications close: ' || to_char(v_start, v_fmt)
+  update pipeline.reader_job_results set output = jsonb_build_object('text', v_audl || 'Term A ' || v_year || E'\nApplications close: ' || to_char(v_start, v_fmt)
          || E'\nStarts: ' || to_char(v_start, v_fmt)) where evidence_id = v_page and route = 'page_text_v1' and reader_version = 's2243-test';
   select * into r from security.d74_deadline_central_proofs_v1(v_p, v_j, v_year) x where x.intake_id = v_i;
   if r.reason is distinct from 'DEADLINE_DATE_INVALID' then raise exception 's2243 (5) a closing date on the start was not held: %', r.reason; end if;
 
   -- (6) every row, back on the one-closing-date page
-  update pipeline.reader_job_results set output = jsonb_build_object('text', 'Term A ' || v_year || E'\nApplications close: ' || to_char(v_dl, v_fmt)
+  update pipeline.reader_job_results set output = jsonb_build_object('text', v_audl || 'Term A ' || v_year || E'\nApplications close: ' || to_char(v_dl, v_fmt)
          || E'\nStarts: ' || to_char(v_start, v_fmt)) where evidence_id = v_page and route = 'page_text_v1' and reader_version = 's2243-test';
   select count(*), count(*) filter (where
-           ((x.reason = 'START_ROW_RECEIPT_MISSING') is distinct from (x.reason not in ('RETAINED_HASH_MISMATCH', 'DOMESTIC_VIEW_SELECTED', 'OFFICIAL_COURSE_BINDING_MISSING', 'COURSE_PAGE_PRINTS_DEADLINE')
+           ((x.reason = 'START_ROW_RECEIPT_MISSING') is distinct from (x.reason not in ('RETAINED_HASH_MISMATCH', 'DOMESTIC_VIEW_SELECTED', 'OFFICIAL_COURSE_BINDING_MISSING', 'COURSE_PAGE_PRINTS_DEADLINE', 'COURSE_APPLY_PAGE_UNREAD')
               and not exists (select from pipeline.admin_control_events a join pipeline.evidence_artifacts se on se.id = i.evidence_id
                                where a.area = 'intakes' and a.detail->>'table' = 'catalogue.course_intakes' and a.detail->>'row_id' = i.id::text
                                  and a.detail#>>'{evidence,id}' = i.evidence_id::text
@@ -138,9 +158,11 @@ begin
     from security.d74_deadline_central_proofs_v1(v_p, v_j, v_year) x
     join security.d74_course_pages_v1(v_p, v_j) p on p.evidence_id = x.evidence_id and p.course_id = x.course_id
    where p.bound and p.evidence_sha256 = p.content_hash and p.storage_path is not null and not security.d74_domestic_course_url_v2(v_p, p.source_url)
-     and (x.reason = 'COURSE_PAGE_PRINTS_DEADLINE') is distinct from (jsonb_typeof(p.output->'closing_date') = 'object'
-          or exists (select from jsonb_array_elements(case when jsonb_typeof(p.output#>'{d74_proof,rows}') = 'array' then p.output#>'{d74_proof,rows}' else '[]'::jsonb end) d
-                      where d->>'field' = 'deadline' and jsonb_typeof(d->'rows') = 'array' and jsonb_array_length(d->'rows') > 0));
+     and (x.reason = 'COURSE_PAGE_PRINTS_DEADLINE') is distinct from exists (
+          select from security.d74_course_pages_v1(v_p, v_j) q where q.course_id = x.course_id
+             and (jsonb_typeof(q.output->'closing_date') = 'object'
+                  or exists (select from jsonb_array_elements(case when jsonb_typeof(q.output#>'{d74_proof,rows}') = 'array' then q.output#>'{d74_proof,rows}' else '[]'::jsonb end) d
+                              where d->>'field' = 'deadline' and jsonb_typeof(d->'rows') = 'array' and jsonb_array_length(d->'rows') > 0)));
   if v_bad <> 0 then raise exception 's2243 (6) % rows disagree with the page''s own closing date', v_bad; end if;
 
   -- (7) a course section layout keeps the course section proof
