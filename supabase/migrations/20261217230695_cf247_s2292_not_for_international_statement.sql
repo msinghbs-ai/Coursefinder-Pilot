@@ -31,7 +31,7 @@ begin
     raise exception 's2292 pre-flight: the outcome already exists'; end if;
   if exists (select 1 from pipeline.layer4_inbox_kind_hooks where kind = 'course_not_international') then
     raise exception 's2292 pre-flight: the Inbox kind course_not_international already exists'; end if;
-  if to_regprocedure('security.course_rank_copies_v1(uuid,uuid,jsonb)') is null or to_regprocedure('security.course_identity_v2(uuid,uuid)') is null
+  if to_regprocedure('security.course_rank_copies_v1(uuid,uuid,jsonb)') is null or to_regprocedure('security.course_identity_outcome_v2(uuid,uuid)') is null
      or to_regprocedure('security.provider_page_host_v1(uuid,text)') is null or to_regprocedure('security.d74_domestic_course_url_v2(uuid,text)') is null then
     raise exception 's2292 pre-flight: a function it reads with is missing'; end if;
 end $pre$;
@@ -181,18 +181,17 @@ begin
       from k join security.course_not_international_rules_v1(p_provider_id) r on r.scope <> 'country' and k.printed ~* ('\y(?:' || r.re || ')')
      order by k.course_id, k.evidence_id, r.scope, r.ord),
   j as materialized (
-    select h.*, i.n names, case
+    select h.*, i.basis named_by, i.why, case
         when h.storage_path is null or coalesce(h.content_hash, '') !~ '^[0-9a-f]{64}$' or h.valid_to <= now() then 'COPY_NOT_OPEN'
         when security.provider_page_host_v1(p_provider_id, h.source_url) is distinct from 'own' then 'LINK_NOT_OWN_HOST'
         when security.d74_domestic_course_url_v2(p_provider_id, h.source_url) then 'DOMESTIC_VIEW_SELECTED'
         when exists (select 1 from regexp_split_to_table(split_part(split_part(h.source_url, '#', 1), '?', 1), '/') s where s ~ '^(19|20)[0-9]{2}$' and s::int <> v_year) then 'ADDRESS_OF_ANOTHER_YEAR'
-        -- another copy than the bound one must be this course's alone; the bound page may name a second course, and the item says so
-        when not coalesce(i.this, false) or (not h.is_bound and i.n <> 1) then 'IDENTITY_NOT_THIS_COURSE' end fault
-      from h cross join lateral (select count(distinct y.course_id) n, bool_or(y.course_id = h.course_id) this from security.course_identity_v2(p_provider_id, h.evidence_id) y) i),
+        when i.course_id is distinct from h.course_id then 'IDENTITY_NOT_THIS_COURSE' end fault  -- GOLD2: the copy itself proves this one course
+      from h left join lateral (select y.course_id, y.basis, y.reason why from security.course_identity_outcome_v2(p_provider_id, h.evidence_id) y) i on true),
   p as (  -- one statement per scope: the bound copy first, then the newest
     select distinct on (j.course_id, j.scope) j.course_id, jsonb_build_object('scope', j.scope, 'words', left(j.words, 400), 'quote', btrim(substr(j.printed, greatest(1, j.at - 120), length(j.words) + 240)),  -- fixed: some text on each side, for the reader of the item
              'evidence_id', j.evidence_id, 'source_url', j.source_url, 'content_hash', j.content_hash, 'captured_at', j.captured_at,
-             'basis', jsonb_build_object('is_bound', j.is_bound, 'names_courses', j.names, 'text_job', j.job_id, 'entry', j.ord,
+             'basis', jsonb_build_object('is_bound', j.is_bound, 'identity', j.named_by, 'text_job', j.job_id, 'entry', j.ord,
                         'international_view', (select f.output->'international_view' from pipeline.reader_job_results f where f.evidence_id = j.evidence_id and f.route = 'fields_v1' and f.status = 'ok'
                                                   and f.evidence_sha256 = j.content_hash order by f.recorded_at desc limit 1))) s
       from j where j.fault is null order by j.course_id, j.scope, j.is_bound desc, j.captured_at desc nulls last, j.evidence_id),
@@ -204,7 +203,7 @@ begin
      order by co.id, w.v->>'country_id', (w.v->>'captured_at')::timestamptz desc nulls last, w.v->>'evidence_id', (w.v->>'entry')::int),
   a as (select u.course_id, jsonb_agg(u.s order by u.s->>'scope', u.s->>'country_id') statements from (select * from p union all select * from n) u group by u.course_id)
   select coalesce(jsonb_agg(jsonb_build_object('course_id', co.id, 'statements', coalesce(a.statements, '[]'::jsonb),
-           'not_taken', coalesce((select jsonb_agg(jsonb_build_object('evidence_id', j.evidence_id, 'scope', j.scope, 'why', j.fault)) from j where j.course_id = co.id and j.fault is not null), '[]'::jsonb),
+           'not_taken', coalesce((select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('evidence_id', j.evidence_id, 'scope', j.scope, 'why', j.fault, 'identity', case when j.fault = 'IDENTITY_NOT_THIS_COURSE' then coalesce(j.why, 'another course') end))) from j where j.course_id = co.id and j.fault is not null), '[]'::jsonb),
            -- the bound copy was read and does not print the words that another copy prints
            'bound_copy_silent', exists (select 1 from p where p.course_id = co.id) and not exists (select 1 from j where j.course_id = co.id and j.is_bound),
            -- every copy and document asked for was read, so words that are gone are really gone
@@ -392,7 +391,7 @@ as $function$
         'Outcome proposed', security.course_not_international_line_v1(i.id))),
       jsonb_build_object('key', 'statements', 'title', 'The university''s own words', 'body',
         (select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('Country', k.name, 'Study levels', to_jsonb(t.level_codes), 'Words', t.words, 'On the page', t.quote, 'Address', t.source_url,
-                  'Stored copy (evidence)', t.evidence_id, 'Captured', t.captured_at, 'The course''s bound page', t.basis->'is_bound', 'Courses the page names', t.basis->'names_courses',
+                  'Stored copy (evidence)', t.evidence_id, 'Captured', t.captured_at, 'The course''s bound page', t.basis->'is_bound', 'The page is proved by', t.basis->'identity',
                   'International view on the page', t.basis->'international_view')) order by t.scope, k.name)
            from pipeline.course_not_international_statements t left join ref.countries k on k.id = t.country_id where t.item_id = i.id)),
       jsonb_build_object('key', 'conflict', 'title', 'Live values against these words', 'body',

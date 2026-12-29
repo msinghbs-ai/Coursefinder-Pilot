@@ -67,7 +67,7 @@ begin
     if x.scope <> (case x.code when '103217D' then 'student_visa' else 'international' end) or x.bound_copy_silent or not exists (
          select 1 from pipeline.reader_job_results j where j.evidence_id = x.evidence_id and j.route = 'page_text_v1' and j.status = 'ok' and j.evidence_sha256 = x.content_hash and strpos(j.output->>'text', x.words) > 0 and strpos(j.output->>'text', x.quote) > 0) then
       raise exception '(c) the statement is not the page''s own: %', to_jsonb(x); end if;
-    out := out || format('c %s %s "%s" view %s', x.code, x.scope, x.words, x.basis->>'international_view'); end loop;
+    out := out || format('c %s %s "%s" proved by %s, view %s', x.code, x.scope, x.words, x.basis->>'identity', x.basis->>'international_view'); end loop;
 
   -- (e) on the first page case
   select c.provider_id into q from catalogue.courses c where c.id = pg[1];
@@ -87,6 +87,7 @@ begin
     select pg[1], e.source_id, e.evidence_type, case k when 1 then regexp_replace(e.source_url, '^(https?://[^/]+/)', '\12019/') else e.source_url || '/s2292-fixture' end, e.storage_path, e.content_hash, e.mime_type, now(), e.metadata || '{"s2292_fixture": true}'
       from pipeline.evidence_artifacts e where e.id = v_ev returning id into v_fx;
     insert into pipeline.reader_job_results (evidence_id, route, reader_version, job_id, status, output, evidence_sha256) values (v_fx, 'page_text_v1', v_j.reader_version, v_j.job_id, 'ok', v_j.output, v_j.evidence_sha256);
+    insert into pipeline.reader_job_items (job_id, evidence_id, route, result_reader_version, outcome, status, fenced) values (v_j.job_id, v_fx, 'page_text_v1', v_j.reader_version, 'new', 'ok', true);
   end loop;
   update pipeline.reader_job_results j set output = jsonb_set(j.output, '{text}', to_jsonb(regexp_replace(j.output->>'text', 'not available for entry to', 'open to', 'g'))) where j.evidence_id = v_ev and j.route = 'page_text_v1' and j.status = 'ok';
   r := security.course_not_international_read_v1(q, array[pg[1]])->'courses'->0;
