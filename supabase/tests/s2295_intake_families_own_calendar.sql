@@ -12,7 +12,7 @@ do $t$
 declare
   c_named constant text[] := array['107481M', '102875M', '114455K'];  -- the courses release 479 section 3 keeps held
   v_rows uuid[]; v_c uuid[]; v_named uuid[]; v_all text; v_pool text[]; v_own jsonb := '{}'; f text; r record; a jsonb; b jsonb; n int; v_say text[] := '{}'; v_cand uuid[] := '{}'; v_diff uuid[]; v_words text[];
-  v_u uuid; v_id uuid; v_other text; v_plan text; v_uc uuid[]; v_was jsonb; v_t0 timestamptz := clock_timestamp(); n_same int := 0; n_gate int := 0;
+  v_u uuid; v_id uuid; v_other text; v_plan text; v_uc uuid[]; v_was jsonb; v_t0 timestamptz := clock_timestamp(); n_same int := 0; n_gate int := 0; v_hw text[];
 begin
   select array_agg(d.intake_id), array_agg(distinct d.course_id) into v_rows, v_c from pipeline.course_intake_dates d where d.outcome = 'skipped' and d.next_action = 'term_family_not_bound';
   if v_rows is null then raise exception 's2295 setup: no row is held for this reason'; end if;
@@ -89,9 +89,11 @@ begin
   perform security.intake_dates_apply_governed_v1(v_c, 's2295-proof', 500);
   if (select count(*) from catalogue.course_intakes i where i.id = any (v_rows) and i.start_date is not null) <> n then raise exception '(F) a second run wrote'; end if;
 
-  -- (E) the universities whose own calendars use the word that caused the hold
+  -- (E) the universities whose own calendars use the word that caused the hold (first), then others whose words stood on another university's pages
+  v_hw := array(select distinct x from unnest(v_words) x where exists (select 1 from pipeline.course_intake_dates d where d.intake_id = any (v_rows) and d.page_quote ~* ('\m' || regexp_replace(x, '[ _-]+', '[ _-]*', 'g') || 's?\M') and not v_own->(d.provider_id::text) ? x));
+  v_say := v_say || format('the word that caused the hold: %s', v_hw);
   for v_u in select e.key::uuid from jsonb_each(v_own) e where exists (select 1 from jsonb_array_elements_text(e.value) x where x = any (v_words)) and not exists (select 1 from pipeline.course_intake_dates d where d.intake_id = any (v_rows) and d.provider_id = e.key::uuid)
-              order by (select count(*) from jsonb_array_elements_text(e.value)) limit 2 loop
+              order by exists (select 1 from jsonb_array_elements_text(e.value) x where x = any (v_hw)) desc, (select count(*) from jsonb_array_elements_text(e.value)), e.key limit 3 loop
     v_uc := array(select distinct d.course_id from pipeline.course_intake_dates d join catalogue.courses c on c.id = d.course_id and c.lifecycle_status = 'active' where d.provider_id = v_u order by 1 limit 25);
     select jsonb_object_agg(d.intake_id, jsonb_build_array(d.outcome, d.reason, i.start_date)) into v_was from pipeline.course_intake_dates d join catalogue.course_intakes i on i.id = d.intake_id where d.course_id = any (v_uc);
     update pipeline.course_intake_dates d set next_revisit_at = now() where d.course_id = any (v_uc) and d.outcome = 'skipped';  -- test only: rolled back
