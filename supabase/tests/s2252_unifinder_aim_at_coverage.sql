@@ -10,7 +10,7 @@
 set local statement_timeout = '110s';  -- fixed: below the Management API's answer limit
 
 do $t$
-declare r record; v_out text := ''; v_n int := 0; v_prev record; v_hand bigint; v_ms int; t timestamptz; v_y int := security.d74_reporting_year_v1(); v_all jsonb; v_old jsonb; v_runs int; v jsonb; v_u record; v_old_max int;
+declare r record; v_out text := ''; v_n int := 0; v_prev_on boolean; v_prev_n bigint; v_hand bigint; v_ms int; t timestamptz; v_y int := security.d74_reporting_year_v1(); v_all jsonb; v_old jsonb; v_runs int; v jsonb; v_u record; v_old_max int;
 begin
   select count(*) into v_runs from pipeline.unifinder_runs;
   t := clock_timestamp();
@@ -19,11 +19,11 @@ begin
   for r in select * from jsonb_to_recordset(v_all) x(provider_id uuid, field text, readable_gaps bigint, open_gaps bigint, switched_on boolean, ord bigint) order by ord loop
     v_n := v_n + 1;
     if r.readable_gaps < 1 or r.open_gaps < r.readable_gaps then raise exception 's2252 (A): group % % has % readable of %', r.provider_id, r.field, r.readable_gaps, r.open_gaps; end if;
-    if v_n > 1 and (v_prev.switched_on > r.switched_on or (v_prev.switched_on = r.switched_on and v_prev.readable_gaps < r.readable_gaps)) then raise exception 's2252 (A): the order breaks at %', v_n; end if;
+    if v_prev_on > r.switched_on or (v_prev_on = r.switched_on and v_prev_n < r.readable_gaps) then raise exception 's2252 (A): the order breaks at %', v_n; end if;
     if exists (select 1 from pipeline.unifinder_runs u where u.provider_id = r.provider_id and u.field = r.field
                  and u.created_at > now() - make_interval(hours => security.pipeline_num_v1('unifinder.retry_hours', 24)::int)
                  and coalesce(security.gap_cause_changed_at_v1(r.provider_id, r.field), '-infinity'::timestamptz) <= u.created_at) then raise exception 's2252 (A): a group tried today is offered again'; end if;
-    v_prev := r;
+    v_prev_on := r.switched_on; v_prev_n := r.readable_gaps;
     if v_n <= 8 then v_out := v_out || format('%s %s %s of %s; ', (select left(p.canonical_name, 32) from catalogue.providers p where p.id = r.provider_id), r.field, r.readable_gaps, r.open_gaps); end if;
     if v_n <= 5 and r.field <> 'scholarships' then
       select count(*) into v_hand from catalogue.courses c join pipeline.coverage_course_pages g on g.course_id = c.id and g.status = 'bound' and g.evidence_id is not null
