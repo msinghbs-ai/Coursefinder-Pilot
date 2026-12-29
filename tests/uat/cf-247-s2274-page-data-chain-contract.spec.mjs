@@ -21,7 +21,7 @@ test('one course, one code, one stored answer: its rows are written under the co
   const O = await loadOps(), C = O.countryRows
   pg = cluster()
   const run = (s) => pg.sql(s).split('\n').pop()
-  pg.sql(fs.readFileSync('tests/fixtures/s2269/stand-ins.sql', 'utf8') + 'set check_function_bodies = off;\n' + fs.readFileSync('tests/fixtures/s2269/reader_rule_check_v1.live.sql', 'utf8') + parts + fs.readFileSync('tests/fixtures/s2269/stand-ins-s2274.sql', 'utf8') + 'begin;' + sql + 'commit;')
+  pg.sql(fs.readFileSync('tests/fixtures/s2269/stand-ins.sql', 'utf8') + 'set check_function_bodies = off;\n' + ['reader_rule_check_v1', 'entry_matrix_review_apply_v1', 'aer_partial_admit_v1', 'aer_matrix_machine_exclusions_v1'].map((n) => fs.readFileSync(`tests/fixtures/s2269/${n}.live.sql`, 'utf8')).join('\n') + parts + fs.readFileSync('tests/fixtures/s2269/stand-ins-s2274.sql', 'utf8') + 'begin;' + sql + 'commit;')
   const evidence = (id, url, h, minutes = 0) => `insert into pipeline.evidence_artifacts(id,entity_id,source_url,content_hash,captured_at) values('${id}','${uni}','https://uni.invalid${url}','${h}',now() + interval '${minutes} min');`
   pg.sql(`insert into pipeline.reader_rules values(${q(uni)},${q(JSON.stringify(RULE))}); insert into catalogue.providers(id) values('${uni}'); insert into pipeline.aer_table_mappings(provider_id,url_like,version,mapping) values('${uni}','https://uni.invalid/answers/%',3,'{"shape":"json_rows"}');`
     + PAGES.map(([n, code, t], i) => { const c = uid(10 + i), e = uid(100 + i), h = String(i).repeat(64); return `insert into catalogue.courses(id,provider_id,course_code,canonical_title,stable_key) values('${c}','${uni}','${code}',${q(n)},'k${i}');
