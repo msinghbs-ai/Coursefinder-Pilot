@@ -58,7 +58,8 @@ begin
       ('other bytes', repeat('ab', 32), v_out, 1, 'PAGE_DATA_NOT_READ'), ('another mapping', v_sha, jsonb_set(v_out, '{result,mapping_version}', '"x:v0"'), 2, 'PAGE_DATA_NOT_READ'),
       ('not proven', v_sha, '{"ok":true,"proven":false,"reason":"NO_MATCH"}'::jsonb, 3, 'PAGE_DATA_NOT_PROVEN'), ('no row', v_sha, jsonb_set(v_out, '{result,rows}', '[]'), 4, 'PAGE_DATA_NO_ROW'),
       ('the reading', v_sha, v_out, 5, null)) v(n, sha, o, at, want) order by 4 loop
-    v_job := gen_random_uuid();
+    -- a stored job that read another page: the live table takes a result only for a job it holds
+    select j.id into strict v_job from pipeline.reader_jobs j where not exists (select 1 from pipeline.reader_job_results x where x.job_id = j.id and x.evidence_id = v_ev) order by j.id limit 1;
     insert into pipeline.reader_job_results (evidence_id, route, reader_version, job_id, status, output, recorded_at, evidence_sha256)
     values (v_ev, 'entry_tables_v1', 's2274-test-' || q.at, v_job, 'ok', q.o, now() + make_interval(mins => q.at), q.sha);
     if q.want is not null and (select string_agg(z.reason, ',') from security.admit_now_country_rows_proofs_v1(array[v_c]) z) is distinct from q.want then
