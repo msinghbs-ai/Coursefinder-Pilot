@@ -12,7 +12,7 @@ set local statement_timeout = '110s';  -- fixed: below the Management API's answ
 do $t$
 declare
   c_part constant int := 2;  -- fixed: which half this file judges
-  r record; v jsonb; v_rows jsonb := '[]'::jsonb; v_t0 timestamptz := clock_timestamp(); v_counts text; v_inv text; v_bad int; v_left int := 0; v_later int := 0;
+  r record; v jsonb; v_rows jsonb := '[]'::jsonb; v_t0 timestamptz := clock_timestamp(); v_times text := ''; v_counts text; v_inv text; v_bad int; v_left int := 0; v_later int := 0;
   v_ids bigint[]; v_settled bigint[]; v_again int; v_days int := security.pipeline_num_v1('validator.lookback_days', 14)::int;
 begin
   if not pg_try_advisory_xact_lock(hashtext('cf247_s1621_validator_run')) then raise exception 's2250: a validator run is in progress; run this test again'; end if;
@@ -21,25 +21,25 @@ begin
    where e.created_at >= now() - make_interval(days => v_days) and l.state = 'invalid' and e.id % 2 = c_part - 1;
   -- the newest later link receipt of each course, and every later receipt that names one of the rows among those it replaced, first
   for r in
+    with inv as materialized (select e.id, e.area, e.detail->>'course_id' course_id, e.detail->>'table' tbl, e.detail->>'row_id' row_id from pipeline.admin_control_events e where e.id = any (v_ids)),
+    w as materialized (select x.id, x.area, x.detail->>'course_id' course_id, case when jsonb_typeof(x.detail->'superseded_row_ids') = 'array' then x.detail->'superseded_row_ids' end old_rows
+                         from pipeline.admin_control_events x
+                        where x.created_at >= now() - make_interval(days => v_days) and x.detail->>'contract' = 'pilot_write_v1')
     select q.id from (
-    (select distinct on (e.detail->>'course_id') x.id from pipeline.admin_control_events e
-      join pipeline.admin_control_events x on x.area = 'course_links' and x.created_at >= now() - make_interval(days => v_days) and x.id > e.id
-       and x.detail->>'course_id' = e.detail->>'course_id' and x.detail->>'contract' = 'pilot_write_v1'
-     where e.id = any (v_ids) and e.detail->>'table' in ('catalogue.courses', 'catalogue.course_links')
-     order by e.detail->>'course_id', x.id desc)
+    (select distinct on (e.course_id) w.id from inv e join w on w.area = 'course_links' and w.id > e.id and w.course_id = e.course_id
+      where e.tbl in ('catalogue.courses', 'catalogue.course_links') order by e.course_id, w.id desc)
     union
-    select x.id from pipeline.admin_control_events e
-      join pipeline.admin_control_events x on x.area = e.area and x.created_at >= now() - make_interval(days => v_days) and x.id > e.id
-       and x.detail->>'contract' = 'pilot_write_v1' and jsonb_typeof(x.detail->'superseded_row_ids') = 'array' and x.detail->'superseded_row_ids' ? (e.detail->>'row_id')
-     where e.id = any (v_ids)) q order by q.id desc
+    select w.id from w join inv e on w.old_rows is not null and w.area = e.area and w.id > e.id and w.old_rows ? e.row_id) q order by q.id desc
   loop
     if clock_timestamp() - v_t0 > interval '60 seconds' then v_left := v_left + 1; continue; end if;  -- fixed: room for the replaced receipts
     perform security.pilot_write_validate_v1(r.id, 0, true); v_later := v_later + 1;
   end loop;
+  v_times := 'later ' || round(extract(epoch from clock_timestamp() - v_t0));
   for r in select e.id, e.action, e.detail->>'table' tbl from pipeline.admin_control_events e where e.id = any (v_ids) order by e.id loop
     v := security.pilot_write_validate_v1(r.id, 0, true);
     v_rows := v_rows || jsonb_build_object('id', r.id, 'a', r.action, 't', r.tbl, 's', v->>'state', 'r', v->>'reason', 'k', v->'mismatched_keys');
   end loop;
+  v_times := v_times || ', again ' || round(extract(epoch from clock_timestamp() - v_t0));
   select string_agg(format('%s %s/%s %s', t, s, r1, n), '; ' order by t, n desc) into v_counts
     from (select x->>'t' t, x->>'s' s, x->>'r' r1, count(*) n from jsonb_array_elements(v_rows) x group by 1, 2, 3) q;
   select string_agg(format('%s %s %s %s', x->>'id', x->>'t', x->>'r', x->>'k'), '; ' order by (x->>'id')::bigint) into v_inv from jsonb_array_elements(v_rows) x where x->>'s' = 'invalid';
@@ -58,6 +58,6 @@ begin
   v := security.pilot_write_validate_batch_v1(60);
   if exists (select 1 from pipeline.pilot_write_outcomes o where o.id > v_again and o.receipt_event_id = any (v_settled)) then
     raise exception 's2250 (D): the batch judged a settled receipt again'; end if;
-  raise exception 'CF-DBTEST-PASSED s2250 replaced receipts, part % of 2: % invalid before; % later receipts judged first (not reached %); % s | % | batch of % took none of the % settled | STILL INVALID: %',
-    c_part, cardinality(v_ids), v_later, v_left, round(extract(epoch from clock_timestamp() - v_t0)), v_counts, v->>'validated', cardinality(v_settled), coalesce(v_inv, 'none');
+  raise exception 'CF-DBTEST-PASSED s2250 replaced receipts, part % of 2: % invalid before; % later receipts judged first (not reached %); % s (%) | % | batch of % took none of the % settled | STILL INVALID: %',
+    c_part, cardinality(v_ids), v_later, v_left, round(extract(epoch from clock_timestamp() - v_t0)), v_times, v_counts, v->>'validated', cardinality(v_settled), coalesce(v_inv, 'none');
 end $t$;
