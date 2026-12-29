@@ -134,7 +134,7 @@ test('the fee function dispatches only a stored-copy dry run or apply; a refused
   // with no core answer every old proof runs as before: split block, audience companion, table scope and the printed amount header
   expect(W).toContain('const split = !core && retainedOnly && splitBlockConfigured')
   expect(W).toContain('if (!core && !split && retainedOnly && !retainedScheduleYearContext(headingRows')
-  expect(W).toContain('if (!core && !split && retainedOnly && sc.codes?.length && yearContext) {')
+  expect(W).toContain('if (!core && !split && !groupMode && retainedOnly && sc.codes?.length && yearContext) {')  // s2238: a group-row list is scoped by its group rows
   expect(W).toContain(': split ? scheduleRules({ rows: split.rows, rejected: split.rejected, held: split.held }, sc) : scheduleRules(parseRows(pageRows, readRules), sc);')
   expect(W).toMatch(/read_route: readRoute/)
   // no reader logic in the dispatcher: it parses no page and holds no catalogue value

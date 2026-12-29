@@ -56,7 +56,7 @@ test('s2061: wiring, keys and no catalogue values in code', () => {
   expect(IX).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.(3[0-9]|[4-9][0-9])";/)  // s2173: v0.9.31 keeps the s2061 split-block read
   for (const s of ['import { splitBlockConfigured, splitBlockRead, type SplitBlockRules } from "./split-block.ts";',
                    'get("schedule_block_fee_patterns")', 'const split = !core && retainedOnly && splitBlockConfigured(readRules.splitBlock)', 'const yearContext = core ? core.mapped.year_context : split ? split.context : retainedOnly',
-                   'if (!core && !split && retainedOnly && sc.codes?.length && yearContext)', 'table_block: (row as any).block ?? null']) expect(IX).toContain(s)
+                   'if (!core && !split && !groupMode && retainedOnly && sc.codes?.length && yearContext)'  /* s2238: a group-row list is scoped by its group rows */, 'table_block: (row as any).block ?? null']) expect(IX).toContain(s)
   for (const k of ['schedule_block_year_patterns', 'schedule_block_fee_patterns', 'schedule_block_heading_patterns', 'schedule_block_end_patterns']) expect(MIG).toContain(`'${k}'`)
   const code = SRC.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n')
   expect(code).not.toMatch(/NIDA|Fine Arts|annual tuition|COURSE DETAILS|https?:\/\//i)
