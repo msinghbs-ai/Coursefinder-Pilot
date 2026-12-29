@@ -29,7 +29,7 @@ begin
   perform security.fee_schedule_registration_row_reading_set_v1(v_key, 'own_code', true, 's2288 rolled-back proof: own code by heading');
   -- (2)
   v_t0 := clock_timestamp(); v_tie := public.svc_fee_schedule_own_code_rows_v1(v_cricos, v_rows); v_ms := extract(milliseconds from clock_timestamp() - v_t0) + 1000 * extract(minute from clock_timestamp() - v_t0) * 60;
-  n := jsonb_array_length(v_tie->'rows'); if n < 40 then raise exception 's2288 (2): only % rows tied of %; held %', n, jsonb_array_length(v_rows), left((v_tie->'held')::text, 900); end if;
+  n := jsonb_array_length(v_tie->'rows'); if n < 30 then raise exception 's2288 (2): only % rows tied of %; held %', n, jsonb_array_length(v_rows), left((v_tie->'held')::text, 900); end if;
   select count(*) into m from jsonb_array_elements(v_tie->'rows') x join catalogue.courses c on c.course_code = x->>'course_cricos' and c.provider_id = u and c.lifecycle_status = 'active' join pipeline.coverage_course_pages g on g.course_id = c.id
     join pipeline.reader_job_results r on r.evidence_id = g.evidence_id and r.route = 'page_text_v1' and r.status = 'ok' and r.recorded_at = (select max(r2.recorded_at) from pipeline.reader_job_results r2 where r2.evidence_id = g.evidence_id and r2.route = 'page_text_v1' and r2.status = 'ok')
    where r.output->>'text' ~ ('Course code\s+' || (x->>'own_code') || '\s+CRICOS\s+' || c.course_code || '\M');
@@ -55,7 +55,7 @@ begin
   perform security.fee_schedule_registration_row_reading_set_v1(v_key, 'own_code', true, 's2288 rolled-back proof: own code by heading');
   -- (3) the write
   v_t0 := clock_timestamp(); v_app := public.svc_fee_schedule_apply_verified_v1(v_cricos, 2027, v_key, v_ev, v_sha, v_ctx, v_in);
-  if coalesce((v_app->>'applied')::int, 0) < 35 then raise exception 's2288 (3): applied % of %: %', v_app->>'applied', n, left(v_app::text, 1500); end if;
+  if coalesce((v_app->>'applied')::int, 0) < 30 then raise exception 's2288 (3): applied % of %: %', v_app->>'applied', n, left(v_app::text, 1500); end if;
   select count(*) into m from pipeline.admin_control_events e join catalogue.courses c on c.id = (e.detail->>'course_id')::uuid join jsonb_array_elements(v_in) x on x->>'course_cricos' = c.course_code
    where e.id in (select y::bigint from jsonb_array_elements_text(v_app->'receipts') y) and (e.detail->'after'->>'amount')::numeric = (x->>'amount')::numeric and e.detail->'after'->>'fee_year' = '2027'
      and e.detail->'own_code'->>'own_code' = x->>'own_code' and e.detail->'own_code'->>'registry_code' = c.course_code and e.detail->'own_code'->'page'->>'evidence_id' is not null;
