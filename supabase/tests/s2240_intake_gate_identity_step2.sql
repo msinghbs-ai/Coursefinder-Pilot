@@ -9,7 +9,7 @@
 --   (D) Australian National University 096442B and Southern Cross University 022342G: their bound copies state no register code (A14), so v2
 --       does not name them and their identity gives no row;
 --   (E) the validator's qualified set, the D74 build key and the active jobs are unchanged.
--- The Australian list of rows now named by own code or exact title is the separate rolled-back trial s2240_intake_gate_identity_au_trial.sql.
+-- The Australian list of rows now named by own code or exact title is the separate rolled-back trial s2240_intake_gate_identity_au_trial_a.sql and _b.sql.
 -- Every assertion is null-safe. Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
 

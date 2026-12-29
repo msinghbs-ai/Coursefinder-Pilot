@@ -1,12 +1,12 @@
 // Guards: CF-247 s2240 IntakeGate-IdentityStep2 widened (COORD-S1 release 417 §2): the intake writers and security.intake_fill_gate_v2 step 2 accept a page when security.course_identity_v2 gives exactly this course by any GOLD2 step; a printed register code goes through step 2a as before; an ambiguity, contradiction or stated absence of a register code (A14) still stops; RULE 0 §3 and §5.
-// Source contract on the migration (no database). The rolled-back database proofs are supabase/tests/s2240_intake_gate_identity_step2.sql and s2240_intake_gate_identity_au_trial.sql.
+// Source contract on the migration (no database). The rolled-back database proofs are supabase/tests/s2240_intake_gate_identity_step2.sql and s2240_intake_gate_identity_au_trial_a.sql and _b.sql.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
 const sql = fs.readFileSync('supabase/migrations/20261217229990_cf247_s2240_intake_gate_identity_step2.sql', 'utf8')
 const body = sql.replace(/^\s*--.*$/gm, '')
 const dbt = fs.readFileSync('supabase/tests/s2240_intake_gate_identity_step2.sql', 'utf8')
-const au = fs.readFileSync('supabase/tests/s2240_intake_gate_identity_au_trial.sql', 'utf8')
+const aus = ['a', 'b'].map((h) => fs.readFileSync(`supabase/tests/s2240_intake_gate_identity_au_trial_${h}.sql`, 'utf8'))
 const fnOf = (name) => { const i = body.search(new RegExp(`create or replace function security\\.${name}\\(`, 'i')); return body.slice(i, body.indexOf('$function$', body.indexOf('$function$', i) + 10)) }
 
 test('housekeeping header; live md5 of every replaced function checked first; nothing dropped, deleted or temporary; G3 untouched', () => {
@@ -54,8 +54,12 @@ test('the rolled-back proofs: the New Zealand university before and after, the g
   expect(dbt).toMatch(/s2240 \(C\): a row with no own identity got past step 2/)
   expect(dbt).toMatch(/'096442B', '022342G'/)
   expect(dbt).toMatch(/raise exception 'CF-DBTEST-PASSED s2240/)
-  expect(au).toMatch(/^-- Guards: CF-247 s2240/)
-  expect(au).toMatch(/'by_university'/)
-  expect(au).toMatch(/raise exception 'CF-DBTEST-PASSED s2240 AU trial/)
-  for (const t of [dbt, au]) expect(t).not.toMatch(/^\s*(begin|commit|rollback)\s*;/im)
+  for (const au of aus) {
+    expect(au).toMatch(/^-- Guards: CF-247 s2240/)
+    expect(au).toMatch(/'by_university'/)
+    expect(au).toMatch(/raise exception 'CF-DBTEST-PASSED s2240 AU trial [AB]/)
+  }
+  expect(aus[0]).toMatch(/c\.provider_id::text < '8'/)
+  expect(aus[1]).toMatch(/c\.provider_id::text >= '8'/)
+  for (const t of [dbt, ...aus]) expect(t).not.toMatch(/^\s*(begin|commit|rollback)\s*;/im)
 })
