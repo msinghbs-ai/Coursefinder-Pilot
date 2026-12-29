@@ -1,5 +1,5 @@
 -- Guards: CF-247 s2250 Validator-OnDemandReceipts, part 2: the source and the evidence sha256 are on the receipt when it is written (COORD-S1 releases
--- 397 §1 and 424 §1). Run after both parts of the migration (20261217230500, 20261217230510), then rolled back. Short on purpose: the trigger's lock on
+-- 397 §1 and 424 §1). Run after both parts of the migration (20261217230580, 20261217230590), then rolled back. Short on purpose: the trigger's lock on
 -- the receipt table is held until the rollback.
 --   The newest receipt of each on-demand writer that left something out is written again, as that writer wrote it, into the area validator_qualification
 --   (no screen, feed or queue reads it), and read back:

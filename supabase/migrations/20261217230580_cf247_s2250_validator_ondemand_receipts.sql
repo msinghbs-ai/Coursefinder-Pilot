@@ -25,18 +25,22 @@
 --   (4) security.pilot_write_validate_batch_v1: a receipt already settled as replaced is not judged again while the receipt that replaced it is not
 --       invalid. Every other receipt is judged as before.
 --   (5) The qualification pack: three new cases (completed from a signed read; a copy of another university; a receipt that names no course, which
---       stays incomplete as before), and its live count reads the validator's window instead of every outcome ever written (31.8 s twice, s2219).
+--       stays incomplete as before), and its live count reads the write receipts of the validator's window instead of every outcome ever written (31.8 s twice, s2219).
+--       security.pilot_write_outcomes_report_v1, which only the pack calls, reads the latest outcome of each receipt in its window, not the whole-table
+--       view: 939,694 outcome rows were read for the few receipts of one minute, and that ran past the dry run's 60 s (release 456 section 1).
 --   (6) The feeds are confirmed by content (release 437 section 1). A rebuild that finds nothing to change keeps the stored item's old time, so a start
 --       both feeds show was "consumer_not_showing". For a target with a read-back of the row itself (fees and starts), an item older than the write
 --       counts when it is, by its hash, what the consumer should hold now and both consumers show the row's value: checks.stored_content. A target
 --       with no such read-back still needs the later time. checks.stored_rebuilt keeps its meaning for the jobs that read it.
 -- Except for (6), no check changes: every comparison, source, course, evidence, machine, plausibility and read-back check of v13 stands.
--- The validator's md5 changes, so the pack runs inside this migration as in 20261214230000: when the validator was qualified before, it must
--- pass under its new md5 or the migration stops. Writers that need a qualified validator therefore see no gap. A pass switches nothing on. The
--- declared D74 build key does not move (checked at the end).
+-- The validator's md5 changes. The qualification is NOT part of this file (release 456 section 1): it is its own recorded step right after the merge,
+--   select security.pilot_write_validator_run_v1('qualify');
+-- Until it passes, everything that asks for a qualified validator holds by name (the validator's batch and recheck, the fee schedule writer, moved
+-- pages, the tick writers): held, never written unchecked. The rolled-back test supabase/tests/s2250_qualification.sql runs that step on this very
+-- change first. No timeout is raised. The declared D74 build key does not move (checked at the end).
 -- Replaces: security.pilot_write_validate_v1 (md5 c80a6d4a), security.pilot_write_receipt_target_v1 (c5d7177a), security.pilot_write_validate_batch_v1
 --           (e8cf73ab), security.pilot_write_validator_md5_v1 (b1d8a111) and security.pilot_write_validator_qualify_v1 (544cac42), by exact
---           replacements, each found once in the live definition.
+--           replacements, each found once in the live definition; security.pilot_write_outcomes_report_v1 (e5684673), one join.
 -- Retires: target_not_registered for the two on-demand link actions; receipt_incomplete for a receipt whose own stored copy holds what it left out.
 -- Guards: tests/uat/cf-247-s2250-validator-ondemand-receipts-contract.spec.mjs; rolled-back database tests supabase/tests/s2250_*.sql
 set local lock_timeout = '5s';  -- fixed: lock wait for the function definitions
@@ -49,7 +53,8 @@ begin
       ('security.pilot_write_receipt_target_v1(jsonb,text,text)', 'c5d7177a2b7e2811838b15031405e187'),
       ('security.pilot_write_validate_batch_v1(integer)', 'e8cf73abab5d1134e6da39990cb41cd6'),
       ('security.pilot_write_validator_md5_v1()', 'b1d8a1119f531b111cad5866d837189a'),
-      ('security.pilot_write_validator_qualify_v1(bigint)', '544cac42adc8f7fd4cc9f6da6b343f92')) v(f, m) loop
+      ('security.pilot_write_validator_qualify_v1(bigint)', '544cac42adc8f7fd4cc9f6da6b343f92'),
+      ('security.pilot_write_outcomes_report_v1(timestamptz)', 'e56846730a21a07e40773e90ee2c83e9')) v(f, m) loop
     if md5(pg_get_functiondef(r.f::regprocedure)) is distinct from r.m then
       raise exception 's2250 pre-flight: % is not the live definition this change replaces', r.f; end if;
   end loop;
@@ -318,16 +323,18 @@ $n$;
 
   -- (5) the qualification pack
   d := pg_get_functiondef('security.pilot_write_validator_qualify_v1(bigint)'::regprocedure);
-  o := $o$      select o.area, p.part, count(*) n from pipeline.pilot_write_outcomes_latest_v1 o, unnest(o.missing) p(part) group by 1, 2) x
+  o := $o$    select l.area, jsonb_object_agg(x.part, x.n) m from (
+      select o.area, p.part, count(*) n from pipeline.pilot_write_outcomes_latest_v1 o, unnest(o.missing) p(part) group by 1, 2) x
       join (select distinct area from pipeline.pilot_write_outcomes_latest_v1) l on l.area = x.area group by l.area) y;$o$;
-  n := $n$      -- s2250: the latest outcome of each receipt inside the validator's window, one receipt at a time (as s2219), not the whole-table view
+  n := $n$    select x.area, jsonb_object_agg(x.part, x.n) m from (
+      -- s2250: the latest outcome of each write receipt inside the validator's window, one receipt at a time (as s2219), not the whole-table view
       select l.area, p.part, count(*) n
         from pipeline.admin_control_events w
        cross join lateral (select o.area, o.missing from pipeline.pilot_write_outcomes o where o.receipt_event_id = w.id order by o.id desc limit 1) l
        cross join lateral unnest(l.missing) p(part)
-       where w.created_at >= now() - make_interval(days => security.pipeline_num_v1('validator.lookback_days', 14)::int) group by 1, 2) x
-      join (select distinct a.area from pipeline.admin_control_events a
-             where a.created_at >= now() - make_interval(days => security.pipeline_num_v1('validator.lookback_days', 14)::int)) l on l.area = x.area group by l.area) y;$n$;
+       where w.created_at >= now() - make_interval(days => security.pipeline_num_v1('validator.lookback_days', 14)::int)
+         and (w.detail->>'contract' = 'pilot_write_v1' or w.action = 'pilot_write_v1') and l.area is not null group by 1, 2) x
+     group by x.area) y;$n$;
   if (length(d) - length(replace(d, o, ''))) / length(o) <> 1 then raise exception 's2250: qualify live count not found once'; end if;
   d := replace(d, o, n);
   o := $o$'evidence', jsonb_build_object('id', ev.id)), 'cannot_validate/receipt_incomplete');
@@ -362,26 +369,21 @@ $n$;
   n := $n$'pilot-write-validator-v14 (s1620 to s2250) + recovery-v1 (s1621)'$n$;
   if (length(d) - length(replace(d, o, ''))) / length(o) <> 1 then raise exception 's2250: qualify version not found once'; end if;
   execute replace(d, o, n);
+
+  -- the report of the pack's own receipts: the latest outcome of each receipt in the window, by its index
+  d := pg_get_functiondef('security.pilot_write_outcomes_report_v1(timestamptz)'::regprocedure);
+  o := $o$      from rc left join pipeline.pilot_write_outcomes_latest_v1 l on l.receipt_event_id = rc.id$o$;
+  n := $n$      from rc left join lateral (select w.* from pipeline.pilot_write_outcomes w where w.receipt_event_id = rc.id order by w.id desc limit 1) l on true  -- s2250$n$;
+  if (length(d) - length(replace(d, o, ''))) / length(o) <> 1 then raise exception 's2250: report join not found once'; end if;
+  execute replace(d, o, n);
 end $s2250$;
 
 revoke all on function security.pilot_write_validate_v1(bigint, integer, boolean), security.pilot_write_receipt_target_v1(jsonb, text, text),
-                       security.pilot_write_validate_batch_v1(integer), security.pilot_write_validator_qualify_v1(bigint) from public, anon, authenticated, service_role;
-
--- qualified before: it must pass as it is now, or nothing of this file is kept
-do $qualify$
-declare v jsonb; v_new text := security.pilot_write_validator_md5_v1();
-begin
-  if v_new = current_setting('s2250.old_md5') then raise exception 's2250: the validator md5 did not move'; end if;
-  if (select q.validator_md5 from pipeline.pilot_write_validator_qualifications q where q.verdict = 'pass' order by q.id desc limit 1)
-     is not distinct from current_setting('s2250.old_md5') then
-    v := security.pilot_write_validator_qualify_v1(null);
-    if v->>'verdict' is distinct from 'pass' or v->>'validator_md5' is distinct from v_new then
-      raise exception 's2250: the validator did not qualify: % of %, failed %', v->>'passed', v->>'cases', left((v->'failed_cases')::text, 1500); end if;
-  end if;
-end $qualify$;
+                       security.pilot_write_validate_batch_v1(integer), security.pilot_write_validator_qualify_v1(bigint), security.pilot_write_outcomes_report_v1(timestamptz) from public, anon, authenticated, service_role;
 
 do $post$
 begin
+  if security.pilot_write_validator_md5_v1() = current_setting('s2250.old_md5') then raise exception 's2250 read-back: the validator md5 did not move'; end if;
   if security.d74_build_key_v1() is distinct from current_setting('s2250.build_key') then raise exception 's2250 read-back: the D74 build key moved'; end if;
   if pg_get_functiondef('security.pilot_write_validate_v1(bigint,integer,boolean)'::regprocedure) not like '%pilot-write-validator-v14%' then
     raise exception 's2250 read-back: the validator is not v14'; end if;

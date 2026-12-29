@@ -15,9 +15,9 @@ const pairs = [...P1.matchAll(/o := \$o\$([\s\S]*?)\$o\$;\s*n := \$n\$([\s\S]*?)
 const t = (n) => fs.readFileSync(`supabase/tests/${n}.sql`, 'utf8')
 
 test('checked against the live definitions first; exact replacements, each found once; nothing dropped, scheduled or temporary; G3 untouched', () => {
-  for (const m of ['c80a6d4a91f04036819f9a65988ee838', 'c5d7177a2b7e2811838b15031405e187', 'e8cf73abab5d1134e6da39990cb41cd6', 'b1d8a1119f531b111cad5866d837189a', '544cac42adc8f7fd4cc9f6da6b343f92']) expect(b1).toContain(m)
-  expect(pairs).toHaveLength(15)
-  expect(P1.match(/not found once'; end if;/g)).toHaveLength(15)
+  for (const m of ['c80a6d4a91f04036819f9a65988ee838', 'c5d7177a2b7e2811838b15031405e187', 'e8cf73abab5d1134e6da39990cb41cd6', 'b1d8a1119f531b111cad5866d837189a', '544cac42adc8f7fd4cc9f6da6b343f92', 'e56846730a21a07e40773e90ee2c83e9']) expect(b1).toContain(m)
+  expect(pairs).toHaveLength(16)
+  expect(P1.match(/not found once'; end if;/g)).toHaveLength(16)
   for (const b of [b1, b2]) {
     expect(b).not.toMatch(/\bdelete\s+from\b|\bdrop\s+(function|table|view|trigger|column|constraint|index)\b|\btruncate\b|create\s+temp|cron\.|\bgrant\b/i)
     expect(b).not.toMatch(/website_v2_|website_edge_|website_api_v2_|zoho_edge_|svc_website_settings_v1|\bapi\./)
@@ -87,12 +87,24 @@ test('the batch leaves a settled receipt alone, only while the receipt that repl
   expect(due.n).toContain("order by z.id desc limit 1), '') <> 'invalid')")
 })
 
-test('the two new functions are inside the qualified set; the pack gains three cases and must pass before anything is kept', () => {
+test('the two new functions are inside the qualified set; the pack gains three cases; it is its own step after the merge, never inside the migration', () => {
   expect(pairs.some((p) => p.n.includes("'pilot_write_receipt_complete_v1', 'pilot_write_link_successors_v1')"))).toBe(true)
   for (const c of ["'completed_from_signed_read'", "'copy_of_another_university', c_area", "'no_course_named'"]) expect(P1).toContain(c)
   expect(P1).toMatch(/'q_other_copy',[\s\S]{0,300}'cannot_validate\/receipt_incomplete'/)
   expect(P1).toMatch(/'q_no_course',[\s\S]{0,300}'cannot_validate\/receipt_incomplete'/)
-  expect(b1).toMatch(/v := security\.pilot_write_validator_qualify_v1\(null\);\s+if v->>'verdict' is distinct from 'pass'[\s\S]*raise exception 's2250: the validator did not qualify/)
+  // release 456 §1: a qualification inside the migration ran past the dry run's limit twice
+  for (const b of [b1, b2]) expect(b).not.toMatch(/(perform|select|:=)\s+security\.pilot_write_validator_(qualify|run)_v1\(/)
+  expect(P1).toContain("select security.pilot_write_validator_run_v1('qualify');")
+  expect(b1).toContain("raise exception 's2250 read-back: the validator md5 did not move'")
+  const q = t('s2250_qualification')
+  for (const k of ['(A)', '(B)', '(C)', '(D)', '(E)', "'NOT_QUALIFIED'", "security.pilot_write_validator_run_v1('qualify')", "set local statement_timeout = '60s'", 'CF-DBTEST-PASSED s2250 qualification']) expect(q).toContain(k)
+})
+
+test('no read of the pack goes through the whole-table view of outcomes', () => {
+  const live = pairs.find((p) => p.o.includes('unnest(o.missing) p(part)')), report = pairs.find((p) => p.o.includes('from rc left join'))
+  for (const p of [live, report]) { expect(p.o).toContain('pilot_write_outcomes_latest_v1'); expect(p.n).not.toContain('pilot_write_outcomes_latest_v1'); expect(p.n).toMatch(/order by \w\.id desc limit 1\)/) }
+  expect(live.n).toContain("(w.detail->>'contract' = 'pilot_write_v1' or w.action = 'pilot_write_v1')")
+  expect(live.n).toContain("'validator.lookback_days'")
 })
 
 test('at write: one step in front of the receipt table; adds only what is missing, leaves the rest as written, never stops a write', () => {

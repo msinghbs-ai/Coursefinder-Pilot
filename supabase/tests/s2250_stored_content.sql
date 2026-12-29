@@ -1,5 +1,5 @@
 -- Guards: CF-247 s2250 Validator-OnDemandReceipts, the feeds confirmed by content (COORD-S1 release 437 section 1). Run after part 1 of the migration
--- (20261217230500), then rolled back.
+-- (20261217230580), then rolled back.
 --   (A) every fee and start receipt of the last 3 days whose stored feed items are both older than the write and whose course had no refresh revision
 --       since is judged; each one that counts as valid says stored_content, and each other one is counted by its reason;
 --   (B) the same receipt with a stored item that is no longer what the consumer should hold (website, then Zoho) is not valid;
