@@ -18,7 +18,8 @@
 --       proved on the course's own page.)
 --   Nothing runs by itself: no job, schedule or setting. No value is written by this migration.
 -- Consumer API: untouched (G3); the feeds read the entry matrix as before. Nothing dropped or deleted. No table. No temporary objects. Spend: none.
--- Replaces: security.reader_rule_check_v1 (one branch: the new key's format), security.untether_op_version_v1, security.untether_op_field_v1, security.untether_op_cases_v1,
+-- Replaces: security.reader_rule_check_v1 (one branch: the new key's format), security.entry_matrix_review_apply_v1, security.aer_partial_admit_v1 and
+--   security.aer_matrix_machine_exclusions_v1 (one place each: a course's rows for a country are written by one route), security.untether_op_version_v1, security.untether_op_field_v1, security.untether_op_cases_v1,
 --   security.untether_op_shape_v1, security.untether_op_reads_rows_v1 (one line each: this operation)
 -- Retires: nothing
 -- Guards: tests/uat/cf-247-s2269-entry-country-rows-contract.spec.mjs; rolled-back database test supabase/tests/s2269_entry_country_rows.sql
@@ -26,6 +27,12 @@ set local lock_timeout = '5s';  -- fixed: lock wait for the function definitions
 
 do $pre$
 begin
+  if (select md5(prosrc) from pg_proc where oid = 'security.entry_matrix_review_apply_v1(uuid,text,jsonb,text,uuid)'::regprocedure) is distinct from 'd3f7b6e18a3281c87649e6d73c72c384' then
+    raise exception 's2269 pre-flight: security.entry_matrix_review_apply_v1 is not the live definition this change edits'; end if;
+  if (select md5(prosrc) from pg_proc where oid = 'security.aer_partial_admit_v1()'::regprocedure) is distinct from 'babe1c47e44b8be4c46326d61faad6fe' then
+    raise exception 's2269 pre-flight: security.aer_partial_admit_v1 is not the live definition this change edits'; end if;
+  if (select md5(prosrc) from pg_proc where oid = 'security.aer_matrix_machine_exclusions_v1(uuid)'::regprocedure) is distinct from '6e0774b3ba5b8a64fb019704757b7410' then
+    raise exception 's2269 pre-flight: security.aer_matrix_machine_exclusions_v1 is not the live definition this change edits'; end if;
   if (select md5(prosrc) from pg_proc where oid = 'security.reader_rule_check_v1(text,text,jsonb,uuid)'::regprocedure) is distinct from '332b6c11b5ffae716eed319e5636e71e' then
     raise exception 's2269 pre-flight: security.reader_rule_check_v1 is not the live definition this change replaces'; end if;
   if to_regprocedure('security.untether_op_field_v1(text)') is null or to_regclass('pipeline.untether_op_answers') is null then
@@ -331,7 +338,21 @@ begin
 end $function$;
 comment on function security.admit_now_country_rows_v1(uuid[], text, boolean) is 'CF-247 s2269: writes the entry marks by country a course''s own page prints, for the courses named, each with its quote and a reversible receipt; a preview (the default) writes nothing. Service role only.';
 
--- the new key's format in the rule check, and one line in each list by operation; each place is found exactly once, whatever other families were added
+-- one route writes a course's rows for a country (COORD-S1 release 455 section 3): the older route's approvals take the same course locks as the writer above
+create or replace function security.entry_run_course_lock_v1(p_run uuid)
+returns void language plpgsql volatile security definer set search_path to ''
+as $function$
+declare v_c uuid;
+begin
+  -- in the order of the courses' ids, as the writer takes them
+  for v_c in select distinct m.course_id from catalogue.provider_entry_matrix m where m.run_id = p_run and m.status = 'proposed' and m.course_id is not null order by m.course_id loop
+    perform pg_advisory_xact_lock(hashtextextended('course_country_rows:' || v_c::text, 0));
+  end loop;
+end $function$;
+comment on function security.entry_run_course_lock_v1(uuid) is 'CF-247 s2269: takes the course locks of security.admit_now_country_rows_v1 for every course one entry read has proposed rows for.';
+revoke all on function security.entry_run_course_lock_v1(uuid) from public, anon, authenticated;
+
+-- the new key's format in the rule check, the older route's three places, and one line in each list by operation; each place is found exactly once, whatever other families were added
 do $lists$
 declare r record; v_def text;
 begin
@@ -343,6 +364,29 @@ $a$, $b$    x := security.term_row_layout_problem_v1(p_value);
   elsif k.value_kind = 'text_list' and p_field = 'aer' and p_key = 'course_country_rows' then  -- CF-247 s2269
     x := security.entry_country_rows_rule_v1(p_value) ->> 'problem';
     if x is not null then raise exception '%.%: %', p_field, p_key, x using errcode = '22023'; end if;
+$b$),
+    ('security.aer_matrix_machine_exclusions_v1(uuid)', $a$                      when exists (select 1 from catalogue.provider_entry_matrix a, run where a.row_hash = m.h2 and a.status = 'active' and a.id <> m.id
+$a$, $b$                      -- CF-247 s2269: the marks printed on the course's own page are live for this country: that route writes the course's rows, this one leaves them
+                      when exists (select 1 from catalogue.provider_entry_matrix a where a.course_id = coalesce(m.course_id, m.link) and a.country_code = m.country_code and a.status = 'active'
+                                      and a.provenance ->> 'contract' = 's2269') then 'course_own_row_live'
+                      when exists (select 1 from catalogue.provider_entry_matrix a, run where a.row_hash = m.h2 and a.status = 'active' and a.id <> m.id
+$b$),
+    ('security.entry_matrix_review_apply_v1(uuid,text,jsonb,text,uuid)', $a$    if exists (select 1 from catalogue.provider_entry_matrix p join catalogue.provider_entry_matrix a on a.row_hash = p.row_hash and a.status = 'active' and a.id <> p.id
+$a$, $b$    -- CF-247 s2269 (COORD-S1 release 455 section 3): one route writes a course's rows for a country. Where the marks printed on the course's own page are live, this read's row for the
+    -- same course and country is never made active beside them, however its qualification is worded
+    perform security.entry_run_course_lock_v1(r.id);
+    if exists (select 1 from catalogue.provider_entry_matrix p join catalogue.provider_entry_matrix a on a.course_id = p.course_id and a.country_code = p.country_code and a.status = 'active'
+                 and a.provenance ->> 'contract' = 's2269' where p.run_id = r.id and p.status = 'proposed' and not (p.id = any(v_ex))) then
+      raise exception 'Held (COURSE_OWN_ROW_LIVE): entry matrix run %: approved row(s) are for a course and country whose own page''s marks are live (%); nothing was changed. Leave the row(s) out, or Reject the read', r.id,
+        (select string_agg(distinct p.id::text, ', ') from catalogue.provider_entry_matrix p join catalogue.provider_entry_matrix a on a.course_id = p.course_id and a.country_code = p.country_code
+            and a.status = 'active' and a.provenance ->> 'contract' = 's2269' where p.run_id = r.id and p.status = 'proposed' and not (p.id = any(v_ex)))
+        using errcode = '23505';
+    end if;
+    if exists (select 1 from catalogue.provider_entry_matrix p join catalogue.provider_entry_matrix a on a.row_hash = p.row_hash and a.status = 'active' and a.id <> p.id
+$b$),
+    ('security.aer_partial_admit_v1()', $a$      v_ex := security.aer_matrix_machine_exclusions_v1(v_run.id);
+$a$, $b$      perform security.entry_run_course_lock_v1(v_run.id);  -- CF-247 s2269: one writer a course
+      v_ex := security.aer_matrix_machine_exclusions_v1(v_run.id);
 $b$),
     ('security.untether_op_version_v1(text)', $a$select case p_operation when $a$, $b$select case p_operation when 'course_country_rows' then 1 when $b$),
     ('security.untether_op_field_v1(text)', $a$select case p_operation when $a$, $b$select case p_operation when 'course_country_rows' then 'aer' when $b$),
@@ -367,6 +411,12 @@ grant execute on function security.admit_now_country_rows_proofs_v1(uuid[]), sec
 
 do $post$
 begin
+  if (select md5(prosrc) from pg_proc where oid = 'security.entry_matrix_review_apply_v1(uuid,text,jsonb,text,uuid)'::regprocedure) is distinct from '5c1aaa467271693b1cfdb8107d8c079c' then
+    raise exception 's2269 read-back: security.entry_matrix_review_apply_v1 is not the definition of this change'; end if;
+  if (select md5(prosrc) from pg_proc where oid = 'security.aer_partial_admit_v1()'::regprocedure) is distinct from 'f5eb30aaa60d2963d9552de2b2655e63' then
+    raise exception 's2269 read-back: security.aer_partial_admit_v1 is not the definition of this change'; end if;
+  if (select md5(prosrc) from pg_proc where oid = 'security.aer_matrix_machine_exclusions_v1(uuid)'::regprocedure) is distinct from 'ed77af51703ab8877fc101c8d626192e' then
+    raise exception 's2269 read-back: security.aer_matrix_machine_exclusions_v1 is not the definition of this change'; end if;
   if (select md5(prosrc) from pg_proc where oid = 'security.reader_rule_check_v1(text,text,jsonb,uuid)'::regprocedure) is distinct from '7d61bfbb26c2102dfa62b46a02d79d74' then
     raise exception 's2269 read-back: security.reader_rule_check_v1 is not the definition of this change'; end if;
   if not exists (select 1 from pipeline.reader_rule_keys k where k.field = 'aer' and k.rule_key = 'course_country_rows') then raise exception 's2269 read-back: the rule key is not registered'; end if;

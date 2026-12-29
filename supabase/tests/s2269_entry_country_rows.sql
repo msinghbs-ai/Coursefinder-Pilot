@@ -13,6 +13,7 @@
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
 do $t$
 declare
+  v_src uuid; v_run uuid; v_fenced int := 0;
   t0 timestamptz := clock_timestamp(); q record; r jsonb; v_n int; v_out text := ''; v_ids uuid[]; v_take uuid[]; v_pick uuid[]; v_c0 bigint; v_c1 bigint; v_max bigint; v_cnt jsonb; p record; v_row uuid; v_course uuid; v_bad int;
   v_co int; v_part uuid[]; i int; v_build text := security.reader_build_intended_v1() ->> 'build'; u record; v_m text[]; v_k int; v_g text; v_ans jsonb; v_stored int; v_tx text; v_f1 int := 0; v_f2 int := 0;
 begin
@@ -83,7 +84,25 @@ begin
     r := security.admit_now_country_rows_v1(v_pick, 's2269 rolled-back proof', false);
     if (r ->> 'admitted')::int <> 0 or (r -> 'counts' ->> 'ALREADY')::int is distinct from v_n then raise exception 's2269 (C): the second run: %', r; end if;
     select m.id, m.course_id into v_row, v_course from catalogue.provider_entry_matrix m where m.course_id = v_pick[1] and m.status = 'active' and m.provenance ->> 'contract' = 's2269' order by m.id limit 1;
+    -- one route a course: a read of the older route that proposes other words for the same course and country is left out by the machine and refused on approval; without the live
+    -- own row it is not
+    select s.id into v_src from pipeline.entry_matrix_sources s where s.provider_id = p.pid order by s.id limit 1;
+    if v_src is not null then
+      insert into pipeline.entry_matrix_runs (provider_id, source_id, content_hash, state, rows_admitted, result) values (p.pid, v_src, repeat('9', 64), 'done', 1, '{}') returning id into v_run;
+      insert into catalogue.provider_entry_matrix (provider_id, course_id, course_label, matrix_kind, level_label, study_level_id, country_id, country_code, qualification_name, min_grade, min_value, grade_scale, conditions,
+                                                   quote, source_url, source_id, evidence_id, content_hash, run_id, confidence, status, provenance)
+      select m.provider_id, m.course_id, m.course_label, 'course_minimum', m.level_label, m.study_level_id, m.country_id, m.country_code, 's2269 other words', '61%', 61, 'percentage', '{}', 's2269 other words | 61%', m.source_url,
+             v_src, m.evidence_id, m.content_hash, v_run, 1, 'proposed', '{"reader":"s2269 test"}' from catalogue.provider_entry_matrix m where m.id = v_row;
+      if (security.aer_matrix_machine_exclusions_v1(v_run) #>> '{by_rule,course_own_row_live}')::int is distinct from 1 then raise exception 's2269 (C): the machine does not leave the other route''s row out: %', security.aer_matrix_machine_exclusions_v1(v_run) -> 'by_rule'; end if;
+      begin
+        perform security.entry_matrix_review_apply_v1(null, 'approve', '{}', 's2269 rolled-back proof', v_run); raise exception 's2269 (C): the other route''s row was approved beside the course''s own';
+      exception when unique_violation then if sqlerrm not like 'Held (COURSE_OWN_ROW_LIVE)%' then raise; end if; end;
+      v_fenced := v_fenced + 1;
+    end if;
     r := security.entry_matrix_row_withdraw_v1(array[v_row], 's2269 rolled-back proof', 's2269 test', null, null);
+    if v_src is not null and security.aer_matrix_machine_exclusions_v1(v_run) #> '{by_rule,course_own_row_live}' is not null
+       and not exists (select 1 from catalogue.provider_entry_matrix m join catalogue.provider_entry_matrix w on w.id = v_row where m.course_id = w.course_id and m.country_code = w.country_code and m.status = 'active' and m.provenance ->> 'contract' = 's2269') then
+      raise exception 's2269 (C): the row is left out although no own row is live'; end if;
     if (r ->> 'withdrawn')::int is distinct from 1 then raise exception 's2269 (C): the reverse: %', r; end if;
     r := security.admit_now_country_rows_v1(array[v_course], 's2269 rolled-back proof', false);
     if (r -> 'counts' ->> 'WITHDRAWN_BEFORE')::int is distinct from 1 or (r ->> 'admitted')::int <> 0 then raise exception 's2269 (C): after the reverse: %', r; end if;
@@ -101,5 +120,6 @@ begin
   begin perform security.admit_now_country_rows_v1(array(select gen_random_uuid() from generate_series(1, 1000)), 's2269 rolled-back proof'); raise exception 's2269 (E): too many courses were taken';
   exception when others then if sqlerrm not like 'INVALID_INPUT%' then raise; end if; end;
   if v_f1 = 0 or v_f2 = 0 then raise exception 's2269 (D): the wrong answers were not held: % %', v_f1, v_f2; end if;
+  if v_fenced = 0 then raise exception 's2269 (C): the fence between the two routes was not seen'; end if;
   raise exception 'CF-DBTEST-PASSED s2269%; % s', v_out, round(extract(epoch from clock_timestamp() - t0));
 end $t$;
