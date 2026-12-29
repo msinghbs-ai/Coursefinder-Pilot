@@ -76,7 +76,7 @@ begin
   -- (E) refusals, each by its name
   for c in select * from (values
       ('fee list', 'accept', 'a0d8a23b', null, 'd18027b0', '117250K', 'COPY_%'), ('shared page', 'replace', null, '077776D', 'c111e7f3', '077776D', 'COPY_DOES_NOT_PROVE_THE_COURSE_BY_ITS_OWN_CODE_ALONE%'),
-      ('older copy', 'keep', 'a0d8a23b', null, '82454e31', '117250K', '%COPY%'), ('no code in the quote', 'keep', 'a0d8a23b', null, 'c161445a', null, 'QUOTE_DOES_NOT_PRINT_THE_OWN_CODE%'),
+      ('older copy', 'keep', 'a0d8a23b', null, '82454e31', null, 'COPY_NOT_THE_NEWEST_AT_ITS_ADDRESS%'), ('no code in the quote', 'keep', 'a0d8a23b', null, 'c161445a', null, 'QUOTE_DOES_NOT_PRINT_THE_OWN_CODE%'),
       ('020827B', 'clear', null, '020827B', '3836ff8d', null, 'QUOTE_DOES_NOT_PRINT_ANOTHER_COURSES_CODE%'), ('083580K', 'clear', null, '083580K', 'df6d0c81', '121180G', 'COPY_NOT_OF_THE_PRESENT_PAGE%')) z(name, act, item, code, ev, q, want) loop
     r := security.delegated_course_link_decide_v1(c.act, jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('item_id', (select i.id from pipeline.layer4_review_items i where i.id::text like c.item || '%'),
            'course_id', (select x.id from catalogue.courses x where x.course_code = c.code and x.lifecycle_status = 'active'), 'rule', 2, 'evidence_id', (select e.id from pipeline.evidence_artifacts e where e.id::text like c.ev || '%'),
