@@ -23,14 +23,15 @@ const entry = (e: string): [string, string] | null => {
   const k = e.slice(0, at).trim(), v = e.slice(at + 1).trim();
   return k && v ? [k, v] : null;
 };
-/** PostgreSQL pattern fragments ([[:space:]], \m \M \y) read as their JavaScript forms, as fees.period_patterns are (periodPatternMap). */
-const pgRx = (body: string) => new RegExp(body.replace(/\[\[:space:\]\]/g, "\\s").replace(/\\[mMy]/g, "\\b"), "i");
+/** How "key=pattern" entries are compiled: the worker hands in its one compiler (periodPatternMap, PostgreSQL fragments read as JavaScript). */
+export type EntryCompiler = (entries: string[]) => Record<string, RegExp[]>;
+const wholeNumber = (k: string) => Number.isSafeInteger(Number(k)) && Number(k) > 0 && String(Number(k)) === k;
 
 /**
  * The group rules from their two rule key values. null: neither is set (the list is not read by group). Otherwise both must be set and valid: a code
  * named twice, a column length named twice, an entry without "=" or a pattern that does not compile refuses the whole configuration by name.
  */
-export function groupRulesFrom(rowCodes: unknown, columns: unknown): { ok: true; rules: GroupRules } | { ok: false; reason: string } | null {
+export function groupRulesFrom(rowCodes: unknown, columns: unknown, compile: EntryCompiler): { ok: true; rules: GroupRules } | { ok: false; reason: string } | null {
   const rc = texts(rowCodes), cl = texts(columns);
   if (!rc.length && !cl.length) return null;
   if (!rc.length) return { ok: false, reason: "RULE_KEY_MISSING:fees.schedule_group_row_codes" };
@@ -38,7 +39,7 @@ export function groupRulesFrom(rowCodes: unknown, columns: unknown): { ok: true;
   const map = new Map<string, string>();
   for (const e of rc) {
     const kv = entry(e);
-    if (!kv || /\s/.test(kv[0])) return { ok: false, reason: "RULE_VALUE_INVALID:fees.schedule_group_row_codes" };
+    if (!kv || kv[0].split(" ").length > 1) return { ok: false, reason: "RULE_VALUE_INVALID:fees.schedule_group_row_codes" };
     const code = kv[0].toUpperCase();
     if (map.has(code)) return { ok: false, reason: "RULE_VALUE_INVALID:fees.schedule_group_row_codes:code_twice" };
     map.set(code, flat(kv[1]));
@@ -46,11 +47,11 @@ export function groupRulesFrom(rowCodes: unknown, columns: unknown): { ok: true;
   const cols: GroupColumn[] = [];
   for (const e of cl) {
     const kv = entry(e);
-    const weeks = kv && /^[0-9]+$/.test(kv[0]) ? Number(kv[0]) : NaN;
+    const weeks = kv && wholeNumber(kv[0]) ? Number(kv[0]) : NaN;
     if (!kv || !(weeks > 0)) return { ok: false, reason: "RULE_VALUE_INVALID:fees.schedule_group_columns" };
     if (cols.some((c) => c.weeks === weeks)) return { ok: false, reason: "RULE_VALUE_INVALID:fees.schedule_group_columns:length_twice" };
-    let rx: RegExp;
-    try { rx = pgRx(kv[1]) } catch { return { ok: false, reason: "RULE_VALUE_INVALID:fees.schedule_group_columns:pattern" } }
+    const rx = compile([e])[kv[0]]?.[0];
+    if (!rx) return { ok: false, reason: "RULE_VALUE_INVALID:fees.schedule_group_columns:pattern" };  // an entry the compiler cannot read
     cols.push({ weeks, rx, entry: e });
   }
   return { ok: true, rules: { rowCodes: map, columns: cols } };

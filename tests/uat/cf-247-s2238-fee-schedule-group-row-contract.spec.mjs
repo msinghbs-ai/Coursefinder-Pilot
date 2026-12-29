@@ -12,6 +12,8 @@ const GR = fs.readFileSync('supabase/functions/fee-schedule-etl/group-rows.ts', 
 const MIG = fs.readFileSync('supabase/migrations/20261217229970_cf247_s2238_fee_schedule_group_row.sql', 'utf8')
 const TRIAL = fs.readFileSync('supabase/tests/s2238_group_row_trial.sql', 'utf8')
 
+// the worker hands in its own compiler (periodPatternMap); the same "key=pattern" reading here
+const C = (entries) => Object.fromEntries(entries.map((e) => [e.slice(0, e.indexOf('=')).trim(), [new RegExp(e.slice(e.indexOf('=') + 1).trim().replace(/\[\[:space:\]\]/g, '\\s'), 'i')]]))
 const CELLS = [/^\$\d{1,3}(,\d{3})+$/]
 const RANGE = [1000, 900000]
 const page = `<h2>Invented fees 2031</h2><table>
@@ -21,22 +23,22 @@ const page = `<h2>Invented fees 2031</h2><table>
 <tr><td>West</td><td>$360,000</td><td>bad</td></tr>
 </table>
 <table><tr><th>Other table</th><th>x</th></tr><tr><td>East</td><td>$1,000</td></tr></table>`
-const rulesOf = (rows, cols) => { const r = G.groupRulesFrom(rows, cols); if (!r || !r.ok) throw Error(JSON.stringify(r)); return r.rules }
+const rulesOf = (rows, cols) => { const r = G.groupRulesFrom(rows, cols, C); if (!r || !r.ok) throw Error(JSON.stringify(r)); return r.rules }
 const read = (codes, rows = ['111111A=North & South', '222222B=North & South', '333333C=East', '444444D=West'], cols = ['208=^Long degree', '104=^Short degree']) => {
   const h = H.htmlRowsWithHeads(page, /Group of study/i, false)
   return G.readGroupRows({ rows: h.rows, heads: h.heads, codes, cells: CELLS, range: RANGE, rules: rulesOf(rows, cols) })
 }
 
 test('the group rules: none set is no group reading; both are needed; a code or a length named twice, or an entry without "=", is refused by name', () => {
-  expect(G.groupRulesFrom(undefined, null)).toBeNull()
-  expect(G.groupRulesFrom([], [])).toBeNull()
-  expect(G.groupRulesFrom(['1=A'], [])).toEqual({ ok: false, reason: 'RULE_KEY_MISSING:fees.schedule_group_columns' })
-  expect(G.groupRulesFrom([], ['1=A'])).toEqual({ ok: false, reason: 'RULE_KEY_MISSING:fees.schedule_group_row_codes' })
-  expect(G.groupRulesFrom(['X=A', 'x=B'], ['1=A'])).toEqual({ ok: false, reason: 'RULE_VALUE_INVALID:fees.schedule_group_row_codes:code_twice' })
-  expect(G.groupRulesFrom(['X=A'], ['10=A', '10=B'])).toEqual({ ok: false, reason: 'RULE_VALUE_INVALID:fees.schedule_group_columns:length_twice' })
-  expect(G.groupRulesFrom(['XA'], ['10=A'])).toEqual({ ok: false, reason: 'RULE_VALUE_INVALID:fees.schedule_group_row_codes' })
-  expect(G.groupRulesFrom(['X=A'], ['ten=A'])).toEqual({ ok: false, reason: 'RULE_VALUE_INVALID:fees.schedule_group_columns' })
-  const ok = G.groupRulesFrom(['x1=A  b'], ['52=per[[:space:]]+year'])
+  expect(G.groupRulesFrom(undefined, null, C)).toBeNull()
+  expect(G.groupRulesFrom([], [], C)).toBeNull()
+  expect(G.groupRulesFrom(['1=A'], [], C)).toEqual({ ok: false, reason: 'RULE_KEY_MISSING:fees.schedule_group_columns' })
+  expect(G.groupRulesFrom([], ['1=A'], C)).toEqual({ ok: false, reason: 'RULE_KEY_MISSING:fees.schedule_group_row_codes' })
+  expect(G.groupRulesFrom(['X=A', 'x=B'], ['1=A'], C)).toEqual({ ok: false, reason: 'RULE_VALUE_INVALID:fees.schedule_group_row_codes:code_twice' })
+  expect(G.groupRulesFrom(['X=A'], ['10=A', '10=B'], C)).toEqual({ ok: false, reason: 'RULE_VALUE_INVALID:fees.schedule_group_columns:length_twice' })
+  expect(G.groupRulesFrom(['XA'], ['10=A'], C)).toEqual({ ok: false, reason: 'RULE_VALUE_INVALID:fees.schedule_group_row_codes' })
+  expect(G.groupRulesFrom(['X=A'], ['ten=A'], C)).toEqual({ ok: false, reason: 'RULE_VALUE_INVALID:fees.schedule_group_columns' })
+  const ok = G.groupRulesFrom(['x1=A  b'], ['52=per[[:space:]]+year'], C)
   expect(ok.ok).toBe(true)
   expect(ok.rules.rowCodes.get('X1')).toBe('A b')
   expect(ok.rules.columns[0].rx.test('per   year')).toBe(true)
@@ -76,14 +78,14 @@ test('a course that is not configured, a row printed nowhere or twice, a column 
 test('the worker reads a group list only from its stored web copy and only by this parser; the column is picked in the database before any preview', () => {
   expect(W).toContain('import { groupRulesFrom, readGroupRows, type GroupRules } from "./group-rows.ts";')
   expect(W).toContain('...(v.groupRows === true ? { groupRows: true } : {})')
-  expect(W).toContain('r.group = groupRulesFrom(await get("schedule_group_row_codes"), await get("schedule_group_columns"));')
+  expect(W).toContain('r.group = groupRulesFrom(await get("schedule_group_row_codes"), await get("schedule_group_columns"), periodPatternMap);')
   expect(W).toMatch(/const why = core \? "core_route_not_built" : !retainedOnly \|\| !capture \? "not_a_stored_copy_read" : !isHtml \? "not_a_web_table"/)
   expect(W).toContain('reason: "FEE_SCHEDULE_GROUP_ROWS_UNREAD"')
-  expect(W).toContain('const split = !core && !groupMode')
+  expect(W).toContain("splitBlockConfigured(readRules.splitBlock) ? \"split_block_configured\"")
   expect(W).toContain('c.rpc("svc_fee_schedule_group_pick_v1", { p_provider_cricos: sc.provider_cricos,')
   expect(W).toContain('if (!core && !split && !groupMode && retainedOnly && sc.codes?.length && yearContext)')
   expect((W.match(/const prov = split \|\| groupMode \? null/g) || []).length).toBe(2)
-  expect(W).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.41";  \/\/ CF-247 s2238 FeeSchedule-GroupRow/)
+  expect(W).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.41";  \/\/ CF-247 s2202 .* CF-247 s2238 FeeSchedule-GroupRow/)
   // nothing is divided or annualised; no catalogue value
   expect(GR).not.toMatch(/periods_per_year|\/\s*years|annualis(e|ing)\(/)
   for (const word of ['UNSW', 'Faculty of', 'Doctorate', 'Master', 'Canberra', 'units of credit', '208', '104']) expect(GR).not.toContain(word)
