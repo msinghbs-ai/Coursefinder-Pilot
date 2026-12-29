@@ -9,10 +9,10 @@ const base = fs.readFileSync(`supabase/migrations/${fs.readdirSync('supabase/mig
 const dbt = fs.readFileSync('supabase/tests/s2274_entry_page_data_rows.sql', 'utf8')
 const body = sql.replace(/^--.*$/gm, '')
 const part = (n) => { const i = body.indexOf(`create or replace function security.${n}(`); return i < 0 ? '' : body.slice(i, body.indexOf('$function$;', i)) }
-const [rows, submit] = ['entry_page_data_rows_v1', 'entry_page_data_submit_v1'].map(part)
+const [rows, submit, codes, source] = ['entry_page_data_rows_v1', 'entry_page_data_submit_v1', 'entry_page_data_codes_v1', 'entry_page_data_source_v1'].map(part)
 
 test('housekeeping: header lines, checks before and after, closed grants, nothing dropped or temporary, no catalogue value', () => {
-  expect(rows && submit).toBeTruthy()
+  expect(rows && submit && codes && source).toBeTruthy()
   expect(sql).toMatch(/^-- Replaces: security\.entry_country_rows_rule_v1/m)
   expect(sql).toMatch(/^-- Retires: nothing$/m)
   expect(body).toMatch(/s2274 pre-flight[\s\S]*s2274 read-back/)
@@ -42,6 +42,16 @@ test('its rows join after the page checks, so identity, view, audience, lock and
   expect(base.indexOf('    course_id := r.rid; provider_id := r.pid;')).toBeGreaterThan(at)
   expect(sql).toContain("if v_reason is null and coalesce((security.entry_country_rows_rule_v1(v_rule) ->> 'data')::boolean, false) then")
   expect(sql).toContain('marks are read from row lines or from data=json_rows, not both')
+})
+
+test('an answer of its own is found only by a code the course page alone prints, at one stored address of the university (release 445 §1)', () => {
+  for (const h of ['OWN_CODE_NOT_PRINTED', 'OWN_CODE_AMBIGUOUS', 'OWN_CODE_OF_ANOTHER_COURSE', 'OWN_CODE_ON_TWO_COURSES', 'PAGE_DATA_NOT_STORED', 'DATA_ADDRESS_AMBIGUOUS', 'COPY_NOT_OWN_HOST']) expect(source).toContain(`'${h}'`)
+  expect(source).toContain('a.entity_id = p_provider and a.source_url ~* v_rx')  // by university, never over the whole table (release 446 §2)
+  expect(source).toContain("regexp_replace(v_code[1], '([^A-Za-z0-9])', '\\\\\\1', 'g')")  // the code is text in the address pattern
+  for (const f of [codes, source]) expect(f).toContain("'gin')")  // line by line: one pattern never hides a second code
+  expect(codes).toContain('coalesce(upper(m[2]), t.own)')
+  // the identity gate of s2269 is not touched
+  expect(sql).not.toMatch(/a := \$a\$[^$]*IDENTITY_NOT_THIS_COURSE/)
 })
 
 test('the submit fetches nothing, writes no catalogue value and skips a copy already read', () => {
