@@ -26,7 +26,11 @@
 --       invalid. Every other receipt is judged as before.
 --   (5) The qualification pack: three new cases (completed from a signed read; a copy of another university; a receipt that names no course, which
 --       stays incomplete as before), and its live count reads the validator's window instead of every outcome ever written (31.8 s twice, s2219).
--- No check is relaxed: every comparison, source, course, evidence, machine, plausibility and read-back check of v13 stands unchanged.
+--   (6) The feeds are confirmed by content (release 437 section 1). A rebuild that finds nothing to change keeps the stored item's old time, so a start
+--       both feeds show was "consumer_not_showing". For a target with a read-back of the row itself (fees and starts), an item older than the write
+--       counts when it is, by its hash, what the consumer should hold now and both consumers show the row's value: checks.stored_content. A target
+--       with no such read-back still needs the later time. checks.stored_rebuilt keeps its meaning for the jobs that read it.
+-- Except for (6), no check changes: every comparison, source, course, evidence, machine, plausibility and read-back check of v13 stands.
 -- The validator's md5 changes, so the pack runs inside this migration as in 20261214230000: when the validator was qualified before, it must
 -- pass under its new md5 or the migration stops. Writers that need a qualified validator therefore see no gap. A pass switches nothing on. The
 -- declared D74 build key does not move (checked at the end).
@@ -267,6 +271,27 @@ $n$;
           if v_newer is not null then
             v_state := 'cannot_validate'; v_reason := 'superseded_by_newer_write';$n$;
   if (length(d) - length(replace(d, o, ''))) / length(o) <> 1 then raise exception 's2250: newer write not found once'; end if;
+  d := replace(d, o, n);
+
+  -- release 437 section 1: the feeds are confirmed by what the stored item says, not only by its time
+  o := $o$        v_ok := v_ok and coalesce((v_checks->>'stored_rebuilt')::boolean, false);
+$o$;
+  n := $n$        -- s2250: a rebuild that finds nothing to change keeps the item's old time, so a target with a read-back of the row itself is decided below
+        v_ok := v_ok and (coalesce((v_checks->>'stored_rebuilt')::boolean, false) or t.readback_fn is not null);
+$n$;
+  if (length(d) - length(replace(d, o, ''))) / length(o) <> 1 then raise exception 's2250: stored time not found once'; end if;
+  d := replace(d, o, n);
+  o := $o$          v_ok := v_ok and (v_x->>'class' = 'showing' or v_x->>'reason' = 'course_not_served');
+$o$;
+  n := $n$          v_ok := v_ok and (v_x->>'class' = 'showing' or v_x->>'reason' = 'course_not_served');
+          -- s2250: an item older than the write counts only when it is, by its hash, what the consumer should hold now and the consumers show this row's value
+          if v_checks ? 'stored_rebuilt' and not coalesce((v_checks->>'stored_rebuilt')::boolean, false) then
+            v_checks := v_checks || jsonb_build_object('stored_content',
+              coalesce(v_cons->>'website' = 'showing' and v_cons->>'zoho' in ('showing', 'not_in_scope') and v_x->>'class' = 'showing', false));
+            v_ok := v_ok and (v_checks->>'stored_content')::boolean;
+          end if;
+$n$;
+  if (length(d) - length(replace(d, o, ''))) / length(o) <> 1 then raise exception 's2250: row read-back not found once'; end if;
   d := replace(d, o, n);
   execute d;
 

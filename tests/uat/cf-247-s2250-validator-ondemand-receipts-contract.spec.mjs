@@ -58,6 +58,18 @@ test('the validator: completed first, then every v13 check as it stands; a two-t
   for (const p of pairs) for (const k of ["v_state := 'invalid'", 'v_missing := v_missing', "v_state := 'cannot_validate'"]) expect(p.n.split(k).length, p.o.slice(0, 60)).toBeGreaterThanOrEqual(p.o.split(k).length)
 })
 
+test('an item older than the write counts only for a target with a read-back of the row, when it equals what the consumer should hold and shows the value', () => {
+  const time = pairs.find((p) => p.o.includes("(v_checks->>'stored_rebuilt')::boolean, false);"))
+  expect(time.n).toContain("(coalesce((v_checks->>'stored_rebuilt')::boolean, false) or t.readback_fn is not null)")
+  const row = pairs.find((p) => p.n.includes("'stored_content'"))
+  expect(row.n.startsWith(row.o)).toBe(true)
+  expect(row.n).toContain("coalesce(v_cons->>'website' = 'showing' and v_cons->>'zoho' in ('showing', 'not_in_scope') and v_x->>'class' = 'showing', false)")
+  expect(row.n).toContain("v_ok := v_ok and (v_checks->>'stored_content')::boolean")
+  expect(row.n).not.toMatch(/'stored_rebuilt',/)  // the time check keeps its own meaning for the jobs that read it
+  const c = t('s2250_stored_content')
+  for (const k of ['(A)', '(B)', '(C)', 'stale Website item', 'stale Zoho item', 'CF-DBTEST-PASSED s2250 stored content']) expect(c).toContain(k)
+})
+
 test('a replaced receipt names the later one; a later link write of the same course that replaced it, or a governed withdrawal carrying the row\'s value', () => {
   expect(successors).toContain("x.detail->>'course_id' = p_course")
   expect(successors).toMatch(/x\.detail->'before'->'links' \? p_row or x\.detail->'before'->'links' @> jsonb_build_array\(jsonb_build_object\('id', p_row\)\)/)
@@ -102,5 +114,5 @@ test('the rolled-back tests judge the live receipts again, list every invalid on
   for (const k of ["l.state = 'invalid'", 'STILL INVALID: %', 'the batch judged a settled receipt again', 'CF-DBTEST-PASSED s2250 replaced']) expect(rep).toContain(k)
   const w = t('s2250_receipt_completed_at_write')
   for (const k of ['(A)', '(B)', '(C)', '(D)', '(E)', "'validator_qualification'", 'CF-DBTEST-PASSED s2250 at write']) expect(w).toContain(k)
-  for (const s of [...parts, rep, w]) expect(s).not.toMatch(/create\s+temp/i)
+  for (const s of [...parts, rep, w, t('s2250_stored_content')]) expect(s).not.toMatch(/create\s+temp/i)
 })
