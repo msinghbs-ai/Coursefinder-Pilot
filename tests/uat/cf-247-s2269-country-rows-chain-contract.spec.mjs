@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import { cluster } from '../fixtures/untether-acceptance/pg.mjs'
 import { loadOps } from '../../cloudflare/reader-burst/test/c1/fee-compare.mjs'
 
-const file = (n) => fs.readFileSync(`supabase/migrations/${fs.readdirSync('supabase/migrations').find((x) => x.endsWith(n))}`, 'utf8')
+const PARTS = 'tests/fixtures/migration-parts/reader_build_20261230', file = (n) => { const d = fs.readdirSync(PARTS).some((x) => x.endsWith(n)) ? PARTS : 'supabase/migrations'; return fs.readFileSync(`${d}/${fs.readdirSync(d).find((x) => x.endsWith(n))}`, 'utf8') }
 const sql = file('_cf247_s2269_entry_country_rows.sql')
 const parts = sql.slice(sql.indexOf('create or replace function security.entry_country_rows_rule_v1'), sql.indexOf('-- the new key\'s format in the rule check')) + sql.slice(sql.indexOf('do $lists$'), sql.indexOf('do $post$'))
 const uid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`, q = (s) => `'${String(s).replace(/'/g, "''")}'`, uni = uid(1), courses = 'array(select id from catalogue.courses order by id)'

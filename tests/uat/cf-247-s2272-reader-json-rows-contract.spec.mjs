@@ -239,8 +239,8 @@ test('two different marks for one country and qualification are both held; the s
 })
 
 test('the mapping save accepts the shape in place: checksums before and after, no rule row, no catalogue value; the database proof saves and refuses', () => {
-  const f = fs.readdirSync('supabase/migrations').find((x) => x.endsWith('_cf247_s2272_reader_json_rows.sql'))
-  const sql = fs.readFileSync(`supabase/migrations/${f}`, 'utf8'), body = sql.replace(/^--.*$/gm, '')
+  const f = fs.readdirSync('tests/fixtures/migration-parts/reader_build_20261230').find((x) => x.endsWith('_cf247_s2272_reader_json_rows.sql'))
+  const sql = fs.readFileSync(`tests/fixtures/migration-parts/reader_build_20261230/${f}`, 'utf8'), body = sql.replace(/^--.*$/gm, '')
   expect(sql).toMatch(/^-- Replaces: security\.aer_table_mapping_save_v1/m)
   expect(sql).toMatch(/^-- Retires: nothing$/m)
   expect(body).toMatch(/s2272 pre-flight[\s\S]*execute d;[\s\S]*s2272 read-back/)

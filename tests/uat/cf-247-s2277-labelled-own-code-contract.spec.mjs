@@ -7,7 +7,7 @@ import path from 'node:path'
 import { build } from 'esbuild'
 import { cluster } from '../fixtures/untether-acceptance/pg.mjs'
 
-const OPS = 'cloudflare/reader-burst/container/ops', M = fs.readFileSync(`supabase/migrations/${fs.readdirSync('supabase/migrations').find((x) => x.endsWith('_cf247_s2277_labelled_own_code.sql'))}`, 'utf8')
+const OPS = 'cloudflare/reader-burst/container/ops', M = fs.readFileSync(`tests/fixtures/migration-parts/reader_build_20261230/${fs.readdirSync('tests/fixtures/migration-parts/reader_build_20261230').find((x) => x.endsWith('_cf247_s2277_labelled_own_code.sql'))}`, 'utf8')
 const RULE = ['Own number: [A-Z]{2}-[0-9]{3}\\s+Register code: ([0-9A-Z]{4})\\M']
 let R, pg
 test.beforeAll(async () => {

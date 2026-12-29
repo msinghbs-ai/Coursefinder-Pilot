@@ -3,9 +3,9 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
-const f = fs.readdirSync('supabase/migrations').find((x) => x.endsWith('_cf247_s2274_entry_page_data_rows.sql'))
-const sql = fs.readFileSync(`supabase/migrations/${f}`, 'utf8')
-const base = fs.readFileSync(`supabase/migrations/${fs.readdirSync('supabase/migrations').find((x) => x.endsWith('_cf247_s2269_entry_country_rows.sql'))}`, 'utf8')
+const f = fs.readdirSync('tests/fixtures/migration-parts/reader_build_20261230').find((x) => x.endsWith('_cf247_s2274_entry_page_data_rows.sql'))
+const sql = fs.readFileSync(`tests/fixtures/migration-parts/reader_build_20261230/${f}`, 'utf8')
+const base = fs.readFileSync(`tests/fixtures/migration-parts/reader_build_20261230/${fs.readdirSync('tests/fixtures/migration-parts/reader_build_20261230').find((x) => x.endsWith('_cf247_s2269_entry_country_rows.sql'))}`, 'utf8')
 const dbt = fs.readFileSync('supabase/tests/s2274_entry_page_data_rows.sql', 'utf8')
 const body = sql.replace(/^--.*$/gm, '')
 const part = (n) => { const i = body.indexOf(`create or replace function security.${n}(`); return i < 0 ? '' : body.slice(i, body.indexOf('$function$;', i)) }

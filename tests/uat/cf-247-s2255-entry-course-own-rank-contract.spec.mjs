@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import crypto from 'node:crypto'
 import { loadOps } from '../../cloudflare/reader-burst/test/c1/fee-compare.mjs'
 
-const dir = 'supabase/migrations/', file = (n) => fs.readFileSync(dir + fs.readdirSync(dir).find((f) => f.includes(n)), 'utf8')
+const dir = 'supabase/migrations/', PARTS = 'tests/fixtures/migration-parts/reader_build_20261230/', file = (n) => { const d = fs.readdirSync(PARTS).some((f) => f.includes(n)) ? PARTS : dir; return fs.readFileSync(d + fs.readdirSync(d).find((f) => f.includes(n)), 'utf8') }
 const sql = file('_s2255_'), code = sql.replace(/^--.*$/gm, '').replace(/\s--\s.*$/gm, '')
 const md5 = (s) => crypto.createHash('md5').update(s).digest('hex')
 const bodyOf = (src, fn) => src.match(new RegExp(`function ${fn.replace('.', '\\.')}\\([\\s\\S]*?as\\s+(\\$\\w*\\$)([\\s\\S]*?)\\1`, 'i'))[2]

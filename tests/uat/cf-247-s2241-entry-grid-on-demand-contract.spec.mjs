@@ -21,7 +21,7 @@ const LIST = JSON.parse(fs.readFileSync('tests/fixtures/entry-cells/grid-heading
 const SERVER = fs.readFileSync('cloudflare/reader-burst/container/server.ts', 'utf8')
 const DOCKER = fs.readFileSync('cloudflare/reader-burst/container/Dockerfile', 'utf8')
 const GATEWAY = fs.readFileSync('cloudflare/reader-burst/src/index.ts', 'utf8')
-const MIG = fs.readFileSync('supabase/migrations/20261217230605_cf247_s2241_entry_grid_on_demand.sql', 'utf8')
+const MIG = fs.readFileSync('tests/fixtures/migration-parts/reader_build_20261230/20261217230605_cf247_s2241_entry_grid_on_demand.sql', 'utf8')
 const DBT = fs.readFileSync('supabase/tests/s2241_entry_grid_on_demand.sql', 'utf8')
 
 const COURSES = ['B Agriculture', 'B Agricultural Business Management', 'B Agricultural Science', 'B Animal Science', 'B Business', 'B Business Studies',

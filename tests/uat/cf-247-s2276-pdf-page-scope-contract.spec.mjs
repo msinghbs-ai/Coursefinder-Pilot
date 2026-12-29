@@ -8,7 +8,7 @@ import { loadToday, ruledPage, footerDocument } from '../../cloudflare/reader-bu
 import { cluster } from '../fixtures/untether-acceptance/pg.mjs'
 
 const SV = fs.readFileSync('cloudflare/reader-burst/container/server.ts', 'utf8')
-const M = fs.readFileSync(`supabase/migrations/${fs.readdirSync('supabase/migrations').find((x) => x.endsWith('_cf247_s2276_pdf_page_scope.sql'))}`, 'utf8')
+const M = fs.readFileSync(`tests/fixtures/migration-parts/reader_build_20261230/${fs.readdirSync('tests/fixtures/migration-parts/reader_build_20261230').find((x) => x.endsWith('_cf247_s2276_pdf_page_scope.sql'))}`, 'utf8')
 let T, G, byScope
 test.beforeAll(async () => {
   T = await loadToday(); G = (await loadOps()).pdfGrid
@@ -52,7 +52,7 @@ test('the migration: the key without a value, four places of the live submit edi
   expect(M).toMatch(/^-- Replaces: security\.aer_container_submit_v1/m)
   expect(M).toMatch(/^-- Retires: nothing$/m)
   expect(M.replace(/^--.*$/gm, '')).not.toMatch(/\b(drop|delete|truncate)\b|https?:|reader_rule_set_v1/i)
-  const s2241 = fs.readFileSync(`supabase/migrations/${fs.readdirSync('supabase/migrations').find((x) => x.includes('_s2241_'))}`, 'utf8')
+  const s2241 = fs.readFileSync(`tests/fixtures/migration-parts/reader_build_20261230/${fs.readdirSync('tests/fixtures/migration-parts/reader_build_20261230').find((x) => x.includes('_s2241_'))}`, 'utf8')
   for (const a of [...M.matchAll(/\n  a := \$a\$([\s\S]*?)\$a\$;/g)].map((m) => m[1])) expect(s2241.includes(a), a.slice(0, 60)).toBe(false)  // no place both changes touch
   const pg = cluster()
   try {

@@ -5,7 +5,7 @@ import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import { loadOps } from '../../cloudflare/reader-burst/test/c1/fee-compare.mjs'
 
-const dir = 'supabase/migrations/', sql = fs.readFileSync(dir + fs.readdirSync(dir).find((f) => f.includes('_s2256_')), 'utf8'), code = sql.replace(/^--.*$/gm, '')
+const dir = 'tests/fixtures/migration-parts/reader_build_20261230/', sql = fs.readFileSync(dir + fs.readdirSync(dir).find((f) => f.includes('_s2256_')), 'utf8'), code = sql.replace(/^--.*$/gm, '')
 const OP = 'cloudflare/reader-burst/container/ops/op-entry-clause.ts'
 const RULES = ['start=Entry block', 'start_prefix=To enter', 'stop=Next block', 'or=OR', 'and=AND', 'kind:prior_qualification=finished school', 'skip=score table', 'audience=all']
 async function read(text, { rules = RULES, headings = [], links = [], fee = ['\\$[0-9]'], mark = ['\\*+'], input = {} } = {}) {

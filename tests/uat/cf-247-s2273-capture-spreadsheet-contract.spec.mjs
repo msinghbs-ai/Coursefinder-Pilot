@@ -5,7 +5,7 @@ import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
-const M = fs.readFileSync('supabase/migrations/20261217230608_cf247_s2273_capture_spreadsheet.sql', 'utf8')
+const M = fs.readFileSync('tests/fixtures/migration-parts/reader_build_20261230/20261217230608_cf247_s2273_capture_spreadsheet.sql', 'utf8')
 const T = fs.readFileSync('supabase/tests/s2273_capture_spreadsheet.sql', 'utf8')
 const IDX = fs.readFileSync('supabase/functions/ondemand-crawl/index.ts', 'utf8')
 const load = (f) => import(pathToFileURL(`supabase/functions/ondemand-crawl/${f}`).href)
