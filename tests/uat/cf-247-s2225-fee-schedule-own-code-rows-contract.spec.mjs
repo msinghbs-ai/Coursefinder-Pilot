@@ -103,7 +103,7 @@ test('the operation route: own-code rows with the amount under the heading, each
 })
 
 // stage 2a: the database half (migration and rolled-back test)
-const MIG = fs.readFileSync('supabase/migrations/20261217229866_cf247_s2225_fee_schedule_own_code_rows.sql', 'utf8')
+const MIG = fs.readFileSync('tests/fixtures/migration-parts/reader_build_20261230b/20261217229866_cf247_s2225_fee_schedule_own_code_rows.sql', 'utf8')
 const DBT = fs.readFileSync('supabase/tests/s2225_fee_schedule_own_code_rows.sql', 'utf8')
 test('stage 2a: the key and the two registration statements are registered with defaults that change nothing, and set only through the logged route', () => {
   expect(MIG).toMatch(/insert into pipeline\.reader_rule_keys[\s\S]*?'fees', 'schedule_own_code_cell_patterns'[\s\S]*?'regex_list', null, 0,[\s\S]*?on conflict do nothing;/)

@@ -157,7 +157,7 @@ test('source contract: no heading, word, code or amount in code; the named readi
 })
 
 // stage 2: the database half (migration and rolled-back test)
-const MIG = fs.readFileSync('supabase/migrations/20261217229866_cf247_s2225_fee_schedule_own_code_rows.sql', 'utf8')  // carried with s2225: the gate dry-runs each file alone
+const MIG = fs.readFileSync('tests/fixtures/migration-parts/reader_build_20261230b/20261217229866_cf247_s2225_fee_schedule_own_code_rows.sql', 'utf8')  // carried with s2225: the gate dry-runs each file alone
 const DBT = fs.readFileSync('supabase/tests/s2234_fee_schedule_named_table.sql', 'utf8')
 test('stage 2: one optional registration statement, handed on only when stated, set only through its logged route and only with the amount column named', () => {
   expect(MIG).toContain('  add column if not exists table_heading text;  -- CF-247 s2234')

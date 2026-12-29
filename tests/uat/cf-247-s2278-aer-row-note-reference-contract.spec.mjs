@@ -104,7 +104,7 @@ test('the mapping is checked the same way in both places; the container asks for
   expect(fs.readFileSync('supabase/functions/coverage-sweep/index.ts', 'utf8')).not.toContain('rowNotes')
   const code = ['aer-table-map.ts', 'entry.ts'].map((f) => fs.readFileSync(`supabase/functions/coverage-sweep/${f}`, 'utf8').split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n').replace(/\/\/ .*$/gm, '')).join('\n')
   expect(code).not.toMatch(/see note|not accepted for|direct entry/i)
-  const f = fs.readdirSync('supabase/migrations').find((x) => x.includes('_s2278_')), m = fs.readFileSync(`supabase/migrations/${f}`, 'utf8')
+  const f = fs.readdirSync('tests/fixtures/migration-parts/reader_build_20261230b').find((x) => x.includes('_s2278_')), m = fs.readFileSync(`tests/fixtures/migration-parts/reader_build_20261230b/${f}`, 'utf8')
   expect(m).toContain("is distinct from 'bca88507094264262b3a529bca0abc43'")
   expect(m.match(/^-- Replaces: (.*)$/m)[1]).toContain('aer_table_mapping_save_v1'); expect(m).toContain('-- Retires: nothing')
   expect(m.replace(/^--.*$/gm, '')).not.toMatch(/\b(drop|delete|truncate|grant|insert)\b/i)
