@@ -42,6 +42,6 @@ test('the qualification is its own step after the merge, not part of the file', 
   expect(code).not.toContain('pilot_write_validator_run_v1')
 })
 
-test('the live test qualifies the validator, writes one of each, finds nine faults and takes one back', () => {
+test('the live test holds an unqualified validator, writes one of each, finds nine faults and takes one back', () => {
   for (const k of ['(A)', '(B)', '(C)', '(D)', '(E)', '(F)', "'NOT_QUALIFIED'", "array['copy', 'quote', 'course']", 's2293_another_writer', 'course_entry_row_withdraw_v1', 'CF-DBTEST-PASSED s2293']) expect(t).toContain(k)
 })

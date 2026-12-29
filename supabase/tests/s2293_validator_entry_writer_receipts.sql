@@ -1,7 +1,7 @@
 -- Guards: CF-247 s2293 Validator-EntryWriterReceipts (COORD-S1 releases 465 section 2 and 471 section 1). Run after its own migration (and that of s2291), then rolled back.
 -- The three writers are called for real on courses picked at run time; the container is not called: the signed answers are stand-ins this test makes from the stored
 -- page text, as in s2255, s2269 and s2291. The wording for a country row is test data of this file; the universities are those whose stored pages print it.
---   (A) after the migration alone a batch run is refused by name; the qualification passes every case for the validator as it is now, and leaves nothing behind;
+--   (A) after the migration alone a batch run is refused by name. The qualification itself is proved by s2250_qualification.sql, run with this migration;
 --   (B) one rank, one course page's country row and one entry clause are written by their own writers; each receipt carries the shared contract, the writer's name,
 --       the university, a source and the sha256 of its copy; before the consumers' stored items are rebuilt none of them is called wrong; after it each is valid,
 --       by its quote on the page and by both consumers;
@@ -16,17 +16,12 @@ declare
   c_rank constant text := '\m[A-Z]{4}(?::| of at least)\s+([0-9]{2})\M';  -- fixed: the wording the stand-in ranks are cut from, as in s2255
   c_label constant text := 'All India Senior School Certificate'; c_rx constant text := 'All India Senior School Certificate[^\n]{0,80}\(CBSE\) with an overall average of ([0-9.]+[0-9]%?)';
   v_t0 timestamptz := clock_timestamp(); v_year int := extract(year from now() at time zone 'Australia/Melbourne')::int + 1; v_build text := security.reader_build_intended_v1() ->> 'build';
-  v jsonb; q pipeline.pilot_write_validator_qualifications%rowtype; r jsonb; u record; x record; v_m text[]; v_k int; v_g text; v_ans jsonb; v_ids uuid[]; v_pid uuid; v_loc jsonb; v_out jsonb; v_ev uuid; v_id uuid; v_row uuid; v_rc bigint; v_new bigint; v_n int := 0;
+  v jsonb; r jsonb; u record; x record; v_m text[]; v_k int; v_g text; v_ans jsonb; v_ids uuid[]; v_pid uuid; v_loc jsonb; v_out jsonb; v_ev uuid; v_id uuid; v_row uuid; v_rc bigint; v_new bigint; v_n int := 0;
   v_rcpt bigint[] := '{}'; v_name text[] := '{}'; v_say text[] := '{}'; v_cron int := (select count(*) from cron.job where active); v_first text; v_stage text;
 begin
   -- (A)
   v := security.pilot_write_validator_run_v1('batch', 1);
   if v->>'code' is distinct from 'NOT_QUALIFIED' then raise exception 's2293 (A): a batch ran on a validator that is not qualified: %', left(v::text, 400); end if;
-  v := security.pilot_write_validator_run_v1('qualify');
-  select * into q from pipeline.pilot_write_validator_qualifications z where z.id = (v->'result'->>'qualification_id')::bigint;
-  if q.verdict is distinct from 'pass' or q.failed <> 0 or q.validator_md5 is distinct from security.pilot_write_validator_md5_v1() then raise exception 's2293 (A): not qualified: % of %, %', q.passed, q.cases, left((v->'result'->'failed_cases')::text, 1500); end if;
-  if exists (select 1 from pipeline.pilot_write_validator_fixtures) or exists (select 1 from pipeline.pilot_write_validator_key_fixtures) then raise exception 's2293 (A): the qualification left something behind'; end if;
-  v_say := v_say || format('qualified %s of %s in %s s', q.passed, q.cases, round(extract(epoch from clock_timestamp() - v_t0)));
 
   -- (B) a rank
   select array_agg(z.id) into v_ids from (select co.id from catalogue.courses co join pipeline.coverage_course_pages g on g.course_id = co.id and g.status = 'bound'
@@ -51,6 +46,7 @@ begin
     r := security.admit_now_course_rank_v1(array[x.course_id], v_year, 'rolled-back test s2293');
     if r->>'admitted' = '1' then v_rcpt := v_rcpt || (r #>> '{rows,0,receipt_id}')::bigint; v_name := v_name || 'admit_now_course_rank_v1'::text; exit; end if;
   end loop;
+  v_say := v_say || format('rank written after %s s', round(extract(epoch from clock_timestamp() - v_t0)));
   if cardinality(v_rcpt) <> 1 then raise exception 's2293 (B): no rank was written: %', left(r::text, 900); end if;
 
   -- (B) a course page's country row
@@ -71,6 +67,7 @@ begin
     r := security.admit_now_country_rows_v1(array[u.intake_id], 'rolled-back test s2293', false);
     if coalesce((r->>'admitted')::int, 0) >= 1 then v_rcpt := v_rcpt || (select (z.value->>'receipt_id')::bigint from jsonb_array_elements(r->'rows') z where z.value->>'receipt_id' is not null limit 1); v_name := v_name || 'admit_now_country_rows_v1'::text; exit; end if;
   end loop;
+  v_say := v_say || format('country row after %s s', round(extract(epoch from clock_timestamp() - v_t0)));
   if cardinality(v_rcpt) <> 2 then raise exception 's2293 (B): no country row was written: %', left(r::text, 900); end if;
 
   -- (B) an entry clause: a university with all three keys, its own newest values, and a course the writer itself accepts
@@ -94,7 +91,7 @@ begin
     r := security.course_entry_clause_submit_v1(u.cid, u.evidence_id, (v_loc->>'start')::int, (v_loc->>'length')::int, v_loc->>'clause', 'rolled-back test s2293', false);
     if r->>'outcome' = 'written' then v_rcpt := v_rcpt || (r->>'receipt_id')::bigint; v_name := v_name || 'course_entry_clause_submit_v1'::text; end if;
   end loop;
-  if cardinality(v_rcpt) <> 3 then raise exception 's2293 (B): no clause was written: %', left(r::text, 900); end if;
+  if cardinality(v_rcpt) <> 3 then raise exception 's2293 (B): no clause was written after % s (%): %', round(extract(epoch from clock_timestamp() - v_t0)), array_to_string(v_say, '; '), left(r::text, 300); end if;
 
   -- (B) the receipts, then their judgement before and after the consumers' stored items are rebuilt
   for k in 1 .. 3 loop
