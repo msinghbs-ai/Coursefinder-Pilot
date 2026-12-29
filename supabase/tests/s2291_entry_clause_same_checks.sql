@@ -88,7 +88,7 @@ end $function$;
 do $t$
 declare
   v_t0 timestamptz := clock_timestamp(); v_unis uuid[]; r jsonb; u record; x record; k record; v_build text := security.reader_build_intended_v1() ->> 'build'; v_loc jsonb; v_out jsonb; v_pool uuid[]; v_one uuid[]; v_own uuid[]; v_shut uuid[]; v_dom uuid[];
-  v_n int; v_same int; v_id uuid; v_pid uuid; v_row uuid; v_g text; v_pages text; v_counts text; v_closed int := 0; v_direct int := 0; v_answers int := 0;
+  v_n int; v_same int; v_id uuid; v_pid uuid; v_row uuid; v_g text; v_pages text; v_counts text; v_opened text; v_closed int := 0; v_direct int := 0; v_answers int := 0;
 begin
   -- the universities whose three keys have a value, saved or drafted
   with v as (select distinct on (z.provider_id, z.rule_key) z.provider_id, z.rule_key, z.value from (
@@ -142,12 +142,15 @@ begin
   -- (C)
   select string_agg(s.reason || ' ' || s.n, ', ' order by s.n desc, s.reason) into v_counts from (select p.reason, count(*) n from security.admit_now_entry_clause_proofs_v1(v_own) p group by 1) s;
   select p.* into x from security.admit_now_entry_clause_proofs_v1(v_own) p join security.s2291_before_proofs_v1(v_own) o on o.course_id = p.course_id
-   where p.reason = 'ROW_VERIFIED' and o.reason is distinct from 'ROW_VERIFIED' order by p.course_id limit 1;
+   cross join lateral (select security.course_entry_clause_submit_v1(p.course_id, p.evidence_id, p.start_at, p.clause_length, p.clause, 'rolled-back test s2291', true) v) w  -- its preview: the writer's own further checks
+   where p.reason = 'ROW_VERIFIED' and o.reason is distinct from 'ROW_VERIFIED' order by (w.v->>'outcome' = 'write') desc nulls last, p.course_id limit 1;
   if x.course_id is null then raise exception 's2291 setup: no course is opened by its own other copy: %', v_counts; end if;
+  select string_agg(s.o || ' ' || s.n, ', ' order by s.n desc, s.o) into v_opened from (select coalesce(w.v->>'held', w.v->>'why', w.v->>'outcome') o, count(*) n from security.admit_now_entry_clause_proofs_v1(v_own) p join security.s2291_before_proofs_v1(v_own) o on o.course_id = p.course_id
+     cross join lateral (select security.course_entry_clause_submit_v1(p.course_id, p.evidence_id, p.start_at, p.clause_length, p.clause, 'rolled-back test s2291', true) v) w where p.reason = 'ROW_VERIFIED' and o.reason is distinct from 'ROW_VERIFIED' group by 1) s;
   v_id := x.course_id; v_pid := x.provider_id;
   if exists (select 1 from pipeline.coverage_course_pages g where g.course_id = v_id and g.evidence_id = x.evidence_id) then raise exception 's2291 (C): the evidence is the bound copy'; end if;
   r := security.admit_now_entry_clause_v1(array[v_id], 'rolled-back test s2291');
-  if r->>'admitted' is distinct from '1' then raise exception 's2291 (C): %', r; end if;
+  if r->>'admitted' is distinct from '1' then raise exception 's2291 (C): what the writer says of the opened courses: %; %', v_opened, r; end if;
   v_row := (r #>> '{rows,0,row_id}')::uuid;
   if not exists (select 1 from catalogue.course_entry_requirements q where q.id = v_row and q.status = 'active' and q.evidence_id = x.evidence_id and q.description = x.clause) then raise exception 's2291 (C): the row is not that clause from that copy'; end if;
   r := security.course_entry_row_withdraw_v1(array[v_row], 'rolled-back test s2291', 's2291 test', x.evidence_id, null);
@@ -179,6 +182,6 @@ begin
   end;
   if v_g is distinct from 'CLAUSE_DIFFERS_BETWEEN_COPIES' then raise exception 's2291 (D): two clauses on two copies do not hold the course: %', v_g; end if;
   if v_pages is distinct from (select md5(string_agg(g::text, '|' order by g.course_id)) from pipeline.coverage_course_pages g where g.course_id = any (v_pool)) then raise exception 's2291: a page was bound or rebound'; end if;
-  raise exception 'CF-DBTEST-PASSED s2291: % universities, % answers; % courses with one copy as before; % closed courses refused, the writer called directly refused %; with other copies: %; one opened, written, read back, reversed; holds by name; % s',
-    cardinality(v_unis), v_answers, v_n, v_closed, v_direct, v_counts, round(extract(epoch from clock_timestamp() - v_t0));
+  raise exception 'CF-DBTEST-PASSED s2291: % universities, % answers; % courses with one copy as before; % closed courses refused, the writer called directly refused %; with other copies: %; opened by an own copy, in the writer''s own words: %; one written, read back, reversed; holds by name; % s',
+    cardinality(v_unis), v_answers, v_n, v_closed, v_direct, v_counts, v_opened, round(extract(epoch from clock_timestamp() - v_t0));
 end $t$;
