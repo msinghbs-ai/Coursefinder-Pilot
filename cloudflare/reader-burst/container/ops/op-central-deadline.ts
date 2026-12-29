@@ -37,9 +37,15 @@ export function centralDates(text: string | null, layout: Record<string, any>, y
   const sl = typeof layout.start_label === "string" ? lower(btrim(layout.start_label)) : "", bh: string = layout.block_heading ?? "", lo: string | undefined = layout.line_order;
   if (text == null || sep === "" || dl === "" || sl === "" || bh === "" || !bh.includes("{term}") || lo == null || !["date_label", "label_date"].includes(lo)
     || !Array.isArray(layout.date_formats)) return [];
-  const ln = text.split(/\r?\n/).map(btrim), n = ln.length, out: Dated[] = [];
+  const ln = text.split(/\r?\n/).map(btrim), out: Dated[] = [];
   const terms: string[] = Array.isArray(layout.terms) ? layout.terms.map(String) : [];
+  // s2265 (release 434 §1): only the configured part of the page, as the relative route: after the first audience_line (none printed: nothing is read)
+  // and before the first stop line after it; with neither key the whole page
+  const aud = typeof layout.audience_line === "string" ? lower(btrim(layout.audience_line)) : "";
+  const stops: string[] = (Array.isArray(layout.stop) ? layout.stop : []).map((x: unknown) => lower(btrim(String(x)))).filter((x: string) => x !== "");
   let i = 1;
+  if (aud !== "") { i = ln.findIndex((x) => lower(x) === aud) + 2; if (i === 1) return []; }
+  const from = i, end = ln.findIndex((x, k) => k >= from - 1 && stops.includes(lower(x))), n = end < 0 ? ln.length : end;
   while (i <= n) {
     const t = terms.find((x) => ln[i - 1] === bh.split("{term}").join(x).split("{year}").join(String(year)));
     if (t === undefined) { i++; continue; }
