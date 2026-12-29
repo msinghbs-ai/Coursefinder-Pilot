@@ -56,6 +56,12 @@ function tokens(fmt: string): Tok[] {
   let i = 0, fm = false;
   const FIELDS = ["YYYY", "MONTH", "Month", "month", "MON", "Mon", "mon", "MM", "DD"];  // fixed: to_char pattern letters
   while (i < fmt.length) {
+    // s2242 Reader-DateFormatQuotedLiteral (release 421 §2): a double-quoted run is one literal with the quotes dropped, as Postgres to_char reads it (\" inside is a quote)
+    if (fmt[i] === '"') {
+      let s = "", j = i + 1;
+      for (; j < fmt.length && fmt[j] !== '"'; j++) { if (fmt[j] === "\\" && j + 1 < fmt.length) j++; s += fmt[j]; }
+      out.push({ k: "lit", s }); i = j + 1; fm = false; continue;
+    }
     if (fmt.startsWith("FM", i)) { fm = true; i += 2; continue; }
     const f = FIELDS.find((p) => fmt.startsWith(p, i));
     if (f) {
@@ -117,7 +123,8 @@ export function configDate(text: string, formats: unknown, N: Names): string | n
   let r: string | null = null, n = 0;
   for (const f of formats.map(String)) {
     // candidates: every (year, month, day) a strict reading of the text by this format allows; the round trip decides
-    const re = tokens(f).map((x) => (x.k === "lit" ? x.s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : (x.f === "YYYY" ? "(\\d{4})" : x.f === "MM" || x.f === "DD" ? "(\\d{1,2})" : "([^ ,.\\-/\\d]+)")
+    // s2242: literal text is compared case-insensitively (the printed text is compared lower-cased, as security.config_date_v1 compares it)
+    const re = tokens(f).map((x) => (x.k === "lit" ? x.s.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : (x.f === "YYYY" ? "(\\d{4})" : x.f === "MM" || x.f === "DD" ? "(\\d{1,2})" : "([^ ,.\\-/\\d]+)")
       + (x.th ? "[^\\d ,.\\-/]*" : "")))
       .join("").replace(/ /g, " ?");
     const m = t.match(new RegExp("^" + ws(re) + "$"));
