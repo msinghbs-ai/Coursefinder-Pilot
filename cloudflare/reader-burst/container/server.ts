@@ -24,6 +24,9 @@ import { ENTRY_HTML_TABLE_READER, entryHtmlTableCompleteness, entryHtmlTableRead
 import { htmlTableGrid } from "./reader/entry-html-table.ts";
 import { AER_TABLE_MAP_READER, aerPdfRowsRead, aerTableMapCompleteness, aerTableMapRead } from "./reader/aer-table-map.ts";
 import { entryMinimumsUse } from "./reader/entry-cells.ts";  // gold1-fix item 10: minimum patterns are reader rules the job carries
+// s2241 Reader-EntryGridOnDemand (release 352 §1): the aligned course-by-qualification grid reader (pdf-grid-v1) the edge entry-matrix job used, copied byte for byte
+import { pdfGrids2 } from "./reader/pdf-grid.ts";
+import { ENTRY_GRID_READER, entryGridCompleteness, entryGridHeadingList, entryGridRead } from "./reader/entry-grid.ts";
 
 // Untether-Core C1 (COORD-S1 UI-6 B): the generic read operations, chosen and parameterised only by reader rule keys (route /ops-v1)
 import { runOp } from "./reader/op-index.ts";  // copied with the readers, so the image code hash covers it (s1999)
@@ -167,7 +170,9 @@ Deno.serve({ port: 8080 }, async (req) => {
       if (hex(await crypto.subtle.digest("SHA-256", raw)) !== want) return out(400, { ok: false, error: "SOURCE_HASH_MISMATCH", request_id: rid });
       const isPdf = raw[0] === 0x25 && raw[1] === 0x50 && raw[2] === 0x44 && raw[3] === 0x46;
       // s1774 (COORD-20261207-399, PDF_TABLE): a PDF is read only with a pdf_rows mapping, through pdf.ts (ruled cells proven, the s1253 scope retry)
-      if (isPdf && j.mapping?.shape !== "pdf_rows") return out(415, { ok: false, error: "NOT_HTML", request_id: rid });
+      // s2241 (release 352 §1): or, when the job's settings switch the aligned grid reader on (grid.on, from reading.entry_grid_reader_on), by that reader
+      const gridOn = j.grid?.on === true;
+      if (isPdf && j.mapping?.shape !== "pdf_rows" && !gridOn) return out(415, { ok: false, error: "NOT_HTML", request_id: rid });
       const refs = Array.isArray(j.refs) ? j.refs : [], quals = Array.isArray(j.quals) ? j.quals : [];
       // gold1-fix item 10: the job's reader rules aer.minimum_patterns and aer.grade_scale_patterns (settings snapshot); set right before each
       // synchronous read below, so a concurrent request never reads with another job's rules
@@ -178,10 +183,27 @@ Deno.serve({ port: 8080 }, async (req) => {
         const hc = Array.isArray(j.mapping?.header_columns) ? j.mapping.header_columns.map(String) : [];  // PR-A A3: the mapping's column names by position
         const { pages, t } = pdfTablesScoped(await pdfPages(doc, OPS, Number(opts0.maxPages) || 400), { columns: hc });  // fixed: the Worker's MAX_PAGES bound
         const outline = t.tables.slice(0, 60).map((tb, i) => ({ index: i, page: tb.page, rows: tb.rows, head: [tb.header.join(" | ").slice(0, 200)] }));  // fixed: outline bounds
-        if (t.status !== "ok") return out(200, { ok: true, request_id: rid, proven: false, reader: AER_TABLE_MAP_READER, reason: `pdf ${t.status}: ${t.reason}`.slice(0, 300), outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
+        // s2241 (release 352 §1): a PDF with no proven ruled table, or none its pdf_rows mapping reads, is tried by the aligned grid reader when the job switches
+        // it on: the same pdf-grid-v1 proof and cell reader as the edge entry-matrix job (fail closed per page), with the job's governed heading list
+        // (grid.headings, from reading.entry_grid_headings); its rows go through entryMatrixParsed unchanged and to the same writer. Off: exactly as before.
+        const gridTry = (why: string) => {
+          if (!gridOn) return null;
+          const g = pdfGrids2(pages);
+          if (g.status !== "ok" || !g.tables.length) return out(200, { ok: true, request_id: rid, proven: false, reader: ENTRY_GRID_READER, reason: `${why}; grid ${g.status}: ${g.reason}`.slice(0, 300), outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
+          entryMinimumsUse(minRules[0], minRules[1]);
+          const gr = entryGridRead(g.tables, refs, quals, entryGridHeadingList(j.grid?.headings), aliases0);
+          const p = entryMatrixParsed(gr.answer, g.text, Object.assign([], { forms: [] }) as EntryLineSet, { ...(quals.length ? { qualifications: quals } : {}), ...(opts0.parse || {}) });
+          const result = { rows: p.rows, ...(p.qualification_rows?.length ? { qualification_rows: p.qualification_rows } : {}), dropped: [...p.dropped, ...gr.dropped],
+                           edition: p.edition ?? null, intake_year: p.intake_year ?? null, slices: 0, worker: "reader-container", reader: ENTRY_GRID_READER, page_basis: PDF_METHOD,
+                           cell_reader: { ...gr.stats, tables: g.tables.length, method: g.method, columns_unmapped: gr.columns.filter((c) => c.kind === "unknown").map((c) => c.head) },
+                           completeness: entryGridCompleteness(gr) };
+          return out(200, { ok: true, request_id: rid, proven: p.rows.length > 0, reader: ENTRY_GRID_READER, reason: why.slice(0, 300), result, outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
+        };
+        if (j.mapping?.shape !== "pdf_rows") return gridTry("no pdf_rows mapping")!;
+        if (t.status !== "ok") return gridTry(`pdf ${t.status}: ${t.reason}`) ?? out(200, { ok: true, request_id: rid, proven: false, reader: AER_TABLE_MAP_READER, reason: `pdf ${t.status}: ${t.reason}`.slice(0, 300), outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
         entryMinimumsUse(minRules[0], minRules[1]);
         const m = aerPdfRowsRead(t.text, t.forms, j.mapping, refs, quals, aliases0);
-        if (!m.answer.rows.length) return out(200, { ok: true, request_id: rid, proven: false, reader: AER_TABLE_MAP_READER, reason: m.reason, ...(t.reason ? { pdf_note: t.reason } : {}), outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
+        if (!m.answer.rows.length) return gridTry(`pdf_rows: ${m.reason}`) ?? out(200, { ok: true, request_id: rid, proven: false, reader: AER_TABLE_MAP_READER, reason: m.reason, ...(t.reason ? { pdf_note: t.reason } : {}), outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
         // s1779: the job's international qualifications reach the parser, so a mapped row of a recognised qualification with no country is kept as a qualification row
         const p = entryMatrixParsed(m.answer, m.text, Object.assign([], { forms: [] }) as EntryLineSet, { ...(quals.length ? { qualifications: quals } : {}), ...(opts0.parse || {}) });
         const result = { rows: p.rows, ...(p.qualification_rows?.length ? { qualification_rows: p.qualification_rows } : {}), dropped: [...p.dropped, ...m.dropped],

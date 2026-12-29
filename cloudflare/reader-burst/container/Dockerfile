@@ -7,6 +7,8 @@ WORKDIR /app
 COPY supabase/functions/coverage-sweep/pdf.ts supabase/functions/coverage-sweep/entry-pdf-scope.ts supabase/functions/coverage-sweep/ondemand.ts supabase/functions/coverage-sweep/ondemand-calendar.ts ./reader/
 # s1590: the AER table readers (route entry_tables_v1), byte for byte
 COPY supabase/functions/coverage-sweep/entry.ts supabase/functions/coverage-sweep/entry-cells.ts supabase/functions/coverage-sweep/entry-html-table.ts supabase/functions/coverage-sweep/aer-table-map.ts ./reader/
+# s2241 Reader-EntryGridOnDemand: the aligned grid proof and cell reader (pdf-grid-v1), byte for byte
+COPY supabase/functions/coverage-sweep/pdf-grid.ts supabase/functions/coverage-sweep/entry-grid.ts ./reader/
 # s1592: page-meta-v1 (D26) and description-v1 (D21), byte for byte
 COPY supabase/functions/coverage-sweep/page-meta.ts supabase/functions/coverage-sweep/ondemand-description.ts ./reader/
 # s1628: page-text-v1, byte for byte
