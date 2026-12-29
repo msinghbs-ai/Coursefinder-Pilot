@@ -44,7 +44,7 @@ begin
   for r in select d.intake_id, d.provider_id, d.page_quote q, d.next_action na, array(select distinct regexp_replace(lower(btrim(p)), '[ _-]*[0-9]+$', '') from unnest(d.periods) p where btrim(p) <> '') plan
              from pipeline.course_intake_dates d where d.intake_id = any (v_cand) loop
     declare np text[] := array(select x from unnest(v_pool) x where r.q ~* ('\m' || regexp_replace(x, '[ _-]+', '[ _-]*', 'g') || 's?\M'));
-            nw text[] := array(select x from unnest(np) x where coalesce(v_own->(r.provider_id::text), '[]'::jsonb) ? x);
+            nw text[] := array(select x from unnest(np || r.plan) x where (coalesce(v_own->(r.provider_id::text), '[]'::jsonb) ? x or x = any (r.plan)) and r.q ~* ('\m' || regexp_replace(x, '[ _-]+', '[ _-]*', 'g') || 's?\M'));
             hp boolean := cardinality(np) > 0 and cardinality(r.plan) > 0 and not r.plan <@ np; hw boolean := cardinality(nw) > 0 and cardinality(r.plan) > 0 and not r.plan <@ nw;
     begin
       if hw and not hp then raise exception '(B) a row would be held that was not: %', r.intake_id; end if;
@@ -53,7 +53,7 @@ begin
       end if;
     end;
   end loop;
-  v_say := v_say || format('of all planned rows %s name a family of another university only; the answer changes on %s, %s of them held for this reason today (words: %s)', (select count(distinct x) from unnest(v_cand) x), cardinality(v_diff),
+  v_say := v_say || format('of all planned rows %s name a family of another university only; the answer changes on %s, %s of them held for this reason today (words of other universities: %s)', (select count(distinct x) from unnest(v_cand) x), cardinality(v_diff),
     (select count(*) from unnest(v_diff) x where x = any (v_rows)), v_words);
   v_say := v_say || format('what the changed rows are today: %s', (select jsonb_object_agg(z.k, z.n) from (select d.outcome || ' ' || coalesce(d.next_action, '') k, count(*) n from pipeline.course_intake_dates d where d.intake_id = any (v_diff) group by 1) z));
   if exists (select 1 from unnest(v_rows) x where not x = any (v_diff)) then raise exception '(B) a held row is not among the changed ones'; end if;

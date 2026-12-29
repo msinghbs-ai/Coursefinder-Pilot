@@ -3,7 +3,7 @@
 --   The start writer hands the gate the list of period family words, and the gate holds a row when its page names a family other than the planned one. The writer made that list from the
 --   approved calendars of every university, so a plain word on one university's page could count as a family only because another university's calendar uses it as one, and the row was held.
 --   The list is now made for each row from its own university's calendars in use, once a university a run. The gate does not change: a page that names another family of its own university's
---   calendars is held as before. The words can only become fewer, and the planned period's own family is always among them, so no row is held that was not held before.
+--   calendars is held as before. The planned period's own family is always on the list, also where its calendar gives the period no number, so no row is held that was not held before.
 --   Admit now's re-proof (security.admit_now_intakes_v1) already makes the list from its own university; it is checked here and not changed.
 --   A row held for this reason is looked at again only when one of its inputs changes, and none does here; its revisit time is set to now, so that the next named run plans it once more.
 --   No start is written by this migration, and no scheduled job writes one: a run that names the courses does.
@@ -46,7 +46,8 @@ $a$;
         v_ownf := v_ownf || jsonb_build_object(p.provider_id::text, (select coalesce(jsonb_agg(distinct regexp_replace(lower(s.period), '[ _-]*[0-9]+$', '')), '[]'::jsonb)
                                                                        from security.calendar_dated_periods_v2(p.provider_id) s where s.kind = 'start' and s.period ~ '^[a-z][a-z _-]*[0-9]+$'));
       end if;
-      v_fams := array(select jsonb_array_elements_text(v_ownf->(p.provider_id::text)));
+      v_fams := array(select jsonb_array_elements_text(v_ownf->(p.provider_id::text))
+                      union select regexp_replace(lower(btrim(x)), '[ _-]*[0-9]+$', '') from unnest(coalesce(p.periods, '{}'::text[])) x where btrim(x) <> '');  -- the planned period's own, also when its calendar gives it no number
       v_gate := security.intake_fill_gate_v2(p.intake_id, $b$;
   if (length(d) - length(replace(d, a, ''))) <> length(a) then raise exception 's2295: a statement to change is not found exactly once'; end if;
   d := replace(d, a, b);
@@ -58,6 +59,6 @@ update pipeline.course_intake_dates d set next_revisit_at = now() where d.outcom
 
 do $post$
 begin
-  if (select md5(prosrc) from pg_proc where oid = 'security.intake_dates_apply_v1(integer,uuid[])'::regprocedure) is distinct from 'b485986a40bc044d717e0cbb6308c093' then
+  if (select md5(prosrc) from pg_proc where oid = 'security.intake_dates_apply_v1(integer,uuid[])'::regprocedure) is distinct from '4eafe4703bb05b307dcbc0dbeae3e677' then
     raise exception 's2295 read-back: security.intake_dates_apply_v1 is not the definition of this change'; end if;
 end $post$;
