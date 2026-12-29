@@ -19,7 +19,7 @@ begin
              from (select i.id, i.course_id, c.provider_id, i.evidence_id, e.source_url from pipeline.course_intake_dates d join catalogue.course_intakes i on i.id = d.intake_id and i.status = 'active'
                      join catalogue.courses c on c.id = i.course_id and c.lifecycle_status = 'active' join pipeline.evidence_artifacts e on e.id = i.evidence_id
                     where d.outcome = 'skipped' and d.reason like 'page not proved%' and (i.intake_year is null or i.start_date is null or i.application_deadline is null)
-                    order by case when c.provider_id = v_p then 0 when d.reason like '%unproven%' then 1 else 2 end, i.id limit 560) n loop
+                    order by case when c.provider_id = v_p then 0 when d.reason like '%(E16 refuse)%' then 1 else 2 end, row_number() over (partition by d.reason like '%(E16 refuse)%' order by i.id) > 40, i.id limit 560) n loop
     if clock_timestamp() - t0 > interval '50 seconds' then v_left := 1; exit; end if;
     v_rows := v_rows || jsonb_build_object(q.id::text, jsonb_build_object('c', q.course_id, 'p', q.provider_id, 'v', q.v, 'own', q.own));
   end loop;
@@ -36,7 +36,7 @@ begin
       if r ->> 'v' = 'unproven' and (r ->> 'own')::boolean then
         v_open := v_open + 1;
         if coalesce(q.reason, '') like 'page not proved%' then v_bad := v_bad || ' own copy still refused ' || q.intake_id; end if;
-        v_k := case when q.outcome = 'filled' then 'planned' else coalesce(q.outcome, '-') end;
+        v_k := case when q.outcome = 'filled' then 'planned' else coalesce(q.outcome, '-') || ': ' || left(coalesce(q.reason, '-'), 110) end;
         if q.outcome = 'filled' then
           v_gate := security.intake_fill_gate_v2(q.intake_id, q.periods, q.page_quote, q.deadline_quote, q.new_deadline is not null, v_fams, coalesce(q.new_year, extract(year from q.new_start)::int));
           v_k := case when v_gate ? 'hold' then 'gate ' || (v_gate ->> 'hold') else 'would write' end;
@@ -57,7 +57,7 @@ begin
     end loop;
   end loop;
   if v_bad <> '' then raise exception 's2270 (A/B):%', left(v_bad, 600); end if;
-  if not v_out ?| array['named: planned', 'named: would write'] or v_ref = 0 then raise exception 's2270 setup: nothing opened, or no refusal to compare: % %', v_out, v_ref; end if;
+  if v_open = 0 or v_ref = 0 or cardinality(v_write) = 0 then raise exception 's2270 setup: nothing opened, nothing to write, or no refusal to compare: % % % refused %', v_open, v_out, v_w, v_ref; end if;
   -- (C)
   r := security.intake_dates_apply_v1(v_write, 200);
   select count(*), count(*) filter (where i.start_date is distinct from (v_plan ->> i.id::text)::date or not exists (select 1 from pipeline.course_intake_date_events w where w.intake_id = i.id and w.outcome = 'filled' and w.run_at >= t0 - interval '1 minute'))
