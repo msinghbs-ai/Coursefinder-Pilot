@@ -8,7 +8,7 @@
 --     replace  a named copy, the newest at its address, prints the own code and no other: its page becomes the course's page and the item, if there is one, is settled with that page;
 --     clear    the newest stored copy at the course's present address prints another active course's code and not the course's own: the link is set inactive, and no other page is chosen.
 --   "The own code and no other" is the platform's one identity function (security.course_identity_outcome_v2, step 1). A shared page, a fee list and a guide print several codes and are refused.
---   accept and replace also refuse a page that a person refused or blocked, a standing automatic refusal, a domestic address and a course under a binding hold, and use the reviewer's own writer.
+--   accept and replace also refuse a page that a person refused or blocked, a standing automatic refusal other than the one the item itself asks about, a domestic address and a course under a binding hold, and use the reviewer's own writer.
 --   A decision changes the item and the link only: no fee, start, score or other value.
 --   The decisions' actor is one fixed id, named in one register row (Settings, layer4.delegated_actor); it is no login and holds no role: the route stops if it ever is one.
 -- Consumer API: untouched (G3). No table, job or schedule; one register row; no other setting. Nothing dropped or deleted. No temporary objects. Spend: none. No live link or item is changed here.
@@ -134,7 +134,10 @@ begin
         if security.d74_domestic_course_url_v2(v_provider, v_url) then raise exception 'REFUSED: DOMESTIC_PAGE' using errcode = '22023'; end if;
         if exists (select 1 from pipeline.course_page_blocks b where b.course_id = v_course and security.course_link_norm_v1(b.url) = v_norm)
            or exists (select 1 from pipeline.page_rejections r where r.course_id = v_course and security.course_link_norm_v1(r.url) = v_norm
-                         and case when r.source = 'binding_check' then security.page_refusal_disproof_v1(r.course_id, r.url) is null else true end) then
+                         -- an automatic refusal gives way to the course's own code on a newer copy, or when it is the very question the item asks a person; never one for the page's year, audience or owner
+                         and case when r.source <> 'binding_check' then true when security.page_refusal_disproof_v1(r.course_id, r.url) is not null then false
+                                  else not coalesce(i.layer2_state->>'source' = 'binding check' and security.course_link_norm_v1(i.layer2_state->>'page') = v_norm, false)
+                                       or coalesce(r.signals->>'rule', '') = any (string_to_array('audience old_year older_year address_year provider search_result cricos_conflict', ' ')) end) then
           raise exception 'REFUSED: PAGE_REFUSED (a refusal or a block of this page for the course stands)' using errcode = '22023'; end if;
       end if;
       if p_action = 'keep' and security.course_link_norm_v1(v_prop) = v_norm then raise exception 'REFUSED: THE_PROPOSED_PAGE_IS_THE_PRESENT_ONE (use accept)' using errcode = '22023'; end if;
