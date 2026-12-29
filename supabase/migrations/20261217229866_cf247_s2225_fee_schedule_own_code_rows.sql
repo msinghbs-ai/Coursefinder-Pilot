@@ -49,11 +49,11 @@ alter table pipeline.fee_schedule_registrations
 do $c$
 begin
   if not exists (select 1 from pg_constraint where conname = 'fee_schedule_registrations_row_code_check' and conrelid = 'pipeline.fee_schedule_registrations'::regclass) then
-    alter table pipeline.fee_schedule_registrations add constraint fee_schedule_registrations_row_code_check check (row_code in ('registry', 'own_code'));  -- fixed: the operation's closed set
+    alter table pipeline.fee_schedule_registrations add constraint fee_schedule_registrations_row_code_check check (row_code in ('registry', 'own_code', 'registry_below'));  -- fixed: the operation's closed set (registry_below: s2285)
   end if;
 end $c$;
 comment on column pipeline.fee_schedule_registrations.row_code is
-  'CF-247 s2225 (release 287 §1): registry (default) when the list''s rows are keyed by the registry code, own_code when keyed by the university''s own course code (fees.schedule_own_code_cell_patterns). Set with security.fee_schedule_registration_row_reading_set_v1.';
+  'CF-247 s2225 (release 287 §1): registry (default) when the list''s rows are keyed by the registry code, own_code when keyed by the university''s own course code (fees.schedule_own_code_cell_patterns), registry_below (s2285, release 466 §2) when each registry code is printed on the line below its row in a PDF, read only with amount_by_header. Set with security.fee_schedule_registration_row_reading_set_v1.';
 comment on column pipeline.fee_schedule_registrations.amount_by_header is
   'CF-247 s2225 (release 287 §2): true when the amount is read under the registration''s amount header (amount_header_quote) on every row; a row whose heading or cell does not read is refused by name. Default false: today''s reading.';
 
@@ -92,11 +92,14 @@ begin
     raise exception 'Platform Admin or the service required' using errcode = '42501';
   end if;
   if length(btrim(coalesce(p_reason, ''))) < 8 then raise exception 'INVALID_INPUT: give the reason' using errcode = '22023'; end if;  -- fixed: a reason of a few words
-  if v_code not in ('registry', 'own_code') then raise exception 'INVALID_INPUT: row code is registry or own_code' using errcode = '22023'; end if;  -- fixed: the operation's closed set
+  if v_code not in ('registry', 'own_code', 'registry_below') then raise exception 'INVALID_INPUT: row code is registry, own_code or registry_below' using errcode = '22023'; end if;  -- fixed: the operation's closed set
   if p_amount_by_header is null then raise exception 'INVALID_INPUT: say whether the amount is read under the amount header' using errcode = '22023'; end if;
   select jsonb_build_object('row_code', r.row_code, 'amount_by_header', r.amount_by_header), r.amount_header_quote into v_before, v_hdr
     from pipeline.fee_schedule_registrations r where r.schedule_key = p_schedule for update;
   if v_before is null then raise exception 'INVALID_INPUT: no such fee list registration' using errcode = '22023'; end if;
+  -- CF-247 s2285: a code on the line below its row is read only with its amount column named, and never beside a named table
+  if v_code = 'registry_below' and (not p_amount_by_header or exists (select 1 from pipeline.fee_schedule_registrations t where t.schedule_key = p_schedule and t.table_heading is not null)) then
+    raise exception 'INVALID_INPUT: registry_below needs the amount read under the amount header, and no table named' using errcode = '22023'; end if;
   if p_amount_by_header and v_hdr is null then
     raise exception 'INVALID_INPUT: set the amount header first (security.fee_schedule_registration_amount_header_set_v1)' using errcode = '22023'; end if;
   update pipeline.fee_schedule_registrations r
@@ -130,7 +133,7 @@ begin
   end if;
   if length(btrim(coalesce(p_reason, ''))) < 8 then raise exception 'INVALID_INPUT: give the reason' using errcode = '22023'; end if;  -- fixed: a reason of a few words
   if v_new is not null and length(v_new) < 4 then raise exception 'INVALID_INPUT: the table heading is at least four characters' using errcode = '22023'; end if;  -- fixed: the operation's lower bound
-  select r.table_heading, r.amount_by_header, r.amount_header_quote into v_before, v_abh, v_hdr
+  select r.table_heading, r.amount_by_header and r.row_code <> 'registry_below', r.amount_header_quote into v_before, v_abh, v_hdr  -- s2285: no table is named where the code stands below its row
     from pipeline.fee_schedule_registrations r where r.schedule_key = p_schedule for update;
   if not found then raise exception 'INVALID_INPUT: no such fee list registration' using errcode = '22023'; end if;
   if v_new is not null and (v_abh is distinct from true or v_hdr is null) then

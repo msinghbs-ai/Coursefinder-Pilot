@@ -90,6 +90,7 @@ type FeeOut = Omit<OpAnswer, "op" | "op_version" | "evidence_sha256" | "rule_dig
  *  compiled rules, the schedule, the verified period proof and the row streams of the stored copy; or the refusal the operation answers with. */
 export type FeeReadContext = { R: ReturnType<typeof fee.compileRules>; sc: fee.Schedule; proof: fee.PeriodProof; rows: string[]; headings: string[];
   place: (l: number) => number; header: (l: number) => string | null; page: (l: number) => number | undefined; tableHeads: { start: number; end: number; head?: number; skipped?: true }[];
+  cells?: fee.PlacedCell[][];  // s2285: a PDF row's cells in place
   tableOf?: (l: number) => number | undefined };  // s2234: a web page row's own table (htmlRows), for a registration that names its table
 export async function feeReadContext(req: OpRequest, bytes: Uint8Array, ctx: OpContext): Promise<{ ok: true; c: FeeReadContext } | { ok: false; out: FeeOut }> {
   const keys = req.rules.keys || {};
@@ -102,7 +103,7 @@ export async function feeReadContext(req: OpRequest, bytes: Uint8Array, ctx: OpC
   if (!Number.isInteger(sc.fee_year) || sc.fee_year < 1000 || sc.fee_year > 9999) return { ok: false, out: { ok: false, refusal: "RULE_VALUE_INVALID", detail: "registration year" } };  // fixed: a calendar year
   // s2225 FeeSchedule-OwnCodeRows (release 287 §1 and §2): each reading is stated by the registration; anything else it says is refused, never guessed
   const rowCode = reg.row_code == null || reg.row_code === "" ? "registry" : String(reg.row_code);
-  if (rowCode !== "registry" && rowCode !== "own_code") return { ok: false, out: { ok: false, refusal: "RULE_VALUE_INVALID", detail: "registration row code" } };  // fixed: the registration's closed set
+  if (rowCode !== "registry" && rowCode !== "own_code" && rowCode !== "registry_below") return { ok: false, out: { ok: false, refusal: "RULE_VALUE_INVALID", detail: "registration row code" } };  // fixed: the registration's closed set
   if (rowCode === "own_code") {
     const own = fee.ownCodeRules(R);
     if (!own) return { ok: false, out: { ok: false, refusal: "RULE_KEY_MISSING", key: "fees.schedule_own_code_cell_patterns" } };
@@ -111,6 +112,13 @@ export async function feeReadContext(req: OpRequest, bytes: Uint8Array, ctx: OpC
   if (reg.amount_by_header === true) {
     if (!sc.amount_header) return { ok: false, out: { ok: false, refusal: "RULE_KEY_MISSING", detail: "registration amount header" } };
     sc.amount_by_header = true;
+  }
+  // s2285 (release 466 §2): the code on the line below its row, read from a stored PDF only, with its amount column named and no table named
+  if (rowCode === "registry_below") {
+    if (sc.amount_by_header !== true) return { ok: false, out: { ok: false, refusal: "RULE_KEY_MISSING", detail: "registration amount column" } };
+    if (reg.table_heading != null && reg.table_heading !== "") return { ok: false, out: { ok: false, refusal: "RULE_VALUE_INVALID", detail: "registration table heading" } };
+    if (String(req.evidence.content_type || "").toLowerCase().split(";")[0].trim() !== "application/pdf") return { ok: false, out: { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED", detail: "registration row code" } };
+    sc.row_code = "registry_below";
   }
   // s2234 FeeSchedule-NamedTableAndColumn (release 370 §4, 400 §2): a named table is read only with its amount column named as well
   if (reg.table_heading != null && reg.table_heading !== "") {
@@ -121,6 +129,7 @@ export async function feeReadContext(req: OpRequest, bytes: Uint8Array, ctx: OpC
   // QA-1 11:14: a pinned period proof counts only with a defined source and the digest recomputed for this registration, year and period
   const proof = await fee.verifiedPeriodProof(input.period_proof, String(input.identity), sc);
   const type = String(req.evidence.content_type || "").toLowerCase().split(";")[0].trim();
+  let cells: fee.PlacedCell[][] | undefined;
   let rows: string[], headings: string[], place: (l: number) => number, header: (l: number) => string | null, page: (l: number) => number | undefined = () => undefined;
   let tableHeads: { start: number; end: number; head?: number; skipped?: true }[] = [], tableOf: ((l: number) => number | undefined) | undefined;  // release 226 §3: a web table's own header blocks (htmlRows), and a skipped table's header cells (release 230 §2); none for PDF or Markdown
   if (type === "text/markdown") {
@@ -145,26 +154,31 @@ export async function feeReadContext(req: OpRequest, bytes: Uint8Array, ctx: OpC
     // no silent page cap (PC 06:16): a document longer than the allowance is a typed hold, never a signed partial read
     if (d.numPages > ctx.maxPages) return { ok: false, out: { ok: false, refusal: "TRUNCATED", detail: `pages ${d.numPages}, allowance ${ctx.maxPages}` } };
     rows = d.pages.flatMap((p) => p.rows); headings = rows; place = (l) => l; header = (l) => fee.headerAbove(R, rows, l);
+    cells = d.pages.flatMap((p) => p.cells);
     const pageOf = d.pages.flatMap((p) => p.rows.map(() => p.page)); page = (l) => pageOf[l];
   } else return { ok: false, out: { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED" } };
-  return { ok: true, c: { R, sc, proof, rows, headings, place, header, page, tableHeads, ...(tableOf ? { tableOf } : {}) } };
+  return { ok: true, c: { R, sc, proof, rows, headings, place, header, page, tableHeads, ...(tableOf ? { tableOf } : {}), ...(cells ? { cells } : {}) } };
 }
 async function feeScheduleBlock(req: OpRequest, bytes: Uint8Array, ctx: OpContext): Promise<FeeOut> {
   const got = await feeReadContext(req, bytes, ctx);
   if (!got.ok) return got.out;
-  const { R, sc, proof, rows, headings, place, header, page, tableHeads, tableOf } = got.c;
+  const { R, sc, proof, rows, headings, place, header, page, tableHeads, tableOf, cells } = got.c;
   // QA-1 11:14 scope before conflicts: every candidate row is bound to its own proven heading first; conflicts are decided among the bound rows only
   const named = sc.table_heading !== undefined ? fee.namedTable(R, { rows, headings, place, ...(tableOf ? { tableOf } : {}), tableHeads }, sc) : undefined;  // s2234
-  const read = fee.readSchedule(R, rows, headings, sc, true, false, named);
+  const below = sc.row_code === "registry_below" && cells ? fee.codeBelowRows(R, rows, cells, page, sc.amount_header ?? "") : undefined;  // s2285
+  const read = fee.readSchedule(R, rows, headings, sc, true, false, named, below);
   const rowsDigest = await sha256(rows.join("\n"));
   if (!read.ok) return { ok: false, refusal: "NO_MATCH", detail: read.reason + (read.detail ? `:${read.detail}` : ""), rows_digest: rowsDigest };
   const binding = fee.bindRows(R, read.rows, { rows, headings, place, header, tableHeads }, sc, proof);
   const resolved = fee.resolveBound(binding.rows);
-  const bound = { rows: resolved.rows, excluded: binding.excluded };
+  const listed = sc.codes ? new Set(sc.codes) : null;
+  const bound = { rows: resolved.rows, excluded: [...(below?.excluded ?? []).filter((x) => !listed || listed.has(x.code)), ...binding.excluded] };
   const spans: Span[] = [];
   const unbacked: unknown[] = [];
   const cellOf = (row: number, col: number) => (rows[row] ?? "").split(" | ").map((x) => x.trim()).filter(Boolean)[col];
   const numbersIn = (t: string) => (t.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => Number(n.replace(/,/g, "")));
+  // s2285: an amount cell printed with spaces between its thousands is that one number
+  const spaced = (s: Span) => (s.kind === "cell" && s.text ? numbersIn(s.text.split(" ").join("")) : []);
   const headingIds = new Map<string, string>();
   const out = bound.rows.map((r, i) => {
     // the code and the amount each have their own span: a split block's opener and fee line, or the code cell and the amount cell of one row
@@ -172,12 +186,15 @@ async function feeScheduleBlock(req: OpRequest, bytes: Uint8Array, ctx: OpContex
     if (r.blockLine !== undefined) {
       spans.push({ id: codeId, kind: "line", stream: "rows", row: r.blockLine, text: rows[r.blockLine], ...(page(r.blockLine) ? { page: page(r.blockLine) } : {}) });
       spans.push({ id: amountId, kind: "line", stream: "rows", row: r.line, text: rows[r.line], ...(page(r.line) ? { page: page(r.line) } : {}) });
+    } else if (r.codeLine !== undefined) {  // s2285: the code's own line below the row, and the amount's cell in the row
+      spans.push({ id: codeId, kind: "line", stream: "rows", row: r.codeLine, text: rows[r.codeLine], ...(page(r.codeLine) ? { page: page(r.codeLine) } : {}) });
+      spans.push({ id: amountId, kind: "cell", stream: "rows", row: r.line, col: r.feeCol, text: cellOf(r.line, r.feeCol!), ...(page(r.line) ? { page: page(r.line) } : {}) });
     } else {
       spans.push({ id: codeId, kind: "cell", stream: "rows", row: r.line, col: r.codeCol, text: cellOf(r.line, r.codeCol!), ...(page(r.line) ? { page: page(r.line) } : {}) });
       spans.push({ id: amountId, kind: "cell", stream: "rows", row: r.line, col: r.feeCol, text: cellOf(r.line, r.feeCol!), ...(page(r.line) ? { page: page(r.line) } : {}) });
     }
     const codeText = spans[spans.length - 2].text ?? "", amountText = spans[spans.length - 1].text ?? "";
-    if (!codeText.includes(r.code) || !numbersIn(amountText).includes(r.amount)) unbacked.push({ code: r.code, amount: r.amount, code_span: codeId, span: amountId });
+    if (!codeText.includes(r.code) || ![...numbersIn(amountText), ...spaced(spans[spans.length - 1])].includes(r.amount)) unbacked.push({ code: r.code, amount: r.amount, code_span: codeId, span: amountId });
     // the period: printed in the row's own heading, or a separately pinned proof (split blocks print none)
     let headingId: string | null = null;
     if (r.heading) {

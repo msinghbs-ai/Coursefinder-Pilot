@@ -109,7 +109,7 @@ test('stage 2a: the key and the two registration statements are registered with 
   expect(MIG).toMatch(/insert into pipeline\.reader_rule_keys[\s\S]*?'fees', 'schedule_own_code_cell_patterns'[\s\S]*?'regex_list', null, 0,[\s\S]*?on conflict do nothing;/)
   expect(MIG).toMatch(/add column if not exists row_code text not null default 'registry'/)
   expect(MIG).toMatch(/add column if not exists amount_by_header boolean not null default false/)
-  expect(MIG).toMatch(/check \(row_code in \('registry', 'own_code'\)\)/)
+  expect(MIG).toMatch(/check \(row_code in \('registry', 'own_code', 'registry_below'\)\)/)
   // the registrations read hands each statement on only when it is stated: every other answer is as before
   expect(MIG).toContain("'rowCode', case when r.row_code <> 'registry' then r.row_code end, 'amountByHeader', case when r.amount_by_header then true end")
   expect(MIG).toMatch(/md5\(pg_get_functiondef\('public\.svc_fee_schedule_registrations_v2\(boolean\)'::regprocedure\)\) <> 'a534252fd6f9ff0d450f62d58a60d161'/)

@@ -84,20 +84,22 @@ export function htmlTextLines(html: string): string[] {
 }
 /** A PDF's rows: text items within two units of height share a line, ordered left to right and joined with " | " (pdfRows in fee-schedule-etl). */
 // deno-lint-ignore no-explicit-any
-export async function pdfRows(doc: any, maxPages: number): Promise<{ numPages: number; pages: { page: number; rows: string[] }[] }> {
-  const pages: { page: number; rows: string[] }[] = [];
+// cells (s2285): each printed cell's left edge and width, in the order of its row's cells; read only by fee_schedule_block for a registration whose code stands below its row
+export async function pdfRows(doc: any, maxPages: number): Promise<{ numPages: number; pages: { page: number; rows: string[]; cells: { x: number; w: number }[][] }[] }> {
+  const pages: { page: number; rows: string[]; cells: { x: number; w: number }[][] }[] = [];
   for (let p = 1; p <= Math.min(doc.numPages, maxPages); p++) {
     const tc = await (await doc.getPage(p)).getTextContent();
-    const lines = new Map<number, { x: number; s: string }[]>();
+    const lines = new Map<number, { x: number; s: string; w: number }[]>();
     // deno-lint-ignore no-explicit-any
     for (const it of tc.items as any[]) {
       const s = String(it.str ?? "").trim();
       if (!s) continue;
       const y = Math.round(it.transform[5] / 2) * 2;  // fixed: rows within 2 units share a line
       if (!lines.has(y)) lines.set(y, []);
-      lines.get(y)!.push({ x: it.transform[4], s });
+      lines.get(y)!.push({ x: it.transform[4], s, w: Number(it.width) || 0 });
     }
-    pages.push({ page: p, rows: [...lines.entries()].sort((a, b) => b[0] - a[0]).map(([, xs]) => xs.sort((a, b) => a.x - b.x).map((x) => x.s).join(" | ")) });
+    const ordered = [...lines.entries()].sort((a, b) => b[0] - a[0]).map(([, xs]) => xs.sort((a, b) => a.x - b.x));
+    pages.push({ page: p, rows: ordered.map((xs) => xs.map((x) => x.s).join(" | ")), cells: ordered.map((xs) => xs.map((x) => ({ x: x.x, w: x.w }))) });
   }
   return { numPages: doc.numPages, pages };
 }

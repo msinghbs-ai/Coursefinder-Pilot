@@ -147,7 +147,8 @@ function rowCells(R: FeeRules, P: { rows: string[] }): Set<string> {
 
 // codeAt and feeAt are the cells of the code and the amount, codeCol and feeCol their printed positions (s2275); amountCells counts the amount cells the code's segment prints; blockLine is a split block's opener
 export type Row = { code: string; title: string; amount: number; raw: string; line: number; multi?: boolean; block?: string; blockLine?: number;
-  codeAt?: number; feeAt?: number; codeCol?: number; feeCol?: number; cell?: string; cellCount?: number; amountCells?: number };
+  codeAt?: number; feeAt?: number; codeCol?: number; feeCol?: number; cell?: string; cellCount?: number; amountCells?: number;
+  codeLine?: number };  // codeLine (s2285): the line below the row that prints its code
 export type Held = { codes: string[]; reason: string };
 
 /** Rows that hold course codes, each code read with the first amount cell after it (the reading of parseRows). */
@@ -345,14 +346,24 @@ export function splitBlockRead(R: FeeRules, lines: string[], feeYear: number) {
 }
 
 // row_code and amount_by_header (s2225, release 287 §1 and §2) and table_heading (s2234) are each stated by the registration; absent, the reading is today's
-export type Schedule = { fee_year: number; fee_period?: string; codes?: string[]; amount_header?: string; row_code?: "own_code"; amount_by_header?: true; table_heading?: string };
+export type Schedule = { fee_year: number; fee_period?: string; codes?: string[]; amount_header?: string; row_code?: "own_code" | "registry_below"; amount_by_header?: true; table_heading?: string };
 
 /**
  * The whole read of one schedule (the fee-schedule-etl dry run's reading, without any database call):
  * rows are the table rows; heading rows are the document's text lines (the same as rows for a PDF). retained: the read is of a stored copy.
  */
-export function readSchedule(R: FeeRules, rows: string[], headingRows: string[], sc: Schedule, retained: boolean, resolve = true, named?: NamedTable) {
+export function readSchedule(R: FeeRules, rows: string[], headingRows: string[], sc: Schedule, retained: boolean, resolve = true, named?: NamedTable, below?: BelowRead) {
   const period = sc.fee_period || "year";
+  // s2285: a registration that says its codes stand on the line below their rows reads those pairs only, each amount already taken under the named heading
+  if (sc.row_code === "registry_below") {
+    if (!retained || !sc.amount_by_header || !sc.amount_header || !below) return { ok: false as const, reason: "FEE_SCHEDULE_CODE_BELOW_UNPROVED", detail: !retained ? "not_retained" : !below ? "not_placed" : "amount_column_not_named" };
+    const ctx = yearContext(R, headingRows, sc, sc.amount_header);
+    if (!ctx.context) return { ok: false as const, reason: "FEE_SCHEDULE_YEAR_OR_AUDIENCE_UNPROVED" };
+    const all = scheduleRules(R, { rows: below.rows, rejected: [], held: below.held }, period, resolve);
+    const only = sc.codes ? new Set(sc.codes) : null, parked = only ? all.rows.filter((r) => !only.has(r.code)).map((r) => r.code) : [];
+    return { ok: true as const, period, year_context: ctx.context, table: null, amount_header: sc.amount_header, rows: only ? all.rows.filter((r) => only.has(r.code)) : all.rows,
+      rejected: all.rejected, skipped: all.skipped, parked: resolve ? parked : [...new Set(parked)] };
+  }
   // s2234: a registration that names its table reads that table only, with its amount column named too; unproved, the list is refused by name
   if (sc.table_heading !== undefined) {
     if (!retained) return { ok: false as const, reason: "FEE_SCHEDULE_NAMED_TABLE_UNPROVED", detail: "not_retained" };
@@ -568,13 +579,13 @@ export function bindRows(R: FeeRules, kept: Row[], P: Placement, sc: Schedule, p
       rows.push({ ...r, period_source: "pinned" });
       continue;
     }
-    const raw = P.rows[r.line] ?? "";
+    const raw = (P.rows[r.line] ?? "") + (r.codeLine !== undefined ? "\n" + (P.rows[r.codeLine] ?? "") : "");  // s2285: the row and the line below it that prints its code
     if (R.otherAudience.some((p) => p.test(raw)) || feeYearsIn(R, raw).some((y) => y !== year)) { drop(r, "ROW_CONTRADICTS_HEADING"); continue; }
     // the nearest heading above the row, passing only data lines and neutral lines
     const near = nearestHeading(R, P, windows, sc, r.line), heading = near.heading;
     if (!heading) { drop(r, near.reason); continue; }
     // s2225 (release 287 §2): a registration that names its amount column by the printed heading takes the amount under that heading, on every row
-    if (sc.amount_by_header) {
+    if (sc.amount_by_header && r.codeLine === undefined) {
       const under = amountUnderHeading(R, r, P.rows[r.line] ?? "", P.header?.(r.line) ?? null, sc.amount_header ?? "");
       if ("reason" in under) { drop(r, under.reason); continue; }
       if (Object.entries(R.amountUnit).some(([u, ps]) => u !== want && ps.some((p) => p.test(under.row.cell ?? "")))) { drop(r, "PERIOD_CONTRADICTION"); continue; }
@@ -610,13 +621,13 @@ export function amountUnderHeading(R: FeeRules, r: Row, raw: string, header: str
   const named = head.map((c, i) => (c.includes(wanted) ? i : -1)).filter((i) => i >= 0);
   if (!named.length) return { reason: "AMOUNT_HEADING_NOT_FOUND" };
   if (named.length > 1) return { reason: "AMOUNT_HEADING_NOT_UNIQUE" };
-  const col = named[0], cells = raw.split(" | ").map((x) => x.trim()).filter(Boolean), codeAt = r.codeAt ?? -1;
+  const at: number[] = [], col = named[0], cells = joinCurrencySign(raw.split(" | ").map((x) => x.trim()).filter(Boolean), at), codeAt = r.codeAt ?? -1;  // the cells parseRows reads (s2275): at holds each one's printed position
   if (cells.length !== r.cellCount || col <= codeAt || cells.slice(codeAt + 1, col + 1).some((c) => cellCodes(R, c).codes.length)) return { reason: "AMOUNT_COLUMN_OUTSIDE_ROW" };
   const cell = cells[col];
   if (!R.cells.some((p) => p.test(cell))) return { reason: "AMOUNT_UNDER_HEADING_NOT_READ" };
   const amount = Number(cell.replace(/\/.*$/, "").replace(/[^0-9.]/g, ""));  // read exactly as parseRows reads an amount cell
   if (!(amount >= R.range[0] && amount <= R.range[1])) return { reason: "AMOUNT_UNDER_HEADING_NOT_READ" };
-  return { row: { ...r, amount, feeAt: col, cell } };
+  return { row: { ...r, amount, feeAt: col, feeCol: at[col], cell } };
 }
 /**
  * The header row a PDF or Markdown data row sits under: the nearest non-data row above it in the row stream. Untether-Core (release 215 §4 (iii)): a
@@ -696,4 +707,69 @@ export function namedTable(R: FeeRules, P: NamedPlacement, sc: Schedule): NamedT
   for (const l of lines) for (const c of codesIn(R, P.rows[l])) counts.set(c, (counts.get(c) ?? 0) + 1);
   const excluded = (sc.codes ?? []).filter((c) => (counts.get(c) ?? 0) !== 1);
   return { hold: null, lines: new Set(lines), header, table: H.slice(hits[0].at, after + 1).join("\n"), excluded };
+}
+
+/**
+ * CF-247 s2285 FeeSchedule-NamedTableAndColumn, the code below its row (COORD-S1 release 466 §2): a PDF list that prints a course's amounts on one line and
+ * its registry code on the line below. Read only for a registration that says so (row_code registry_below) and names its amount column; every other list
+ * reads as before. A code line prints exactly one code. Its row is the line directly above it on the same page (lines that print marks only, no letter and no
+ * digit, may stand between) and prints no code. The heading is the nearest line above the row, on the same page, whose cells, each joined with the words printed
+ * directly above it (up to three lines; a word over two cells, or mostly beside its one cell, belongs to none), name the registration's amount heading in exactly one cell. The row prints as
+ * many amounts as the heading prints fee cells, each under its own one; the amount is the one under the named heading. Otherwise the code is refused by name:
+ *   CODE_LINE_NOT_ONE_CODE, NO_FEE_ROW_ABOVE_CODE, AMOUNT_HEADING_NOT_FOUND, AMOUNT_HEADING_NOT_UNIQUE, AMOUNTS_DIFFER_FROM_HEADINGS (an amount is missing,
+ *   not applicable or one too many), AMOUNT_MARKED (a mark printed at the named amount: its meaning is not this heading's) or AMOUNT_UNDER_HEADING_NOT_READ.
+ * No heading, word, code, amount or position is written here.
+ */
+export type PlacedCell = { x: number; w: number };
+export type BelowRead = { rows: Row[]; held: Held[]; excluded: Excluded[] };
+const HEADING_LINES_ABOVE = 3;  // fixed: a column heading is printed on at most four lines
+export function codeBelowRows(R: FeeRules, rows: string[], cells: PlacedCell[][], page: (l: number) => number | undefined, amountHeader: string): BelowRead {
+  const flat = (x: string) => String(x || "").replace(/\s+/g, " ").trim(), wanted = flat(amountHeader);
+  const out: BelowRead = { rows: [], held: [], excluded: [] };
+  const text = (l: number) => (rows[l] ?? "").split(" | ");
+  const shared = (a: PlacedCell, b: PlacedCell) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const over = (a: PlacedCell, b: PlacedCell) => shared(a, b) > 0;
+  // a heading word stands over a column when it touches that column only and at least half of the word is over it: a title above the table is no column's word
+  const ownColumn = (w: PlacedCell | undefined, base: PlacedCell[]) => { const on = w ? base.map((b, j) => (over(w, b) ? j : -1)).filter((j) => j >= 0) : []; return on.length === 1 && shared(w!, base[on[0]]) * 2 >= w!.w ? on[0] : -1; };
+  const marks = (l: number) => text(l).every((c) => !/[\p{L}\p{N}]/u.test(c));
+  const isAmount = (c: string) => R.cells.some((p) => p.test(c.trim()));
+  const heading = (row: number): { at: number[]; named: number[] } | null => {
+    for (let i = row - 1; i >= 0 && page(i) === page(row); i--) {
+      if (isRow(R, rows[i]) || text(i).length < 3 || text(i).length !== cells[i].length) continue;
+      const base = text(i).map((t) => [t]);
+      for (let k = i - 1; k >= 0 && k >= i - HEADING_LINES_ABOVE && page(k) === page(row) && !isRow(R, rows[k]); k--) {
+        const add = base.map(() => [] as string[]);
+        text(k).forEach((t, c) => { const j = ownColumn(cells[k][c], cells[i]); if (j >= 0) add[j].push(t); });
+        add.forEach((w, j) => base[j].unshift(...w));
+      }
+      const full = base.map((w) => flat(w.join(" "))), fees = full.map((t, j) => (R.headFee.some((p) => p.test(t)) ? j : -1)).filter((j) => j >= 0);
+      if (!fees.length) continue;
+      return { at: [i, ...fees], named: full.map((t, j) => (t.includes(wanted) ? j : -1)).filter((j) => j >= 0) };
+    }
+    return null;
+  };
+  for (let l = 0; l < rows.length; l++) {
+    const codes = [...new Set(codesIn(R, rows[l]))];
+    if (!codes.length) continue;
+    if (codesIn(R, rows[l]).length !== 1) { out.held.push({ codes, reason: "CODE_LINE_NOT_ONE_CODE" }); continue; }
+    const code = codes[0], drop = (line: number, reason: string) => out.excluded.push({ code, line, reason });
+    let d = l - 1;
+    while (d >= 0 && page(d) === page(l) && marks(d)) d--;
+    if (d < 0 || page(d) !== page(l) || codesIn(R, rows[d]).length || text(d).length !== cells[d].length || !text(d).some(isAmount)) { drop(l, "NO_FEE_ROW_ABOVE_CODE"); continue; }
+    const h = wanted.length >= 4 ? heading(d) : null;  // fixed: the registration's own lower bound on a header
+    if (!h || !h.named.length) { drop(d, "AMOUNT_HEADING_NOT_FOUND"); continue; }
+    if (h.named.length > 1) { drop(d, "AMOUNT_HEADING_NOT_UNIQUE"); continue; }
+    const [base, ...fees] = h.at, column = cells[base][h.named[0]];
+    const amounts = text(d).map((c, j) => (isAmount(c) ? j : -1)).filter((j) => j >= 0);
+    const under = amounts.map((j) => fees.filter((f) => over(cells[d][j], cells[base][f])));
+    if (amounts.length !== fees.length || under.some((u) => u.length !== 1) || new Set(under.flat()).size !== fees.length) { drop(d, "AMOUNTS_DIFFER_FROM_HEADINGS"); continue; }
+    // a mark printed at the named amount, in the row, on a marks line below it or on the line directly above it
+    const near = [d, ...Array.from({ length: l - d - 1 }, (_, k) => d + 1 + k), ...(d > 0 && page(d - 1) === page(d) && marks(d - 1) ? [d - 1] : [])];
+    if (near.some((k) => text(k).some((c, j) => cells[k][j] && !/[\p{L}\p{N}]/u.test(c) && over(cells[k][j], column)))) { drop(d, "AMOUNT_MARKED"); continue; }
+    const at = amounts[under.findIndex((u) => u[0] === h.named[0])], cell = at === undefined ? "" : text(d)[at].trim();
+    const amount = Number(cell.replace(/\/.*$/, "").replace(/[^0-9.]/g, ""));  // read exactly as parseRows reads an amount cell
+    if (!cell || !(amount >= R.range[0] && amount <= R.range[1])) { drop(d, "AMOUNT_UNDER_HEADING_NOT_READ"); continue; }
+    out.rows.push({ code, title: "", amount, raw: `${rows[l]} / ${rows[d]}`, line: d, codeLine: l, feeAt: at, feeCol: at, cell, cellCount: text(d).length, amountCells: 1 });
+  }
+  return out;
 }
