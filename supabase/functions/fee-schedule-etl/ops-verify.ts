@@ -1,4 +1,4 @@
-// Untether-Cutover stop (b) (COORD-S1 release 260 §1): the trusted caller's check of a signed /ops-v1 answer, with no imports so the Playwright spec
+// Untether-Cutover (s2197 step 2; COORD-S1 release 260 §1, moved from ondemand-reader-callback when the stop (b) test mode was removed): the trusted caller's check of a signed /ops-v1 answer, with no imports so the Playwright spec
 // runs it beside the container's own contract (cloudflare/reader-burst/container/ops/op-contract.ts) and proves both give the same digest, fingerprint
 // and verdict. Same canonical JSON, same signature domain, same request binding (operation, version, field, evidence, rule digest, input, job, item).
 // It holds no catalogue value and no list: format checks only.

@@ -2,6 +2,7 @@
 // by reader rule keys; each answer is typed, names the evidence, rules and build it was read under, and points every value to its source span.
 // The gateway signs the answer (ops/contract.ts sign) with its own key; the container holds no key, fetches nothing and writes nothing.
 import { admitBytes, requestFingerprint, type OpRequest, type Refusal, type Span } from "./op-contract.ts";
+import * as countryRows from "./op-course-country-rows.ts";
 import * as fee from "./op-fee-schedule-block.ts";
 import * as term from "./op-term-date-join.ts";
 import * as table from "./op-table.ts";
@@ -36,6 +37,7 @@ export const OPERATIONS: Record<string, { version: number; field: string | strin
   [labelled.OP]: { version: labelled.OP_VERSION, field: labelled.FIELDS, keys: labelled.KEYS },
   [list.OP]: { version: list.OP_VERSION, field: list.FIELDS, keys: list.KEYS },
   [ladder.OP]: { version: ladder.OP_VERSION, field: ladder.FIELDS, keys: ladder.KEYS },
+  [countryRows.OP]: { version: countryRows.OP_VERSION, field: "aer", keys: countryRows.KEYS },
   [pdfGrid.OP]: { version: pdfGrid.OP_VERSION, field: pdfGrid.FIELDS, keys: pdfGrid.KEYS } };
 
 const sha256 = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -61,6 +63,7 @@ export async function runOp(req: OpRequest, ctx: OpContext): Promise<OpAnswer> {
   if (!bytes) return refuse("CONTENT_TYPE_UNSUPPORTED");
   const admitted = await admitBytes(req, def.keys, bytes, ctx.maxBytes);
   if (!admitted.ok) return refuse(admitted.reason, admitted.key ? { key: admitted.key } : {});
+  if (base.op === countryRows.OP) return { ...base, ...(countryRows.answer(req, bytes) as Out) };
   if (base.op === fee.OP) return { ...base, ...(await feeScheduleBlock(req, bytes, ctx)) };
   if (base.op === term.OP) return { ...base, ...termDateJoin(req, bytes) };
   if (base.op === table.OP) return { ...base, ...tableOp(req, bytes) };

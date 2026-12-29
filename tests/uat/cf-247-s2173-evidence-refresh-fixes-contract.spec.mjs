@@ -42,7 +42,7 @@ test('the worker asks for the same copy before storing, and stores nothing when 
   expect(i).toBeGreaterThan(-1)
   expect(up).toBeGreaterThan(i)
   expect(IDX).toContain('p_storage_path: reuse || path, p_url: sc.url')
-  expect(IDX).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.3[1-9]";/)
+  expect(IDX).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.(3[1-9]|4[0-9])";/)
 })
 
 test('the database: the readable open copy first, the old lookup kept after it; md5 pre-check and read-back', () => {

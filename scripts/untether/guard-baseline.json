@@ -3087,7 +3087,7 @@
   }
  },
  "literals": {
-  "total": 9241,
+  "total": 9242,
   "files": {
    "supabase/functions/_shared/cf247-cricos-provider-website.mjs": {
     "pattern": 1
@@ -3406,6 +3406,9 @@
    },
    "supabase/functions/fee-schedule-etl/md-rows.ts": {
     "pattern": 1
+   },
+   "supabase/functions/fee-schedule-etl/ops-dispatch.ts": {
+    "word_list": 1
    },
    "supabase/functions/fee-schedule-etl/split-block.ts": {
     "pattern": 4
@@ -8873,6 +8876,7 @@
    "7c3c6c58351ee38d7be5",
    "7c4300a9b19544775c2a",
    "7c52166a171745c70a35",
+   "7c59198d7da994b09535",
    "7c59feb6d3d8282be2ef",
    "7c6666b0b12ccfa5ec40",
    "7c6b4bef0de416eb81d5",
@@ -12977,6 +12981,15 @@
    "ffcdf4b243a804f63515",
    "ffe11f25dd3280f7f280",
    "ffe45dfb9b1d43a48db0"
+  ],
+  "reviewed": [
+   {
+    "file": "supabase/functions/fee-schedule-etl/ops-dispatch.ts",
+    "kind": "word_list",
+    "id": "7c59198d7da994b09535",
+    "reason": "registered rule-key names, held equal to the container's KEYS by cf-247-s2197-fee-dispatcher-contract",
+    "approved": "COORD-S1 release 329 §1 and release 330 §1 (i), 28 Dec 2026; S1-Acceptance reviews on #2579"
+   }
   ]
  }
 }

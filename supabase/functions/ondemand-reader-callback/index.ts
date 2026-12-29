@@ -14,10 +14,11 @@ import { challengeMarker, pageIsEnglish } from "../ondemand-crawl/page.ts";
 import { htmlToText } from "../coverage-sweep/extract.ts";
 import { stripHiddenContent } from "../coverage-sweep/untrusted.ts";
 import { signAll, type SignStore } from "./sign.ts";
-import { opsProbe } from "./ops-probe.ts";  // release 260 §1 (stop (b)): read-only /ops-v1 test mode, removed in the Untether-Cutover step 2 PR
+import { opsRead } from "./ops-read.ts";  // s2264 Untether-Cutover step 3: stored signed answers for database readers
 
-const VERSION = "ondemand-reader-callback-v1.5.6";  // v1.5.6 (Untether-Cutover stop (b), COORD-S1 release 260 §1): action ops_probe, a read-only test of the signed /ops-v1 route on one stored PDF (times, HTTP status, build and verification only; removed in the step 2 PR); v1.5.5 (s1977 ECB-1, COORD-S1 #3354): a 409 is re-queued only when the gateway says SLOT_BUSY; BUILD_MISMATCH and any other refusal are a terminal failure; v1.5.4 (s1971 ECB-1): a gateway 409 re-queues the dispatch as a new job through the existing queue; v1.5.3 (s1713): new nonce actions use the existing signed callback protocol; v1.5.2 (s1643): items are signed in batches before the job opens; an item that cannot be signed is logged and counted, never dropped silently; v1.5.1 (s1637): a database error on results, heartbeat or finish is logged with its code and the job, and the 500 names the code; v1.5.0 (s1618, C43): the manifest carries the job's claim and each result carries the callback's claim; v1.4.0 (s1600): results cleaned of NUL and lone surrogates, an unstorable item recorded as failed; v1.3.0 (s1586): stop-proof probe action; v1.2.0 (s1580): forced restart action; v1.1.0 (s1577, DR-1): submissions name their job id, items their university
+const VERSION = "ondemand-reader-callback-v1.5.9";  // v1.5.9 (Untether-Cutover step 3, s2253): ops_read hands an operation that reads the stored copy's own bytes that copy, its SHA-256 checked; v1.5.8 (Untether-Cutover step 3, s2264): action ops_read asks /ops-v1 for the due readings of one operation and university and stores the verified signed answers; it switches nothing; v1.5.7 (Untether-Cutover step 2, s2197; COORD-S1 release 260 §1, last condition): the stop (b) test mode ops_probe is removed, replaced by the fee dispatcher; its verifier moved to fee-schedule-etl/ops-verify.ts; v1.5.6 (Untether-Cutover stop (b), COORD-S1 release 260 §1): action ops_probe, a read-only test of the signed /ops-v1 route on one stored PDF (times, HTTP status, build and verification only; removed in the step 2 PR); v1.5.5 (s1977 ECB-1, COORD-S1 #3354): a 409 is re-queued only when the gateway says SLOT_BUSY; BUILD_MISMATCH and any other refusal are a terminal failure; v1.5.4 (s1971 ECB-1): a gateway 409 re-queues the dispatch as a new job through the existing queue; v1.5.3 (s1713): new nonce actions use the existing signed callback protocol; v1.5.2 (s1643): items are signed in batches before the job opens; an item that cannot be signed is logged and counted, never dropped silently; v1.5.1 (s1637): a database error on results, heartbeat or finish is logged with its code and the job, and the 500 names the code; v1.5.0 (s1618, C43): the manifest carries the job's claim and each result carries the callback's claim; v1.4.0 (s1600): results cleaned of NUL and lone surrogates, an unstorable item recorded as failed; v1.3.0 (s1586): stop-proof probe action; v1.2.0 (s1580): forced restart action; v1.1.0 (s1577, DR-1): submissions name their job id, items their university
 const SKEW_S = 300;               // fixed: callback signature time window
+const OPS_COPY_BYTES = 30 * 1024 * 1024;  // fixed: decompression guard; its base64 form stays inside the gateway's 40 MiB body limit
 const URL_TTL_S = 6 * 3600;       // fixed: a signed object URL outlives the longest job it serves
 const j = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
 // s1637 (COORD-20261205-106 (1)): a database error is logged with its code, job and message (server log only), and the answer names only the
@@ -137,10 +138,15 @@ Deno.serve(async (req) => {
         const { data, error } = await c.rpc("svc_reader_job_stop_proof_v1", { p_job: job, p_http: r.status, p_answer: answer });
         return j({ ok: !error && !!data?.ok, gateway: r.status, answer, proof: data, workerVersion: VERSION }, 200);
       }
-      if (b.action === "ops_probe") {
-        // release 260 §1 (stop (b)): one stored PDF through the signed /ops-v1 route; answers times, HTTP status, build and verification only, writes nothing
-        const p = await opsProbe(c, b, VERSION, (k) => Deno.env.get(k));
-        return j(p.body, p.status);
+      if (b.action === "ops_read") {
+        // s2264 (release 320 §3): the due readings of one operation and university through the signed /ops-v1 route, each verified answer stored once
+        const r = await opsRead({ rpc: (fn, args) => c.rpc(fn, args), body: b, env: (k) => Deno.env.get(k), readCopy: async (path) => {
+          const { data: blob, error } = await c.storage.from("evidence").download(path);
+          if (error || !blob) throw Error("STORAGE_READ_FAILED");
+          const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+          return await retainedDocumentBytes(blob, head[0] === 0x1f && head[1] === 0x8b, OPS_COPY_BYTES);
+        } });
+        return j({ ...r.body, workerVersion: VERSION }, r.status);
       }
       if (b.action !== "dispatch") return j({ error: "UNKNOWN_ACTION" }, 400);
       const ids: string[] = (b.evidence_ids || []).map(String);
