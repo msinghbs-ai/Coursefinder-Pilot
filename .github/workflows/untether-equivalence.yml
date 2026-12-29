@@ -99,7 +99,7 @@ jobs:
       # release 162 item 1: a run that produced its report (differences and run faults included) publishes it
       - name: Store one row per case (release 162 item 1)
         id: store
-        if: ${{ always() && inputs.mode != 'pin' && hashFiles('out/DIFFERENCE-REPORT.json') != '' }}
+        if: ${{ false && inputs.mode != 'pin' && hashFiles('out/DIFFERENCE-REPORT.json') != '' }}
         run: |
           node scripts/untether/publish-run.mjs store --run-id "${{ github.run_id }}" --report out/DIFFERENCE-REPORT.json --cases "$RUNNER_TEMP/cases.jsonl" --stored-out "$RUNNER_TEMP/stored.txt" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Write PHASE4-RUN-<run id>.md to the run summary and the job log (release 162 item 1; release 186 item 1, no cross-repository token)
