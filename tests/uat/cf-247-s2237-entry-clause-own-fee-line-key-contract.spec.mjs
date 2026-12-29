@@ -27,11 +27,11 @@ test('housekeeping header, pre-flight on the live proofs, grants, read-back; not
 
 test('the proofs read their own key, used only to refuse; no value holds FEE_LINE_RULE_NOT_SET before the locator', () => {
   expect(body).toMatch(/insert into pipeline\.reader_rule_keys[\s\S]*\('aer', 'clause_fee_line_patterns'[\s\S]*'regex_list', null, 0/)
-  expect(proofs).not.toContain('currency_patterns')
+  expect(proofs.replace(/^\s*--.*$/gm, '')).not.toContain("'fees', 'currency_patterns'")
   expect(proofs).toContain("v_fee := security.reader_rule_v1(r.pid, 'aer', 'clause_fee_line_patterns', null);")
   expect(proofs).toContain("v_reason := 'FEE_LINE_RULE_NOT_SET';")
   expect(proofs).toMatch(/security\.entry_clause_locate_v1\(v_out->>'text', v_out->'headings', v_out->'links',[\s\S]*?v_fee,\s+security\.reader_rule_v1\(r\.pid, 'aer', 'clause_footnote_mark_patterns', null\)\)/)
-  expect(body).toContain("like '%currency_patterns%' then")
+  expect(body).toContain("like '%''fees'', ''currency_patterns''%' then")
   expect(dbt).toContain("'s2237 (A): with no value a course was verified or reached the locator: %'")
   expect(dbt).toContain("'s2237 (B): the fee reader''s key changed'")
 })

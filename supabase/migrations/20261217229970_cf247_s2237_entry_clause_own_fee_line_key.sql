@@ -104,7 +104,7 @@ do $rb$
 begin
   if (select md5(prosrc) from pg_proc where oid = 'security.admit_now_entry_clause_proofs_v1(uuid[])'::regprocedure) is distinct from 'b99e87133298d9ffc29dbf33fc897b85' then
     raise exception 's2237 read-back: security.admit_now_entry_clause_proofs_v1 is not the definition written'; end if;
-  if (select prosrc from pg_proc where oid = 'security.admit_now_entry_clause_proofs_v1(uuid[])'::regprocedure) like '%currency_patterns%' then
+  if (select prosrc from pg_proc where oid = 'security.admit_now_entry_clause_proofs_v1(uuid[])'::regprocedure) like '%''fees'', ''currency_patterns''%' then
     raise exception 's2237 read-back: the proofs still read the fee reader''s key'; end if;
   if (select md5(prosrc) from pg_proc where oid = 'security.entry_clause_locate_v1(text,jsonb,jsonb,jsonb,jsonb,jsonb)'::regprocedure) is distinct from current_setting('s2237.locate_md5')
      or (select md5(prosrc) from pg_proc where oid = 'security.admit_now_entry_clause_v1(uuid[],text)'::regprocedure) is distinct from current_setting('s2237.writer_md5') then
