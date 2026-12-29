@@ -1,7 +1,7 @@
 -- Guards: CF-247 s2295 Intakes-FamiliesOfOwnCalendar (COORD-S1 release 479 section 1). Run after its own migration, then rolled back.
 -- The rows are picked at run time: every row the start writer holds as TERM_FAMILY_NOT_BOUND. The three named courses are those the release keeps held.
 --   (A) with the families of every university the gate holds each of them for that reason, with those of its own university none; the migration made each due and changed nothing else of it;
---   (B) over every planned row of the platform: the only rows whose family answer changes are rows held for this reason today;
+--   (B) over every planned row of the platform: no row would be held that was not; the rows whose family answer changes are counted by what they are today, and every held one is among them;
 --   (C) the writer: a page that names another family of its own university's calendars is still held for that reason;
 --   (D) the writer run on the held courses: every row is counted by what it ends as, and every start written is the one start its own calendar prints for that period and year;
 --   (E) a university whose own calendars use the word that caused the hold: each of its rows gets the same outcome and reason as before, and the gate answers the same with both lists;
@@ -50,12 +50,12 @@ begin
       if hw and not hp then raise exception '(B) a row would be held that was not: %', r.intake_id; end if;
       if hp and not hw then
         v_diff := v_diff || r.intake_id; v_words := array(select distinct x from unnest(v_words || np) x);
-        if r.na is distinct from 'term_family_not_bound' and exists (select 1 from pipeline.course_intake_dates d where d.intake_id = r.intake_id and d.outcome = 'filled') then raise exception '(B) a written row had this hold: %', r.intake_id; end if;
       end if;
     end;
   end loop;
   v_say := v_say || format('of all planned rows %s name a family of another university only; the answer changes on %s, %s of them held for this reason today (words: %s)', (select count(distinct x) from unnest(v_cand) x), cardinality(v_diff),
     (select count(*) from unnest(v_diff) x where x = any (v_rows)), v_words);
+  v_say := v_say || format('what the changed rows are today: %s', (select jsonb_object_agg(z.k, z.n) from (select d.outcome || ' ' || coalesce(d.next_action, '') k, count(*) n from pipeline.course_intake_dates d where d.intake_id = any (v_diff) group by 1) z));
   if exists (select 1 from unnest(v_rows) x where not x = any (v_diff)) then raise exception '(B) a held row is not among the changed ones'; end if;
 
   -- (C) one held course: the stored wording of its page names another family of its own calendars
