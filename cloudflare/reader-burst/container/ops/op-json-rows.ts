@@ -12,6 +12,9 @@
 //                                   assignment inside a comment, a quoted text or a pattern is no assignment.
 //       property=<name>             with list=, alone or beside script=: the JSON is the value of this one property of a script's object ("name": [...]), where the
 //                                   object as a whole is a script's own notation. That value alone must be whole JSON, and the name printed once in that script.
+//       pick=<name>:<place>         with script= or property=: which of the numbered columns is this page's own. <name> is another property of the page's script, a list with one entry for
+//                                   each place of study, <place> the field that states the column. A mark= place then holds {pick}. Every entry must state the same column;
+//                                   a missing or a different one refuses the whole reading, so one place's column is never used for another.
 //       within=<.class or #id>      with script=: only scripts inside the one element that has this class or id
 //       country= qualification= level= note= course=<place>     what the record says about itself
 //       mark=<place>                the field that prints the mark; mark:<name>=<value>;…=<place> gives a mark its own fixed country, qualification,
@@ -254,7 +257,7 @@ async function openSheet(b: Uint8Array, name: RegExp, limit: number): Promise<{ 
 
 // ---- configuration --------------------------------------------------------------------------------------------------------------------------------------
 type Role = { role: string; place: string; fixed: Record<string, string>; only: RegExp | null };
-type Rules = { list: string | null; sheet: RegExp | null; script: string | null; property: string | null; within: string | null; roles: Role[]; marks: { scale: string; rx: RegExp }[]; split: Map<string, RegExp>; refused: RegExp[] };
+type Rules = { list: string | null; sheet: RegExp | null; script: string | null; property: string | null; within: string | null; pick: { name: string; place: string } | null; roles: Role[]; marks: { scale: string; rx: RegExp }[]; split: Map<string, RegExp>; refused: RegExp[] };
 /** A rule pattern read as PostgreSQL reads it, case ignored (d74-proof.ts pgRegex); one that does not translate exactly is refused. Its own copy: no shared state. */
 const rx = (p: string, what: string): RegExp => { const r = p ? pgRegex(p, true, true) : null; if (!r) throw new Bad("RULE_VALUE_INVALID", `${what}: ${p.slice(0, 120)}`); return new RegExp(r.source, r.flags + "d") };
 const whole = (r: RegExp, t: string) => { r.lastIndex = 0; const m = r.exec(t); return !!m && m[0].length === t.length };
@@ -262,7 +265,7 @@ export function compile(records: unknown): Rules {
   const conf = (records && typeof records === "object" ? records : {}) as Record<string, unknown>;
   for (const k of Object.keys(conf)) if (!["fields", "marks", "split", "refused"].includes(k)) throw new Bad("RULE_VALUE_INVALID", `records.${k} is not known`);
   const lines = (k: string) => (Array.isArray(conf[k]) ? (conf[k] as unknown[]).map(String) : []).map((x) => x.trim()).filter(Boolean);
-  const R: Rules = { list: null, sheet: null, script: null, property: null, within: null, roles: [], marks: [], split: new Map(), refused: lines("refused").map((x) => rx(x, "refused")) };
+  const R: Rules = { list: null, sheet: null, script: null, property: null, within: null, pick: null, roles: [], marks: [], split: new Map(), refused: lines("refused").map((x) => rx(x, "refused")) };
   const bad = (x: string): never => { throw new Bad("RULE_VALUE_INVALID", x.slice(0, 160)) };
   for (const l of lines("fields")) {
     const m = /^(mark):([^=]*(?:=[^;=]*;[^=]*)*=[^;=]*)=(.*)$/.exec(l) ?? /^([a-z]+)()=(.*)$/.exec(l); if (!m) bad(l);
@@ -270,6 +273,7 @@ export function compile(records: unknown): Rules {
     if (role === "list") { if (R.list !== null) bad(l); R.list = place.trim(); continue }
     if (role === "script") { if (R.script || !/^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/.test(place.trim())) bad(l); R.script = place.trim(); continue }
     if (role === "property") { if (R.property || !/^[A-Za-z_$][\w$]*$/.test(place.trim())) bad(l); R.property = place.trim(); continue }
+    if (role === "pick") { const p = /^([A-Za-z_$][\w$]*):(\S+)$/.exec(place.trim()); if (R.pick || !p) bad(l); R.pick = { name: p![1], place: p![2] }; continue }
     if (role === "within") { if (R.within || !/^[.#][\w-]+$/.test(place.trim())) bad(l); R.within = place.trim(); continue }
     if (role === "sheet") { if (R.sheet) bad(l); R.sheet = rx(place, "sheet"); continue }
     if (!ROLES.includes(role) || !place.trim()) bad(l);
@@ -283,6 +287,7 @@ export function compile(records: unknown): Rules {
   if ((R.list === null) === (R.sheet === null)) bad("records.fields needs one list= or one sheet=");
   if ((R.script || R.property) && R.list === null || R.within && !R.script && !R.property) bad("records.fields: script= and property= go with list=, within= with one of them");
   const own = R.roles.filter((x) => x.role === "mark"); if (!own.length) bad("records.fields needs a mark=");
+  if (R.pick && !R.script && !R.property || !!R.pick !== own.some((x) => x.place.includes("{pick}")) || R.roles.some((x) => x.role !== "mark" && x.place.includes("{pick}"))) bad("records.fields: pick= goes with script= or property= and a mark= place that holds {pick}");
   for (const need of ["country", "qualification"]) if (!R.roles.some((x) => x.role === need) && own.some((x) => !x.fixed[need])) bad(`records.fields: no ${need}`);
   for (const l of lines("marks")) {
     const i = l.indexOf("="), scale = l.slice(0, i).trim(); if (i < 1 || !SCALES.includes(scale) || !/\((?!\?)/.test(l.slice(i + 1))) bad(l);
@@ -365,7 +370,7 @@ type Rec = { get: (place: string) => Field | null; n: number };
 export async function answer(records: unknown, bytes: Uint8Array, maxBytes: number): Promise<Record<string, any>> {
   try {
     const R = compile(records);
-    const recs: Rec[] = []; let sheet: string | undefined, raw = "", nameOf = (p: string): string => p.split(".").pop() ?? "";  // the printed name of a field: its JSON name, or its column's header
+    const recs: Rec[] = []; let picked: { column: string; stated: number } | null = null, sheet: string | undefined, raw = "", nameOf = (p: string): string => p.split(".").pop() ?? "";  // the printed name of a field: its JSON name, or its column's header
     if (bytes[0] === 0x50 && bytes[1] === 0x4b) {  // a zip file ("PK"): a spreadsheet
       if (!R.sheet) throw new Bad("RULE_VALUE_INVALID", "a spreadsheet needs sheet=");
       const s = await openSheet(bytes, R.sheet, maxBytes); sheet = s.sheet;
@@ -381,6 +386,16 @@ export async function answer(records: unknown, bytes: Uint8Array, maxBytes: numb
       if (R.list === null) throw new Bad("RULE_VALUE_INVALID", "a JSON answer needs list=");
       raw = new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
       listOf(R.script || R.property ? openScript(raw, R.script, R.property, R.within) : openJson(raw), R.list).forEach((v, n) => recs.push({ n, get: (p) => printedField(follow(v, p)) }));
+      if (R.pick) {
+        const said = listOf(openScript(raw, R.script, R.pick.name, R.within), "").map((v) => printedField(follow(v, R.pick!.place))?.text.trim() ?? "");
+        const one = new Set(said);
+        if (one.has("") || !said.length) throw new Bad("NO_MATCH", `${R.pick.name}: an entry states no column`);
+        if (one.size > 1) throw new Bad("AMBIGUOUS", `${R.pick.name}: ${said.length} entries state ${one.size} different columns`);
+        if (!/^[\w-]{1,20}$/.test(said[0])) throw new Bad("NO_MATCH", `${R.pick.name}: not the name of a column`);  // fixed: a column's own short name
+        picked = { column: said[0], stated: said.length };
+        for (const x of R.roles) x.place = x.place.replaceAll("{pick}", said[0]);
+        if (!recs.some((r) => R.roles.some((x) => x.role === "mark" && r.get(x.place)))) throw new Bad("NO_MATCH", `no record has the column ${said[0]}`);
+      }
     }
     if (!recs.length) throw new Bad("NO_MATCH", "no record");
     if (recs.length > MAX_ROWS) throw new Bad("TRUNCATED", `${recs.length} records, allowance ${MAX_ROWS}`);
@@ -436,6 +451,7 @@ export async function answer(records: unknown, bytes: Uint8Array, maxBytes: numb
     }
     const count = (o: string) => rows.filter((r) => r.outcome === o).length;
     if (!count("read") && !count("not_accepted")) return { ok: false, refusal: "NO_MATCH", detail: `no record gives a mark (${recs.length} records, ${aside} set aside)`, result: { rows, records: recs.length } };
+    if (picked) for (const r of rows) r.own_column = picked;
     return { ok: true, result: { kind: sheet ? "sheet" : "json", ...(sheet ? { sheet } : {}), records: recs.length, rows, counts: { read: count("read"), not_accepted: count("not_accepted"), held: count("held"), set_aside: aside } }, spans };
   } catch (e) {
     if (e instanceof Bad) return { ok: false, refusal: e.refusal, detail: e.message };
@@ -454,6 +470,7 @@ export function jsonRowsProblem(m: JsonRowsMapping): string | null {
   try { compile(m.records); return null } catch (e) { return (e as Error).message }
 }
 const QUOTE = 300;  // fixed: the entry matrix's quote width
+const WORDS = 8000;  // fixed: the longest condition kept beside a mark; a longer one holds the mark, it is never cut
 /** The parser's rows, the page text they are quoted from (one line a mark, only what the document prints: course, country, level, qualification, the field's own
  *  name where the mapping fixes one of them, and the printed words) and every mark that gave none. */
 // deno-lint-ignore no-explicit-any
@@ -480,13 +497,15 @@ export function entryAnswer(rows: any[], m: JsonRowsMapping, refs: EntryCountryR
     // the quote is the line's own opening, to the width, when the mark is in it; else the printed words from the mark on
     const words = flat(r.words), end = line.lastIndexOf(printed) + printed.indexOf(words) + words.length;
     if (!words || !printed.includes(words)) { drop("mark_not_in_quote"); continue }
+    if (line.length > WORDS || flat(r.note).length > WORDS) { drop("condition_too_long"); continue }
     const quote = end <= QUOTE ? line.slice(0, QUOTE).trim() : printed.slice(printed.indexOf(words), printed.indexOf(words) + QUOTE).trim();
     const same = [lab.country ?? code, level[0].study_level, r.level, r.qualification, r.course].map((x) => flat(x).toLowerCase()).join("|");
     text.push(line); keys.push(same); lines.push(line);
     out.push({ country_code: code ? "" : lab.country, country_name: code ? "" : flat(r.country), study_level: level[0].study_level, qualification_name: flat(r.qualification).slice(0, 200), min_grade: words, min_value: r.value, grade_scale: r.scale,
       benchmark_band: level[0].band?.trim() ?? null, course_name: r.course ? flat(r.course) : null, confidence: 0.9,  // fixed: as for the other mapping shapes
       conditions: { reader: JSON_ROWS_READER, ...(code ? { qualification_code: code } : {}), audience: m.audience ?? "international", record: r.record, ...(r.level ? { level_label: flat(r.level) } : {}), ...(r.of > 1 ? { alternative: r.alternative, of: r.of } : {}),
-        ...(r.conditions?.length ? { further: r.conditions.map((c: { scale: string; number: string; words: string }) => ({ scale: c.scale, value: c.number, words: flat(c.words) })) } : {}), ...(r.note ? { note: flat(r.note).slice(0, QUOTE) } : {}) }, quote });
+        ...(r.conditions?.length ? { further: r.conditions.map((c: { scale: string; number: string; words: string }) => ({ scale: c.scale, value: c.number, words: flat(c.words) })) } : {}), ...(r.note ? { note: flat(r.note) } : {}), ...(line !== quote ? { line } : {}),
+        ...(r.own_column ? { own_column: r.own_column } : {}) }, quote });  // the whole printed line where the quote is shorter: no condition is cut
   }
   // two different marks for one country and qualification (and level, and course) prove neither: both are held. The same mark twice is one row only when every
   // further condition and note is the same too; otherwise both are held, so that no condition is lost
