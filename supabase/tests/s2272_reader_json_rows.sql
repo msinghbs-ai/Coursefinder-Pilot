@@ -9,6 +9,7 @@ begin
   for q in select * from (values
       ('one level', jsonb_build_object('shape', 'json_rows', 'records', v_rec, 'study_level', 'Undergraduate'), null),
       ('levels', jsonb_build_object('shape', 'json_rows', 'records', v_rec || '{"split":["mark=;"],"refused":["^NA$"]}', 'levels', '[{"header_contains":"one","study_level":"Undergraduate"}]'::jsonb), null),
+      ('a level that is a band', jsonb_build_object('shape', 'json_rows', 'records', v_rec, 'levels', '[{"header_contains":"one","study_level":"Undergraduate","band":"1"}]'::jsonb), null),
       ('band ladder as before', '{"shape":"band_ladder","country":{"from":"fixed"},"band_header":"b","value_header":"v","study_level":"Undergraduate"}'::jsonb, null),
       ('no records', '{"shape":"json_rows","study_level":"Undergraduate"}'::jsonb, 'json_rows needs records'),
       ('no marks', jsonb_build_object('shape', 'json_rows', 'records', v_rec - 'marks', 'study_level', 'Undergraduate'), 'json_rows needs records'),
@@ -16,6 +17,8 @@ begin
       ('a line that is no text', jsonb_build_object('shape', 'json_rows', 'records', v_rec || '{"marks":[1]}', 'study_level', 'Undergraduate'), 'json_rows needs records'),
       ('an unknown list', jsonb_build_object('shape', 'json_rows', 'records', v_rec || '{"other":["x"]}', 'study_level', 'Undergraduate'), 'json_rows needs records'),
       ('no level', jsonb_build_object('shape', 'json_rows', 'records', v_rec), 'json_rows needs records'),
+      ('an empty band', jsonb_build_object('shape', 'json_rows', 'records', v_rec, 'levels', '[{"header_contains":"one","study_level":"Undergraduate","band":" "}]'::jsonb), 'band is 1 to 40 characters'),
+      ('a band on another shape', '{"shape":"pdf_rows","country":{"from":"section"},"levels":[{"header_contains":"a","study_level":"b","band":"1"}]}'::jsonb, 'band is 1 to 40 characters'),
       ('both levels', jsonb_build_object('shape', 'json_rows', 'records', v_rec, 'study_level', 'Undergraduate', 'levels', '[{"header_contains":"one","study_level":"x"}]'::jsonb), 'json_rows needs records'),
       ('empty levels', jsonb_build_object('shape', 'json_rows', 'records', v_rec, 'levels', '[]'::jsonb), 'json_rows needs records'),
       ('study level elsewhere', '{"shape":"label_by_level","levels":[{"header_contains":"a","study_level":"b"}],"study_level":"Undergraduate"}'::jsonb, 'study_level is a band_ladder or json_rows level'),

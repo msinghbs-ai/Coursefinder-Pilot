@@ -31,7 +31,7 @@ test('one list, however it is printed: plain, inside a JSON string, twice, or in
     const a = await read(body)
     expect(a.ok, `${name} ${a.detail}`).toBe(true)
     expect(short(a), name).toEqual(want)
-    expect(a.result.counts).toEqual({ read: 3, not_accepted: 1, held: 0 })
+    expect(a.result.counts).toEqual({ read: 3, not_accepted: 1, held: 0, set_aside: 0 })
     expect(a.result.rows[2].conditions).toEqual([{ scale: 'gpa', number: '2.9', value: 2.9, words: 'GPA 2.9' }])
     for (const s of a.spans) expect(body.slice(s.start, s.end), name).toBe(s.text)
     const span = (id) => a.spans.find((s) => s.id === id).text
@@ -80,6 +80,11 @@ test('held by name: alternatives that differ in number, two marks of one scale, 
   expect(await one('72.50%', 'Paper', 'Aland', with_('marks', ['percentage=([0-9])', 'gpa=GPA ([0-9])']))).toEqual([['held', 'MARK_CUT']])
 })
 
+test('one refusal printed for a field with several qualifications is the outcome of each', async () => {
+  const a = await read(JSON.stringify([LANDS[0], { Land: 'Bland', Award: '<p>First Paper</p><p>Either</p><p>Second Paper</p>', Score: 'not taken here' }]))
+  expect(short(a).slice(1)).toEqual([['Bland', 'First Paper', 'not_accepted', null, null], ['Bland', 'Second Paper', 'not_accepted', null, null]])
+})
+
 test('refused whole: broken JSON, a name printed twice, a path that is no list, wrong or unknown configuration, another file type', async () => {
   const no = async (body, records) => { const a = await read(body, records); return a.ok ? 'read' : a.refusal }
   expect(await no(PLAIN.slice(0, -2))).toBe('NO_MATCH')
@@ -122,11 +127,65 @@ test('levels and courses: a level takes its study level only from the mapping; a
   const e = J.entryAnswer(rows, { shape: 'json_rows', records: LEVEL_RULES, levels: [{ header_contains: 'One', study_level: 'Diploma' }] }, REFS)
   expect(e.answer.rows.map((r) => [r.study_level, r.min_value, r.conditions.level_label])).toEqual([['Diploma', 65, 'one']])
   expect(e.dropped.map((d) => d.reason)).toEqual(['level_not_mapped', 'not_accepted'])
+  // a level that is an entry band: its rows carry the band, proved by the field's own printed name; words the mapping fixes are never in a quote
+  const band = J.entryAnswer(rows, { shape: 'json_rows', records: LEVEL_RULES, levels: [{ header_contains: 'one', study_level: 'Diploma', band: '1' }, { header_contains: 'two', study_level: 'Diploma', band: '7' }, { header_contains: 'nine', study_level: 'Diploma', band: '9' }] }, REFS)
+  expect(band.answer.rows.map((r) => [r.benchmark_band, r.quote])).toEqual([['1', 'Leaving Paper | L1 | 65%'], ['7', 'Leaving Paper | L2 | 70%']])
+  const bp = E.entryMatrixParsed(band.answer, band.text, Object.assign([], { forms: [] }), {})
+  expect([bp.rows.map((r) => r.benchmark_band), bp.dropped.map((d) => d.reason)]).toEqual([['1'], ['band_not_in_quote']])
   const s = J.entryAnswer((await read(SHEET, SHEET_RULES)).result.rows, { shape: 'json_rows', records: SHEET_RULES, study_level: 'Undergraduate' }, REFS)
   const p = E.entryMatrixParsed(s.answer, s.text, Object.assign([], { forms: [] }), {})
+  expect(p.rows[0].quote).toBe('Course one | Aland Paper | 65')
   expect(p.rows.map((r) => [r.course_name, r.country_code, r.min_value, r.grade_scale])).toEqual([['Course one', 'AL', 65, 'percentage'], ['Course one', 'BL', 2.8, 'gpa'], ['Course two', 'BL', 3.61, 'gpa'], ['Course three', 'AL', 82.5, 'percentage']])
   for (const [m, why] of [[{ ...MAP, study_level: '' }, 'study_level'], [{ ...MAP, levels: [] }, 'levels'], [{ ...MAP, audience: 'domestic' }, 'international'], [{ ...MAP, records: undefined }, 'list='], [{ ...MAP, records: { ...RULES, marks: [] } }, 'marks']]) expect(J.jsonRowsProblem(m)).toContain(why)
   expect(J.jsonRowsProblem(MAP)).toBe(null)
+})
+
+const DATA = JSON.stringify({ aland: [{ name: 'Leaving Paper', gpa: '70%' }, { name: 'World Paper', gpa: '33' }], bland: [{ name: 'First Paper', gpa: 'NA' }] })
+const page = (script, more = '') => `<!doctype html><html><body><div class="box calc"><script type="text/javascript">var a = 1;\n${script}\nrun();</script></div>${more}<p>DATA.x = {}</p></body></html>`
+const SCRIPT_RULES = { fields: ['script=window.DATA', 'within=.calc', 'list=*', 'country=$key', 'qualification=name', 'mark:only=^(Leaving|First)=gpa', 'mark:scale=points;only=^World=gpa'], marks: ['percentage=([0-9.]+)%', 'points=^([0-9]+)$'], refused: ['^NA$'] }
+test('a page script: the JSON assigned to one name is read, never run; each row keeps its place; the key names the country', async () => {
+  const body = page(`window.DATA = ${DATA};`), a = await read(body, SCRIPT_RULES)
+  expect(a.ok, a.detail).toBe(true)
+  expect(short(a)).toEqual([['aland', 'Leaving Paper', 'read', '70', 'percentage'], ['aland', 'World Paper', 'read', '33', 'points'], ['bland', 'First Paper', 'not_accepted', null, null]])
+  for (const s of a.spans) expect(body.slice(s.start, s.end)).toBe(s.text)
+  expect(short(await read(page(`window.DATA=${DATA}`).replace('\nrun();', ''), SCRIPT_RULES))).toHaveLength(3)  // the value may end the script
+  const no = async (b, r = SCRIPT_RULES) => { const x = await read(b, r); return x.ok ? 'read' : x.refusal }
+  expect(await no(page(`window.DATA = ${DATA.slice(0, -3)};`))).toBe('NO_MATCH')  // broken
+  expect(await no(page(`window.DATA = ${DATA};`).split('run();')[0])).toBe('NO_MATCH')  // cut off
+  expect(await no(page(`window.DATA = ${DATA}.concat(1);`))).toBe('NO_MATCH')  // more than the value
+  expect(await no(page('window.DATA = { aland: [] };'))).toBe('NO_MATCH')  // a script's own notation is not JSON
+  expect(await no(page('window.DATA = load();'))).toBe('NO_MATCH')
+  expect(await no(page(`window.DATA = ${DATA}; window.DATA = {};`))).toBe('AMBIGUOUS')
+  expect(await no(page(`other.window.DATA = ${DATA};`))).toBe('NO_MATCH')
+  expect(await no(page(`if (window.DATA == ${DATA});`))).toBe('NO_MATCH')
+  expect(await no(page('', `<script>window.DATA = ${DATA};</script>`))).toBe('NO_MATCH')  // outside the named element
+  expect(await no(page(`window.DATA = ${DATA};`, '<i class="calc"></i>'))).toBe('AMBIGUOUS')
+  for (const f of [['script=window.DATA', 'country=a', 'qualification=b', 'mark=c'], ['within=.x', 'list=', 'country=a', 'qualification=b', 'mark=c'], ['script=a b', 'list=', 'country=a', 'qualification=b', 'mark=c'], ['script=a', 'within=div p', 'list=', 'country=a', 'qualification=b', 'mark=c']])
+    expect(await no(PLAIN, { ...RULES, fields: f }), f.join(' ')).toBe('RULE_VALUE_INVALID')
+})
+
+test('one answer with many qualifications: a mark line is for the records it names, the rest are set aside and counted; a label opens its own part', async () => {
+  const body = JSON.stringify({ rows: [{ q: 'Board paper OR State paper', L1: 'Board - Min 65% of fourState - Min 70% of four', E: '70% in words' }, { q: 'World Paper', L1: 'Total 24 or higher' }, { q: 'Other ways', L1: '60% of something' }] })
+  const rules = { fields: ['list=rows', 'qualification=q', 'mark:country=AL;level=one;only=^Board=L1', 'mark:country=any;scale=points;only=^World Paper$=L1'], marks: ['percentage=Min[[:space:]]+([0-9.]+)%', 'points=Total[[:space:]]+([0-9]+)'],
+    split: ['mark=(?=State[[:space:]]-)', 'qualification=[[:space:]]OR[[:space:]]'] }
+  const a = await read(body, rules)
+  expect(a.result.rows.map((r) => [r.country, r.qualification, r.mark, r.printed])).toEqual([['AL', 'Board paper', '65', 'Board - Min 65% of four'], ['AL', 'State paper', '70', 'State - Min 70% of four'], ['any', 'World Paper', '24', 'Total 24 or higher']])
+  expect(a.result.counts.set_aside).toBe(1)
+  // a row no country is named for is the international qualification's own, when the job knows it; else it is no row
+  const quals = [{ code: 'WP', name: 'World Paper', aliases: ['World Paper'] }], m = { shape: 'json_rows', records: rules, study_level: 'Undergraduate' }
+  const e = J.entryAnswer(a.result.rows, m, REFS, quals), p = E.entryMatrixParsed(e.answer, e.text, Object.assign([], { forms: [] }), { qualifications: quals })
+  expect([p.rows.length, p.qualification_rows.length, p.dropped]).toEqual([2, 1, []])
+  expect(J.entryAnswer(a.result.rows, m, REFS).dropped.map((d) => d.reason)).toEqual(['unknown_country'])
+})
+
+test('two different marks for one country and qualification are both held; the same mark twice is one row; words the mapping sets aside are named', async () => {
+  const of = async (...scores) => J.entryAnswer((await read(JSON.stringify(scores.map((s) => ({ Land: 'Aland', Award: 'Paper', Score: s }))))).result.rows, { ...MAP, skip_text_contains: ['old rule'] }, REFS)
+  const two = await of('60%', '65%')
+  expect([two.answer.rows.length, two.dropped.map((d) => d.reason), two.completeness.status]).toEqual([0, ['two_marks_for_one_qualification', 'two_marks_for_one_qualification'], 'incomplete'])
+  expect((await of('60%', '60 %')).answer.rows).toHaveLength(1)
+  const skip = await of('60%', 'old rule: a B or better')
+  expect(skip.dropped).toEqual([{ reason: 'no_minimum_published', country: 'Aland', quote: 'Aland | Paper | old rule: a B or better', skip: 'skip_text_contains' }])
+  expect(skip.completeness.status).toBe('complete')
 })
 
 test('the mapping save accepts the shape in place: checksums before and after, no rule row, no catalogue value; the database proof saves and refuses', () => {

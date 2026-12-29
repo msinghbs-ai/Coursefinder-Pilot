@@ -3,10 +3,11 @@
 --   Some universities print their entry marks by country in a data answer (JSON) or a spreadsheet beside the page, not in a table of the page. The reader
 --   container's entry route (entry_tables_v1) reads such a stored copy by the source's own mapping, shape json_rows (container op-json-rows.ts); its rows go
 --   through the same parser (entryMatrixParsed) and the same writer (svc_entry_matrix_record) as every other entry table.
---   This migration: security.aer_table_mapping_save_v1 accepts the shape (records, and one study level or a level list) and refuses an incomplete one. No mapping
+--   This migration: security.aer_table_mapping_save_v1 accepts the shape (records, and one study level or a level list, whose level may be an entry band) and
+--   refuses an incomplete one. No mapping
 --   is saved here. Until the reader build that carries the shape is live, a json_rows mapping reads nothing (the container refuses an unknown shape).
 -- Consumer API: untouched (G3). No table, job, schedule or setting. Nothing dropped or deleted. No temporary objects. Spend: none.
--- Replaces: security.aer_table_mapping_save_v1 (three statements edited in place; every other line is the live definition)
+-- Replaces: security.aer_table_mapping_save_v1 (five places edited in place; every other line is the live definition)
 -- Retires: nothing
 -- Guards: tests/uat/cf-247-s2272-reader-json-rows-contract.spec.mjs; rolled-back database test supabase/tests/s2272_reader_json_rows.sql
 set local lock_timeout = '5s';  -- fixed: lock wait for the function definition
@@ -43,6 +44,14 @@ begin
   b := $b$  if p_mapping ? 'study_level' and (v_shape not in ('band_ladder', 'json_rows') or$b$;
   if (length(d) - length(replace(d, a, ''))) <> length(a) then raise exception 's2272: a statement to change is not found exactly once'; end if;
   d := replace(d, a, b);
+  a := $a$        (x ? 'band' and (v_shape is distinct from 'label_by_level' or jsonb$a$;
+  b := $b$        (x ? 'band' and (v_shape not in ('label_by_level', 'json_rows') or jsonb$b$;
+  if (length(d) - length(replace(d, a, ''))) <> length(a) then raise exception 's2272: a statement to change is not found exactly once'; end if;
+  d := replace(d, a, b);
+  a := $a$a label_by_level level''s band is 1 to 40 characters;$a$;
+  b := $b$a label_by_level or json_rows level''s band is 1 to 40 characters;$b$;
+  if (length(d) - length(replace(d, a, ''))) <> length(a) then raise exception 's2272: a statement to change is not found exactly once'; end if;
+  d := replace(d, a, b);
   a := $a$'INVALID_INPUT: study_level is a band_ladder level of 1 to 40 characters'$a$;
   b := $b$'INVALID_INPUT: study_level is a band_ladder or json_rows level of 1 to 40 characters'$b$;
   if (length(d) - length(replace(d, a, ''))) <> length(a) then raise exception 's2272: a statement to change is not found exactly once'; end if;
@@ -52,6 +61,6 @@ end $edit$;
 
 do $post$
 begin
-  if (select md5(prosrc) from pg_proc where oid = 'security.aer_table_mapping_save_v1(uuid,uuid,text,jsonb,text,text)'::regprocedure) is distinct from '235e1ae2453e7408df94b48f94105b56' then
+  if (select md5(prosrc) from pg_proc where oid = 'security.aer_table_mapping_save_v1(uuid,uuid,text,jsonb,text,text)'::regprocedure) is distinct from 'bca88507094264262b3a529bca0abc43' then
     raise exception 's2272 read-back: security.aer_table_mapping_save_v1 is not the definition of this change'; end if;
 end $post$;
