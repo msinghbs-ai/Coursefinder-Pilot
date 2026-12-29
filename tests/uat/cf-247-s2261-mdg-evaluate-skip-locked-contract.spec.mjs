@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import crypto from 'node:crypto'
 
-const sql = fs.readFileSync('supabase/migrations/20261217229861_cf247_s2261_mdg_evaluate_skip_locked.sql', 'utf8')
+const sql = fs.readFileSync('supabase/migrations/20261217229859_cf247_s2261_mdg_evaluate_skip_locked.sql', 'utf8')
 const body = sql.replace(/^\s*--.*$/gm, '')
 const fn = sql.match(/CREATE OR REPLACE FUNCTION security\.mdg_evaluate_tick_v1\(\)[\s\S]*?AS \$function\$([\s\S]*?)\$function\$/)[1]
 const md5 = (s) => crypto.createHash('md5').update(s).digest('hex')
