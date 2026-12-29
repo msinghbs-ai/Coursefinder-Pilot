@@ -43,13 +43,20 @@ test('the wording, the refusals, the audience and the page year are rule rows; n
 test('the row: kind other, no score or grade, the band of the same university\'s own table, one receipt with its reverse; the resolver is read back', () => {
   const w = bodyOf(sql, 'security.admit_now_course_rank_v1')
   expect(w).toContain("select item.course_id, 'other', item.audience, null, item.quote, item.band, item.quote")
-  expect(w).not.toMatch(/min_entry_score|min_grade|layer4_review_items/)
+  expect(w.slice(w.indexOf('insert into catalogue.course_entry_requirements'), w.indexOf('returning to_jsonb(x) into v_row'))).not.toMatch(/min_entry_score|min_grade/)
+  expect(w).not.toMatch(/layer4_review_items/)
   expect(w).toContain('course_entry_row_withdraw_v1')
   expect(w).toContain('arank:READ_BACK')
   const p = bodyOf(sql, 'security.admit_now_course_rank_proofs_v1')
   expect(p).toContain('security.course_rank_bands_v1(r.id)')
   expect(bodyOf(sql, 'security.course_rank_bands_v1')).toContain('m.provider_id = c.provider_id')
-  for (const k of ['MANUAL_LOCK', 'COPY_NOT_OPEN', 'LINK_NOT_OWN_HOST', 'ADDRESS_OF_ANOTHER_YEAR', 'IDENTITY_NOT_THIS_COURSE', 'PAGE_TEXT_NOT_READ', 'RANK_NOT_ON_OWN_TABLE', 'BAND_ALREADY_LIVE', 'ANOTHER_BAND_LIVE']) expect(p).toContain(k)
+  for (const k of ['MANUAL_LOCK', 'COPY_NOT_OPEN', 'LINK_NOT_OWN_HOST', 'ADDRESS_OF_ANOTHER_YEAR', 'IDENTITY_NOT_THIS_COURSE', 'PAGE_TEXT_NOT_READ', 'RANK_NOT_ON_OWN_TABLE', 'BAND_ALREADY_LIVE', 'ANOTHER_BAND_LIVE', 'RANK_WITHDRAWN_BEFORE']) expect(p).toContain(k)
+  // a withdrawn rank never comes back by itself, every check is made again behind the lock, and both feeds are read back for every country of the table
+  expect(p).toMatch(/q\.status <> 'active' and q\.provenance->>'contract' = 's2255' and q\.benchmark_band = v_bands\[1\]/)
+  expect(p).toContain("m.entity = 'provider' and m.entity_id = r.pid")
+  expect(w.indexOf('pg_advisory_xact_lock')).toBeLessThan(w.indexOf('if again is distinct from item'))
+  expect(w.indexOf('if again is distinct from item')).toBeLessThan(w.indexOf('insert into catalogue.course_entry_requirements'))
+  for (const k of ['public.website_v3_course(c.stable_key, v_cc)', 'public.zoho_v3_course(c.stable_key, v_cc)', 'arank:CONSUMER_MISMATCH']) expect(w).toContain(k)
   for (const k of ['NO_SIGNED_READING', 'SIGNED_READING_NOT_ON_COPY', 'PAGE_OF_ANOTHER_YEAR', 'RANK_OF_ANOTHER_YEAR']) expect(p).toContain(k)
 })
 
@@ -78,7 +85,7 @@ test('the operation: one whole rank with its span, counted in characters; every 
   expect([...text].slice(a.spans[0].start, a.spans[0].end).join('')).toBe('rank of 80.5'); expect(a.spans[0].text).toBe('rank of 80.5')
   const hold = async (t, extra) => (await read(t, extra)).result.hold
   for (const [t, want] of [['a rank of 80* or so', 'RANK_CARRIES_A_MARK'], ['a rank of 80 †', 'RANK_CARRIES_A_MARK'], ['a rank of 80%', 'RANK_CARRIES_A_MARK'], ['a rank of 80+', 'RANK_CARRIES_A_MARK'],
-    ['a rank of 800', 'RANK_NOT_WHOLE'], ['a rank of 80 and a rank of 85', 'TWO_RANKS_PRINTED'], ['a rank of 80 (past offers)', 'RANK_REFUSED_WORDING'], ['no words', 'NO_RANK_PRINTED'],
+    ['a rank of 800', 'RANK_NOT_WHOLE'], ['a rank of 80 and a rank of 85', 'TWO_RANKS_PRINTED'], ['a rank of 80 (past offers)', 'RANK_REFUSED_WORDING'], ['Past offers for applicants who are citizens: a rank of 80', 'RANK_REFUSED_WORDING'], ['no words', 'NO_RANK_PRINTED'],
     ['a rank of 80 and a rank of 80.0', null]]) expect(await hold(t), t).toBe(want)
   const Y = { 'aer.course_rank_year_patterns': ['Year ([0-9]{4})'] }
   expect(await hold('a rank of 80', Y)).toBe('PAGE_YEAR_NOT_PRINTED')
@@ -96,13 +103,13 @@ test('the operation refuses a missing key, a pattern it cannot read exactly, ano
 
 test('nothing dropped or switched on; no consumer function, setting, temporary object or catalogue value; closed to the browser roles', () => {
   expect(code).not.toMatch(/\bdrop\s+|\btruncate\b|\bdelete\s+from\b|create\s+temp|alter\s+table|create\s+table/i)
-  expect(code).not.toMatch(/website_v\d_|website_edge_|zoho_|\bapi\.|platform_toolset_settings|\bupdate\s+\w+\./i)
+  expect(code).not.toMatch(/website_v2|website_v\d_(?!course\()|website_edge_|zoho_v2|function public\.|\bapi\.|platform_toolset_settings|\bupdate\s+\w+\./i)
   expect(code).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-|\b\d{6}[A-Z]\b|https?:\/\//i)
   for (const m of sql.matchAll(/^create or replace function (security\.\w+)\(/gm)) expect(sql).toMatch(new RegExp(`revoke all on function ${m[1].replace('.', '\\.')}\\([^)]*\\) from public, anon, authenticated;`))
 })
 
 test('the rolled-back test compares the resolvers with the definitions before, writes, reads back, holds and reverses', () => {
   const t = fs.readFileSync('supabase/tests/s2255_entry_course_own_rank.sql', 'utf8')
-  for (const k of ['(A)', '(B)', '(C)', '(D)', '(E)', '(F)', 's2255_before_v3', 'RANK_RULES_NOT_SET', 'NO_SIGNED_READING', 'SIGNED_READING_NOT_ON_COPY', 'svc_untether_op_answer_store_v1', 'BAND_ALREADY_LIVE', 'RANK_NOT_ON_OWN_TABLE', 'course_entry_row_withdraw_v1', 'CF-DBTEST-PASSED s2255']) expect(t).toContain(k)
+  for (const k of ['(A)', '(B)', '(C)', '(D)', '(E)', '(F)', 's2255_before_v3', 'RANK_RULES_NOT_SET', 'NO_SIGNED_READING', 'SIGNED_READING_NOT_ON_COPY', 'svc_untether_op_answer_store_v1', 'RANK_WITHDRAWN_BEFORE', 'course_entry_row_restore_v1', 'BAND_ALREADY_LIVE', 'RANK_NOT_ON_OWN_TABLE', 'course_entry_row_withdraw_v1', 'CF-DBTEST-PASSED s2255']) expect(t).toContain(k)
   expect(t).not.toMatch(/create\s+temp|\b\d{6}[A-Z]\b|\bATAR\b/i)
 })
