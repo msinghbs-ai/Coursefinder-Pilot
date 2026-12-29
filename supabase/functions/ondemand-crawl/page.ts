@@ -75,7 +75,7 @@ export function pageActions(x: unknown, maxSteps = 20, maxWaitMs = 60000): Recor
       else if (SELECTOR.test(String(a.selector ?? ""))) out.push({ type: "wait", selector: String(a.selector) }); else return null;
     } else if (a.type === "scroll" && keys.every((k) => ["type", "direction"].includes(k)) && [undefined, "up", "down"].includes(a.direction)) {
       out.push({ type: "scroll", direction: a.direction ?? "down" });
-    } else if (a.type === "choose" && keys.every((k) => ["type", "selector", "value"].includes(k)) && SELECTOR.test(String(a.selector ?? "")) && typeof a.value === "string" && CHOICE_VALUE.test(a.value)
+    } else if (a.type === "choose" && keys.length === 3 && SELECTOR.test(String(a.selector ?? "")) && typeof a.value === "string" && CHOICE_VALUE.test(a.value)
                && (x as any[])[i + 1]?.type === "wait") {  // s2273: a wait follows, so the page has redrawn before it is read
       out.push({ type: "executeJavascript", script: choiceScript(String(a.selector), a.value, choices++) });
     } else return null;

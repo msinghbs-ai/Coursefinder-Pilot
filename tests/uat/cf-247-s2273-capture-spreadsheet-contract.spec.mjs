@@ -43,6 +43,7 @@ test('a spreadsheet is known by its own bytes; another zip, a macro book, an enc
   expect(isSpreadsheet(zip(['[Content_Types].xml', 'word/document.xml']))).toBe(false)
   expect(isSpreadsheet(zip(['a.txt']))).toBe(false)
   expect(isSpreadsheet(zip([...BOOK, 'xl/vbaProject.bin']))).toBe(false)
+  expect(isSpreadsheet(zip([...BOOK, 'xl/macrosheets/sheet1.xml']))).toBe(false)
   expect(isSpreadsheet(zip(BOOK, { flag: 1 }))).toBe(false)
   const whole = zip(BOOK)
   expect(isSpreadsheet(whole.subarray(0, whole.length - 30))).toBe(false)

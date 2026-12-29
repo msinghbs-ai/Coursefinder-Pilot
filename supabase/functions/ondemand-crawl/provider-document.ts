@@ -19,7 +19,7 @@ export function isSpreadsheet(b: Uint8Array): boolean {
     names.add(new TextDecoder().decode(b.subarray(at + 46, at + 46 + len)));
     at += 46 + len + v.getUint16(at + 30, true) + v.getUint16(at + 32, true);
   }
-  return names.has("[Content_Types].xml") && names.has("xl/workbook.xml") && ![...names].some((x) => /vbaProject|macrosheets/i.test(x));
+  return names.has("[Content_Types].xml") && names.has("xl/workbook.xml") && ![...names].some((x) => x.endsWith("vbaProject.bin") || x.startsWith("xl/macrosheets/"));
 }
 type Request = (url: string, init: RequestInit) => Promise<Response>;
 
