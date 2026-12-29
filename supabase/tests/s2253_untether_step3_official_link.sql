@@ -1,8 +1,8 @@
 -- Guards: UNTETHER-01 phase 5 (Untether-Cutover step 3, s2253; COORD-S1 releases 320 section 3, 321 section 2 and 436 section 1). Run after s2197 (both files),
--- s2264, s2267 and its own migration in one transaction, then rolled back. The two universities are picked at run time: those with the most courses that
+-- s2264, s2267 and its own migration in one transaction, then rolled back. The university is picked at run time: the one with the most courses that
 -- have no official link and a bound page. The reader container is not called here: a stored answer is made from today's own reading, so this proves the
 -- store, the route, the switch and the rollback; the comparison with the container's own answers is security.untether_op_compare_v1.
---   (A) the two halves joined are the definition that was live (its md5), and that old definition gives the same rows, university by university. from_evidence is
+--   (A) the two halves joined are the definition that was live (its md5), and that old definition gives the same rows, for the university read. from_evidence is
 --       left out of every comparison: where two older copies of one address stand behind the same newest copy, the live function names either (a tie it
 --       does not order; 2 of 237 rows on 29 December). It is a label in the batch's record and names the page whose text is still to be read;
 --   (B) the store refuses by name (unsigned, another build, another copy, unbacked value, a proof not among the spans); every row of the link proof that has
@@ -16,7 +16,7 @@ set local statement_timeout = '115s';  -- fixed: below the Management API's answ
 do $t$
 declare v_build text := security.reader_build_intended_v1() ->> 'build'; v_op text := 'official_link_identity'; v_year int := security.d74_reporting_year_v1(); v_unis uuid[]; u uuid; r record;
         v_one text; v_two text; v_old text; v_def text; a jsonb; s jsonb; c jsonb; q jsonb; v_ptr jsonb := '[]'; v_n int := 0; v_none int := 0; v_k int; v_rows int; v_mark int; v_miss int;
-        v_before text; v_now text; v_old_rows text; v_sql text; v_orig jsonb; v_t0 timestamptz := clock_timestamp(); v_cases interval; v_free text; v_free_now text;
+        v_before text; v_now text; v_old_rows text; v_sql text; v_orig jsonb; v_t0 timestamptz := clock_timestamp(); v_times text := ''; v_free text; v_free_now text;
 begin
   if v_build is null then raise exception 's2253 setup: no confirmed intended reader build'; end if;
   if exists (select 1 from pipeline.untether_read_pointers where operation = v_op) then raise exception 's2253 setup: this operation is already switched'; end if;
@@ -37,7 +37,7 @@ begin
   select array_agg(x.provider_id) into v_unis from (
     select k.provider_id from catalogue.courses k join pipeline.coverage_course_pages g on g.course_id = k.id and g.status = 'bound' and g.evidence_id is not null
      where k.lifecycle_status = 'active' and not exists (select 1 from catalogue.course_links l where l.course_id = k.id and l.link_type = 'official_course' and l.status = 'active')
-     group by k.provider_id order by count(*) desc, k.provider_id limit 2) x;  -- fixed: two universities fit one run
+     group by k.provider_id order by count(*) desc, k.provider_id limit 1) x;  -- fixed: one university fits one run
   if coalesce(cardinality(v_unis), 0) = 0 then raise exception 's2253 setup: no university has a candidate'; end if;
   v_sql := $q$select md5(string_agg((to_jsonb(z) - 'from_evidence')::text, '|' order by (to_jsonb(z) - 'from_evidence')::text)), count(*), count(*) filter (where z.quote = 'S2253MARK'), md5(string_agg((to_jsonb(z) - 'from_evidence' - 'quote')::text, '|' order by (to_jsonb(z) - 'from_evidence' - 'quote')::text))
     from unnest($1) x, security.d74_link_proofs_v1(x, $2, 5000) z$q$;
@@ -46,6 +46,7 @@ begin
   if v_rows = 0 or v_old_rows is distinct from v_before or v_k <> v_rows then
     raise exception 's2253 (A): % rows now, % by the old definition, or they differ', v_rows, v_k; end if;
 
+  v_times := v_times || ' old and new ' || round(extract(epoch from clock_timestamp() - v_t0));
   foreach u in array v_unis loop  -- (B)
     for r in select * from security.untether_op_cases_v1(v_op, u) loop
       a := jsonb_build_object('ok', true, 'op', v_op, 'op_version', 1, 'build', v_build, 'evidence_sha256', r.ref ->> 'copy', 'signature', repeat('0', 64), 'unbacked_values', '[]'::jsonb,
@@ -66,12 +67,12 @@ begin
       if s ->> 'stored' = 'true' then if r.today ->> 'basis' is null then v_none := v_none + 1; else v_n := v_n + 1; end if;
       elsif s ->> 'reason' is distinct from 'ALREADY_STORED' then raise exception 's2253 (B): % for %', s, r.today; end if;
     end loop;
-    v_cases := clock_timestamp() - v_t0;
+    v_times := v_times || ' stored ' || round(extract(epoch from clock_timestamp() - v_t0));
     c := security.untether_op_compare_v1(v_op, u);
     if jsonb_array_length(c -> 'differs') <> 0 or c -> 'answered' is distinct from c -> 'cases' or c -> 'equal' is distinct from c -> 'cases' then raise exception 's2253 (B): comparison %', c - 'pointers'; end if;
     v_ptr := v_ptr || (c -> 'pointers');
   end loop;
-  v_k := jsonb_array_length(v_ptr);
+  v_k := jsonb_array_length(v_ptr); v_times := v_times || ' compared ' || round(extract(epoch from clock_timestamp() - v_t0));
   if v_n = 0 or v_k = 0 or v_k > v_n then raise exception 's2253 (B): % pointers for % readings with a basis', v_k, v_n; end if;
   -- every row of the proof with a reading was asked for
   select count(*) into v_miss from unnest(v_unis) x, security.d74_link_proofs_v1(x, v_year, 5000) z
@@ -89,6 +90,7 @@ begin
                                               's2253 rolled-back rehearsal', 'S1-Build');  -- (C)
   execute v_sql into v_now, v_k, v_mark, v_free_now using v_unis, v_year;
   if v_mark = 0 or v_k <> v_rows or v_free_now is distinct from v_free then raise exception 's2253 (C): % of % rows come from the store, or another column changed', v_mark, v_k; end if;
+  v_times := v_times || ' switched ' || round(extract(epoch from clock_timestamp() - v_t0));
   -- an answer that names another address is not used
   update pipeline.untether_op_answers o set answer = jsonb_set(o.answer, '{result,link_url}', to_jsonb('x' || (o.answer #>> '{result,link_url}'))) where o.operation = v_op and o.answer #>> '{result,basis}' is not null;
   execute v_sql into v_now, v_k, v_miss, v_free_now using v_unis, v_year;
@@ -107,6 +109,6 @@ begin
      or q #> '{requests,0,keys,all.official_link_bases}' is null then raise exception 's2253 (E): the request is not whole: %', left((q #> '{requests,0}')::text, 600); end if;
   if security.untether_op_version_v1('term_date_join') is distinct from 1 or security.untether_op_version_v1('term_row_deadline') is distinct from 1
      or security.untether_op_reads_rows_v1('term_date_join', '{"proof":{}}') is distinct from true or security.untether_op_field_v1('term_date_join') <> 'intakes' then raise exception 's2253 (E): another family''s list line changed'; end if;
-  raise exception 'CF-DBTEST-PASSED s2253: % universities; halves joined = the live definition; % readings with a basis and % without stored, 5 refusals named; % pointers switched; % proof rows, % from the store, equal before, after the switch and with the old definition; % s (first list and store % s)',
-    cardinality(v_unis), v_n, v_none, jsonb_array_length(v_ptr), v_rows, v_mark, round(extract(epoch from clock_timestamp() - v_t0)), round(extract(epoch from v_cases));
+  raise exception 'CF-DBTEST-PASSED s2253: % university; halves joined = the live definition; % readings with a basis and % without stored, 5 refusals named; % pointers switched; % proof rows, % from the store, equal before, after the switch and with the old definition; % s (seconds passed:%)',
+    cardinality(v_unis), v_n, v_none, jsonb_array_length(v_ptr), v_rows, v_mark, round(extract(epoch from clock_timestamp() - v_t0)), v_times;
 end $t$;

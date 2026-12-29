@@ -219,18 +219,18 @@ as $function$
 $function$;
 comment on function security.untether_official_link_identity_keys_v1(uuid) is 'CF-247 s2253: the rule keys the operation official_link_identity is asked with, as the university holds them now.';
 
-create or replace function security.untether_official_link_identity_ref_v1(p_provider uuid, p_sha256 text, p_input jsonb)
-returns jsonb language sql stable security definer set search_path to ''
+create or replace function security.untether_official_link_identity_ref_v1(p_keys jsonb, p_sha256 text, p_input jsonb)
+returns jsonb language sql stable set search_path to ''
 as $function$
   -- what one reading is proved on: the stored copy, the case's own facts and the rule keys; the subject is the course, the kind and the two addresses,
   -- so a newer copy of the same page takes the place of the older proof
   select jsonb_build_object('kind', 'official_link', 'copy', p_sha256,
            'key', encode(sha256(convert_to(jsonb_build_array(p_input #> '{course,id}', p_input -> 'kind', p_input -> 'source_url', p_input -> 'fixed_url')::text, 'UTF8')), 'hex'),
            'registration', encode(sha256(convert_to(p_input::text, 'UTF8')), 'hex'),
-           'rules', encode(sha256(convert_to(security.untether_official_link_identity_keys_v1(p_provider)::text, 'UTF8')), 'hex'))
-   where p_sha256 is not null and p_input is not null
+           'rules', encode(sha256(convert_to(p_keys::text, 'UTF8')), 'hex'))
+   where p_sha256 is not null and p_input is not null and p_keys is not null
 $function$;
-comment on function security.untether_official_link_identity_ref_v1(uuid, text, jsonb) is 'CF-247 s2253: the pointer subject and the digests one official_link_identity reading is proved on.';
+comment on function security.untether_official_link_identity_ref_v1(jsonb, text, jsonb) is 'CF-247 s2253: the pointer subject and the digests one official_link_identity reading is proved on.';
 
 create or replace function security.untether_official_link_identity_shape_v1(p_answer jsonb)
 returns jsonb language sql immutable set search_path to ''
@@ -263,7 +263,7 @@ as $function$
       from security.d74_link_candidates_v1(p_provider, (select y from y), null, true, true) z
      where z.o is not null and z.content_hash is not null and z.storage_path is not null
      order by z.course_id, z.kind, z.evidence_id, z.link_url, z.src)
-  select c.evidence_id, c.course_id, null::text, b.keys, c.input, security.untether_official_link_identity_ref_v1(p_provider, c.content_hash, c.input),
+  select c.evidence_id, c.course_id, null::text, b.keys, c.input, security.untether_official_link_identity_ref_v1(b.keys, c.content_hash, c.input),
          case when c.link_url is null then jsonb_build_object('hold', 'LINK_DATA_COPY_NO_TEMPLATE')
               else jsonb_build_object('hold', null, 'link_url', c.link_url, 'basis', c.basis,
                      'refusal', security.d74_link_page_refusal_v1(p_provider, b.rules, c.link_url, coalesce(c.title, c.o->>'title', 'data copy'), c.o->>'text', cardinality(c.pcodes), (select y from y)),
@@ -301,13 +301,14 @@ AS $function$
   -- CF-247 s2253 Untether-Cutover step 3: the candidates and today's reading of each come from security.d74_link_candidates_v1 (the first half of this
   -- function, moved there unchanged); where the read pointer says core for exactly the same copy, facts and rule keys, the stored signed answer is taken
   with sw as materialized (select exists (select 1 from pipeline.untether_read_pointers p where p.operation = 'official_link_identity' and p.route = 'core') core_on),
+  ks as materialized (select case when (select core_on from sw) then security.untether_official_link_identity_keys_v1(p_provider) end keys),
   bases as materialized (select security.d74_link_rules_v1(p_provider, p_year) rules),
   judged as (
     select c.kind, c.src, c.course_id, c.evidence_id, c.raw_evidence, c.lurl, c.source_url, c.content_hash, c.captured_at, c.job_id, c.o, c.evidence_sha256, c.storage_path,
            c.pcodes, c.ptitles, c.title, c.link_url, c.ccodes, c.ct, c.course_url, c.has_link, case when k.core is null then c.basis else k.core->>'basis' end basis, k.core
       from security.d74_link_candidates_v1(p_provider, p_year, p_limit, false, (select core_on from sw)) c
       left join lateral (select s.core from (select security.untether_op_reading_v1('official_link_identity',
-                                                      security.untether_official_link_identity_ref_v1(p_provider, c.content_hash, c.input)) core
+                                                      security.untether_official_link_identity_ref_v1((select keys from ks), c.content_hash, c.input)) core
                                               where (select core_on from sw) and c.o is not null) s
                           where s.core->>'hold' is null and s.core->>'link_url' = c.link_url) k on true),
   reasons as (
@@ -379,12 +380,12 @@ end $lists$;
 alter function public.svc_untether_op_requests_v1(text, uuid, integer) set statement_timeout = '60s';  -- fixed: API time-out of one list, inside the caller's 90 s
 
 revoke all on function security.d74_link_candidates_v1(uuid, integer, integer, boolean, boolean), security.untether_official_link_identity_keys_v1(uuid),
-  security.untether_official_link_identity_ref_v1(uuid, text, jsonb), security.untether_official_link_identity_shape_v1(jsonb), security.untether_official_link_identity_requests_v1(uuid),
+  security.untether_official_link_identity_ref_v1(jsonb, text, jsonb), security.untether_official_link_identity_shape_v1(jsonb), security.untether_official_link_identity_requests_v1(uuid),
   security.untether_op_field_v1(text), security.untether_op_copy_file_v1(text, uuid) from public, anon, authenticated;
 
 do $post$
 begin
-  if (select md5(prosrc) from pg_proc where oid = 'security.d74_link_proofs_v1(uuid,integer,integer)'::regprocedure) is distinct from '365e6a5157b23ffe2eb00c858fb2480c' then
+  if (select md5(prosrc) from pg_proc where oid = 'security.d74_link_proofs_v1(uuid,integer,integer)'::regprocedure) is distinct from 'f66a45387822eabb933606260879428d' then
     raise exception 's2253 read-back: security.d74_link_proofs_v1 is not the definition of this change'; end if;
   if security.untether_op_version_v1('official_link_identity') is distinct from 1 or security.untether_op_version_v1('term_date_join') is distinct from 1 then
     raise exception 's2253 read-back: the list of operations does not name this one beside the others'; end if;
