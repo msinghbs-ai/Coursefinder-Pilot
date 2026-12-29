@@ -7,7 +7,7 @@ import { loadOps } from '../../cloudflare/reader-burst/test/c1/fee-compare.mjs'
 
 const file = (n) => fs.readFileSync(`supabase/migrations/${fs.readdirSync('supabase/migrations').find((x) => x.endsWith(n))}`, 'utf8')
 const base = file('_cf247_s2269_entry_country_rows.sql'), sql = file('_cf247_s2274_entry_page_data_rows.sql')
-const parts = base.slice(base.indexOf('create or replace function security.entry_country_rows_rule_v1'), base.indexOf('CREATE OR REPLACE FUNCTION security.reader_rule_check_v1')) + base.slice(base.indexOf('do $lists$'), base.indexOf('do $post$'))
+const parts = base.slice(base.indexOf('create or replace function security.entry_country_rows_rule_v1'), base.indexOf('-- the new key\'s format in the rule check')) + base.slice(base.indexOf('do $lists$'), base.indexOf('do $post$'))
 const uid = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`, q = (s) => `'${String(s).replace(/'/g, "''")}'`, uni = uid(1), courses = 'array(select id from catalogue.courses order by id)'
 const RULE = ['data=json_rows', 'code=Own code: ([A-Z]{2}-[0-9]{3})\\s+Register code: ([0-9A-Z]{2})', 'address=/answers/[0-9]+/{code}$']
 const pair = (own, reg) => `Page\nOwn code: ${own}\nRegister code: ${reg}\nRelated: other`
@@ -21,7 +21,7 @@ test('one course, one code, one stored answer: its rows are written under the co
   const O = await loadOps(), C = O.countryRows
   pg = cluster()
   const run = (s) => pg.sql(s).split('\n').pop()
-  pg.sql(fs.readFileSync('tests/fixtures/s2269/stand-ins.sql', 'utf8') + parts + fs.readFileSync('tests/fixtures/s2269/stand-ins-s2274.sql', 'utf8') + 'begin;' + sql + 'commit;')
+  pg.sql(fs.readFileSync('tests/fixtures/s2269/stand-ins.sql', 'utf8') + 'set check_function_bodies = off;\n' + fs.readFileSync('tests/fixtures/s2269/reader_rule_check_v1.live.sql', 'utf8') + parts + fs.readFileSync('tests/fixtures/s2269/stand-ins-s2274.sql', 'utf8') + 'begin;' + sql + 'commit;')
   const evidence = (id, url, h, minutes = 0) => `insert into pipeline.evidence_artifacts(id,entity_id,source_url,content_hash,captured_at) values('${id}','${uni}','https://uni.invalid${url}','${h}',now() + interval '${minutes} min');`
   pg.sql(`insert into pipeline.reader_rules values(${q(uni)},${q(JSON.stringify(RULE))}); insert into catalogue.providers(id) values('${uni}'); insert into pipeline.aer_table_mappings(provider_id,url_like,version,mapping) values('${uni}','https://uni.invalid/answers/%',3,'{"shape":"json_rows"}');`
     + PAGES.map(([n, code, t], i) => { const c = uid(10 + i), e = uid(100 + i), h = String(i).repeat(64); return `insert into catalogue.courses(id,provider_id,course_code,canonical_title,stable_key) values('${c}','${uni}','${code}',${q(n)},'k${i}');
