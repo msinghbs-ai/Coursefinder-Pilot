@@ -55,7 +55,7 @@ begin
      where co.provider_id = any (v_unis) and co.lifecycle_status = 'active'
        and exists (select 1 from pipeline.coverage_course_pages g where g.course_id = co.id and g.status = 'bound')
        and exists (select 1 from catalogue.provider_entry_matrix m where m.provider_id = co.provider_id and m.status = 'active' and m.course_id is null and m.matrix_kind in ('band_ladder', 'rank_band')
-                      and m.benchmark_band ~ '^[0-9]{2}$' and m.study_level_id = co.study_level_id)) y where n <= 40;  -- fixed: a sample to choose from
+                      and m.benchmark_band ~ '^[0-9]{2}$' and m.study_level_id = co.study_level_id)) y where n <= 20;  -- fixed: a sample to choose from
   r := security.admit_now_course_rank_v1(v_pool[1:20], v_year, 'rolled-back test s2255');
   if (r->'counts') is distinct from jsonb_build_object('RANK_RULES_NOT_SET', least(20, cardinality(v_pool))) or r->>'admitted' <> '0' then raise exception 's2255 (B): with no rule value %', r->'counts'; end if;
 
