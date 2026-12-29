@@ -1,15 +1,16 @@
-// Guards: CF-247 s2255 Entry-CourseOwnAtar (COORD-S1 releases 365 §6 and 443 §1): the entry rank a course's own page prints is stored as its band, by rule rows only, held by name when not proven, so the same university's own table answers; both resolvers read a table filed as rank_band as one filed as band_ladder.
-// Source contract on the migration (no database). The rolled-back database proof is
+// Guards: CF-247 s2255 Entry-CourseOwnAtar (COORD-S1 releases 365 §6 and 443 §1): the entry rank a course's own page prints is read by the reader container (operation course_entry_rank) and stored as its band, by rule rows only, held by name when not proven, so the same university's own table answers; both resolvers read a table filed as rank_band as one filed as band_ladder.
+// Source contract on the migration (no database) and the operation itself, run as the container runs it, on invented pages. The rolled-back database proof is
 // supabase/tests/s2255_entry_course_own_rank.sql.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import crypto from 'node:crypto'
+import { loadOps } from '../../cloudflare/reader-burst/test/c1/fee-compare.mjs'
 
 const dir = 'supabase/migrations/', file = (n) => fs.readFileSync(dir + fs.readdirSync(dir).find((f) => f.includes(n)), 'utf8')
 const sql = file('_s2255_'), code = sql.replace(/^--.*$/gm, '').replace(/\s--\s.*$/gm, '')
 const md5 = (s) => crypto.createHash('md5').update(s).digest('hex')
 const bodyOf = (src, fn) => src.match(new RegExp(`function ${fn.replace('.', '\\.')}\\([\\s\\S]*?as\\s+(\\$\\w*\\$)([\\s\\S]*?)\\1`, 'i'))[2]
-const places = [...sql.matchAll(/\('(security\.\w+)\([^']*\)', \$a\$([\s\S]*?)\$a\$, \$b\$([\s\S]*?)\$b\$\)/g)].map((m) => ({ fn: m[1], a: m[2], b: m[3] }))
+const places = [...sql.slice(sql.indexOf('do $edit$'), sql.indexOf('end $edit$')).matchAll(/\('(security\.\w+)\([^']*\)', \$a\$([\s\S]*?)\$a\$, \$b\$([\s\S]*?)\$b\$\)/g)].map((m) => ({ fn: m[1], a: m[2], b: m[3] }))
 
 test('the resolvers: the live definition with one place replaced, a table filed as rank_band read as a band ladder', () => {
   const v1 = bodyOf(fs.readFileSync('tests/fixtures/untether-acceptance/live/security.entry_resolve_v1.sql', 'utf8'), 'security.entry_resolve_v1')
@@ -32,10 +33,10 @@ test('the clause writer: only the stored rank row is left out of its live-row ch
 test('the wording, the refusals, the audience and the page year are rule rows; no value is set and none is written in code', () => {
   for (const k of ['course_rank_patterns', 'course_rank_refuse_patterns', 'course_rank_year_patterns', 'course_rank_audience']) {
     expect(sql).toContain(`('aer', '${k}'`)
-    expect(bodyOf(sql, 'security.admit_now_course_rank_proofs_v1')).toContain(`'${k}'`)
+    expect(bodyOf(sql, 'security.untether_course_entry_rank_keys_v1')).toContain(`'${k}'`)
   }
   expect(code).not.toMatch(/insert into pipeline\.reader_rules\b|reader_rule_set_v1/)
-  for (const fn of ['security.course_rank_locate_v1', 'security.admit_now_course_rank_proofs_v1', 'security.admit_now_course_rank_v1']) expect(bodyOf(code, fn)).not.toMatch(/\batar\b|selection rank|guaranteed|domestic/i)
+  for (const m of code.matchAll(/^create or replace function (security\.\w+)\(/gm)) expect(bodyOf(code, m[1]), m[1]).not.toMatch(/\batar\b|selection rank|guaranteed|domestic/i)
   expect(bodyOf(sql, 'security.admit_now_course_rank_proofs_v1')).toContain('RANK_RULES_NOT_SET')
 })
 
@@ -46,10 +47,51 @@ test('the row: kind other, no score or grade, the band of the same university\'s
   expect(w).toContain('course_entry_row_withdraw_v1')
   expect(w).toContain('arank:READ_BACK')
   const p = bodyOf(sql, 'security.admit_now_course_rank_proofs_v1')
-  expect(p).toContain('m.provider_id = r.pid')
+  expect(p).toContain('security.course_rank_bands_v1(r.id)')
+  expect(bodyOf(sql, 'security.course_rank_bands_v1')).toContain('m.provider_id = c.provider_id')
   for (const k of ['MANUAL_LOCK', 'COPY_NOT_OPEN', 'LINK_NOT_OWN_HOST', 'ADDRESS_OF_ANOTHER_YEAR', 'IDENTITY_NOT_THIS_COURSE', 'PAGE_TEXT_NOT_READ', 'RANK_NOT_ON_OWN_TABLE', 'BAND_ALREADY_LIVE', 'ANOTHER_BAND_LIVE']) expect(p).toContain(k)
-  const l = bodyOf(sql, 'security.course_rank_locate_v1')
-  for (const k of ['RANK_NOT_WHOLE', 'RANK_CARRIES_A_MARK', 'RANK_REFUSED_WORDING', 'RANK_OF_ANOTHER_YEAR', 'PAGE_OF_ANOTHER_YEAR', 'PAGE_YEAR_NOT_PRINTED', 'TWO_RANKS_PRINTED', 'NO_RANK_PRINTED']) expect(l).toContain(k)
+  for (const k of ['NO_SIGNED_READING', 'SIGNED_READING_NOT_ON_COPY', 'PAGE_OF_ANOTHER_YEAR', 'RANK_OF_ANOTHER_YEAR']) expect(p).toContain(k)
+})
+
+test('the database reads no page: the page text is only handed to the container, digested, and cut at the signed place', () => {
+  for (const fn of ['security.admit_now_course_rank_proofs_v1', 'security.admit_now_course_rank_v1', 'security.course_rank_page_v1', 'security.untether_course_entry_rank_shape_v1', 'security.untether_course_entry_rank_requests_v1']) {
+    for (const m of bodyOf(sql, fn).matchAll(/[^\n]*\bprinted\b[^\n]*/g)) expect(m[0], fn).not.toMatch(/regexp_|~\*?|\blike\b|strpos|split_part|position\(/i)
+  }
+  expect(bodyOf(sql, 'security.admit_now_course_rank_proofs_v1')).toContain("substr(pg.printed, (v_loc->>'start')::int, (v_loc->>'length')::int) is distinct from v_loc->>'quote'")
+  expect(sql).not.toContain('course_rank_locate')
+  expect(bodyOf(sql, 'security.admit_now_course_rank_proofs_v1')).toContain('a.reader_build = v_build')
+})
+
+const P = 'rank of ([0-9]{1,2}(?:\\.[0-9]{1,2})?)', R = 'past offers'
+async function read(text, extra = {}, input = {}) {
+  const { ops, contract } = await loadOps()
+  const keys = { 'aer.course_rank_patterns': [P], 'aer.course_rank_refuse_patterns': [R], 'aer.course_rank_audience': ['all'], ...extra }
+  for (const k of Object.keys(keys)) if (keys[k] === undefined) delete keys[k]
+  const rules = { field: 'aer', keys }
+  return ops.runOp({ job_id: 'j', item_id: 'i', op: 'course_entry_rank', op_version: 1, evidence: { evidence_id: 'e', sha256: await contract.sha256Hex(text), content_type: 'text/plain', text }, rules,
+    rule_digest: await contract.ruleDigest(rules), input: { course: 'c', width: 300, ...input } }, { build: 'b', maxBytes: 1e6, maxPages: 1 })
+}
+test('the operation: one whole rank with its span, counted in characters; every hold by its name', async () => {
+  const text = 'Entry 𝟙 needs a rank of 80.5, or equal.', a = await read(text)
+  expect(a.ok).toBe(true); expect(a.unbacked_values).toEqual([])
+  expect(a.result).toMatchObject({ hold: null, rank: '80.5', audience: 'all', places: 1, page_years: [], near_years: [], span: 'rank' })
+  expect([...text].slice(a.spans[0].start, a.spans[0].end).join('')).toBe('rank of 80.5'); expect(a.spans[0].text).toBe('rank of 80.5')
+  const hold = async (t, extra) => (await read(t, extra)).result.hold
+  for (const [t, want] of [['a rank of 80* or so', 'RANK_CARRIES_A_MARK'], ['a rank of 80 †', 'RANK_CARRIES_A_MARK'], ['a rank of 80%', 'RANK_CARRIES_A_MARK'], ['a rank of 80+', 'RANK_CARRIES_A_MARK'],
+    ['a rank of 800', 'RANK_NOT_WHOLE'], ['a rank of 80 and a rank of 85', 'TWO_RANKS_PRINTED'], ['a rank of 80 (past offers)', 'RANK_REFUSED_WORDING'], ['no words', 'NO_RANK_PRINTED'],
+    ['a rank of 80 and a rank of 80.0', null]]) expect(await hold(t), t).toBe(want)
+  const Y = { 'aer.course_rank_year_patterns': ['Year ([0-9]{4})'] }
+  expect(await hold('a rank of 80', Y)).toBe('PAGE_YEAR_NOT_PRINTED')
+  expect((await read('Year 2031. In 2030 a rank of 80', Y)).result).toMatchObject({ page_years: [2031], near_years: [2030, 2031] })
+})
+test('the operation refuses a missing key, a pattern it cannot read exactly, another field and the page itself', async () => {
+  expect(await read('a rank of 80', { 'aer.course_rank_refuse_patterns': undefined })).toMatchObject({ ok: false, refusal: 'RULE_KEY_MISSING' })
+  expect(await read('a rank of 80', { 'aer.course_rank_refuse_patterns': [] })).toMatchObject({ ok: false, refusal: 'RULE_KEY_MISSING' })
+  expect(await read('a rank of 80', { 'aer.course_rank_patterns': ['(?x)rank ([0-9]{2})'] })).toMatchObject({ ok: false, refusal: 'RULE_VALUE_INVALID' })
+  expect(await read('a rank of 80', {}, { width: 0 })).toMatchObject({ ok: false, refusal: 'REQUEST_IDENTITY_MISSING' })
+  const src = fs.readFileSync('cloudflare/reader-burst/container/ops/op-course-entry-rank.ts', 'utf8').replace(/\/\/.*$/gm, '')
+  expect(src).not.toMatch(/\batar\b|selection rank|guaranteed|domestic|fetch\(/i)
+  expect(fs.readFileSync('cloudflare/reader-burst/container/Dockerfile', 'utf8')).toContain('container/ops/op-course-entry-rank.ts')
 })
 
 test('nothing dropped or switched on; no consumer function, setting, temporary object or catalogue value; closed to the browser roles', () => {
@@ -61,6 +103,6 @@ test('nothing dropped or switched on; no consumer function, setting, temporary o
 
 test('the rolled-back test compares the resolvers with the definitions before, writes, reads back, holds and reverses', () => {
   const t = fs.readFileSync('supabase/tests/s2255_entry_course_own_rank.sql', 'utf8')
-  for (const k of ['(A)', '(B)', '(C)', '(D)', '(E)', '(F)', 's2255_before_v3', 'RANK_RULES_NOT_SET', 'BAND_ALREADY_LIVE', 'RANK_NOT_ON_OWN_TABLE', 'course_entry_row_withdraw_v1', 'CF-DBTEST-PASSED s2255']) expect(t).toContain(k)
+  for (const k of ['(A)', '(B)', '(C)', '(D)', '(E)', '(F)', 's2255_before_v3', 'RANK_RULES_NOT_SET', 'NO_SIGNED_READING', 'SIGNED_READING_NOT_ON_COPY', 'svc_untether_op_answer_store_v1', 'BAND_ALREADY_LIVE', 'RANK_NOT_ON_OWN_TABLE', 'course_entry_row_withdraw_v1', 'CF-DBTEST-PASSED s2255']) expect(t).toContain(k)
   expect(t).not.toMatch(/create\s+temp|\b\d{6}[A-Z]\b|\bATAR\b/i)
 })

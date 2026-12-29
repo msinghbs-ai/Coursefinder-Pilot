@@ -1,13 +1,15 @@
 -- Guards: CF-247 s2255 Entry-CourseOwnAtar (COORD-S1 releases 365 section 6 and 443 section 1). Run after its own migration, then rolled back.
 -- No university, course, address, code or phrase is written here: universities and courses are picked at run time. The rule keys hold no live value yet, so
--- the universities whose own table is keyed by a plain rank take invented values for this rolled-back test only: four capital letters followed by a colon
--- or "of at least" and two digits, and a refusal that matches nothing. The rows for the real wording are configuration and are proved by their owner.
+-- the universities whose own table is keyed by a plain rank take invented values for this rolled-back test only. The container is not called: the signed
+-- answers are stand-ins this test makes itself, from an invented wording (four capital letters followed by a colon or "of at least" and two digits), and
+-- stores through the store function. What the container reads is proved in the operation's own spec, and on the new reader build after deployment.
 --   (A) the two resolvers answer as the definitions before this change do: every course with a live band and a sample of the universities named above, for
 --       the countries of their tables;
---   (B) with no rule value every course is held by that name and the writer writes nothing;
+--   (B) with no rule value every course is held by that name; with rules and no signed answer, by NO_SIGNED_READING; the writer writes nothing;
 --   (C) proven courses: one row each, its quote cut from the stored page text at its own place, its receipt, the band in the course's answer, and the
 --       university's own row for that band in both resolvers where no earlier step answers; the course's entry note and scores stay as they were;
---   (D) again, a lock, another year, a refusal that matches, a rank that the table does not hold: held by name, nothing written;
+--   (D) again, a lock, a past year asked, a changed rule row, a signed hold, a page of another year, a quote that is not on the copy, a rank that the table
+--       does not hold: held by name, nothing written;
 --   (E) the entry clause writer does not take the row for the course's entry requirements;
 --   (F) the reverse gives the answer before the write back.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
@@ -16,6 +18,7 @@ do $t$
 declare
   v_t0 timestamptz := clock_timestamp(); v_unis uuid[]; v_pool uuid[]; v_ids uuid[]; v_done uuid[] := '{}'; r jsonb; x jsonb; q catalogue.course_entry_requirements%rowtype; c record; u record;
   v_n int; v_cmp int := 0; v_counts text; v_id uuid; v_cc text; v_before jsonb := '{}'; v_note jsonb := '{}'; v_after jsonb; v_step3 int := 0; v_year int; v_row uuid; v_def text; f text; v_old jsonb; v_new jsonb; v_kinds text; v_ev uuid;
+  v_build text := security.reader_build_intended_v1() ->> 'build'; v_asked int := 0; v_stored int := 0; v_m text[]; v_g text; v_k int; v_pid uuid; v_step int; v_want text; v_ans jsonb;
 begin
   -- a year inside the accepted range that the most stored pages of these universities can be asked for: the coming one
   v_year := extract(year from now() at time zone 'Australia/Melbourne')::int + 1;
@@ -56,10 +59,27 @@ begin
   r := security.admit_now_course_rank_v1(v_pool[1:20], v_year, 'rolled-back test s2255');
   if (r->'counts') is distinct from jsonb_build_object('RANK_RULES_NOT_SET', least(20, cardinality(v_pool))) or r->>'admitted' <> '0' then raise exception 's2255 (B): with no rule value %', r->'counts'; end if;
 
-  perform security.reader_rule_set_v1('provider', p, 'aer', 'course_rank_patterns', '["\\m[A-Z]{4}(?::| of at least)\\s+([0-9]{2})\\M"]'::jsonb, 'rolled-back test s2255: invented wording'),
+  perform security.reader_rule_set_v1('provider', p, 'aer', 'course_rank_patterns', '["invented wording ([0-9]{2})"]'::jsonb, 'rolled-back test s2255: invented wording'),
           security.reader_rule_set_v1('provider', p, 'aer', 'course_rank_refuse_patterns', '["(?!)"]'::jsonb, 'rolled-back test s2255: matches nothing'),
           security.reader_rule_set_v1('provider', p, 'aer', 'course_rank_audience', '"all"'::jsonb, 'rolled-back test s2255')
      from unnest(v_unis) p;
+  r := security.admit_now_course_rank_v1(v_pool[1:20], v_year, 'rolled-back test s2255');
+  if coalesce((r->'counts'->>'NO_SIGNED_READING')::int, 0) = 0 or r->>'admitted' <> '0' or (r->'counts') ? 'RANK_RULES_NOT_SET' then raise exception 's2255 (B): with no signed answer %', r->'counts'; end if;
+  if v_build is null then raise exception 's2255 setup: no confirmed reader build'; end if;
+  -- the stand-in answers, one for each reading the list of requests names among the sampled courses
+  for u in select q.* from unnest(v_unis) p cross join lateral security.untether_op_cases_v1('course_entry_rank', p) q where q.intake_id = any (v_pool) loop
+    v_asked := v_asked + 1; v_ans := null;
+    select array_agg(distinct m[1]) into v_m from regexp_matches(u.printed, '\m[A-Z]{4}(?::| of at least)\s+([0-9]{2})\M', 'g') m;
+    if cardinality(v_m) = 1 then
+      v_k := regexp_instr(u.printed, '\m[A-Z]{4}(?::| of at least)\s+([0-9]{2})\M'); v_g := regexp_substr(u.printed, '\m[A-Z]{4}(?::| of at least)\s+([0-9]{2})\M');
+      v_ans := jsonb_build_object('spans', jsonb_build_array(jsonb_build_object('id', 'rank', 'start', v_k - 1, 'end', v_k - 1 + length(v_g), 'text', v_g)),
+                 'result', jsonb_build_object('hold', null, 'rank', v_m[1], 'audience', 'all', 'places', 1, 'page_years', '[]'::jsonb, 'near_years', '[]'::jsonb, 'span', 'rank'));
+    else v_ans := jsonb_build_object('spans', '[]'::jsonb, 'result', jsonb_build_object('hold', case when v_m is null then 'NO_RANK_PRINTED' else 'TWO_RANKS_PRINTED' end)); end if;
+    r := public.svc_untether_op_answer_store_v1('course_entry_rank', u.evidence_id, u.ref, v_ans || jsonb_build_object('ok', true, 'op', 'course_entry_rank', 'build', v_build, 'signature', repeat('0', 64),
+           'unbacked_values', '[]'::jsonb, 'evidence_sha256', u.ref ->> 'copy', 'request', jsonb_build_object('evidence_id', u.evidence_id)), 'rolled-back test s2255');
+    if (r ->> 'stored')::boolean then v_stored := v_stored + 1; elsif r ->> 'reason' is distinct from 'ALREADY_STORED' then raise exception 's2255 setup: a stand-in answer is not stored: %', r; end if;
+  end loop;
+  if v_stored = 0 then raise exception 's2255 setup: no reading to answer'; end if;
   -- (C)
   select string_agg(s.reason || ' ' || s.n, ', ' order by s.n desc, s.reason) into v_counts
     from (select y.reason, count(*) n from security.admit_now_course_rank_proofs_v1(v_pool, v_year) y group by 1) s;
@@ -116,14 +136,23 @@ begin
     raise exception 's2255 (F): the reverse does not give the answer before back: %', r; end if;
   -- (D) the holds, on the course just taken back
   if (select y.reason from security.admit_now_course_rank_proofs_v1(array[v_id], v_year) y) is distinct from 'ROW_VERIFIED' then raise exception 's2255 (D): after the reverse the course is not open'; end if;
-  select co.provider_id into u from catalogue.courses co where co.id = v_id;
-  perform security.reader_rule_set_v1('provider', u.provider_id, 'aer', 'course_rank_refuse_patterns', '["[0-9]"]'::jsonb, 'rolled-back test s2255: matches every rank');
-  if (select y.reason from security.admit_now_course_rank_proofs_v1(array[v_id], v_year) y) is distinct from 'RANK_REFUSED_WORDING' then raise exception 's2255 (D): refused wording does not hold'; end if;
-  perform security.reader_rule_set_v1('provider', u.provider_id, 'aer', 'course_rank_refuse_patterns', '["(?!)"]'::jsonb, 'rolled-back test s2255: matches nothing');
-  perform security.reader_rule_set_v1('provider', u.provider_id, 'aer', 'course_rank_year_patterns', '["(?!)([0-9]{4})"]'::jsonb, 'rolled-back test s2255: a year never printed');
-  if (select y.reason from security.admit_now_course_rank_proofs_v1(array[v_id], v_year) y) is distinct from 'PAGE_YEAR_NOT_PRINTED' then raise exception 's2255 (D): a page that does not print its year is not held'; end if;
-  perform security.reader_rule_set_v1('provider', u.provider_id, 'aer', 'course_rank_year_patterns', null, 'rolled-back test s2255: taken out');
-  update catalogue.provider_entry_matrix m set status = 'inactive' where m.provider_id = u.provider_id and m.status = 'active' and m.course_id is null and m.matrix_kind in ('band_ladder', 'rank_band')
+  select co.provider_id into v_pid from catalogue.courses co where co.id = v_id;
+  -- each step changes a rule row, so the reading before no longer counts; then a stand-in answer for the new rows
+  for v_step, v_want in select * from (values (1, 'RANK_REFUSED_WORDING'), (2, 'PAGE_OF_ANOTHER_YEAR'), (3, 'RANK_OF_ANOTHER_YEAR'), (4, 'SIGNED_READING_NOT_ON_COPY')) x(o, w) order by o loop
+    perform security.reader_rule_set_v1('provider', v_pid, 'aer', 'course_rank_refuse_patterns', jsonb_build_array('(?!)' || v_step), 'rolled-back test s2255: matches nothing');
+    if (select y.reason from security.admit_now_course_rank_proofs_v1(array[v_id], v_year) y) is distinct from 'NO_SIGNED_READING' then raise exception 's2255 (D): a reading under other rule rows still counts'; end if;
+    select z.* into u from security.untether_op_cases_v1('course_entry_rank', v_pid) z where z.intake_id = v_id;
+    select a.answer into v_ans from pipeline.untether_op_answers a where a.operation = 'course_entry_rank' and a.copy_digest = u.ref ->> 'copy' and a.registration = u.ref ->> 'registration' and a.answer #>> '{result,hold}' is null limit 1;
+    v_ans := case v_step when 1 then v_ans || jsonb_build_object('spans', '[]'::jsonb, 'result', jsonb_build_object('hold', v_want))
+                         when 2 then jsonb_set(v_ans, '{result,page_years}', jsonb_build_array(v_year - 1))
+                         when 3 then jsonb_set(v_ans, '{result,near_years}', jsonb_build_array(v_year - 1))
+                         else jsonb_set(v_ans, '{spans,0,start}', to_jsonb((v_ans #>> '{spans,0,start}')::int - 1)) end;
+    r := public.svc_untether_op_answer_store_v1('course_entry_rank', u.evidence_id, u.ref, v_ans, 'rolled-back test s2255');
+    if r ->> 'stored' is distinct from 'true' then raise exception 's2255 (D): step % is not stored: %', v_step, r; end if;
+    if (select y.reason from security.admit_now_course_rank_proofs_v1(array[v_id], v_year) y) is distinct from v_want then raise exception 's2255 (D): step % is not held as %', v_step, v_want; end if;
+  end loop;
+  perform security.reader_rule_set_v1('provider', v_pid, 'aer', 'course_rank_refuse_patterns', '["(?!)"]'::jsonb, 'rolled-back test s2255: the first value again');
+  update catalogue.provider_entry_matrix m set status = 'inactive' where m.provider_id = v_pid and m.status = 'active' and m.course_id is null and m.matrix_kind in ('band_ladder', 'rank_band')
      and m.benchmark_band = (select e.benchmark_band from catalogue.course_entry_requirements e where e.id = v_row);
   if (select y.reason from security.admit_now_course_rank_proofs_v1(array[v_id], v_year) y) is distinct from 'RANK_NOT_ON_OWN_TABLE' then raise exception 's2255 (D): a rank its table does not hold is not held'; end if;
   insert into pipeline.manual_locks (entity, entity_id, field, mode) values ('course', v_id, 'entry_requirements', 'value');
@@ -133,6 +162,6 @@ begin
     raise exception 's2255 (D): a past year is accepted';
   exception when sqlstate '22023' then null;
   end;
-  raise exception 'CF-DBTEST-PASSED s2255: % answers equal to the definitions before; % universities with a rank table; % courses asked with an invented wording: % | % written (tables %), % answered from the university''s own row; again, refused wording, no page year, a rank off the table, a lock, a past year, the clause writer and the reverse as written; % s',
-    v_cmp, cardinality(v_unis), cardinality(v_pool), v_counts, cardinality(v_done), v_kinds, v_step3, round(extract(epoch from clock_timestamp() - v_t0));
+  raise exception 'CF-DBTEST-PASSED s2255: % answers equal to the definitions before; % universities with a rank table; % courses in the sample, % readings asked, % stand-in answers stored: % | % written (tables %), % answered from the university''s own row; no rule, no signed answer, again, changed rule rows, a signed hold, another year, a quote off the copy, a rank off the table, a lock, a past year, the clause writer and the reverse as written; % s',
+    v_cmp, cardinality(v_unis), cardinality(v_pool), v_asked, v_stored, v_counts, cardinality(v_done), v_kinds, v_step3, round(extract(epoch from clock_timestamp() - v_t0));
 end $t$;

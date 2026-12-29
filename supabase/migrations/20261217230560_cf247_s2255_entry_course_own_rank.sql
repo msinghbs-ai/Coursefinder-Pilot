@@ -1,16 +1,19 @@
--- CF-247 s2255 Entry-CourseOwnAtar (approved by name by COORD-S1: release 365 §6 of 28 Dec 2026 and release 443 §1 of 29 Dec 2026; database only, no
--- screen, no frozen API, no job, no setting). Author lane S1-Build-2.
+-- CF-247 s2255 Entry-CourseOwnAtar (approved by name by COORD-S1: release 365 §6 of 28 Dec 2026 and release 443 §1 of 29 Dec 2026; the database and
+-- one reader container operation; no screen, no frozen API, no job, no setting). Author lane S1-Build-2.
 --   A university's own table answers a student's school result by the entry rank a course asks for (security.entry_resolve_v1, step 3). The rank a
 --   course's own page prints as its entry minimum was never stored, so those tables never answered. This change stores it, as the course's
 --   benchmark_band, with the words that print it, and only where the page proves it:
---   1. three reader rule keys, registered here with no value: the wording that prints the entry rank, the wording that refuses it (past offers,
---      guaranteed entry, one audience only) and the wording that names the page's year. A fourth names the audience the wording speaks to. Without
---      the first, the second and the fourth the university is held by name (a gap, never a pass).
---   2. security.course_rank_locate_v1: reads the rank in a stored page text by those rows. It holds a rank that is not printed whole, one with a mark
---      after it, two different ranks on one page, refused wording beside it, and a year other than the one asked.
+--   1. four reader rule keys, registered here with no value: the wording that prints the entry rank, the wording that refuses it (past offers,
+--      guaranteed entry, one audience only) the wording that names the page's year and the audience the wording speaks to. Without
+--      the first, the second and the last the university is held by name (a gap, never a pass).
+--   2. the reading is the reader container's (MANDATE-V743 section 2 rule 3): operation course_entry_rank reads the page text the shared reader stored,
+--      by those rows, on the route of s2264 (ondemand-reader-callback, action ops_read; the signed answer is stored once). It holds a rank not printed
+--      whole, one with a mark after it, two different ranks on one page and refused wording beside it, and returns the years printed. The database reads no
+--      page: it takes the stored answer of the confirmed reader build for exactly this text, course and rule rows, and checks that its quote stands at its
+--      place. No signed answer: held by name. No pointer is needed, because no database reading existed before.
 --   3. security.admit_now_course_rank_proofs_v1 (read only) and security.admit_now_course_rank_v1 (the writer): the course's bound copy on the
---      university's own site, the identity rule, a complete page text, the rank, and a row of the same university's own table for this level at exactly
---      that rank. One row a course, kind 'other' (it is shown as no requirement of its own), one receipt, the resolver read back. Unproved: held by name.
+--      university's own site, the identity rule, a complete page text, its signed rank for the year asked,
+--      and a row of the same university's own table for this level at exactly that rank. One row a course, kind 'other' (it is shown as no requirement of its own), one receipt, the resolver read back. Unproved: held by name.
 --   4. security.entry_resolve_v1 and v3, step 3: a table filed as rank_band is read as one filed as band_ladder is. Nothing else in them changes.
 --   5. the entry clause writer (s2226, s2254) does not take such a row for the course's entry requirements.
 -- Consumer API: no frozen object changes (neither resolver is in the baseline; the answer's shape is unchanged). No answer changes until a course
@@ -18,6 +21,7 @@
 -- Spend: none.
 -- Replaces: security.entry_resolve_v1 (md5 bb543932) and security.entry_resolve_v3 (2a954a6d), one place each; security.admit_now_entry_clause_proofs_v1
 --   (42f99268) and security.course_entry_clause_submit_v1 (b0d69db6), one place each
+--   security.untether_op_version_v1, _cases_v1, _shape_v1, _reads_rows_v1, _field_v1 (one line each, whatever other families they hold)
 -- Retires: nothing
 -- Guards: tests/uat/cf-247-s2255-entry-course-own-rank-contract.spec.mjs
 set local lock_timeout = '5s';  -- fixed: lock wait for the function definitions
@@ -33,6 +37,8 @@ begin
     if (select md5(prosrc) from pg_proc where oid = r.f::regprocedure) is distinct from r.m then
       raise exception 's2255 pre-flight: % is not the definition this change edits', r.f; end if;
   end loop;
+  if to_regprocedure('security.untether_op_field_v1(text)') is null or to_regclass('pipeline.untether_op_answers') is null then
+    raise exception 's2255 pre-flight: the store of signed answers (s2264, s2253) is not in place'; end if;
   if exists (select 1 from pipeline.reader_rule_keys where field = 'aer' and rule_key like 'course\_rank\_%') then
     raise exception 's2255 pre-flight: a course rank key is already registered'; end if;
   perform set_config('s2255.cron', (select count(*)::text from cron.job where active), true);
@@ -41,87 +47,102 @@ end $pre$;
 insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind, allowed, min_items, unit, used_by, shown, sort, change_ref) values
   ('aer', 'course_rank_patterns', 'Entry rank on course pages',
    'Regular expressions (case ignored) that match the words with which the university''s course page prints the minimum entry rank for the audience named in "Entry rank: audience". The first capture group is the rank itself. Write the words around the number, so that no other rank on the page can match. The whole match is kept as the quote. Set per university; with no value no rank is read.',
-   'regex_list', null, 0, 'patterns', 'security.admit_now_course_rank_proofs_v1 (s2255 Entry-CourseOwnAtar)', true, 97, 'CF-247 s2255 Entry-CourseOwnAtar (COORD-S1 releases 365 §6 and 443 §1)'),
+   'regex_list', null, 0, 'patterns', 'reader container operation course_entry_rank; security.admit_now_course_rank_proofs_v1 (s2255 Entry-CourseOwnAtar)', true, 97, 'CF-247 s2255 Entry-CourseOwnAtar (COORD-S1 releases 365 §6 and 443 §1)'),
   ('aer', 'course_rank_refuse_patterns', 'Entry rank: wording that refuses it',
    'Regular expressions (case ignored) that, close to a printed rank, show it is not the entry minimum: ranks of past offers, guaranteed entry, a guide only, one audience only. A course whose rank stands beside such wording is held. Set per university; with no value every course of the university is held.',
-   'regex_list', null, 1, 'patterns', 'security.admit_now_course_rank_proofs_v1 (s2255 Entry-CourseOwnAtar)', true, 98, 'CF-247 s2255 Entry-CourseOwnAtar (COORD-S1 releases 365 §6 and 443 §1)'),
+   'regex_list', null, 1, 'patterns', 'reader container operation course_entry_rank; security.admit_now_course_rank_proofs_v1 (s2255 Entry-CourseOwnAtar)', true, 98, 'CF-247 s2255 Entry-CourseOwnAtar (COORD-S1 releases 365 §6 and 443 §1)'),
   ('aer', 'course_rank_year_patterns', 'Entry rank: the page''s year',
    'Regular expressions (case ignored) that match the words with which a course page names the year it is for; the first capture group is the year. Where a value is set, the page must print the year asked for and no other in these words. Leave it unset where the pages name no year.',
-   'regex_list', null, 0, 'patterns', 'security.admit_now_course_rank_proofs_v1 (s2255 Entry-CourseOwnAtar)', true, 99, 'CF-247 s2255 Entry-CourseOwnAtar (COORD-S1 releases 365 §6 and 443 §1)'),
+   'regex_list', null, 0, 'patterns', 'reader container operation course_entry_rank; security.admit_now_course_rank_proofs_v1 (s2255 Entry-CourseOwnAtar)', true, 99, 'CF-247 s2255 Entry-CourseOwnAtar (COORD-S1 releases 365 §6 and 443 §1)'),
   ('aer', 'course_rank_audience', 'Entry rank: audience',
    'Who the entry rank wording speaks to: all (every applicant) or international. A rank printed for domestic applicants only is never used. Set per university; with no value every course of the university is held.',
-   'enum', jsonb_build_array('all', 'international'), 0, 'choice', 'security.admit_now_course_rank_proofs_v1 (s2255 Entry-CourseOwnAtar)', true, 100, 'CF-247 s2255 Entry-CourseOwnAtar (COORD-S1 releases 365 §6 and 443 §1)');
+   'enum', jsonb_build_array('all', 'international'), 0, 'choice', 'reader container operation course_entry_rank; security.admit_now_course_rank_proofs_v1 (s2255 Entry-CourseOwnAtar)', true, 100, 'CF-247 s2255 Entry-CourseOwnAtar (COORD-S1 releases 365 §6 and 443 §1)');
 
-create or replace function security.course_rank_locate_v1(p_text text, p_patterns jsonb, p_refuse jsonb, p_year_patterns jsonb, p_year integer, p_width integer)
-returns jsonb
-language plpgsql
-immutable
-set search_path = ''
-as $loc$
--- CF-247 s2255: the entry rank a page text prints, by the university's own rule rows. Every place that prints one is read; the answer names one rank or
--- the first reason to hold. Nothing is guessed: a hold gives no rank.
-declare
-  v_pat text; v_ref text; k int; v_at int; v_end int; v_g1 int; v_g2 int; v_rank text; v_next text; v_near text; v_hits jsonb := '[]'; v_first jsonb;
-  v_years int[] := '{}'; v_year text; v_word text;
-begin
-  if p_year is null or p_width is null or p_width < 1 then return jsonb_build_object('reason', 'YEAR_NOT_NAMED'); end if;
-  if coalesce(p_text, '') = '' then return jsonb_build_object('reason', 'PAGE_TEXT_NOT_READ'); end if;
-  -- the page's own year, where the university's rows name how it is printed
-  if jsonb_typeof(p_year_patterns) = 'array' and jsonb_array_length(p_year_patterns) > 0 then
-    for v_pat in select x from jsonb_array_elements_text(p_year_patterns) x loop
-      k := 1;
-      loop
-        v_year := regexp_substr(p_text, v_pat, 1, k, 'i', 1);
-        exit when v_year is null;
-        if v_year !~ '^[0-9]{4}$' then return jsonb_build_object('reason', 'PAGE_YEAR_NOT_READ'); end if;  -- fixed: a calendar year is four digits
-        if not v_year::int = any (v_years) then v_years := v_years || v_year::int; end if;
-        k := k + 1;
-      end loop;
-    end loop;
-    if cardinality(v_years) = 0 then return jsonb_build_object('reason', 'PAGE_YEAR_NOT_PRINTED'); end if;
-    if v_years <> array[p_year] then return jsonb_build_object('reason', 'PAGE_OF_ANOTHER_YEAR', 'years', to_jsonb(v_years)); end if;
-  end if;
-  for v_pat in select x from jsonb_array_elements_text(p_patterns) x loop
-    k := 1;
-    loop
-      v_at := regexp_instr(p_text, v_pat, 1, k, 0, 'i');
-      exit when coalesce(v_at, 0) = 0;
-      v_end := regexp_instr(p_text, v_pat, 1, k, 1, 'i');
-      v_g1 := regexp_instr(p_text, v_pat, 1, k, 0, 'i', 1);
-      v_g2 := regexp_instr(p_text, v_pat, 1, k, 1, 'i', 1);
-      if coalesce(v_g1, 0) = 0 or v_g2 <= v_g1 then return jsonb_build_object('reason', 'RANK_NOT_CAPTURED', 'start', v_at); end if;
-      v_rank := substr(p_text, v_g1, v_g2 - v_g1);
-      -- a rank printed whole: at most two digits and two decimals, no digit cut off before or after it
-      if v_rank !~ '^[0-9]{1,2}(\.[0-9]{1,2})?$' or (v_g1 > 1 and substr(p_text, v_g1 - 1, 1) ~ '[0-9.]') or substr(p_text, v_g2, 2) ~ '^(\.?[0-9])' then
-        return jsonb_build_object('reason', 'RANK_NOT_WHOLE', 'start', v_at, 'printed', left(v_rank, 20));  -- fixed: display width
-      end if;
-      -- the next printed character: a word or plain punctuation. Anything else is a footnote mark, a sign or another scale
-      v_next := left(regexp_replace(substr(p_text, v_g2, p_width), '^[[:space:]]+', ''), 1);
-      if v_next <> '' and v_next !~ '[[:alnum:].,;:()/|]' then
-        return jsonb_build_object('reason', 'RANK_CARRIES_A_MARK', 'start', v_at, 'rank', v_rank);
-      end if;
-      if v_end - v_at > p_width then return jsonb_build_object('reason', 'QUOTE_TOO_LONG', 'start', v_at); end if;
-      -- the words close to it, one quote's width each side
-      v_near := substr(p_text, greatest(1, v_at - p_width), least(v_at - 1, p_width) + (v_end - v_at) + p_width);
-      for v_ref in select x from jsonb_array_elements_text(p_refuse) x loop
-        if v_near ~* v_ref then return jsonb_build_object('reason', 'RANK_REFUSED_WORDING', 'start', v_at, 'rank', v_rank, 'pattern', v_ref); end if;
-      end loop;
-      k := k + 1;
-      v_first := jsonb_build_object('rank', v_rank, 'start', v_at, 'length', v_end - v_at, 'quote', substr(p_text, v_at, v_end - v_at));
-      -- a year named in these words or close to them is the rank's year
-      for v_word in select m[1] from regexp_matches(v_near, '\m((?:19|20)[0-9]{2})\M', 'g') m loop
-        if v_word::int <> p_year then return jsonb_build_object('reason', 'RANK_OF_ANOTHER_YEAR', 'start', v_at, 'rank', v_rank, 'years', jsonb_build_array(v_word::int)); end if;
-      end loop;
-      v_hits := v_hits || v_first;
-    end loop;
-  end loop;
-  if jsonb_array_length(v_hits) = 0 then return jsonb_build_object('reason', 'NO_RANK_PRINTED'); end if;
-  if (select count(distinct (h->>'rank')::numeric) from jsonb_array_elements(v_hits) h) > 1 then
-    return jsonb_build_object('reason', 'TWO_RANKS_PRINTED', 'ranks', (select jsonb_agg(distinct h->>'rank') from jsonb_array_elements(v_hits) h));
-  end if;
-  select h into v_first from jsonb_array_elements(v_hits) h order by (h->>'start')::int limit 1;
-  return v_first || jsonb_build_object('reason', 'RANK_FOUND', 'places', jsonb_array_length(v_hits), 'page_years', to_jsonb(v_years));
-end $loc$;
+create or replace function security.untether_course_entry_rank_keys_v1(p_provider uuid)
+returns jsonb language sql stable security definer set search_path to ''
+as $function$
+  -- the operation's rule keys (op-course-entry-rank.ts KEYS) as the university holds them; null while one it needs has no value
+  select jsonb_strip_nulls(jsonb_build_object('aer.course_rank_patterns', k.p, 'aer.course_rank_refuse_patterns', k.r, 'aer.course_rank_year_patterns', k.y,
+                                              'aer.course_rank_audience', jsonb_build_array(k.a)))
+    from (select security.reader_rule_v1(p_provider, 'aer', 'course_rank_patterns', null) p, security.reader_rule_v1(p_provider, 'aer', 'course_rank_refuse_patterns', null) r,
+                 nullif(security.reader_rule_v1(p_provider, 'aer', 'course_rank_year_patterns', null), '[]'::jsonb) y, security.reader_rule_v1(p_provider, 'aer', 'course_rank_audience', null) a) k
+   where jsonb_typeof(k.p) = 'array' and k.p <> '[]'::jsonb and jsonb_typeof(k.r) = 'array' and k.r <> '[]'::jsonb and k.a #>> '{}' in ('all', 'international')
+$function$;
+comment on function security.untether_course_entry_rank_keys_v1(uuid) is 'CF-247 s2255: the rule keys the operation course_entry_rank is asked with; null while one it needs has no value.';
+
+create or replace function security.untether_course_entry_rank_ref_v1(p_keys jsonb, p_text text, p_input jsonb)
+returns jsonb language sql stable set search_path to ''
+as $function$
+  -- what one reading is proved on: the stored page text, the course asked for and the rule keys
+  select jsonb_build_object('kind', 'course_entry_rank', 'copy', encode(sha256(convert_to(p_text, 'UTF8')), 'hex'),
+           'key', encode(sha256(convert_to(p_input ->> 'course', 'UTF8')), 'hex'), 'registration', encode(sha256(convert_to(p_input::text, 'UTF8')), 'hex'),
+           'rules', encode(sha256(convert_to(p_keys::text, 'UTF8')), 'hex'))
+   where p_text is not null and p_input is not null and p_keys is not null
+$function$;
+comment on function security.untether_course_entry_rank_ref_v1(jsonb, text, jsonb) is 'CF-247 s2255: the digests one course_entry_rank reading is proved on.';
+
+create or replace function security.untether_course_entry_rank_shape_v1(p_answer jsonb)
+returns jsonb language sql immutable set search_path to ''
+as $function$
+  -- the answer as the proofs read it: a hold, or the rank with the place and words of its own span; an answer without that span gives null. It parses nothing
+  select case
+    when p_answer is null or p_answer -> 'ok' is distinct from 'true'::jsonb or not (p_answer -> 'result' ? 'hold') then null
+    when jsonb_typeof(p_answer #> '{result,hold}') = 'string' then jsonb_build_object('hold', p_answer #> '{result,hold}') || jsonb_strip_nulls(jsonb_build_object('detail', p_answer #> '{result,detail}'))
+    else (select jsonb_build_object('hold', null, 'rank', p_answer #> '{result,rank}', 'audience', p_answer #> '{result,audience}', 'start', (x ->> 'start')::int + 1,
+                                    'length', (x ->> 'end')::int - (x ->> 'start')::int, 'quote', x -> 'text', 'places', p_answer #> '{result,places}',
+                                    'page_years', p_answer #> '{result,page_years}', 'near_years', p_answer #> '{result,near_years}')
+            from jsonb_array_elements(p_answer -> 'spans') x
+           where x ->> 'id' = p_answer #>> '{result,span}' and strpos(x ->> 'text', p_answer #>> '{result,rank}') > 0 and (x ->> 'end')::int > (x ->> 'start')::int
+             and jsonb_typeof(p_answer #> '{result,page_years}') = 'array' and jsonb_typeof(p_answer #> '{result,near_years}') = 'array') end
+$function$;
+comment on function security.untether_course_entry_rank_shape_v1(jsonb) is 'CF-247 s2255: a course_entry_rank answer with the place and words of its span; it parses and fills nothing.';
+
+create or replace function security.course_rank_bands_v1(p_course uuid)
+returns text[] language sql stable security definer set search_path to ''
+as $function$
+  -- the plain ranks that key the same university's own table for this course's level, as the resolver reads the level; null when it has no such table
+  select array_agg(distinct m.benchmark_band)
+    from catalogue.courses c left join ref.study_levels l on l.id = c.study_level_id
+    cross join lateral (select array_remove(array[c.study_level_id] || array(select l2.id from jsonb_array_elements_text(coalesce(security.toolset_setting('pipeline', 'entry.level_equivalents'), '[]'::jsonb)) p
+                                                                              join ref.study_levels l2 on l2.short_code = split_part(p, '=', 2) where split_part(p, '=', 1) = l.short_code), null) ids) v
+    join catalogue.provider_entry_matrix m on m.provider_id = c.provider_id and m.status = 'active' and m.course_id is null and m.matrix_kind in ('band_ladder', 'rank_band')
+     and coalesce(m.audience, 'international') in ('international', 'all') and (m.study_level_id = any (v.ids) or security.entry_label_levels_v1(m.level_label) && v.ids)
+     and m.benchmark_band ~ '^[0-9]{1,2}(\.[0-9]{1,2})?$'
+   where c.id = p_course
+$function$;
+comment on function security.course_rank_bands_v1(uuid) is 'CF-247 s2255: the ranks that key the same university''s own entry table for a course''s level.';
+
+create or replace function security.course_rank_page_v1(p_provider uuid, p_course uuid, p_keys jsonb)
+returns table(evidence_id uuid, source_url text, content_hash text, storage_path text, valid_to timestamptz, job_id uuid, printed text, input jsonb, ref jsonb)
+language sql stable security definer set search_path to ''
+as $function$
+  -- one course's bound copy, the newest complete page text read on its bytes, and what the container is asked about it. Used by the list of readings to ask
+  -- for and by the proofs, so the two can never differ
+  select g.evidence_id, e.source_url, e.content_hash, e.storage_path, e.valid_to::timestamptz, t.job_id, t.printed, q.input, security.untether_course_entry_rank_ref_v1(p_keys, t.printed, q.input)
+    from (select gg.evidence_id from pipeline.coverage_course_pages gg where gg.course_id = p_course and gg.status = 'bound' order by gg.bound_at desc nulls last limit 1) g
+    join pipeline.evidence_artifacts e on e.id = g.evidence_id
+    left join lateral (select r.job_id, r.output ->> 'text' printed from pipeline.reader_job_results r
+                        where r.evidence_id = e.id and r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 is not distinct from e.content_hash
+                          and security.page_text_complete_v1(e.id, e.content_hash)
+                        order by r.recorded_at desc, r.job_id limit 1) t on nullif(t.printed, '') is not null
+    cross join (select jsonb_build_object('course', p_course, 'width', coalesce((regexp_match(pg_get_constraintdef(k.oid), 'length\(quote\) <= ([0-9]+)'))[1]::int, 0)) input
+                  from pg_constraint k where k.conrelid = 'catalogue.course_entry_requirements'::regclass and k.conname = 'course_entry_requirements_quote_check') q
+$function$;
+comment on function security.course_rank_page_v1(uuid, uuid, jsonb) is 'CF-247 s2255: one course''s bound copy with its complete page text and the question the reader container is asked about it.';
+
+create or replace function security.untether_course_entry_rank_requests_v1(p_provider uuid)
+returns table(evidence_id uuid, intake_id uuid, printed text, keys jsonb, input jsonb, ref jsonb, today jsonb)
+language sql stable security definer set search_path to ''
+as $function$
+  -- every active course of the university that has a page text, and for whose level its own table is keyed by a rank; intake_id holds the course (the
+  -- lists' shared column). today is null: the database has no reading of its own
+  with k as materialized (select security.untether_course_entry_rank_keys_v1(p_provider) keys)
+  select pg.evidence_id, c.id, pg.printed, k.keys, pg.input, pg.ref, null::jsonb
+    from k join catalogue.courses c on k.keys is not null and c.provider_id = p_provider and c.lifecycle_status = 'active' and security.course_rank_bands_v1(c.id) is not null
+    cross join lateral security.course_rank_page_v1(p_provider, c.id, k.keys) pg
+   where pg.printed is not null and security.provider_page_host_v1(p_provider, pg.source_url) = 'own'
+$function$;
+comment on function security.untether_course_entry_rank_requests_v1(uuid) is 'CF-247 s2255: every course_entry_rank reading of one university. Reads only.';
 
 create or replace function security.admit_now_course_rank_proofs_v1(p_courses uuid[], p_year integer)
 returns table (course_id uuid, provider_id uuid, evidence_id uuid, job_id uuid, url text, start_at integer, quote_length integer, quote text, printed_rank text, band text, audience text, reason text, detail jsonb)
@@ -129,73 +150,59 @@ language plpgsql
 stable
 set search_path = ''
 as $p$
-declare r record; v_ident jsonb; v_job uuid; v_out jsonb; v_loc jsonb; v_reason text; v_pat jsonb; v_ref jsonb; v_aud text; v_width int; v_band text; v_bands text[]; v_live text[]; v_levels uuid[];
+declare r record; pg record; v_ident jsonb; v_loc jsonb; v_reason text; v_keys jsonb; v_bands text[]; v_live text[]; v_build text := security.reader_build_intended_v1() ->> 'build';
 begin
-  select coalesce((regexp_match(pg_get_constraintdef(k.oid), 'length\(quote\) <= ([0-9]+)'))[1]::int, 0) into v_width
-    from pg_constraint k where k.conrelid = 'catalogue.course_entry_requirements'::regclass and k.conname = 'course_entry_requirements_quote_check';
   for r in
-    select x.id rid, c.id, c.provider_id pid, c.lifecycle_status, c.study_level_id, l.short_code, g.evidence_id ev, e.source_url, e.content_hash, e.storage_path, e.valid_to
-      from (select distinct u id from unnest(coalesce(p_courses, '{}'::uuid[])) u where u is not null) x
-      left join catalogue.courses c on c.id = x.id
-      left join ref.study_levels l on l.id = c.study_level_id
-      left join lateral (select gg.evidence_id from pipeline.coverage_course_pages gg where gg.course_id = x.id and gg.status = 'bound'
-                          order by gg.bound_at desc nulls last limit 1) g on true
-      left join pipeline.evidence_artifacts e on e.id = g.evidence_id
+    select x.id rid, c.id, c.provider_id pid, c.lifecycle_status
+      from (select distinct u id from unnest(coalesce(p_courses, '{}'::uuid[])) u where u is not null) x left join catalogue.courses c on c.id = x.id
      order by c.provider_id, x.id
   loop
-    v_loc := null; v_job := null; v_out := null; v_ident := null; v_band := null; v_bands := null; v_live := null;
-    v_pat := security.reader_rule_v1(r.pid, 'aer', 'course_rank_patterns', null);
-    v_ref := security.reader_rule_v1(r.pid, 'aer', 'course_rank_refuse_patterns', null);
-    v_aud := security.reader_rule_v1(r.pid, 'aer', 'course_rank_audience', null) #>> '{}';
+    v_loc := null; v_ident := null; v_bands := null; v_live := null; pg := null;
+    v_keys := security.untether_course_entry_rank_keys_v1(r.pid);
+    select z.* into pg from security.course_rank_page_v1(r.pid, r.id, v_keys) z;
     v_reason := case
       when r.id is null then 'COURSE_UNKNOWN'
       when r.lifecycle_status is distinct from 'active' then 'COURSE_NOT_ACTIVE'
-      when jsonb_typeof(v_pat) is distinct from 'array' or v_pat = '[]'::jsonb or jsonb_typeof(v_ref) is distinct from 'array' or v_ref = '[]'::jsonb
-           or coalesce(v_aud, '') not in ('all', 'international') then 'RANK_RULES_NOT_SET'
-      when coalesce(v_width, 0) < 1 then 'QUOTE_WIDTH_UNKNOWN'
+      when v_keys is null then 'RANK_RULES_NOT_SET'
       when exists (select 1 from pipeline.manual_locks m where m.entity = 'course' and m.entity_id = r.id and m.field in ('entry_requirements', 'all')) then 'MANUAL_LOCK'
-      when r.ev is null then 'NO_BOUND_PAGE'
-      when r.storage_path is null or coalesce(r.content_hash, '') !~ '^[0-9a-f]{64}$' or (r.valid_to is not null and r.valid_to <= now()) then 'COPY_NOT_OPEN'
-      when security.provider_page_host_v1(r.pid, r.source_url) is distinct from 'own' then 'LINK_NOT_OWN_HOST'
+      when pg.evidence_id is null then 'NO_BOUND_PAGE'
+      when pg.storage_path is null or coalesce(pg.content_hash, '') !~ '^[0-9a-f]{64}$' or (pg.valid_to is not null and pg.valid_to <= now()) then 'COPY_NOT_OPEN'
+      when security.provider_page_host_v1(r.pid, pg.source_url) is distinct from 'own' then 'LINK_NOT_OWN_HOST'
       -- a year in the page's own address, as a whole part of it, is the year the page is for
-      when exists (select 1 from regexp_split_to_table(split_part(split_part(r.source_url, '#', 1), '?', 1), '/') s where s ~ '^(19|20)[0-9]{2}$' and s::int is distinct from p_year) then 'ADDRESS_OF_ANOTHER_YEAR'
+      when exists (select 1 from regexp_split_to_table(split_part(split_part(pg.source_url, '#', 1), '?', 1), '/') s where s ~ '^(19|20)[0-9]{2}$' and s::int is distinct from p_year) then 'ADDRESS_OF_ANOTHER_YEAR'
+      when pg.printed is null then 'PAGE_TEXT_NOT_READ'
     end;
     if v_reason is null then
-      select jsonb_build_object('n', count(*), 'this', bool_and(i.course_id = r.id)) into v_ident from security.course_identity_v2(r.pid, r.ev) i;
+      select jsonb_build_object('n', count(*), 'this', bool_and(i.course_id = r.id)) into v_ident from security.course_identity_v2(r.pid, pg.evidence_id) i;
       if coalesce((v_ident->>'n')::int, 0) <> 1 or (v_ident->>'this')::boolean is distinct from true then v_reason := 'IDENTITY_NOT_THIS_COURSE'; end if;
     end if;
     if v_reason is null then
-      select t.job_id, t.output into v_job, v_out from pipeline.reader_job_results t
-       where t.evidence_id = r.ev and t.route = 'page_text_v1' and t.status = 'ok' and t.evidence_sha256 is not distinct from r.content_hash
-       order by t.recorded_at desc, t.job_id limit 1;
-      if v_job is null or coalesce(v_out->>'text', '') = '' or not coalesce(security.page_text_complete_v1(r.ev, r.content_hash), false) then v_reason := 'PAGE_TEXT_NOT_READ'; end if;
+      -- the container's signed reading of exactly this text, course and rule keys, on the confirmed reader build. There is no other reading
+      select security.untether_course_entry_rank_shape_v1(a.answer) into v_loc from pipeline.untether_op_answers a
+       where a.operation = 'course_entry_rank' and a.copy_digest = pg.ref ->> 'copy' and a.registration = pg.ref ->> 'registration' and a.rule_set_version = pg.ref ->> 'rules' and a.reader_build = v_build;
+      v_reason := case
+        when v_loc is null then 'NO_SIGNED_READING'
+        when v_loc->>'hold' is not null then v_loc->>'hold'
+        when substr(pg.printed, (v_loc->>'start')::int, (v_loc->>'length')::int) is distinct from v_loc->>'quote' or length(v_loc->>'quote') > (pg.input->>'width')::int
+             or coalesce(v_loc->>'rank', '') !~ '^[0-9]{1,2}(\.[0-9]{1,2})?$' or v_loc->'audience' is distinct from v_keys #> '{aer.course_rank_audience,0}' then 'SIGNED_READING_NOT_ON_COPY'
+        when v_loc->'page_years' <> '[]'::jsonb and v_loc->'page_years' is distinct from jsonb_build_array(p_year) then 'PAGE_OF_ANOTHER_YEAR'
+        when exists (select 1 from jsonb_array_elements(v_loc->'near_years') y where y is distinct from to_jsonb(p_year)) then 'RANK_OF_ANOTHER_YEAR' end;
     end if;
     if v_reason is null then
-      v_loc := security.course_rank_locate_v1(v_out->>'text', v_pat, v_ref, security.reader_rule_v1(r.pid, 'aer', 'course_rank_year_patterns', null), p_year, v_width);
-      if v_loc->>'reason' is distinct from 'RANK_FOUND' then v_reason := coalesce(v_loc->>'reason', 'NO_RANK_PRINTED'); end if;
-    end if;
-    if v_reason is null then
-      -- the same university's own table, for this course's level as the resolver reads it, at exactly this rank; the band is kept as the table writes it
-      v_levels := array_remove(array[r.study_level_id] || array(
-                    select l2.id from jsonb_array_elements_text(coalesce(security.toolset_setting('pipeline', 'entry.level_equivalents'), '[]'::jsonb)) p
-                      join ref.study_levels l2 on l2.short_code = split_part(p, '=', 2)
-                     where split_part(p, '=', 1) = r.short_code), null);
-      select array_agg(distinct m.benchmark_band) into v_bands from catalogue.provider_entry_matrix m
-       where m.provider_id = r.pid and m.status = 'active' and m.course_id is null and m.matrix_kind in ('band_ladder', 'rank_band')
-         and coalesce(m.audience, 'international') in ('international', 'all')
-         and (m.study_level_id = any (v_levels) or security.entry_label_levels_v1(m.level_label) && v_levels)
-         and case when m.benchmark_band ~ '^[0-9]{1,2}(\.[0-9]{1,2})?$' then m.benchmark_band::numeric = (v_loc->>'rank')::numeric else false end;
+      -- the same university's own table at exactly this rank; the band is kept as the table writes it
+      select array_agg(b) into v_bands from unnest(security.course_rank_bands_v1(r.id)) b where b::numeric = (v_loc->>'rank')::numeric;
       if coalesce(cardinality(v_bands), 0) <> 1 then v_reason := 'RANK_NOT_ON_OWN_TABLE';
       else
-        v_band := v_bands[1];
         select array_agg(distinct q.benchmark_band) into v_live from catalogue.course_entry_requirements q
          where q.course_id = r.id and q.status = 'active' and q.benchmark_band is not null and q.audience in ('international', 'all');
-        v_reason := case when v_live is null then 'ROW_VERIFIED' when v_live = array[v_band] then 'BAND_ALREADY_LIVE' else 'ANOTHER_BAND_LIVE' end;
+        v_reason := case when v_live is null then 'ROW_VERIFIED' when v_live = v_bands then 'BAND_ALREADY_LIVE' else 'ANOTHER_BAND_LIVE' end;
       end if;
     end if;
-    course_id := r.rid; provider_id := r.pid; evidence_id := r.ev; job_id := v_job; url := r.source_url;
-    start_at := (v_loc->>'start')::int; quote_length := (v_loc->>'length')::int; quote := v_loc->>'quote'; printed_rank := v_loc->>'rank'; band := v_band; audience := v_aud; reason := v_reason;
-    detail := case when v_reason = 'IDENTITY_NOT_THIS_COURSE' then v_ident when v_reason = 'ANOTHER_BAND_LIVE' then jsonb_build_object('live', to_jsonb(v_live)) when v_loc is not null then v_loc - 'quote' end;
+    course_id := r.rid; provider_id := r.pid; evidence_id := pg.evidence_id; job_id := pg.job_id; url := pg.source_url;
+    start_at := (v_loc->>'start')::int; quote_length := (v_loc->>'length')::int; quote := v_loc->>'quote'; printed_rank := v_loc->>'rank'; band := case when cardinality(v_bands) = 1 then v_bands[1] end;
+    audience := v_loc->>'audience'; reason := v_reason;
+    detail := case when v_reason = 'IDENTITY_NOT_THIS_COURSE' then v_ident when v_reason = 'ANOTHER_BAND_LIVE' then jsonb_build_object('live', to_jsonb(v_live))
+                   when v_loc is not null then (v_loc - 'quote') || jsonb_build_object('answer', pg.ref || jsonb_build_object('operation', 'course_entry_rank', 'reader_build', v_build)) end;
     return next;
   end loop;
 end $p$;
@@ -229,7 +236,7 @@ begin
         insert into catalogue.course_entry_requirements as x (course_id, kind, audience, country_id, description, benchmark_band, quote, source_url, evidence_id, as_at, status, provenance)
         select item.course_id, 'other', item.audience, null, item.quote, item.band, item.quote, item.url, item.evidence_id, coalesce(e.captured_at::date, current_date), 'active',
                jsonb_build_object('route', 'security.admit_now_course_rank_v1', 'contract', 's2255', 'field', 'entry_requirements', 'basis', 'bound_copy', 'reading', item.job_id,
-                                  'start', item.start_at, 'length', item.quote_length, 'printed_rank', item.printed_rank, 'year', p_year, 'reason', btrim(p_reason))
+                                  'start', item.start_at, 'length', item.quote_length, 'printed_rank', item.printed_rank, 'year', p_year, 'signed_reading', item.detail->'answer', 'reason', btrim(p_reason))
           from pipeline.evidence_artifacts e
          where e.id = item.evidence_id
            and not exists (select 1 from catalogue.course_entry_requirements q where q.course_id = item.course_id and q.status = 'active' and q.benchmark_band is not null
@@ -293,11 +300,35 @@ begin
   end loop;
 end $edit$;
 
-revoke all on function security.course_rank_locate_v1(text, jsonb, jsonb, jsonb, integer, integer) from public, anon, authenticated;
+-- one line in each list by operation; each place is found exactly once, whatever other families were added
+do $lists$
+declare r record; v_def text;
+begin
+  for r in select * from (values
+    ('security.untether_op_version_v1(text)', $a$select case p_operation when $a$, $b$select case p_operation when 'course_entry_rank' then 1 when $b$),
+    ('security.untether_op_field_v1(text)', $a$select case p_operation when $a$, $b$select case p_operation when 'course_entry_rank' then 'aer' when $b$),
+    ('security.untether_op_cases_v1(text,uuid)', $a$  case p_operation
+$a$, $b$  case p_operation
+    when 'course_entry_rank' then return query select * from security.untether_course_entry_rank_requests_v1(p_provider);
+$b$),
+    ('security.untether_op_shape_v1(text,jsonb)', $a$select case p_operation when $a$, $b$select case p_operation when 'course_entry_rank' then security.untether_course_entry_rank_shape_v1(p_answer)
+                          when $b$),
+    ('security.untether_op_reads_rows_v1(text,jsonb)', $a$select coalesce(case p_operation when $a$, $b$select coalesce(case p_operation when 'course_entry_rank' then p_reading ->> 'rank' is not null
+                                   when $b$)) x(f, a, b) loop
+    v_def := pg_get_functiondef(r.f::regprocedure);
+    if (length(v_def) - length(replace(v_def, r.a, ''))) / length(r.a) <> 1 then raise exception 's2255: % does not hold the place to change exactly once', r.f; end if;
+    execute replace(v_def, r.a, r.b);
+  end loop;
+end $lists$;
+
+revoke all on function security.untether_course_entry_rank_keys_v1(uuid) from public, anon, authenticated;
+revoke all on function security.untether_course_entry_rank_ref_v1(jsonb, text, jsonb) from public, anon, authenticated;
+revoke all on function security.untether_course_entry_rank_shape_v1(jsonb) from public, anon, authenticated;
+revoke all on function security.untether_course_entry_rank_requests_v1(uuid) from public, anon, authenticated;
+revoke all on function security.course_rank_page_v1(uuid, uuid, jsonb) from public, anon, authenticated;
+revoke all on function security.course_rank_bands_v1(uuid) from public, anon, authenticated;
 revoke all on function security.admit_now_course_rank_proofs_v1(uuid[], integer) from public, anon, authenticated;
 revoke all on function security.admit_now_course_rank_v1(uuid[], integer, text) from public, anon, authenticated;
-grant execute on function security.course_rank_locate_v1(text, jsonb, jsonb, jsonb, integer, integer) to service_role;
-grant execute on function security.admit_now_course_rank_proofs_v1(uuid[], integer) to service_role;
 grant execute on function security.admit_now_course_rank_v1(uuid[], integer, text) to service_role;
 comment on function security.admit_now_course_rank_v1(uuid[], integer, text) is 'CF-247 s2255 Entry-CourseOwnAtar: stores the entry rank a course''s own page prints as its benchmark band, so that the same university''s own table can answer; held by name when not proven.';
 
@@ -314,5 +345,7 @@ begin
   if (select count(*) from pipeline.reader_rule_keys where field = 'aer' and rule_key like 'course\_rank\_%' and shown) <> 4
      or exists (select 1 from pipeline.reader_rules where field = 'aer' and rule_key like 'course\_rank\_%') then
     raise exception 's2255 read-back: the four keys are not registered as written, or one holds a value'; end if;
+  if security.untether_op_version_v1('course_entry_rank') is distinct from 1 or security.untether_op_field_v1('course_entry_rank') is distinct from 'aer' or security.untether_op_version_v1('term_date_join') is distinct from 1 then
+    raise exception 's2255 read-back: the lists do not name this operation beside the others'; end if;
   if (select count(*)::text from cron.job where active) is distinct from current_setting('s2255.cron') then raise exception 's2255 read-back: the active jobs changed'; end if;
 end $post$;
