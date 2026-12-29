@@ -38,6 +38,6 @@ test('the writer: preview by default, behind the course lock, one receipt a row,
 test('Admit now runs it only when named, and only for named courses', () => {
   expect(sql).toContain("if 'english' = any (v_fields) and v_scope <> 'courses' then raise exception")
   expect(step).toContain("'ENGLISH_NEEDS_NAMED_COURSES'")
-  expect(sql).toContain("$b$array['deadline', 'aer', 'english']$b$")
+  expect(sql).toContain("$b$'aer', 'english'];$b$")
   for (const k of ['(A)', '(B)', '(C)', '(D)', '(E)', '(F)', 'CF-DBTEST-PASSED s2294']) expect(t).toContain(k)
 })

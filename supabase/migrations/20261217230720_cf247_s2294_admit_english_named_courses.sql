@@ -95,7 +95,7 @@ begin
         when t.why is distinct from 'ROW_VERIFIED' and t.why is distinct from 'ROW_SUPERSEDES' then coalesce(t.why, 'NO_REASON')
         when t.cid is distinct from r.id then 'PROOF_OF_ANOTHER_COURSE'
         when t.sha is distinct from r.content_hash then 'RETAINED_HASH_MISMATCH'
-        when jsonb_typeof(t.comps) is distinct from 'object' or (select count(*) from unnest(array['listening', 'reading', 'writing', 'speaking']) b where t.comps->>b ~ v_part) <> 4  -- fixed: the four parts of every test
+        when jsonb_typeof(t.comps) is distinct from 'object' or (select count(*) filter (where b.value ~ v_part) from jsonb_each_text(t.comps) b) <> 4 or (select count(*) from jsonb_object_keys(t.comps)) <> 4  -- fixed: the four parts of every test
              or (t.ov is null and t.code <> 'OET') then 'FOUR_PARTS_NOT_PROVED'
         when exists (select 1 from catalogue.course_english_requirements q join ref.english_tests e on e.id = q.english_test_id and e.code = t.code
                       where q.course_id = r.id and q.status = 'withdrawn' and q.overall_score is not distinct from t.ov and q.component_scores = t.comps) then 'SCORE_WITHDRAWN_BEFORE'
@@ -152,7 +152,7 @@ begin
           values ('english', 'admit_now_english', v_row->>'id',
                   jsonb_build_object('contract', 'pilot_write_v1', 'by', 'admit_now_english_v1', 'method', 'row_verified', 'table', 'catalogue.course_english_requirements', 'row_id', v_row->>'id', 'provider_id', p.provider_id,
                                      'course_id', v_course, 'source_id', v_source, 'reader_job_id', p.job_id, 'write', 'insert', 'test_code', p.test_code, 'quote', p.quote, 'before', q,
-                                     'after', (select jsonb_object_agg(k, v_row->k) from unnest(array['course_id', 'english_test_id', 'overall_score', 'component_scores', 'status', 'source_id', 'evidence_id']) k),
+                                     'after', v_row - 'notes',
                                      'evidence', jsonb_build_object('id', p.evidence_id, 'sha256', p.sha256, 'url', p.url), 'reason', v_reason, 'reversible', true,
                                      'reverse', 'security.course_english_row_withdraw_v1(array[<row id>], <reason>, <actor>, <evidence id>, <approved ref>)',
                                      'decision', 'COORD-S1 release 476 section 2 (Admit-EnglishNamedCourses)'), auth.uid()) returning id into v_event;
@@ -226,15 +226,15 @@ do $edit$
 declare r record; d text;
 begin
   for r in select * from (values
-    (1, 'security.admit_now_enqueue_v1(jsonb,uuid,text)', $a$'intakes', 'deadline', 'aer'))) then$a$, $b$'intakes', 'deadline', 'aer', 'english'))) then$b$),
+    (1, 'security.admit_now_enqueue_v1(jsonb,uuid,text)', $a$'aer'))) then$a$, $b$'aer', 'english'))) then$b$),
     (2, 'security.admit_now_enqueue_v1(jsonb,uuid,text)', $a$fields are links, fees, intakes, deadline and aer'$a$, $b$fields are links, fees, intakes, deadline, aer and english'$b$),
-    (3, 'security.admit_now_enqueue_v1(jsonb,uuid,text)', $a$array['links', 'fees', 'intakes', 'deadline', 'aer']) with ordinality$a$, $b$array['links', 'fees', 'intakes', 'deadline', 'aer', 'english']) with ordinality$b$),
+    (3, 'security.admit_now_enqueue_v1(jsonb,uuid,text)', $a$'aer']) with ordinality$a$, $b$'aer', 'english']) with ordinality$b$),
     (4, 'security.admit_now_enqueue_v1(jsonb,uuid,text)', $a$  v_list := p_request->v_scope;
 $a$, $b$  v_list := p_request->v_scope;
   -- CF-247 s2294: english is named to be run, and only for named courses
   if 'english' = any (v_fields) and v_scope <> 'courses' then raise exception 'INVALID_INPUT: english is admitted for named courses; give courses, not universities' using errcode = '22023'; end if;
 $b$),
-    (5, 'security.admit_now_next_field_v1(uuid)', $a$array['deadline', 'aer']$a$, $b$array['deadline', 'aer', 'english']$b$),
+    (5, 'security.admit_now_next_field_v1(uuid)', $a$'aer'];$a$, $b$'aer', 'english'];$b$),
     (6, 'security.admit_now_field_chunk_v1(uuid)', $a$when 'aer' then security.admit_now_aer_v1(u.id) end;$a$, $b$when 'aer' then security.admit_now_aer_v1(u.id)
                             when 'english' then security.admit_now_english_step_v1(u.id) end;  -- CF-247 s2294$b$)) v(n, f, a, b) order by n
   loop
