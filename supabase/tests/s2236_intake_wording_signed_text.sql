@@ -6,9 +6,9 @@
 --       TARGET_YEAR_UNPROVED pass, except where a year beside the start wording is not the year being dated; every passing start is a date of the
 --       university's approved calendar; without the words nothing changes;
 --   (C) wording from the signed text (407): at the university of release 407, with label patterns set, the planner looks at more rows again (the
---       fingerprint takes the source), every wording it reads is a label line of the signed reading of the intake's own copy, and the Rule B
---       qualification trial gives one date for each month (release 412 §1's trial of the rows that gain wording is the short test
---       supabase/tests/s2236_blank_lines_trial.sql, kept apart so this one stays inside its time);
+--       fingerprint takes the source), and every wording it reads is a label line of the signed reading of the intake's own copy. The Rule B
+--       qualification trial (one date for each month) is supabase/tests/s2236_rule_b_trial.sql and release 412 §1's trial of the rows that gain
+--       wording is supabase/tests/s2236_blank_lines_trial.sql, kept apart so this test stays inside its time;
 --   (D) a row whose wording comes from intake_context keeps its fingerprint; an intake whose own copy has no signed reading takes no wording from
 --       another copy of the same course;
 --   (F) #2646: through the gate, on real intakes whose reading carries no page-wide year list, with the words set a year beside the start wording
@@ -23,7 +23,7 @@ declare
   v_plan text := (select md5(prosrc) from pg_proc where oid = 'security.intake_dates_plan_v3(uuid[],integer)'::regprocedure);
   yd uuid; wl uuid; v_fams text[]; v_ids uuid[]; r record; v_gate jsonb; ph text;
   b_fill int := 0; b_pass int := 0; b_year int := 0; a_fill int := 0; a_pass int := 0; a_year int := 0; a_badcal int := 0;
-  w_before int; w_after int; w_signed int := 0; w_notlabel int := 0; q jsonb; m text; v_n int; v_c record;
+  w_before int; w_after int; w_signed int := 0; w_notlabel int := 0; m text; v_c record;
   labels jsonb := '["^\\s*intake( periods)?\\s*$", "^\\s*starting dates\\s*$"]';
   f_y int; f_sel int := 0; f_provs uuid[] := '{}'; f_g1 jsonb; f_g2 jsonb;
   words jsonb := '["\\mintake", "\\mcommencement", "\\mstart", "\\msemester", "\\mtrimester", "\\mterm\\M", "\\mstudy period"]';
@@ -95,11 +95,9 @@ begin
                        and position(split_part(split_part(m, ' | ', 1), ' ', 1) in t.output->>'text') > 0) then w_notlabel := w_notlabel + 1; end if;
     end if;
   end loop;
-  q := security.intake_rule_b_qualify_one_v1(wl);
-  select count(*) into v_n from jsonb_each(coalesce(q->'dates', '{}'::jsonb)) d where (select count(*) from jsonb_object_keys(d.value)) <> 1;
-  raise notice 's2236 (C): planner rows % -> %; signed wordings %; Rule B trial months %', w_before, w_after, w_signed, q->'dates';
-  if w_after <= w_before or w_signed = 0 or w_notlabel > 0 or v_n > 0 or jsonb_typeof(q->'dates') <> 'object' or (select count(*) from jsonb_object_keys(q->'dates')) = 0 then
-    raise exception 's2236 (C): the signed wording is not read as release 407 asks: rows % -> %, signed %, not from the own copy %, months with more than one date %', w_before, w_after, w_signed, w_notlabel, v_n; end if;
+  raise notice 's2236 (C): planner rows % -> %; signed wordings %', w_before, w_after, w_signed;
+  if w_after <= w_before or w_signed = 0 or w_notlabel > 0 then
+    raise exception 's2236 (C): the signed wording is not read as release 407 asks: rows % -> %, signed %, not from the own copy %', w_before, w_after, w_signed, w_notlabel; end if;
 
   -- (D) intake_context wording keeps its fingerprint (the old formula); no wording from another copy
   for v_c in select i.course_id, i.evidence_id, e.source_url from catalogue.course_intakes i join pipeline.evidence_artifacts e on e.id = i.evidence_id
@@ -166,6 +164,6 @@ begin
      or (select md5(prosrc) from pg_proc where oid = 'security.intake_dates_plan_v3(uuid[],integer)'::regprocedure) is distinct from v_plan
      or (select count(*) from cron.job where active) <> v_cron then
     raise exception 's2236 (E): the validator, the D74 build key, the planner or the active jobs changed'; end if;
-  raise exception 'CF-DBTEST-PASSED s2236: (B) fills % passed % -> %, year holds % -> %; (C) planner rows % -> %, signed wordings %, Rule B months %; (F) no-list intakes %',
-    a_fill, b_pass, a_pass, b_year, a_year, w_before, w_after, w_signed, q->'dates', f_sel;
+  raise exception 'CF-DBTEST-PASSED s2236: (B) fills % passed % -> %, year holds % -> %; (C) planner rows % -> %, signed wordings %; (F) no-list intakes %',
+    a_fill, b_pass, a_pass, b_year, a_year, w_before, w_after, w_signed, f_sel;
 end $t$;
