@@ -32,6 +32,7 @@ jq -n --rawfile q dbtest.sql '{query:$q}' > dbtest-q.json
 code=$(curl -sS -o dbtest-r.json -w '%{http_code}' -X POST -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" \
   --data @dbtest-q.json "https://api.supabase.com/v1/projects/$REF/database/query")
 msg=$(head -c 4000 dbtest-r.json | tr -d '\n')
+echo "$msg"
 if grep -q 'CF-DBTEST-PASSED' dbtest-r.json; then
   echo "::notice::$TEST passed and was rolled back (test md5 $(md5sum < "$t" | cut -c1-8))"
   printf '%s passed, rolled back (test md5 %s; migrations: %s)\n\n```\n%s\n```\n' "$TEST" "$(md5sum < "$t" | cut -c1-8)" "${*:-none}" "$msg" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
