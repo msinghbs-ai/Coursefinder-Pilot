@@ -116,7 +116,8 @@ begin
   if d ? 'error' or jsonb_array_length(d->'items') <> 3 or d->'items'->0->>'why' not like '%India%Nepal%' then raise exception '(g) the page of the Inbox: %', d; end if;
   d := security.layer4_inbox_hook_call_v1('security.layer4_course_not_international_inbox_detail_v1', null, it[4]::text);
   if d ? 'error' or jsonb_array_length(d->'sections') <> 4 or jsonb_array_length(d->'actions') <> 2 then raise exception '(g) the detail of the Inbox: %', d; end if;
-  if (security.layer4_course_not_international_inbox_counts_v1()->>'n')::int <> 7 or not security.layer4_inbox_kinds_v1()::text like '%course_not_international%' then raise exception '(g) the Inbox does not count or name the kind'; end if;
+  if (security.layer4_course_not_international_inbox_counts_v1()->>'n')::int <> 7 or not security.layer4_inbox_hooks_v1()->'kinds'->'course_not_international' ? 'choices'
+     or security.layer4_inbox_hook_counts_v1(security.layer4_inbox_hooks_v1(), 'course_not_international')->'items'->0->>'n' <> '7' then raise exception '(g) the Inbox does not count or name the kind'; end if;
   if v_kinds is distinct from (select md5(string_agg(h::text, '|' order by h.kind)) from pipeline.layer4_inbox_kind_hooks h where h.kind <> 'course_not_international') then raise exception '(g) another Inbox kind changed'; end if;
   out := out || 'g the Inbox lists, counts and shows the items through its own hooks'::text;
 
