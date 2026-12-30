@@ -8,7 +8,7 @@
 //   - s2253: an operation that reads the stored copy's own bytes names the stored file (copy_file) in place of a text. The file is read from the evidence
 //     store by the reader this function is handed, its SHA-256 must be the copy the reading is proved on, and it goes to the container as it is stored.
 //   - The answer of this action holds counts and fixed reason codes only: never the key, a signature, page text or a value.
-import { hmacHex, ruleDigest, sha256Hex, verifyAnswer, type ProbeRequest } from "../fee-schedule-etl/ops-verify.ts";
+import { answerOfBuild, hmacHex, ruleDigest, sha256Hex, verifyAnswer, type ProbeRequest } from "../fee-schedule-etl/ops-verify.ts";
 
 const CALL_TIMEOUT_MS = 30000;   // fixed: API time-out of one /ops-v1 read of a stored text
 const RUN_LIMIT_MS = 90000;      // fixed: this call stops asking for more after this time, below the one-time caller's 120 s
@@ -76,7 +76,7 @@ export async function opsRead(p: { rpc: Rpc; body: Record<string, unknown>; env:
     } catch (e) { http = 504; out.stopped = (e as Error)?.name === "TimeoutError" ? "GATEWAY_TIMEOUT" : "GATEWAY_UNREACHABLE"; break }
     const v = await verifyAnswer(answer, req, key);
     if (!v.ok) { refuse("UNVERIFIED:" + v.reason); if (http === 409 || http >= 500) { out.stopped = "GATEWAY_" + http; break } continue }
-    if (answer!.build !== build) { out.stopped = "BUILD_NOT_CONFIRMED"; break }  // the slot runs another build: nothing it says may be stored
+    if (!answerOfBuild(answer!.build, build, got.data?.image_code)) { out.stopped = "BUILD_NOT_CONFIRMED"; break }  // the slot runs another build: nothing it says may be stored
     if (answer!.ok !== true) { const r = String(answer!.refusal ?? "REFUSED"); refuse(r); if (STOPS.test(r)) { out.stopped = r; break } continue }
     const s = await p.rpc("svc_untether_op_answer_store_v1", { p_operation: operation, p_evidence: d.evidence_id, p_ref: d.ref, p_answer: answer, p_by: by });
     if (s.error) { out.stopped = "STORE_FAILED"; break }

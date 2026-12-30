@@ -6,7 +6,7 @@
 // build, every row's spans) and maps its rows one to one. It parses, fills and corrects nothing: no reader logic lives here (320 §2 (b)).
 // A core read that is refused, unsigned, for another request or build, or carries an unbacked value is a typed refusal: nothing is written for that
 // list (a gap is better than a wrong value). No university, list, operation pointer or count is written here (RULE 0 §5, §7).
-import { canonicalJson, hmacHex, sha256Hex, verifyAnswer, type ProbeRequest } from "./ops-verify.ts";
+import { answerOfBuild, canonicalJson, hmacHex, sha256Hex, verifyAnswer, type ProbeRequest } from "./ops-verify.ts";
 
 export const FEE_OP = "fee_schedule_block";
 export const FEE_OP_VERSION = 1;
@@ -126,14 +126,15 @@ export async function feeDispatch(p: { rpc: Rpc; schedule: string; reg: Reg; pro
   if (!verdict) {
     const v = await verifyAnswer(answer, req, key);
     if (!v.ok) verdict = "FEE_OPERATION_UNVERIFIED:" + v.reason;
-    else if (answer!.build !== build) verdict = "FEE_OPERATION_BUILD_MISMATCH";  // the answer must come from the build the pointer was proved on
+    else if (!answerOfBuild(answer!.build, build, second.data?.image_code)) verdict = "FEE_OPERATION_BUILD_MISMATCH";  // the answer must come from the build the pointer was proved on
     else if (answer!.ok !== true) verdict = "FEE_OPERATION_REFUSED:" + String(answer!.refusal ?? "") + (answer!.detail ? ":" + String(answer!.detail) : "");
   }
   const mapped = verdict ? null : mapAnswer(answer);
   if (mapped && !mapped.ok) verdict = mapped.reason;
   // the run is recorded on the gate's own ledger: times, status, build and verdict only (no key, signature, page text or signed body)
   await p.rpc("svc_cloudflare_reader_v1", { p_action: "record", p_args: { run_id: g.data.run_id, http, wall_ms: Date.now() - t0,
-    result: { route: FEE_OP, request_id: rid, slot, build: typeof answer?.build === "string" ? answer.build : null, verdict: verdict ?? "ok",
+    result: { route: FEE_OP, request_id: rid, slot, build: answerOfBuild(answer?.build, build, second.data?.image_code) ? build : typeof answer?.build === "string" ? answer.build : null,
+      image_code: typeof answer?.build === "string" && answer.build !== build ? answer.build : null, verdict: verdict ?? "ok",
       rows: mapped && mapped.ok ? mapped.rows.length : 0 } }, p_by: p.by }).catch(() => null);
   if (verdict || !mapped || !mapped.ok) return { route: "core", refused: verdict ?? "FEE_OPERATION_NO_RESULT", build };
   return { route: "core", mapped, build, request_id: rid, rule_digest };  // release 332 §2: the rule digest the answer was read under rides to the receipt
