@@ -10,7 +10,7 @@
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
 do $t$
 declare
-  v_t0 timestamptz := clock_timestamp(); v_say text[] := '{}'; r jsonb; f text; v_p uuid; v_cs uuid[]; v_run uuid; k record; v_new uuid; v_was jsonb; v_live text; v_n integer; v_i integer; v_ms integer; v_aw uuid; v_crawls integer; v_id bigint; v_url text; v_def boolean;
+  v_t0 timestamptz := clock_timestamp(); v_say text[] := '{}'; r jsonb; f text; v_p uuid; v_cs uuid[]; v_run uuid; k record; v_new uuid; v_was jsonb; v_live text; v_n integer; v_i integer; v_ms integer; v_aw uuid; v_crawls integer; v_id bigint; v_url text; v_def boolean; v_c timestamptz;
 begin
   -- (A)
   foreach f in array string_to_array('security.cycle_due_v1(uuid,text[],uuid[],timestamptz) security.cycle_look_start_v1(uuid,text[],uuid[],uuid,text) security.cycle_look_step_v1(uuid,integer) security.cycle_hand_over_v1(uuid)', ' ') loop
@@ -61,14 +61,20 @@ begin
   insert into pipeline.evidence_artifacts select (jsonb_populate_record(a, jsonb_build_object('id', gen_random_uuid(), 'content_hash', repeat('7', 64), 'captured_at', now() - interval '1 hour', 'evidence_group_key', null, 'capture_version', null, 'valid_to', null))).* from pipeline.evidence_artifacts a where a.id = k.evidence_id returning id into v_new;
   if not exists (select 1 from security.cycle_due_v1(v_p, array['links'], v_cs[7:7]) d where d.reason = 'NEW_COPY_STORED' and d.newer_copy = v_new) then raise exception '(B) the later stored copy is not seen'; end if;
   select count(*) into v_crawls from pipeline.ondemand_crawls;
+  v_c := clock_timestamp();
   r := security.cycle_look_start_v1(v_p, array['links', 'intakes', 'description'], v_cs, null, 'rolled-back test s2327'); v_run := (r->>'run')::uuid;
+  v_say := v_say || format('call 1 %s ms', round(extract(epoch from clock_timestamp() - v_c) * 1000));
   if (select count(*) from pipeline.cycle_looks q where q.run_id = v_run and q.url_kind = 'page') <> 7 then raise exception '(C) the start: %', r; end if;
   if security.cycle_look_start_v1(v_p, null, v_cs, null, 'rolled-back test s2327')->>'why' is distinct from 'BUSY' then raise exception '(C) a second run started'; end if;
   perform security.cycle_look_settle_v1(q.id, 'HELD', 'test only: calendars are not part of (C)') from pipeline.cycle_looks q where q.run_id = v_run and q.url_kind = 'source';
+  v_c := clock_timestamp();
   r := security.cycle_look_step_v1(v_run, 50);
+  v_say := v_say || format('call 2 %s ms', round(extract(epoch from clock_timestamp() - v_c) * 1000));
   if (select count(*) from pipeline.cycle_looks q where q.run_id = v_run and q.state = 'asked') <> 6 or (select count(*) from pipeline.ondemand_crawls) <> v_crawls + 6 then
     raise exception '(C) the captures: % %', r, (select jsonb_agg(jsonb_build_object('s', q.state, 'o', q.outcome, 'w', q.why)) from pipeline.cycle_looks q where q.run_id = v_run and q.url_kind = 'page'); end if;
+  v_c := clock_timestamp();
   perform security.cycle_look_step_v1(v_run, 50);
+  v_say := v_say || format('call 3 %s ms', round(extract(epoch from clock_timestamp() - v_c) * 1000));
   if (select count(*) from pipeline.ondemand_crawls) <> v_crawls + 6 then raise exception '(C) a page was asked for twice'; end if;
 
   -- the answers: 1 same bytes, 2 same text, 3 changed and proves the course, 4 changed and proves nothing, 5 failed, 6 moved, 7 (stored copy) same text
@@ -86,7 +92,9 @@ begin
     end if;
   end loop;
   select jsonb_agg(to_jsonb(g) order by g.course_id) into v_was from pipeline.coverage_course_pages g where g.course_id = any (array[v_cs[1], v_cs[2], v_cs[4], v_cs[5], v_cs[6], v_cs[7]]);
+  v_c := clock_timestamp();
   perform security.cycle_look_step_v1(v_run, 50);
+  v_say := v_say || format('call 4 %s ms', round(extract(epoch from clock_timestamp() - v_c) * 1000));
   if (select string_agg(coalesce(q.outcome, q.state) || ':' || coalesce(split_part(q.why, ':', 1), ''), ' ' order by array_position(v_cs, g.course_id)) from pipeline.cycle_looks q join pipeline.coverage_course_pages g on g.url = q.url and g.course_id = any (v_cs) where q.run_id = v_run)
      is distinct from 'UNCHANGED:SAME_BYTES UNCHANGED:SAME_TEXT read:TEXT_CHANGED read:TEXT_CHANGED HELD:CAPTURE_FAILED HELD:ADDRESS_MOVED UNCHANGED:SAME_TEXT' then
     raise exception '(C) the first answers: %', (select jsonb_agg(jsonb_build_object('i', array_position(v_cs, g.course_id), 's', q.state, 'o', q.outcome, 'w', q.why)) from pipeline.cycle_looks q join pipeline.coverage_course_pages g on g.url = q.url and g.course_id = any (v_cs) where q.run_id = v_run); end if;
@@ -95,7 +103,9 @@ begin
     insert into pipeline.reader_job_results select (jsonb_populate_record(q, jsonb_build_object('evidence_id', k.evidence_id, 'evidence_sha256', repeat(k.i::text, 64), 'recorded_at', now(), 'output', case when k.i = 3 then q.output else '{"cricos_codes": []}'::jsonb end))).*
       from pipeline.reader_job_results q join pipeline.evidence_artifacts b on b.id = k.base_evidence_id where q.evidence_id = k.base_evidence_id and q.route = 'fields_v1' and q.status = 'ok' and q.evidence_sha256 = b.content_hash order by q.recorded_at desc limit 1;
   end loop;
+  v_c := clock_timestamp();
   r := security.cycle_look_step_v1(v_run, 50);
+  v_say := v_say || format('call 5 %s ms', round(extract(epoch from clock_timestamp() - v_c) * 1000));
   if r->>'open' <> '0' or (select state from pipeline.cycle_look_runs where id = v_run) <> 'looked' then raise exception '(C) the run did not end: %', r; end if;
   if not exists (select 1 from pipeline.cycle_looks q join pipeline.coverage_course_pages g on g.course_id = v_cs[3] and g.url = q.url and g.evidence_id = q.evidence_id and g.identity_basis = 'cricos_code' where q.run_id = v_run and q.outcome = 'NEW_COPY') then
     raise exception '(C) the changed page is not bound: %', (select jsonb_agg(to_jsonb(q)) from pipeline.cycle_looks q where q.run_id = v_run and q.why like '%PROVED%'); end if;
@@ -120,6 +130,7 @@ begin
   insert into pipeline.evidence_artifacts select (jsonb_populate_record(a, jsonb_build_object('id', gen_random_uuid(), 'entity_id', v_p, 'content_hash', md5(u) || md5(u), 'captured_at', now(), 'evidence_group_key', null, 'capture_version', null, 'valid_to', null, 'source_url', u))).*
     from pipeline.evidence_artifacts a cross join unnest(array[v_url || '/s2327-test/0010/7654321/2027-fees.pdf', 'https://another-host.example/s2327-test/0010/7654321/2027-fees.pdf', v_url || '/s2327-test/0010/7654321/2027-guide.pdf']) u where a.id = v_new;
   select count(*) into v_crawls from pipeline.ondemand_crawls;
+  v_c := clock_timestamp(); perform security.cycle_next_address_v1(v_id); v_say := v_say || format('next address %s ms', round(extract(epoch from clock_timestamp() - v_c) * 1000));
   if security.cycle_next_address_v1(v_id) <> 'PROPOSED' or (select jsonb_agg(p.new_url) from pipeline.cycle_address_proposals p where p.look_id = v_id) <> jsonb_build_array(v_url || '/s2327-test/0010/7654321/2027-fees.pdf') then
     raise exception '(D) the proposals: %', (select jsonb_agg(p.new_url) from pipeline.cycle_address_proposals p where p.look_id = v_id); end if;
   if (select count(*) from pipeline.ondemand_crawls) <> v_crawls then raise exception '(D) a proposal was fetched'; end if;
