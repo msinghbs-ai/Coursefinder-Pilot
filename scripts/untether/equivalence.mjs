@@ -992,7 +992,7 @@ export function feeRow(pr, r, c) {
       return { rows: Array.isArray(r.answer?.rows) ? r.answer.rows.map((x) => { const t = (Array.isArray(r.today?.rows) ? r.today.rows : []).find((y) => (y.course_cricos ?? y.code) === x.code && Number(y.amount) === Number(x.amount))
           return { ...x, quote: [x.code_span, x.heading_span, x.span].map((id) => sp.get(id)?.text).filter(Boolean).join(' | ') || t?.raw || t?.quote || null } }) : null,
         answer_detail: r.answer?.detail ?? null, today_keys: Object.keys(r.today ?? {}).join(','), today_row_keys: Object.keys((r.today?.rows ?? [])[0] ?? {}).join(','),
-        year_line: r.answer?.year_context ?? r.answer?.result?.year_context ?? null, amount_header: r.answer?.amount_header ?? r.answer?.result?.amount_header ?? null,
+        year_line: r.answer?.year_context ?? r.answer?.result?.year_context ?? r.today?.year_context ?? null, today_amount_header: r.today?.amount_header ?? null, amount_header: r.answer?.amount_header ?? r.answer?.result?.amount_header ?? null,
         answer_keys: Object.keys(r.answer ?? {}).join(','), spans: sp.size } })() } : { proof: feeProof(r) }) }  // PROBE (s1-build fee rows, never merged): rows as read for EQUAL lists, database only
 }
 /** Release 206 §2 and §5: the proof of a fee row that is not a match: per differing course its code, today's amount, the operation's amount and the typed
