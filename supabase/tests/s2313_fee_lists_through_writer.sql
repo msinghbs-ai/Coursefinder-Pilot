@@ -36,7 +36,7 @@ begin
     if m <> (v_app->>'applied')::int then raise exception 's2313 (%): % of % receipts carry the amount', l.k, m, v_app->>'applied'; end if;
     select jsonb_agg(concat_ws(' ', x->>'own_code', x->>'course_cricos', x->>'amount')) into v_left from jsonb_array_elements(v_in) x
      where not exists (select 1 from pipeline.admin_control_events e join catalogue.courses c on c.id = (e.detail->>'course_id')::uuid where e.id in (select y::bigint from jsonb_array_elements_text(v_app->'receipts') y) and c.course_code = x->>'course_cricos');
-    v_sum := v_sum || format('%s: %s rows read, %s for the writer, %s written, not written %s, held %s. ', l.key, jsonb_array_length(d->l.k->'rows'), n, v_app->>'applied', coalesce(v_left::text, 'none'), coalesce(v_held::text, 'none'));
+    v_sum := v_sum || format('%s: %s rows read, %s for the writer, %s written, not written %s, held %s, writer says %s. ', l.key, jsonb_array_length(d->l.k->'rows'), n, v_app->>'applied', coalesce(v_left::text, 'none'), coalesce(v_held::text, 'none'), left(((v_app - 'receipts' - 'own_code_held' - 'evidence_refresh') #- '{native_result,receipts}')::text, 1500));
   end loop;
   raise exception 'CF-DBTEST-PASSED s2313 lists: %', v_sum;
 end $t$;
