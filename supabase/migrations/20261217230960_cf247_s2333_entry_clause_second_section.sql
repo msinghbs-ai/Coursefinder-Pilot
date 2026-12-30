@@ -32,7 +32,7 @@ insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind,
    'text_list', null, 3, 'entries', 'security.entry_second_sections_v1 (entry clause, s2333)', true, 95, 'CF-247 s2333 (COORD-S1 release 554)');
 
 create function security.entry_second_sections_v1(p_provider uuid)
-returns table(kind text, valid boolean, sections jsonb, none text[])
+returns table(kind text, valid boolean, sections jsonb, no_ask text[])
 language sql stable security definer set search_path to ''
 as $function$
   -- CF-247 s2333: the university's second sections, each in the form the container's entry clause operation takes (aer.heading_sections); an entry that cannot be read makes the whole value invalid, never a pass
@@ -70,11 +70,11 @@ $function$;
 comment on function security.entry_second_block_v1(text, jsonb, jsonb) is 'CF-247 s2333: the second section of a stored page text, cut at the university''s own headings behind the entry requirement.';
 
 create function security.entry_second_questions_v1(p_provider uuid, p_keys jsonb, p_text text, p_input jsonb)
-returns table(kind text, state text, none text[], at integer, printed text, keys jsonb, ref jsonb)
+returns table(kind text, state text, no_ask text[], at integer, printed text, keys jsonb, ref jsonb)
 language sql stable security definer set search_path to ''
 as $function$
   -- CF-247 s2333: one copy's second sections as questions of the entry clause operation: the cut text, the section's rule rows beside the university's fee line and footnote rows, and what the answer is proved on
-  select q.kind, case when q.valid then b.b ->> 'state' else 'invalid' end, q.none, (b.b ->> 'at')::integer, b.b ->> 'text', k.k, security.untether_entry_clause_ref_v1(k.k, b.b ->> 'text', p_input)
+  select q.kind, case when q.valid then b.b ->> 'state' else 'invalid' end, q.no_ask, (b.b ->> 'at')::integer, b.b ->> 'text', k.k, security.untether_entry_clause_ref_v1(k.k, b.b ->> 'text', p_input)
     from security.entry_second_sections_v1(p_provider) q
     cross join lateral (select case when q.valid then security.entry_second_block_v1(p_text, security.aer_heading_section_mapping_v1(p_keys -> 'aer.heading_sections'), security.aer_heading_section_mapping_v1(q.sections)) end b) b
     cross join lateral (select p_keys || jsonb_build_object('aer.heading_sections', q.sections) k) k
@@ -105,7 +105,7 @@ begin
                     when substr(q.printed, (v_loc ->> 'start')::integer, (v_loc ->> 'length')::integer) is distinct from v_loc ->> 'clause'
                       or substr(k.printed, q.at + (v_loc ->> 'start')::integer - 1, (v_loc ->> 'length')::integer) is distinct from v_loc ->> 'clause' then 'SIGNED_READING_NOT_ON_COPY' end;
     end if;
-    if v_why is null and exists (select 1 from unnest(q.none) w where strpos(lower(v_loc ->> 'clause'), w) > 0) then
+    if v_why is null and exists (select 1 from unnest(q.no_ask) w where strpos(lower(v_loc ->> 'clause'), w) > 0) then
       -- the page's own words that nothing is asked: they must be all that the section says
       if strpos(v_loc ->> 'clause', E'\n') > 0 then v_why := 'SECOND_SECTION_SAYS_BOTH'; else continue; end if;
     end if;
