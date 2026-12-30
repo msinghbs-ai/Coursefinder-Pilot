@@ -64,7 +64,7 @@ begin
   r := security.cycle_look_start_v1(v_p, array['links', 'intakes', 'description'], v_cs, null, 'rolled-back test s2327'); v_run := (r->>'run')::uuid;
   if (select count(*) from pipeline.cycle_looks q where q.run_id = v_run and q.url_kind = 'page') <> 7 then raise exception '(C) the start: %', r; end if;
   if security.cycle_look_start_v1(v_p, null, v_cs, null, 'rolled-back test s2327')->>'why' is distinct from 'BUSY' then raise exception '(C) a second run started'; end if;
-  update pipeline.cycle_looks q set state = 'done', outcome = 'HELD', why = 'test only', looked_at = now() where q.run_id = v_run and q.url_kind = 'source';  -- test only: calendars are not part of (C)
+  perform security.cycle_look_settle_v1(q.id, 'HELD', 'test only: calendars are not part of (C)') from pipeline.cycle_looks q where q.run_id = v_run and q.url_kind = 'source';
   r := security.cycle_look_step_v1(v_run, 50);
   if (select count(*) from pipeline.cycle_looks q where q.run_id = v_run and q.state = 'asked') <> 6 or (select count(*) from pipeline.ondemand_crawls) <> v_crawls + 6 then
     raise exception '(C) the captures: % %', r, (select jsonb_agg(jsonb_build_object('s', q.state, 'o', q.outcome, 'w', q.why)) from pipeline.cycle_looks q where q.run_id = v_run and q.url_kind = 'page'); end if;
