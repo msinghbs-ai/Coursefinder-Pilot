@@ -81,7 +81,7 @@ begin
   if (select p.prosrc from pg_proc p where p.oid = 'public.svc_cloudflare_reader_v1(text,jsonb,text)'::regprocedure) not like
      '%or e.storage_path !~ ''^layer2/'' or e.content_hash !~ ''^[0-9a-f]{64}$'' then
       return jsonb_build_object(''ok'', false, ''held'', ''HELD:NOT_PUBLIC_STORED_EVIDENCE'');%' then raise exception '(E) the gate''s own test changed'; end if;
-  v_say := v_say || '(E) the action list names evidence_check; status answers; the gate''s test is unchanged';
+  v_say := v_say || '(E) the action list names evidence_check; status answers; the gate''s test is unchanged'::text;
 
   raise exception 'CF-DBTEST-PASSED s2328: %', array_to_string(v_say, ' | ');
 end $t$;
