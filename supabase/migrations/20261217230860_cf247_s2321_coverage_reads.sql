@@ -91,16 +91,17 @@ begin
     left join down d on d.course_id=g.id and d.i=g.i
     left join person h on h.course_id=g.id and h.i=g.i
   ),
-  newer as materialized (  -- a value not found, whose page has a newer stored copy than the one checked; the copies' times are read for these courses only
-    select t.id, t.i from told t where t.why='not_published' and exists (select 1 from pipeline.evidence_artifacts e where e.storage_path is not null and e.captured_at>t.checked_at
-      and e.id in ((select y.evidence_id from pipeline.coverage_course_pages y where y.course_id=t.id and y.status='bound'), (select y.evidence_id from pipeline.course_page_cycle_state y where y.course_id=t.id)))
+  seen as materialized (  -- a value not found, whose page has a newer stored copy than the one checked; worked out in place, never by a join (the planner expects one row here)
+    select t.*, case when t.why='not_published' then exists (select 1 from pipeline.evidence_artifacts e where e.storage_path is not null and e.captured_at>t.checked_at
+      and e.id in ((select y.evidence_id from pipeline.coverage_course_pages y where y.course_id=t.id and y.status='bound'), (select y.evidence_id from pipeline.course_page_cycle_state y where y.course_id=t.id))) else false end as again
+    from told t
   ),
   recorded as (select array_agg(exists (select 1 from told t where t.i=n and t.why='not_published') order by n) as r from generate_series(1,7) n),
   counted as (
-    select s.scope, b.provider_id, b.yr, t.i, count(*) as missing, count(*) filter (where t.why='not_published') as np, count(w.id) as again,
+    select s.scope, b.provider_id, b.yr, t.i, count(*) as missing, count(*) filter (where t.why='not_published') as np, count(*) filter (where t.again) as again,
            count(*) filter (where t.why='held') as held, count(*) filter (where t.why='withdrawn') as gone, count(*) filter (where t.why='not_fetched') as nf,
            count(*) filter (where t.why='not_fetched' and t.stored) as stored, min(t.checked_at) filter (where t.why='not_published') as oldest
-      from told t join base b on b.id=t.id left join newer w on w.id=t.id and w.i=t.i cross join lateral (values ('dashboard',b.kind='university'),('international',b.open_to_international is true)) s(scope,keep) where s.keep group by 1,2,3,4
+      from seen t join base b on b.id=t.id cross join lateral (values ('dashboard',b.kind='university'),('international',b.open_to_international is true)) s(scope,keep) where s.keep group by 1,2,3,4
   ),
   whole as (select s.scope, b.provider_id, b.yr, count(*)::integer as courses from base b cross join lateral (values ('dashboard',b.kind='university'),('international',b.open_to_international is true)) s(scope,keep) where s.keep group by 1,2,3)
   select coalesce(jsonb_agg(to_jsonb(r) order by r.scope, r.provider_id), '[]'::jsonb) from (
