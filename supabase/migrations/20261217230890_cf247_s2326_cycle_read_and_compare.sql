@@ -5,7 +5,7 @@
 --       (entry marks are the university's). The live value of each due field is kept first, then the Admit now units are made: one for the fields that share a reading, and English and entry
 --       wording apart, because a course with a live value goes to the replace routes (s2321) and one without to the first-fill writers. Awards run at once: the next round, then the closed ones off
 --       (s2325). A university with an open unit answers BUSY and starts nothing.
---   (2) when a unit ends, security.cycle_compare_v1 compares each due field with the value kept and stores one outcome: SAME, CHANGED, NEW_YEAR, FIRST, GONE or HELD, with the writer's own reason
+--   (2) when a unit ends, security.cycle_compare_v1 compares each due field with the value kept and stores one outcome: SAME, CHANGED, NEW_YEAR, FIRST, LOST, GONE or HELD, with the writer's own reason
 --       and the receipts.
 --   (3) the outcomes are rows of pipeline.cycle_outcomes, one for each due field of a run.
 --   Steps 1 to 3 (s2327, S1-Build-2) hand their changed lines to (1) by security.cycle_hand_over_v1 and keep the run id on each line (pipeline.cycle_due_lines.update_run_id).
@@ -46,7 +46,7 @@ create table pipeline.cycle_outcomes (
   due_reason text not null,
   before jsonb,
   after jsonb,
-  outcome text check (outcome in ('SAME', 'CHANGED', 'NEW_YEAR', 'FIRST', 'GONE', 'HELD')),
+  outcome text check (outcome in ('SAME', 'CHANGED', 'NEW_YEAR', 'FIRST', 'LOST', 'GONE', 'HELD')),
   why text,
   receipts jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now(),
@@ -57,7 +57,7 @@ create index cycle_outcomes_unit on pipeline.cycle_outcomes (unit_id) where outc
 create index cycle_outcomes_entity on pipeline.cycle_outcomes (entity_id, field, created_at desc);
 alter table pipeline.cycle_outcomes enable row level security;
 revoke all on pipeline.cycle_outcomes from public, anon, authenticated;
-comment on table pipeline.cycle_outcomes is 'CF-247 s2326: the update cycle''s one outcome for each due field of a run: the live value before and after, SAME, CHANGED, NEW_YEAR, FIRST, GONE or HELD with its reason, and the receipts. run_id is the update_run_id of the due lines (pipeline.cycle_due_lines, s2327).';
+comment on table pipeline.cycle_outcomes is 'CF-247 s2326: the update cycle''s one outcome for each due field of a run: the live value before and after, SAME, CHANGED, NEW_YEAR, FIRST, LOST (something live went and nothing came in its place), GONE (the page prints nothing now; the live value stays) or HELD with its reason, and the receipts. run_id is the update_run_id of the due lines (pipeline.cycle_due_lines, s2327).';
 
 create function security.cycle_live_value_v1(p_entity text, p_id uuid, p_field text)
 returns jsonb
@@ -246,18 +246,20 @@ begin
       -- everything that was live still is, and what is new is of a later year
       when v_now is distinct from o.before and o.field in ('fees', 'intakes', 'deadline') and v_now @> o.before
            and (select min((z.value->>'year')::integer) from jsonb_array_elements(v_now) z where not o.before @> jsonb_build_array(z.value)) > (select max((z.value->>'year')::integer) from jsonb_array_elements(o.before) z) then 'NEW_YEAR'
+      -- something that was live is gone and nothing new came: never counted as a change
+      when v_now is distinct from o.before and (v_now is null or o.before @> v_now) then 'LOST'
       when v_now is distinct from o.before then 'CHANGED'
       when v_why = 'UNCHANGED' or v_why = 'admitted' or v_why like 'unchanged%' then 'SAME'
       when o.before is not null and v_gone then 'GONE'
       else 'HELD' end;
     -- the receipts of this unit's time for this course and field
-    v_receipts := case when v_outcome in ('FIRST', 'NEW_YEAR', 'CHANGED') then coalesce((select jsonb_agg(e.id order by e.id) from pipeline.admin_control_events e
+    v_receipts := case when v_outcome in ('FIRST', 'NEW_YEAR', 'CHANGED', 'LOST') then coalesce((select jsonb_agg(e.id order by e.id) from pipeline.admin_control_events e
        where e.created_at >= coalesce(u.started_at, u.created_at) and (e.detail->>'course_id' = o.entity_id::text or e.target = o.entity_id::text)
          and e.area = any (case o.field when 'links' then string_to_array('course_links', ' ') when 'fees' then string_to_array('fees', ' ') when 'intakes' then string_to_array('intakes', ' ') when 'deadline' then string_to_array('intakes deadline deadlines', ' ')
                              when 'english' then string_to_array('english', ' ') when 'entry_wording' then string_to_array('entry', ' ') when 'description' then string_to_array('description descriptions courses', ' ') else '{}'::text[] end)),
        case when o.field = 'aer' then u.detail->'aer_receipt_ids' end, '[]'::jsonb) else '[]'::jsonb end;
     update pipeline.cycle_outcomes c set after = v_now, outcome = v_outcome, decided_at = now(), receipts = v_receipts,
-           why = coalesce(v_why, case when v_outcome = 'HELD' then case when coalesce(u.last_error, '') <> '' then 'STEP_FAILED: ' || left(u.last_error, 200) else 'NO_ANSWER_FOR_THIS_COURSE' || coalesce('; the step counts: ' || (select left(string_agg(k.key, ', ' order by k.key), 200) from jsonb_each_text(v_held) k), '') end end)  -- fixed: display width
+           why = coalesce(v_why, case when v_outcome = 'LOST' then 'A_LIVE_VALUE_WENT_AND_NONE_CAME' when v_outcome = 'HELD' then case when coalesce(u.last_error, '') <> '' then 'STEP_FAILED: ' || left(u.last_error, 200) else 'NO_ANSWER_FOR_THIS_COURSE' || coalesce('; the step counts: ' || (select left(string_agg(k.key, ', ' order by k.key), 200) from jsonb_each_text(v_held) k), '') end end)  -- fixed: display width
      where c.id = o.id;
     v_n := v_n + 1;
   end loop;

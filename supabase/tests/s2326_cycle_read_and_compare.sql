@@ -80,7 +80,8 @@ begin
   if exists (select 1 from pipeline.cycle_outcomes o where o.run_id = u.id and (o.outcome is null or o.outcome not in ('SAME', 'HELD', 'GONE') or o.outcome = 'HELD' and o.why is null or o.receipts <> '[]'::jsonb)) then raise exception '(F) nothing changed, but: %', (select jsonb_agg(jsonb_build_array(o.field, o.outcome, o.why)) from pipeline.cycle_outcomes o where o.run_id = u.id); end if;
   v_say := v_say || format('an ended reading cycle (%s; starts %s), nothing changed: %s', u.fields, u.counts->'intakes', (select jsonb_object_agg(z.k, z.n) from (select o.field || ' ' || o.outcome || ' ' || coalesce(o.why, '') k, count(*) n from pipeline.cycle_outcomes o where o.run_id = u.id group by 1) z));
   select o.id, o.after into v_id, v_b from pipeline.cycle_outcomes o where o.run_id = u.id and o.field = 'fees' and o.after is not null order by o.id limit 1;
-  for x in select * from (values ('CHANGED', (select jsonb_agg(z.value || jsonb_build_object('amount', (z.value->>'amount')::numeric - 500)) from jsonb_array_elements(v_b) z)), ('FIRST', null)) k(want, was) loop
+  for x in select * from (values ('CHANGED', (select jsonb_agg(z.value || jsonb_build_object('amount', (z.value->>'amount')::numeric - 500)) from jsonb_array_elements(v_b) z)), ('FIRST', null),
+                              ('LOST', v_b || jsonb_build_array(v_b->0 || jsonb_build_object('amount', (v_b->0->>'amount')::numeric + 500)))) k(want, was) loop
     update pipeline.cycle_outcomes o set outcome = null, before = x.was where o.id = v_id;
     perform security.cycle_compare_v1(u.id);
     if (select o.outcome from pipeline.cycle_outcomes o where o.id = v_id) is distinct from x.want then raise exception '(F) % expected: %', x.want, (select to_jsonb(o) from pipeline.cycle_outcomes o where o.id = v_id); end if;

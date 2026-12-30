@@ -34,8 +34,8 @@ test('a missing reading is asked for once: the later looks are previews', () => 
 })
 
 test('one outcome for each due field, never without a reason when it is held', () => {
-  expect(sql).toContain("check (outcome in ('SAME', 'CHANGED', 'NEW_YEAR', 'FIRST', 'GONE', 'HELD'))"); expect(sql).toContain('unique (run_id, entity, entity_id, field)')
-  for (const w of ['SAME', 'CHANGED', 'NEW_YEAR', 'FIRST', 'GONE', 'HELD', 'NO_ANSWER_FOR_THIS_COURSE', 'STEP_FAILED']) expect(compare).toContain(w)
+  expect(sql).toContain("check (outcome in ('SAME', 'CHANGED', 'NEW_YEAR', 'FIRST', 'LOST', 'GONE', 'HELD'))"); expect(sql).toContain('unique (run_id, entity, entity_id, field)')
+  for (const w of ['SAME', 'CHANGED', 'NEW_YEAR', 'FIRST', 'LOST', 'GONE', 'HELD', 'NO_ANSWER_FOR_THIS_COURSE', 'STEP_FAILED']) expect(compare).toContain(w)
 })
 
 test('the outcomes are closed to everyone but the service, and the proof rolls back', () => {
