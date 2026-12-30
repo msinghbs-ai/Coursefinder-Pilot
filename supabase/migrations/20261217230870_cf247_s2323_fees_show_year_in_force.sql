@@ -102,9 +102,10 @@ begin
     ('public.website_v3_course_search_core(jsonb,integer,integer,text)', 1, $a$order by nullif(o->>'fee_year','')::int desc nulls last limit 1) pt on v_need_fee$a$,
       $b$order by case when jsonb_array_length(d.provider_tuition_options) > 1 and nullif(o->>'fee_year','')::int > security.course_year_in_force_v1(d.course_id) then nullif(o->>'fee_year','')::int end nulls first,
                                 nullif(o->>'fee_year','')::int desc nulls last limit 1) pt on v_need_fee  -- s2323: the fee the item shows (a later year only where nothing else is held)$b$),
-    ('public.zoho_v3_export_page(text,integer)', 1, $a$from (select z.item i, z.item_key k from pipeline.zoho_sync_items z where$a$,
-      $b$from (select security.course_v3_fee_in_force_v1(y.i, y.c) i, y.k from (select z.item i, z.item_key k, z.ref_id c from pipeline.zoho_sync_items z where$b$),
-    ('public.zoho_v3_export_page(text,integer)', 1, $a$z.item_key limit v_lim offset v_off) x$a$, $b$z.item_key limit v_lim offset v_off) y) x  -- s2323: the fee of the year in force$b$),
+    ('public.zoho_v3_export_page(text,integer)', 1, $a$from (select z.item i, z.item_key k from pipeline.zoho_sync_items z where z.entity = 'course' and z.removed_at is null and z.item is not null
+           order by z.item->'provider'->>'name', z.item->>'title', z.item_key limit v_lim offset v_off) x$a$,
+      $b$from (select security.course_v3_fee_in_force_v1(y.i, y.c) i, y.k from (select z.item i, z.item_key k, z.ref_id c from pipeline.zoho_sync_items z where z.entity = 'course' and z.removed_at is null and z.item is not null
+           order by z.item->'provider'->>'name', z.item->>'title', z.item_key limit v_lim offset v_off) y) x  -- s2323: the fee of the year in force$b$),
     ('security.course_previous_year_supersede_v1(uuid[])', 2, $a$where f.status = 'active' and f.fee_year < v_year and$a$,
       $b$where f.status = 'active' and f.fee_year < v_year and security.course_year_in_force_v1(f.course_id) >= v_year and$b$),
     ('security.course_previous_year_supersede_v1(uuid[])', 2, $a$where i.status = 'active' and i.intake_year < v_year and$a$,
