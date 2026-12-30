@@ -1,4 +1,4 @@
-// Guards: CF-247 D74-ConfirmSubmitsRequalifyReads (COORD-S1 release 255 §3, 493 §1): a confirmed reader build submits the sample re-reads once; a failure never fails the confirm.
+// Guards: CF-247 D74-ConfirmSubmitsRequalifyReads (COORD-S1 release 255 §3, 493 §1): a confirmed reader build submits the sample re-reads of every due version; a failure or cancel never fails the confirm.
 // Source contract on the migration (no database). The rolled-back database proof is supabase/tests/d74_confirm_submits_requalify_reads.sql.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
@@ -15,12 +15,18 @@ test('one function changes in two places and nowhere else; checked by md5 before
   expect(M.slice(M.indexOf('do $post$'))).toContain(md5(now))
 })
 
-test('the confirm submits the existing re-read routine once, after the pin moves, only for a build, and a failure is caught and logged', () => {
-  const pin = now.indexOf("key = 'cycle.intended_reader_build'"), call = now.indexOf('v_rq := security.mapping_requalify_reads_v1(null);')
+test('the confirm submits every due version (no batch cut, again while time-stopped and progressing), after the pin moves, only for a build; a failure or cancel is caught and logged', () => {
+  const pin = now.indexOf("key = 'cycle.intended_reader_build'"), call = now.indexOf('v_one := security.mapping_requalify_reads_v1(v_cap);')
   expect(pin).toBeGreaterThan(0); expect(call).toBeGreaterThan(pin)
   expect(now.split('security.mapping_requalify_reads_v1(').length).toBe(2)
-  const block = now.slice(now.indexOf('if p_build is not null then\n    begin'), now.indexOf("'requalify', v_rq);"))
-  expect(block).toContain('exception when others then'); expect(block).toContain("'build_confirm_requalify_failed'"); expect(block).toContain("'build_confirm_requalify_submitted'")
+  // S1-Acceptance 14:15 §1 (a): the limit is the count of qualified and active versions, never the batch setting; the loop ends complete, stopped or without progress
+  expect(now).toMatch(/v_cap := greatest\(1, \(select count\(\*\)::integer from pipeline\.uni_adapter_mapping_versions m where m\.state in \('qualified', 'active'\)\)\);/)
+  expect(now).toContain("'stopped_for_time')::boolean, false) is not true then v_rq := v_rq || jsonb_build_object('complete', true); exit;")
+  expect(now).toContain("jsonb_build_object('stopped', 'NO_PROGRESS_WITHIN_TIME'); exit;")
+  const block = now.slice(now.indexOf('if p_build is not null then\n    v_rq :='), now.indexOf("'requalify', v_rq);"))
+  // S1-Acceptance 14:15 §1 (b): a cancel or statement time-out is caught by name, beside every other error
+  expect(block).toMatch(/when query_canceled then v_one := jsonb_build_object\('failed'/); expect(block).toMatch(/when others then v_one := jsonb_build_object\('failed'/)
+  for (const a of ['build_confirm_requalify_failed', 'build_confirm_requalify_submitted', 'build_confirm_requalify_incomplete']) expect(block).toContain(`'${a}'`)
   expect(block).not.toMatch(/\braise\b/)
 })
 

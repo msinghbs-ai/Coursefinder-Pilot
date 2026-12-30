@@ -1,6 +1,6 @@
 -- Guards: CF-247 D74-ConfirmSubmitsRequalifyReads (COORD-S1 release 255 §3, 493 §1). Run after its migration in one transaction, then rolled back.
---   (A) confirming the build that is confirmed now (again, in this transaction only) returns `requalify` from security.mapping_requalify_reads_v1, not a failure, and logs
---   build_confirm_requalify_submitted for that confirmation; the intended build is the confirmed one; (B) nothing is captured (no new stored copy) and no scheduled job is switched on;
+--   (A) confirming the build that is confirmed now (again, in this transaction only) returns `requalify` from security.mapping_requalify_reads_v1, not a failure, at least
+--   one call, complete true and no `stopped`, and logs build_confirm_requalify_submitted for that confirmation; the intended build is the confirmed one; (B) nothing is captured (no new stored copy) and no scheduled job is switched on;
 --   (C) clearing the build (null) submits nothing and logs nothing.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
@@ -13,7 +13,8 @@ begin
   select count(*) into n_cron0 from cron.job where active;
   -- (A)
   r := security.reader_build_confirm_v1(v_build, 'rolled-back proof of D74-ConfirmSubmitsRequalifyReads');
-  if not (r ? 'requalify') or r->'requalify' is null or r->'requalify' ? 'failed' then raise exception 'D74 confirm test (A): the confirm answered %', r; end if;
+  if not (r ? 'requalify') or r->'requalify' is null or r->'requalify' ? 'stopped' or (r->'requalify'->>'complete')::boolean is not true
+     or (r->'requalify'->>'calls')::integer < 1 then raise exception 'D74 confirm test (A): the confirm answered %', r; end if;
   select a.action into v_act from pipeline.admin_control_events a where a.area = 'reader' and a.target = r->>'confirmation' order by a.id desc limit 1;
   if v_act is distinct from 'build_confirm_requalify_submitted' then raise exception 'D74 confirm test (A): logged %', v_act; end if;
   if (select s.value #>> '{}' from pipeline.platform_toolset_settings s where s.toolset_key = 'pipeline' and s.key = 'cycle.intended_reader_build') is distinct from v_build then
