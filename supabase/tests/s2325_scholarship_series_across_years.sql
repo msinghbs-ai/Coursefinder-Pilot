@@ -55,6 +55,20 @@ begin
   if (r->>'put_back')::int <> v_n or (public.website_v3_scholarships('{}'::jsonb, 1, 1)->>'total')::int <> v_total then raise exception '(B) put back: %', left(r::text, 1500); end if;
   v_say := v_say || format('%s off the website list of %s and back by receipt', v_n, v_total);
 
+  -- a closed award that stands on course pages: gone from the courses of both feeds
+  v_n := 0;
+  for x in select s.id, s.stable_key, array(select m.course_id from scholarship.course_mappings m join catalogue.courses c on c.id = m.course_id and c.lifecycle_status = 'active' where m.scholarship_id = s.id and m.mapping_state = 'mapped' order by m.course_id limit 5) courses
+             from scholarship.scholarships s where s.id = any (v_ids) and exists (select 1 from scholarship.course_mappings m where m.scholarship_id = s.id and m.mapping_state = 'mapped') order by s.id loop
+    select count(*) into v_total from public.zoho_v3_scholarships_top(x.courses) z where z.top @> jsonb_build_array(jsonb_build_object('scholarship_id', x.stable_key));
+    v_n := v_n + v_total + (select count(*) from catalogue.courses c where c.id = any (x.courses) and position(x.stable_key in public.website_v3_course(c.stable_key)::text) > 0);
+    r := security.scholarship_close_named_v1(array[x.id], 'rolled-back test s2325', false);
+    if r #>> '{rows,0,outcome}' <> 'CLOSED' then raise exception '(B) an award with courses: %', r; end if;
+    if exists (select 1 from public.zoho_v3_scholarships_top(x.courses) z where position(x.stable_key in z.top::text) > 0) or exists (select 1 from catalogue.courses c where c.id = any (x.courses) and (position(x.stable_key in public.website_v3_course(c.stable_key)::text) > 0 or position(x.stable_key in public.zoho_v3_course(c.stable_key)::text) > 0)) then
+      raise exception '(B) still on a course page: %', x.stable_key; end if;
+    perform security.scholarship_round_put_back_v1(array[(r #>> '{rows,0,receipt_id}')::bigint], 'rolled-back test s2325', 'test');
+  end loop;
+  v_say := v_say || format('closed awards with courses: shown at %s places before, none after', v_n);
+
   -- (C)
   v_a := v_named[1]; select stable_key into v_key from scholarship.scholarships where id = v_a;
   select to_jsonb(s) into v_was from scholarship.scholarships s where s.id = v_a; select max(id) into v_ev from pipeline.admin_control_events;
