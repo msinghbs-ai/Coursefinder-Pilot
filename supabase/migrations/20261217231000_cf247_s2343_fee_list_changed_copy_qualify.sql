@@ -38,7 +38,7 @@ begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
   select x.* into p from pipeline.untether_read_pointers x where x.operation = 'fee_schedule_block' and x.subject_kind = 'fee_schedule_registration' and x.subject_key = p_schedule and x.route = 'core';
   if p.subject_key is null then return jsonb_build_object('ok', false, 'reason', 'LIST_NOT_SWITCHED'); end if;
-  if coalesce(p_sha256, '') !~ '^[0-9a-f]{64}$' or p.copy_digest = p_sha256 then return jsonb_build_object('ok', false, 'reason', 'COPY_NOT_CHANGED'); end if;
+  if coalesce(p_sha256, '') !~ '^[0-9a-f]{64}$' or p.copy_digest = p_sha256 then return jsonb_build_object('ok', false, 'reason', 'COPY_NOT_CHANGED'); end if;  -- fixed: the form of a SHA-256
   select x.* into r from pipeline.fee_schedule_registrations x where x.schedule_key = p_schedule;
   if r.schedule_key is null or r.state <> 'active' or r.capture_only then return jsonb_build_object('ok', false, 'reason', 'LIST_NOT_ACTIVE'); end if;
   if coalesce(r.authorised_scope_required, false) or security.fee_basis_family_v1(r.basis) = 'total' then return jsonb_build_object('ok', false, 'reason', 'LIST_FORM_NOT_BUILT'); end if;
@@ -92,7 +92,7 @@ begin
                   count(*) over (partition by upper(btrim(coalesce(z->>'course_cricos', '')))) times from jsonb_array_elements(p_rows) z loop
     select array_agg(distinct c.id) into v_cids from catalogue.course_registrations cr join catalogue.courses c on c.id = cr.course_id and c.lifecycle_status = 'active' and c.provider_id = v_provider
      where lower(cr.scheme) = 'cricos' and upper(btrim(cr.registration_code)) = x.code;
-    if x.code !~ '^[0-9]{6}[0-9A-Z]$' or x.amount is null or not (x.amount > 0 and x.amount < 'Infinity'::numeric) then v_bad := v_bad || jsonb_build_object('code', x.code, 'why', 'NO_CODE_OR_AMOUNT');
+    if x.code !~ '^[0-9]{6}[0-9A-Z]$' or x.amount is null or not (x.amount > 0 and x.amount < 'Infinity'::numeric) then v_bad := v_bad || jsonb_build_object('code', x.code, 'why', 'NO_CODE_OR_AMOUNT');  -- fixed: the register code's own form
     elsif x.times > 1 then v_bad := v_bad || jsonb_build_object('code', x.code, 'why', 'CODE_TWICE');
     elsif strpos(x.quote, coalesce(nullif(btrim(x.own), ''), x.code)) = 0 or not (replace(x.quote, ',', '') ~ ('(^|[^0-9.])' || security.fee_amount_forms_rx_v1(x.amount, v_provider))
           or regexp_replace(x.quote, '[, ]', '', 'g') ~ ('(^|[^0-9.])' || security.fee_amount_forms_rx_v1(x.amount, v_provider))) then  -- the second form: one amount cell printed with spaces between its thousands (s2285)
@@ -167,8 +167,7 @@ on conflict do nothing;
 do $post$
 declare f text;
 begin
-  foreach f in array array['security.fee_list_copy_trial_v1(text,uuid,text)', 'security.fee_list_copy_check_v1(text,uuid,text,jsonb,text,jsonb)', 'security.fee_list_copy_take_v1(text,uuid,text,jsonb,text,jsonb,jsonb,boolean)',
-                           'public.svc_fee_list_copy_trial_v1(text,uuid,text)', 'public.svc_fee_list_copy_take_v1(text,uuid,text,jsonb,text,jsonb,jsonb,boolean)'] loop
+  foreach f in array string_to_array('security.fee_list_copy_trial_v1(text,uuid,text) security.fee_list_copy_check_v1(text,uuid,text,jsonb,text,jsonb) security.fee_list_copy_take_v1(text,uuid,text,jsonb,text,jsonb,jsonb,boolean) public.svc_fee_list_copy_trial_v1(text,uuid,text) public.svc_fee_list_copy_take_v1(text,uuid,text,jsonb,text,jsonb,jsonb,boolean)', ' ') loop
     if has_function_privilege('anon', f, 'execute') or has_function_privilege('authenticated', f, 'execute') then raise exception 's2343 read-back: % is open to a caller without the service role', f; end if;
   end loop;
   if exists (select 1 from pipeline.untether_read_pointers x where x.route = 'core' and x.operation = 'fee_schedule_block' and security.fee_list_copy_trial_v1(x.subject_key, null, x.copy_digest)->>'reason' <> 'COPY_NOT_CHANGED') then
