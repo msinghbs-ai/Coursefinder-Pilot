@@ -33,15 +33,15 @@ do $t$
 declare
   v_t0 timestamptz := clock_timestamp(); v_c timestamptz; v_say text := ''; v_p uuid; v_all uuid[]; v_ids uuid[]; v_x uuid; v_key text; v_rule jsonb; v_start text; v_stop text; v_words text; v_none text; r jsonb; d jsonb; g record; k record; v_ev bigint; v_n int; v_def text; v_rows uuid[]; v_text jsonb; v_why text; v_copy uuid;
 begin
-  -- a university and a section: the line that closes the live entry text is a heading of the page, a few lines follow, and another heading closes them; the pair that most live texts share
+  -- a university and a section: the first heading behind the live entry text, the line under it, and the line after that one, which ends the section here; the three that most live texts share
   with q as materialized (
-    select c.provider_id p, c.id, e.evidence_id, t.o, e.description, strpos(t.o ->> 'text', e.description) + length(e.description) + 1 at from catalogue.course_entry_requirements e join catalogue.courses c on c.id = e.course_id and c.lifecycle_status = 'active'
+    select c.provider_id p, c.id, e.evidence_id, t.o, e.description, strpos(t.o ->> 'text', e.description) + length(e.description) + 1 as at from catalogue.course_entry_requirements e join catalogue.courses c on c.id = e.course_id and c.lifecycle_status = 'active'
       cross join lateral (select r.output o from pipeline.reader_job_results r where r.evidence_id = e.evidence_id and r.route = 'page_text_v1' and r.status = 'ok' and r.output ->> 'text' is not null order by r.recorded_at desc limit 1) t
      where e.status = 'active' and e.provenance ->> 'contract' = 's2226' and strpos(t.o ->> 'text', e.description) > 0),
   l as materialized (select q.p, q.id, z.o, z.y, z.y <> '' and lower(btrim(z.y)) in (select lower(btrim(h ->> 'text')) from jsonb_array_elements(q.o -> 'headings') h) head from q cross join lateral string_to_table(substr(q.o ->> 'text', q.at, 6000), E'\n') with ordinality z(y, o)),
-  s as (select l.p, l.id, l.o, l.y, (select min(b.o) from l b where b.id = l.id and b.o > l.o + 1 and b.head) e from l where l.head and not exists (select 1 from l b where b.id = l.id and b.head and b.o < l.o)),
-  w as (select s.p, s.id, btrim(s.y) st, btrim((select b.y from l b where b.id = s.id and b.o = s.e)) sp, btrim((select b.y from l b where b.id = s.id and b.o = s.o + 1)) fl, s.e - s.o - 1 n from s where s.e is not null),
-  u as (select w.p, w.st, w.sp, left(w.fl, 24) fl, count(*) c, array_agg(w.id order by w.n, w.id) ids from w where w.n = 1 and length(w.fl) between 24 and 400 and w.st <> w.sp and w.fl !~ '[$*^†‡§¶¹²³]' group by 1, 2, 3, 4)
+  s as (select l.p, l.id, min(l.o) o from l where l.head group by 1, 2),
+  w as (select s.p, s.id, btrim(a.y) st, btrim(b.y) fl, btrim(c.y) sp from s join l a on a.id = s.id and a.o = s.o join l b on b.id = s.id and b.o = s.o + 1 and not b.head join l c on c.id = s.id and c.o = s.o + 2),
+  u as (select w.p, w.st, w.sp, left(w.fl, 24) fl, count(*) c, array_agg(w.id order by w.id) ids from w where length(w.fl) between 24 and 400 and w.sp <> '' and w.st <> w.sp and w.fl <> w.sp and w.fl !~ '[$*^†‡§¶¹²³]' group by 1, 2, 3, 4)
   select u.* into g from u join lateral (select security.untether_entry_clause_keys_v1(u.p) ks) kk on kk.ks is not null
    where not exists (select 1 from jsonb_array_elements_text(kk.ks -> 'aer.heading_sections') h where lower(h) = lower('start=' || u.st)) order by u.c desc, u.p limit 1;
   if g.p is null then raise exception 's2333 setup: no live entry text with a section of one line behind it'; end if;

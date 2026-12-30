@@ -56,7 +56,7 @@ language sql immutable set search_path to ''
 as $function$
   -- CF-247 s2333: the second section as the page prints it: behind the last heading of the entry text, from the line that starts it to the line that ends it. absent: no such line on the page; elsewhere: only
   -- before the entry text; open: nothing ends it; cut: its place (counted from 1) and its text
-  with l as materialized (select o, y, lower(btrim(y)) z, sum(length(y) + 1) over (order by o) - length(y) at from string_to_table(p_text, E'\n') with ordinality t(y, o)),
+  with l as materialized (select o, y, lower(btrim(y)) z, sum(length(y) + 1) over (order by o) - length(y) as at from string_to_table(p_text, E'\n') with ordinality t(y, o)),
   a as (select l.o from l where l.z <> '' and (l.z in (select lower(btrim(v)) from jsonb_array_elements_text(coalesce(p_first #> '{section,start}', '[]'::jsonb)) v)
                 or exists (select 1 from jsonb_array_elements_text(coalesce(p_first #> '{section,start_prefix}', '[]'::jsonb)) v where btrim(v) <> '' and left(l.z, length(btrim(v))) = lower(btrim(v))))),
   b as (select l.o from l where l.z <> '' and (l.z in (select lower(btrim(v)) from jsonb_array_elements_text(coalesce(p_second #> '{section,start}', '[]'::jsonb)) v)
