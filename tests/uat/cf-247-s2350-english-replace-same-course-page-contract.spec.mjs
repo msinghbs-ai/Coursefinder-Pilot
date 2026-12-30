@@ -1,10 +1,10 @@
-// Guards: CF-247 s2347 EnglishReplace-SameCoursePage (COORD-S1 releases 591 sections 2 and 5, 593 section 1): a live English score gives way to the one on the same course page under another address, or on
+// Guards: CF-247 s2350 EnglishReplace-SameCoursePage (COORD-S1 releases 591 sections 2 and 5, 593 section 1): a live English score gives way to the one on the same course page under another address, or on
 // the course's own bound page of record proved by code. Another course's page, a page proved by its title alone, a past edition and a live copy that is not older stay refused by name.
-// Database half: supabase/tests/s2347_english_replace_same_course_page.sql.
+// Database half: supabase/tests/s2350_english_replace_same_course_page.sql.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
-const MIG = fs.readFileSync('supabase/migrations/20261217230883_cf247_s2347_english_replace_same_course_page.sql', 'utf8'), CODE = MIG.replace(/--.*$/gm, '')
+const MIG = fs.readFileSync('supabase/migrations/20261217230883_cf247_s2350_english_replace_same_course_page.sql', 'utf8'), CODE = MIG.replace(/--.*$/gm, '')
 const FN = CODE.slice(CODE.indexOf('create function security.admit_now_replace_guard_v2('), CODE.indexOf('$function$;'))
 
 test('the first guard decides first; only "another document" is looked at again, in this order: same page, own binding, code, edition, age', () => {

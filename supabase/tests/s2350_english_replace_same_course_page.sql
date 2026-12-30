@@ -1,4 +1,4 @@
--- Guards: CF-247 s2347 EnglishReplace-SameCoursePage (COORD-S1 releases 591 sections 2 and 5, 593 section 1). Run after its own migration, then rolled back. Courses, copies and scores are picked at run time.
+-- Guards: CF-247 s2350 EnglishReplace-SameCoursePage (COORD-S1 releases 591 sections 2 and 5, 593 section 1). Run after its own migration, then rolled back. Courses, copies and scores are picked at run time.
 --   (1) the guard on live rows: over a sample of courses whose live IELTS score rests on another address than their bound page, each answer counted by name; no answer gives way to a page that is not proved by code;
 --   (2) refused: another course's page; the own binding on another course's copy; a page proved by its title alone; a past edition; a live copy that is not older; the same copy; a live row without evidence;
 --   (3) the declared international view of the same page gives way without a code (security.d74_same_course_page_v2);
@@ -32,19 +32,19 @@ begin
   begin
     update pipeline.coverage_course_pages g set status = 'superseded' where g.course_id = y.course_id; update pipeline.coverage_course_pages g set evidence_id = y.be where g.course_id = c.course_id and g.status = 'bound';
     if security.admit_now_replace_guard_v2(c.oe, y.be, c.course_id) <> 'OWN_PAGE_NOT_PROVED_BY_CODE' then raise exception '(2) a binding on another course''s copy: %', security.admit_now_replace_guard_v2(c.oe, y.be, c.course_id); end if;
-    raise exception 's2347 undo this step' using errcode = 'P0099';
+    raise exception 's2350 undo this step' using errcode = 'P0099';
   exception when sqlstate 'P0099' then null; end;
   begin
     update pipeline.evidence_artifacts e set source_url = regexp_replace(e.source_url, '^(https?://[^/]+/)', '\1' || (security.d74_reporting_year_v1() - 2) || '/') where e.id = c.be;
     update pipeline.evidence_artifacts e set source_url = regexp_replace(e.source_url, '/20[0-9]{2}/', '/', 'g') where e.id = c.be and security.admit_now_replace_guard_v2(c.oe, c.be, c.course_id) is null;
     update pipeline.evidence_artifacts e set source_url = regexp_replace(e.source_url, '^(https?://[^/]+/)', '\1' || (security.d74_reporting_year_v1() - 2) || '/') where e.id = c.be and e.source_url !~ '/20[0-9]{2}/';
     if security.admit_now_replace_guard_v2(c.oe, c.be, c.course_id) <> 'OWN_PAGE_OF_A_PAST_EDITION' then raise exception '(2) a past edition: %', security.admit_now_replace_guard_v2(c.oe, c.be, c.course_id); end if;
-    raise exception 's2347 undo this step' using errcode = 'P0099';
+    raise exception 's2350 undo this step' using errcode = 'P0099';
   exception when sqlstate 'P0099' then null; end;
   begin
     update pipeline.evidence_artifacts e set captured_at = now() where e.id = c.oe;
     if security.admit_now_replace_guard_v2(c.oe, c.be, c.course_id) <> 'LIVE_FROM_NEWER_COPY' then raise exception '(2) a live copy that is not older'; end if;
-    raise exception 's2347 undo this step' using errcode = 'P0099';
+    raise exception 's2350 undo this step' using errcode = 'P0099';
   exception when sqlstate 'P0099' then null; end;
   if security.admit_now_replace_guard_v2(c.be, c.be, c.course_id) <> 'SAME_COPY_READ_DIFFERENTLY' or security.admit_now_replace_guard_v2(null, c.be, c.course_id) <> 'LIVE_WITHOUT_EVIDENCE' then raise exception '(2) the answers of the first guard'; end if;
   select g.course_id, g.evidence_id be into x from pipeline.coverage_course_pages g join catalogue.courses k on k.id = g.course_id and k.lifecycle_status = 'active' join catalogue.course_english_requirements q on q.course_id = k.id and q.status = 'active'
@@ -65,7 +65,7 @@ begin
       from pipeline.evidence_artifacts e where e.id = y.be returning id into v_doc;
     update pipeline.evidence_artifacts e set source_url = split_part(split_part(e.source_url, '#', 1), '?', 1) || '?' || x.q where e.id = y.be;
     if security.admit_now_replace_guard_v1(v_doc, y.be) <> 'LIVE_FROM_ANOTHER_DOCUMENT' or security.admit_now_replace_guard_v2(v_doc, y.be, y.course_id) is not null then raise exception '(3) the declared view: % / %', security.admit_now_replace_guard_v1(v_doc, y.be), security.admit_now_replace_guard_v2(v_doc, y.be, y.course_id); end if;
-    raise exception 's2347 undo this step' using errcode = 'P0099';
+    raise exception 's2350 undo this step' using errcode = 'P0099';
   exception when sqlstate 'P0099' then null; end;
   v_say := v_say || '(3) the declared view of the same page gives way'::text;
 
@@ -82,28 +82,28 @@ begin
     begin
       select jsonb_agg(to_jsonb(q) order by q.id) into v_was from catalogue.course_english_requirements q where q.course_id = x.course_id;
       select max(id) into v_ev from pipeline.admin_control_events;
-      r := security.admit_now_english_replace_v1(array[x.course_id], 'rolled-back test s2347');
+      r := security.admit_now_english_replace_v1(array[x.course_id], 'rolled-back test s2350');
       if (select jsonb_agg(to_jsonb(q) order by q.id) from catalogue.course_english_requirements q where q.course_id = x.course_id) is distinct from v_was or exists (select 1 from pipeline.admin_control_events e where e.id > v_ev and e.detail->>'course_id' = x.course_id::text) then raise exception '(4) the preview wrote'; end if;
       if r #>> '{rows,0,outcome}' = 'LIVE_FROM_ANOTHER_DOCUMENT' then raise exception '(4) still another document: %', x.stable_key; end if;
       if r #>> '{rows,0,outcome}' = 'UNCHANGED' then  -- the page prints the live score: make the live one half a band lower, as an older rule would be
         update catalogue.course_english_requirements q set overall_score = q.overall_score - 0.5, component_scores = (select jsonb_object_agg(b.key, to_jsonb(b.value::numeric - 0.5)) from jsonb_each_text(q.component_scores) b) where q.course_id = x.course_id and q.status = 'active' and q.english_test_id = v_ielts;
         select jsonb_agg(to_jsonb(q) order by q.id) into v_was from catalogue.course_english_requirements q where q.course_id = x.course_id;
-        r := security.admit_now_english_replace_v1(array[x.course_id], 'rolled-back test s2347');
+        r := security.admit_now_english_replace_v1(array[x.course_id], 'rolled-back test s2350');
       end if;
       continue when r #>> '{rows,0,outcome}' <> 'WOULD_REPLACE';
-      r := security.admit_now_english_replace_v1(array[x.course_id], 'rolled-back test s2347', false);
+      r := security.admit_now_english_replace_v1(array[x.course_id], 'rolled-back test s2350', false);
       if r #>> '{rows,0,outcome}' <> 'REPLACED' then raise exception '(4) %, %: %', v_shape, x.stable_key, left(r::text, 1500); end if;
       v := public.website_v3_course(x.stable_key) #> '{item,english_requirements}'; z := public.zoho_v3_course(x.stable_key) #> '{item,english_requirements}'; v_rows := r #> '{rows,0,tests}';
       if not exists (select 1 from catalogue.course_english_requirements q where q.course_id = x.course_id and q.status = 'active' and q.english_test_id = v_ielts and q.evidence_id = x.be
             and exists (select 1 from jsonb_array_elements(v) f where f->>'test_code' = 'IELTS' and (f->>'min_overall_score')::numeric = q.overall_score) and exists (select 1 from jsonb_array_elements(z) f where f->>'test_code' = 'IELTS' and (f->>'min_overall_score')::numeric = q.overall_score)) then
         raise exception '(4) %: the feeds: % / %', x.stable_key, left(v::text, 400), left(z::text, 400); end if;
       if (select count(*) from pipeline.admin_control_events e where e.id > v_ev and e.detail->>'course_id' = x.course_id::text and e.area = 'english') < 2 then raise exception '(4) the receipts'; end if;
-      r := security.admit_now_english_put_back_v1(array(select (o->>'new_in')::bigint from jsonb_array_elements(r #> '{rows,0,receipts}') o), 'rolled-back test s2347', 'test');
+      r := security.admit_now_english_put_back_v1(array(select (o->>'new_in')::bigint from jsonb_array_elements(r #> '{rows,0,receipts}') o), 'rolled-back test s2350', 'test');
       if (select jsonb_agg(jsonb_build_object('t', q.english_test_id, 'o', q.overall_score, 'c', q.component_scores, 'e', q.evidence_id, 's', q.status) order by q.id) from catalogue.course_english_requirements q where q.course_id = x.course_id)
          is distinct from (select jsonb_agg(jsonb_build_object('t', w->'english_test_id', 'o', w->'overall_score', 'c', w->'component_scores', 'e', w->'evidence_id', 's', w->'status') order by w->>'id') from jsonb_array_elements(v_was) w) then raise exception '(4) the way back: %', left(r::text, 600); end if;
       v_done := v_done || v_shape; v_say := v_say || format('(4) %s, %s: replaced (%s), two receipts, both feeds, put back', v_shape, x.stable_key, left(v_rows::text, 160));
     end;
   end loop;
   if cardinality(v_done) < 2 then raise exception '(4) only these shapes were reached: % (%)', v_done, array_to_string(v_say, ' | '); end if;
-  raise exception 'CF-DBTEST-PASSED s2347: % (% s)', array_to_string(v_say, ' | '), round(extract(epoch from clock_timestamp() - v_t0));
+  raise exception 'CF-DBTEST-PASSED s2350: % (% s)', array_to_string(v_say, ' | '), round(extract(epoch from clock_timestamp() - v_t0));
 end $t$;
