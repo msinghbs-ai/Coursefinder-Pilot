@@ -4,12 +4,14 @@
 --   (A) off: a changed amount is left as it is, and the answer is the one of today;
 --   (B) on: two changed amounts replaced, each with two receipts, the old value kept and off, the new one on the site's own answer; one change that is too large held by name; a fee that rests on
 --       another address untouched; a new value the writer refuses leaves the old one live byte for byte (test 8);
---   (C) the same copy again writes nothing (test 7).
+--   (C) the same copy again writes nothing (test 7);
+--   (D) a course that the list prints with two amounts, one of them the live one, is held in both orders of its rows: no receipt, no change, the same answer in both feeds; its sibling with one changed
+--       amount is replaced in the same call, in both feeds.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '110s';  -- fixed: below the Management API's answer limit
 do $t$
 declare
-  v_t0 timestamptz := clock_timestamp(); x record; reg pipeline.fee_schedule_registrations; a pipeline.evidence_artifacts; v_rows jsonb; v_ctx text; v_old uuid; v_other uuid; v_new uuid; v_c uuid[]; v_was jsonb; v_all jsonb; r jsonb; v_say text[] := '{}'; v_ev bigint; i integer; v_f jsonb;
+  v_t0 timestamptz := clock_timestamp(); x record; reg pipeline.fee_schedule_registrations; a pipeline.evidence_artifacts; v_rows jsonb; v_ctx text; v_old uuid; v_other uuid; v_new uuid; v_c uuid[]; v_was jsonb; v_all jsonb; r jsonb; v_say text[] := '{}'; v_ev bigint; i integer; v_f jsonb; v_two jsonb;
 begin
   if has_function_privilege('authenticated', 'security.fee_list_replace_changed_v1(text,text,integer,text,uuid,text,jsonb)', 'execute') then raise exception '(0) the function is open'; end if;
   -- the list: written by the verified apply, every row's quote prints its course code, the rules it was read under are today's, no key scope
@@ -71,5 +73,29 @@ begin
   select jsonb_agg(to_jsonb(f) order by f.id) into v_all from catalogue.course_fees f where f.course_id = any (v_c);
   r := public.svc_fee_schedule_apply_verified_v1(reg.provider_cricos, reg.fee_year, reg.schedule_key, a.id, a.content_hash, v_ctx, v_rows);
   if r->>'applied' is distinct from '0' or r #>> '{changed_amounts,replaced}' is distinct from '0' or (select jsonb_agg(to_jsonb(f) order by f.id) from catalogue.course_fees f where f.course_id = any (v_c)) is distinct from v_all then raise exception '(C) again: %', left(r::text, 800); end if;
+
+  -- (D)
+  for i in 1 .. 2 loop
+    begin
+      perform set_config('cf.manual_edit', 'on', true);
+      update catalogue.course_fees f set evidence_id = v_old, amount = case when f.course_id = v_c[2] then round(f.amount * 0.95) else f.amount end where f.course_id in (v_c[2], v_c[6]) and f.status = 'active' and f.evidence_id = a.id;
+      perform set_config('cf.manual_edit', '', true);
+      v_f := v_rows->5; v_f := v_f || jsonb_build_object('amount', (v_f->>'amount')::numeric + 1000, 'quote', regexp_replace(replace(v_f->>'quote', ',', ''), trunc((v_f->>'amount')::numeric)::text, (trunc((v_f->>'amount')::numeric) + 1000)::text));
+      select jsonb_agg(to_jsonb(f) order by f.id) into v_was from catalogue.course_fees f where f.course_id = v_c[6];
+      select jsonb_build_array(public.website_v3_course(c.stable_key) #> '{item,tuition}', public.zoho_v3_course(c.stable_key, null) #> '{item,tuition}') into v_two from catalogue.courses c where c.id = v_c[6];
+      select max(id) into v_ev from pipeline.admin_control_events;
+      r := public.svc_fee_schedule_apply_verified_v1(reg.provider_cricos, reg.fee_year, reg.schedule_key, a.id, a.content_hash, v_ctx,
+             case i when 1 then v_rows || jsonb_build_array(v_f) else jsonb_build_array(v_f) || v_rows end);
+      if (select h.value->>'why' from jsonb_array_elements(r #> '{changed_amounts,held}') h where h.value->>'course_id' = v_c[6]::text) is distinct from 'LISTED_WITH_TWO_AMOUNTS' then raise exception '(D) order %: the two amounts are not held: %', i, left(r::text, 900); end if;
+      if (select jsonb_agg(to_jsonb(f) order by f.id) from catalogue.course_fees f where f.course_id = v_c[6]) is distinct from v_was
+         or exists (select 1 from pipeline.admin_control_events e where e.id > v_ev and e.area = 'fees' and e.detail->>'course_id' = v_c[6]::text)
+         or (select jsonb_build_array(public.website_v3_course(c.stable_key) #> '{item,tuition}', public.zoho_v3_course(c.stable_key, null) #> '{item,tuition}') from catalogue.courses c where c.id = v_c[6]) is distinct from v_two then raise exception '(D) order %: the held course changed', i; end if;
+      if r #>> '{changed_amounts,replaced}' is distinct from '1' or (select count(*) from pipeline.admin_control_events e where e.id > v_ev and e.area = 'fees' and e.action in ('pilot_write_v1', 'fee_slot_replace') and e.detail->>'course_id' = v_c[2]::text) <> 2
+         or exists (select 1 from catalogue.courses c cross join lateral (values (public.website_v3_course(c.stable_key)), (public.zoho_v3_course(c.stable_key, null))) y(j) where c.id = v_c[2] and (y.j #>> '{item,tuition,amount}')::numeric is distinct from (v_rows #>> '{1,amount}')::numeric) then
+        raise exception '(D) order %: the sibling: %', i, left(r::text, 900); end if;
+      raise exception 's2329 undo this step' using errcode = 'P0099';
+    exception when sqlstate 'P0099' then null; end;
+  end loop;
+  v_say := v_say || 'two amounts for one course, one of them the live one: held in both row orders, no receipt, same in both feeds; its sibling replaced, new in both feeds'::text;
   raise exception 'CF-DBTEST-PASSED s2329: %; again: nothing written; % s', array_to_string(v_say, '; '), round(extract(epoch from clock_timestamp() - v_t0));
 end $t$;

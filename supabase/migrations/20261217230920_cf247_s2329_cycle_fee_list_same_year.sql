@@ -39,12 +39,13 @@ begin
   select * into a from pipeline.evidence_artifacts e where e.id = p_evidence;
   if a.id is null or a.source_url is distinct from p_url then raise exception 'INVALID_INPUT: the copy is not one of this list''s address' using errcode = '22023'; end if;
   for r in
-    select (b.x->>'course_id')::uuid course_id, (array_agg(b.x))[1] x, min((b.x->>'printed_amount')::numeric) amount, count(distinct (b.x->>'printed_amount')::numeric) amounts
-      from jsonb_array_elements(coalesce(p_bound, '[]'::jsonb)) b(x)
+    -- every proved row of the course is counted first; only then is the course compared with its live fee. A row equal to the live amount must not hide a second amount of the same course
+    select g.* from (select (b.x->>'course_id')::uuid course_id, (array_agg(b.x order by b.x::text))[1] x, min((b.x->>'printed_amount')::numeric) amount, count(distinct (b.x->>'printed_amount')::numeric) amounts
+                       from jsonb_array_elements(coalesce(p_bound, '[]'::jsonb)) b(x) group by 1) g
      where exists (select 1 from catalogue.course_fees z join pipeline.evidence_artifacts o on o.id = z.evidence_id
-                    where z.course_id = (b.x->>'course_id')::uuid and z.status = 'active' and z.fee_type = 'provider_current_tuition' and z.audience = 'international' and z.fee_year = p_year
-                      and z.amount is distinct from (b.x->>'printed_amount')::numeric and o.source_url = p_url and o.id <> a.id and o.captured_at < a.captured_at)
-     group by 1 order by 1
+                    where z.course_id = g.course_id and z.status = 'active' and z.fee_type = 'provider_current_tuition' and z.audience = 'international' and z.fee_year = p_year
+                      and (g.amounts > 1 or z.amount is distinct from g.amount) and o.source_url = p_url and o.id <> a.id and o.captured_at < a.captured_at)
+     order by 1
   loop
     if r.amounts > 1 then v_held := v_held || jsonb_build_object('course_id', r.course_id, 'why', 'LISTED_WITH_TWO_AMOUNTS'); continue; end if;
     select count(*) into v_n from catalogue.course_fees z where z.course_id = r.course_id and z.status = 'active' and z.fee_type = 'provider_current_tuition' and z.audience = 'international' and z.fee_year = p_year;

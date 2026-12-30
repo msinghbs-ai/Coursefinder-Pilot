@@ -27,3 +27,10 @@ test('closed to everyone but the service; the live definition is checked first; 
   expect(sql).toContain('from public, anon, authenticated'); expect(sql).toContain("is distinct from '1e9cc9502f4ff55d31af1f55106133c2'"); expect(sql).toContain('is not found exactly once')
   expect(t).toContain("raise exception 'CF-DBTEST-PASSED s2329: ")
 })
+
+test('every row of a course is counted before the course is compared with its live fee', () => {
+  const g = fn.slice(fn.indexOf('for r in'), fn.indexOf('loop\n    if r.amounts > 1'))
+  expect(g).toMatch(/jsonb_array_elements\(coalesce\(p_bound, '\[\]'::jsonb\)\) b\(x\) group by 1\) g\s+where exists/)
+  expect(g).toContain('(g.amounts > 1 or z.amount is distinct from g.amount)')
+  expect(t).toContain("when 1 then v_rows || jsonb_build_array(v_f) else jsonb_build_array(v_f) || v_rows end"); expect(t).toContain("is distinct from 'LISTED_WITH_TWO_AMOUNTS'")
+})
