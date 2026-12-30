@@ -73,6 +73,10 @@ begin
   if v_p is null then raise exception 's2319 setup: no signed entry clause reading on the confirmed build'; end if;
   v_pool := array(select c.id from catalogue.courses c where c.provider_id = v_p and c.lifecycle_status = 'active' order by c.id);
   select jsonb_object_agg(p.course_id, p.reason) into d from security.admit_now_entry_clause_proofs_v1(v_pool) p;
+  -- two courses whose page gave no clause are made unread again: their stored answers are set aside inside this test, so it does not depend on what is still due today
+  v_ids := (array(select k::uuid from jsonb_each_text(d) e(k, w) where w = 'NO_ENTRY_CLAUSE' or w = 'NO_START_HEADING' order by k desc))[1:2];
+  delete from pipeline.untether_op_answers o where o.operation = 'entry_clause' and o.reader_build = v_build and (o.answer #>> '{result,course}')::uuid = any (v_ids);  -- test only: rolled back
+  select jsonb_object_agg(p.course_id, p.reason) into d from security.admit_now_entry_clause_proofs_v1(v_pool) p;
   if exists (select 1 from security.admit_now_entry_clause_proofs_v1(v_pool) p where p.reason = 'ROW_VERIFIED' and p.clause is null) then raise exception '(D) a proof without a clause'; end if;
   r := public.svc_untether_op_requests_v1('entry_clause', v_p, 100);
   v_ids := array(select k::uuid from jsonb_each_text(d) e(k, w) where w = 'NO_SIGNED_READING' order by k);
