@@ -10,7 +10,7 @@ const DIR = 'supabase/functions/fee-schedule-etl/'
 const W = fs.readFileSync(DIR + 'index.ts', 'utf8')
 const D = fs.readFileSync(DIR + 'ops-dispatch.ts', 'utf8')
 const S = fs.readFileSync('scripts/fee-schedule-run.mjs', 'utf8')
-const MIG = fs.readFileSync('supabase/migrations/20261217230853_cf247_s2335_feerun_stored_copy_only.sql', 'utf8')
+const MIG = fs.readFileSync('supabase/migrations/20261217230872_cf247_s2335_feerun_stored_copy_only.sql', 'utf8')
 const DBT = fs.readFileSync('supabase/tests/s2335_feerun_stored_copy_only.sql', 'utf8')
 async function load(file) {
   const out = join(mkdtempSync(join(tmpdir(), 's2335-')), 'm.mjs')
