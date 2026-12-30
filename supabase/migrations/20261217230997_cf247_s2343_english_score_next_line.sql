@@ -5,7 +5,7 @@
 --   taken for that test. Only an overall score there: no block, and the page is read as before.
 --   Structure only: no value, no key, no country rule, no list of a university's words. The IELTS reader and the reader of the other tests ask the same function.
 -- The container's twin is stackedScores in supabase/functions/coverage-sweep/d74-proof.ts, statement for statement; the database reads by itself until a reader build with it is confirmed.
--- Stands on s2336 (#2734). Definitions are changed in place, by exact statement; the migration stops if one is not the definition #2734 leaves.
+-- Stands on s2336 (#2734) and s2310 (#2710). Definitions are changed in place, by exact statement; the migration stops if one is not the definition #2710 leaves.
 -- G3 untouched. No setting, job, cron or rule value. Nothing dropped or deleted. No temporary objects. Spend: none.
 -- Replaces: security.ielts_named_block_v2 and security.english_test_named_block_v2, in place
 -- Retires: nothing
@@ -17,7 +17,7 @@ do $pre$
 declare f record;
 begin
   for f in select * from (values
-      ('security.ielts_named_block_v2(text,jsonb)', 'f40db45e127932fbb32d68648348b34e'),
+      ('security.ielts_named_block_v2(text,jsonb)', '5a052735d0183f55ae06f17045ec979e'),
       ('security.english_test_named_block_v2(text,text,uuid)', '65414beb7480593b65690c1fa30d8c26')) v(sig, want) loop
     if (select md5(prosrc) from pg_proc where oid = f.sig::regprocedure) is distinct from f.want then raise exception 's2343 pre-flight: % is not the definition this change edits', f.sig; end if;
   end loop;
@@ -126,7 +126,7 @@ do $post$
 declare f record;
 begin
   for f in select * from (values
-      ('security.ielts_named_block_v2(text,jsonb)', 'c539733e1812497821935c7e0397ec68'),
+      ('security.ielts_named_block_v2(text,jsonb)', '14c02ea277276b7383e528b78a0cfebf'),
       ('security.english_test_named_block_v2(text,text,uuid)', 'b62bc4c46165eafdff009b3a7a8a33ef')) v(sig, want) loop
     if (select md5(prosrc) from pg_proc where oid = f.sig::regprocedure) is distinct from f.want then raise exception 's2343 read-back: % is not the definition of this change', f.sig; end if;
   end loop;

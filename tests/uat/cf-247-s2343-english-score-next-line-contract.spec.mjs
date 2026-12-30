@@ -2,7 +2,7 @@
 // no value, key or name ships.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
-import { ieltsNamedBlock, stackedScores, printedOn } from '../../supabase/functions/coverage-sweep/d74-proof.ts'
+import { ieltsNamedBlock, testNamedBlock, stackedScores, printedOn } from '../../supabase/functions/coverage-sweep/d74-proof.ts'
 
 const SQL = fs.readFileSync('supabase/tests/s2343_english_score_next_line.sql', 'utf8')
 const CASES = JSON.parse(SQL.slice(SQL.indexOf('$cases$') + 7, SQL.lastIndexOf('$cases$')))
@@ -22,6 +22,9 @@ for (const c of CASES.filter((x) => x.test)) test('one form for every test: ' + 
   const r = stackedScores(c.t, '([0-9]{1,3}(?:[.][05])?)(?!\\.?[0-9])', null, true, true, null)
   if (c.want === null) expect(r).toBe(null)
   else expect(r.complete ? show(r.overall, r.vals) : 'held:' + r.overall).toBe(c.want)
+  const b = testNamedBlock(c.t, c.test, { labels: { [c.test]: '(?:PTE(?:\\s+Academic)?)' }, end_rx: '\\m(?:AAA|BBB)\\M' })
+  if (c.want === null) expect(b?.complete === true).toBe(false)
+  else expect(b.complete ? show(b.overall, b) : 'held:' + b.overall).toBe(c.want)
 })
 
 test('a test with no overall score needs its four skills once', () => {

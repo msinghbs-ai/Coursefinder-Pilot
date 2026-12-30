@@ -590,6 +590,12 @@ export function testNamedBlock(text: string | null | undefined, code: string, g:
     const full = t.substr(pos, 500)  // fixed: the words that follow the label (one block)
     let win = full
     if (g.skip_rx != null && test("^\\s+" + g.skip_rx + "\\M", win.slice(len), true)) continue
+    // CF-247 s2343 English-ScoreOnNextLine: as for IELTS; a test with no overall score needs its four skills once
+    const st = stackedScores(t.slice(pos), TN, nxt, true, !(g.no_overall || []).includes(code), g.alias ?? null)
+    if (st) {
+      const quote = showSpeakers(st.quote)
+      return st.complete ? { test: code, complete: true, overall: st.overall, quote, ...st.vals, start: pos } : { test: code, complete: false, overall: st.overall, quote, named: st.vals }
+    }
     // the block ends at the next test, the end of its line, or a semicolon
     let cut = cutAt(win.slice(len))
     if (cut >= 0) win = win.slice(0, len + cut)
