@@ -72,7 +72,8 @@ end $function$;
 comment on function security.english_page_tests_v1(uuid, uuid, integer, boolean) is 'CF-247 s2351: the proofs of the tests beside IELTS Admit now reads for one page; for a companion page not from stored proofs. Reads only.';
 
 do $edit$
-declare d text; r record; v_fn regprocedure; v_new text;
+declare d text; r record; v_fn regprocedure;
+  v_fns text[] := string_to_array('security.admit_now_english_proofs_v1(uuid[]) security.d74_course_pages_v1(uuid,uuid) security.d74_candidate_pages_v1(uuid,uuid,text,integer)', ' ');
 begin
   for r in select * from (values
     -- (1) the proof of today, with the page as one more argument
@@ -109,9 +110,9 @@ $b$),
 $a$, $b$    ) identity on true
     left join lateral (select security.english_companion_course_v1(p_provider, e.id) course_id where p_field = 'english') companion on true  -- CF-247 s2351
 $b$)) v(n, a, b) order by v.n loop
-    if v_fn is distinct from (array['security.admit_now_english_proofs_v1(uuid[])', 'security.d74_course_pages_v1(uuid,uuid)', 'security.d74_candidate_pages_v1(uuid,uuid,text,integer)'])[r.n]::regprocedure then
+    if v_fn is distinct from v_fns[r.n]::regprocedure then
       if d is not null then execute d; end if;
-      v_fn := (array['security.admit_now_english_proofs_v1(uuid[])', 'security.d74_course_pages_v1(uuid,uuid)', 'security.d74_candidate_pages_v1(uuid,uuid,text,integer)'])[r.n]::regprocedure;
+      v_fn := v_fns[r.n]::regprocedure;
       d := pg_get_functiondef(v_fn);
     end if;
     if (length(d) - length(replace(d, r.a, ''))) <> length(r.a) then raise exception 's2351: a statement to change is not found exactly once in %: %', v_fn, left(r.a, 80); end if;  -- fixed: display width
