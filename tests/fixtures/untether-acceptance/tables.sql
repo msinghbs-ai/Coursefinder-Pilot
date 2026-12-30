@@ -2406,3 +2406,12 @@ UNION
 -- s2264 (Untether-Cutover step 3): the read pointer the term date reading asks first; empty here, so today's reading is the route
 create table pipeline.untether_read_pointers (operation text not null, subject_kind text not null, subject_key text not null, route text not null default 'old',
   copy_digest text, registration text, rule_set_version text, reader_build text, primary key (operation, subject_kind, subject_key));
+-- s2314 (EntryResolve-CountryNotAvailable): security.entry_resolve_v3 asks the accepted country decisions first; live columns, keys and checks (s2292), no rows here
+create table pipeline.course_not_international_items (id bigint generated always as identity primary key, provider_id uuid not null, course_id uuid not null,
+  statement_digest text not null, bound_copy_silent boolean not null,
+  status text not null default 'open' check (status in ('open', 'accepted', 'rejected', 'released', 'superseded')), opened_at timestamptz not null default now(),
+  opened_by text not null, opened_reason text not null, decided_by uuid, decided_at timestamptz, reason text, event_id bigint);
+create table pipeline.course_not_international_statements (id bigint generated always as identity primary key, item_id bigint not null, course_id uuid not null,
+  scope text not null check (scope in ('international', 'student_visa', 'country')), country_id uuid, level_codes text[], words text not null, quote text not null,
+  evidence_id uuid not null, content_hash text not null, source_url text not null, captured_at timestamptz, basis jsonb not null,
+  check ((scope = 'country') = (country_id is not null)), unique nulls not distinct (item_id, scope, country_id));
