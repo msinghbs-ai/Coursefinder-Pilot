@@ -260,7 +260,7 @@
 /* UI-CompletenessReasons (release 474): why values are missing */
 .sscRoot .why{border-top:1px solid var(--rule);padding:14px 22px 16px}
 .sscRoot .why-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:11px}
-.sscRoot .why-cards button{text-align:left;border:1px solid var(--rule);border-radius:10px;padding:10px 13px;background:var(--ssc-colour-9);min-height:44px}
+.sscRoot .why-cards button{text-align:left;border:1px solid var(--rule);border-radius:10px;padding:10px 13px;background:var(--ssc-colour-9);min-height:44px;display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-start}
 .sscRoot .why-cards button:hover{border-color:var(--ssc-colour-25)}
 .sscRoot .why-cards button[aria-pressed=true]{border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green)}
 .sscRoot .why-cards span,.sscRoot .why-cards small{display:block;font-size:.84rem;color:var(--muted)}
@@ -268,7 +268,8 @@
 .sscRoot .why-cards strong{display:block;font-size:1.35rem;line-height:1.25;letter-spacing:-.5px}
 .sscRoot .why-note{font-size:.875rem;color:var(--text);max-width:100ch}
 .sscRoot .why-note .text-btn{margin-left:8px}
-.sscRoot .detail-table .why-table{min-width:560px}
+.sscRoot .detail-table .why-table{min-width:540px}
+.sscRoot .detail-table .why-table th,.sscRoot .detail-table .why-table td{padding-inline:6px;letter-spacing:.02em}
 .sscRoot .why-table small{white-space:nowrap}
 .sscRoot .why-table td{vertical-align:top}
 @container ssCoverage (max-width:810px){.sscRoot .why{padding-inline:17px}.sscRoot .why-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}

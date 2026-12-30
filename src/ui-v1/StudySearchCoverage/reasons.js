@@ -3,7 +3,7 @@
 // outcomes (public.admin_coverage_reasons_v1); nothing is worked out here. If they do not add up, no figure is shown.
 export const REASONS = [
   {key: 'not_published', label: 'Not published', meaning: 'A reader read the university’s stored page for the year and the value is not on it.'},
-  {key: 'not_fetched', label: 'Not fetched yet', meaning: 'No page is stored, or a page is stored and no value has been read from it. Also every missing value with no recorded outcome.'},
+  {key: 'not_fetched', label: 'Not found yet', meaning: 'No page is stored, or a page is stored and no value could be proven from it. Also every missing value with no recorded outcome.'},
   {key: 'held', label: 'Held for a check', meaning: 'A value was found, and a check or a person has not accepted it.'},
   {key: 'withdrawn', label: 'Wrong and withdrawn', meaning: 'A wrong value was taken down and nothing has replaced it.'}
 ]
