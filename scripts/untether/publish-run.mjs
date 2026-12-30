@@ -45,7 +45,7 @@ export function proofOf(v, depth = 0, key = null) {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null
   if (typeof v === 'boolean') return v
   if (depth >= PROOF_DEPTH) return null
-  if (Array.isArray(v)) return v.slice(0, key === 'courses' && depth === 1 ? PROOF_COURSES : PROOF_LIST).map((x) => proofOf(x, depth + 1))
+  if (Array.isArray(v)) return v.slice(0, (key === 'courses' || key === 'rows') && depth === 1 ? PROOF_COURSES : PROOF_LIST).map((x) => proofOf(x, depth + 1))
   if (typeof v === 'object') return Object.fromEntries(Object.entries(v).filter(([k]) => /^[a-z_0-9]{1,40}$/.test(k)).map(([k, x]) => [k, proofOf(x, depth + 1, k)]))
   return null
 }
