@@ -129,7 +129,7 @@ begin
     raise exception 's2351 undo this step' using errcode = 'P0099';
   exception when sqlstate 'P0099' then null; end;
   begin  -- the reading without the international view: the bound page's own answer stays
-    update pipeline.reader_job_item_results z set output = jsonb_set(z.output, '{international_view}', 'false') where z.evidence_id = v_page and z.route = 'fields_v1';
+    update pipeline.reader_job_results z set output = jsonb_set(z.output, '{international_view}', 'false') where z.evidence_id = v_page and z.route = 'fields_v1' and z.status = 'ok';
     update pipeline.d74_proved_candidates c set checks = c.checks || '{"international_view": false}'::jsonb where c.evidence_id = v_page and c.field = 'english';
     if exists (select 1 from security.admit_now_english_proofs_v1(array[v_first]) p where p.reason = 'ROW_VERIFIED') then raise exception '(4) a page without the international view gives a score'; end if;
     raise exception 's2351 undo this step' using errcode = 'P0099';
