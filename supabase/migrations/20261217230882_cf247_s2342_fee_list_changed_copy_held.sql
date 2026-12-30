@@ -75,7 +75,7 @@ begin
   -- every pointer that is live answers as it did for its own copy, and by the new name for another copy
   for x in select p.* from pipeline.untether_read_pointers p where p.route = 'core' loop
     r := public.svc_untether_read_route_v1(x.operation, x.subject_kind, x.subject_key, x.copy_digest, x.registration, x.rule_set_version);
-    if r ? 'copy_changed' or r->>'route' is distinct from case when security.reader_build_intended_v1()->>'build' = x.reader_build then 'core' else 'old' end then
+    if r ? 'copy_changed' or r->>'route' is distinct from (case when security.reader_build_intended_v1()->>'build' = x.reader_build then 'core' else 'old' end) then
       raise exception 's2342 read-back: % % answers % for its own copy', x.operation, x.subject_key, r; end if;
     r := public.svc_untether_read_route_v1(x.operation, x.subject_kind, x.subject_key, md5(x.copy_digest) || md5(x.subject_key), x.registration, x.rule_set_version);
     if r->>'route' <> 'old' or r->>'why' <> 'COPY_CHANGED' or r->>'switched_copy' is distinct from x.copy_digest then raise exception 's2342 read-back: % % answers % for another copy', x.operation, x.subject_key, r; end if;
