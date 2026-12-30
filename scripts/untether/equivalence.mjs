@@ -989,7 +989,9 @@ export function feeRow(pr, r, c) {
     backed: Array.isArray(r.blocks) && r.blocks.length === 0, dispatched, class: r.class, note: (r.blocks ?? []).join(', ') || null,
     answer: { refusal, detail: r.answer?.detail ?? null }, today: r.outcome_today, c1: r.outcome_c1, deltas: r.deltas, unregistered: c?.unregistered ?? [],
     ...(r.qualifying === true && r.class === 'EQUAL' ? { rows_as_read: (() => { const sp = new Map([...(r.answer?.spans ?? []), ...(r.answer?.result?.spans ?? [])].map((x) => [x.id, x]))
-      return { rows: Array.isArray(r.answer?.rows) ? r.answer.rows.map((x) => ({ ...x, quote: [x.code_span, x.heading_span, x.span].map((id) => sp.get(id)?.text).filter(Boolean).join(' | ') || null })) : null,
+      return { rows: Array.isArray(r.answer?.rows) ? r.answer.rows.map((x) => { const t = (Array.isArray(r.today?.rows) ? r.today.rows : []).find((y) => (y.course_cricos ?? y.code) === x.code && Number(y.amount) === Number(x.amount))
+          return { ...x, quote: [x.code_span, x.heading_span, x.span].map((id) => sp.get(id)?.text).filter(Boolean).join(' | ') || t?.raw || t?.quote || null } }) : null,
+        answer_detail: r.answer?.detail ?? null, today_keys: Object.keys(r.today ?? {}).join(','), today_row_keys: Object.keys((r.today?.rows ?? [])[0] ?? {}).join(','),
         year_line: r.answer?.year_context ?? r.answer?.result?.year_context ?? null, amount_header: r.answer?.amount_header ?? r.answer?.result?.amount_header ?? null,
         answer_keys: Object.keys(r.answer ?? {}).join(','), spans: sp.size } })() } : { proof: feeProof(r) }) }  // PROBE (s1-build fee rows, never merged): rows as read for EQUAL lists, database only
 }
