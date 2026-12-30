@@ -332,7 +332,9 @@ export class ReaderContainer extends DurableObject<Env> {
         // s1628 (COORD-20261205-067 (2a)): page-text-v1 takes the job's text options (settings.page_text) and the page's own address for its links
         r = await port.fetch("http://reader/page-text-v1", { method: "POST", headers: { "content-type": "application/json", "x-ss-request-id": it.evidence_id, "x-ss-source-sha256": it.sha256 },
           // CF-247 s2233: and the item's university's page_source key (its mapping), so the stored text is read as its other routes read it
-          body: JSON.stringify({ url: it.page_url || null, opts: m.settings?.page_text || {}, page_source: (it.provider_id && m.settings?.mappings?.[it.provider_id]?.page_source) || m.settings?.mapping?.page_source || null, capture: b64 }) });
+          body: JSON.stringify({ url: it.page_url || null, opts: m.settings?.page_text || {}, page_source: (it.provider_id && m.settings?.mappings?.[it.provider_id]?.page_source) || m.settings?.mapping?.page_source || null,
+            // CF-247 s2311: and its closing-date layouts (settings.closing_rows, keyed by provider; absent: read as before)
+            ...(it.provider_id && m.settings?.closing_rows?.[it.provider_id] ? { closing_rows: m.settings.closing_rows[it.provider_id] } : {}), capture: b64 }) });
       } else if (m.route === "page_meta_v1" || m.route === "description_v1") {
         // s1592 (D26, D21): page-meta-v1 takes the item's university mapping (patterns.codes); description-v1 its description block and the
         // course or provider context the job snapshot carries (settings.ctx_by_evidence)
@@ -367,6 +369,8 @@ export class ReaderContainer extends DurableObject<Env> {
           ...(m.route === "fields_v1" && it.provider_id && m.settings?.own_code_labels?.[it.provider_id] ? { own_code_labels: m.settings.own_code_labels[it.provider_id] } : {}),
           // CF-247 s2288: the own code and registry code pair rule of the item's university (settings.own_code_pairs, keyed by provider; absent: read as before)
           ...(m.route === "fields_v1" && it.provider_id && m.settings?.own_code_pairs?.[it.provider_id] ? { own_code_pairs: m.settings.own_code_pairs[it.provider_id] } : {}),
+          // CF-247 s2311: the closing-date layouts of the item's university (settings.closing_rows, keyed by provider; absent: read as before)
+          ...(m.route === "fields_v1" && it.provider_id && m.settings?.closing_rows?.[it.provider_id] ? { closing_rows: m.settings.closing_rows[it.provider_id] } : {}),
           // Engine-V74-ReaderNormalisation: a job that carries typed settings for the item's university gets typed records beside the reading; what the gateway
           // knows itself (the evidence, the university, the running build) is never taken from the settings
           ...(m.route === "fields_v1" && it.provider_id && m.settings?.typed?.[it.provider_id] ? { typed: { rules: m.settings.typed[it.provider_id].rules || {},
