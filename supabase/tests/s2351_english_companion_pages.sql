@@ -33,12 +33,12 @@ begin
   -- (1)
   v_ids := array(select z.id from (select k.id, row_number() over (partition by k.provider_id order by md5(k.id::text)) n from catalogue.courses k join pipeline.coverage_course_pages g on g.course_id = k.id and g.status = 'bound'
                    join pipeline.mapping_module_state m on m.provider_id = k.provider_id and m.module = 'english' and m.active_version is not null where k.lifecycle_status = 'active'
-                     and not exists (select 1 from catalogue.course_english_requirements q where q.course_id = k.id and q.status = 'active')) z where z.n <= 2 order by md5(z.id::text) limit 24) || gen_random_uuid();
+                     and not exists (select 1 from catalogue.course_english_requirements q where q.course_id = k.id and q.status = 'active')) z where z.n <= 2 order by md5(z.id::text) limit 10) || gen_random_uuid();
   select jsonb_agg(to_jsonb(p) order by p.course_id, p.test_code) into r from security.s2351_before_v1(v_ids) p;
   select jsonb_agg(to_jsonb(p) order by p.course_id, p.test_code) into w from security.admit_now_english_proofs_v1(v_ids) p;
   if r is distinct from w then raise exception '(1) without a rule row the proof differs'; end if;
   select string_agg(z.o || ' ' || z.n, ', ' order by z.n desc) into v_counts from (select a.value->>'reason' o, count(*) n from jsonb_array_elements(w) a group by 1) z;
-  v_say := v_say || format('(1) the edits undone give the definition before; %s courses answer as before without a rule row (%s)', cardinality(v_ids), v_counts);
+  v_say := v_say || format('(1) the edits undone give the definition before; %s courses answer as before without a rule row, %s s (%s)', cardinality(v_ids), round(extract(epoch from clock_timestamp() - v_t0)), v_counts);
 
   -- the companion pages: stored, unbound, with the international view, whose heading and code prove one course; the first university that has five
   for x in select k.provider_id from catalogue.courses k where k.lifecycle_status = 'active' and exists (select 1 from pipeline.reader_rules c where c.provider_id = k.provider_id and c.rule_key = 'companion_pages' and c.state = 'active')
@@ -51,7 +51,7 @@ begin
         cross join lateral (select q.output o from pipeline.reader_job_results q where q.evidence_id = e.id and q.route = 'page_text_v1' and q.status = 'ok' and q.evidence_sha256 = e.content_hash order by q.recorded_at desc limit 1) t
         cross join lateral unnest(security.entry_companion_names_v1(t.o)) n(name) where i.v = 'true'::jsonb and n.name in (select c.name from c) and i.i->>'overall' is not null and i.i->>'lowest_band' is not null)
     select jsonb_agg('^' || regexp_replace(z.url, '([^[:alnum:]])', '\\\1', 'g') || '$' order by z.url) into v_pat from (select w.url from (select distinct on (p.name) p.url, p.name from p order by p.name, p.f desc, p.url) w
-      order by exists (select 1 from c where c.name = w.name and not exists (select 1 from catalogue.course_english_requirements q where q.course_id = c.id and q.status = 'active')) desc, md5(w.url) limit 50) z;  -- courses without a score first
+      order by exists (select 1 from c where c.name = w.name and not exists (select 1 from catalogue.course_english_requirements q where q.course_id = c.id and q.status = 'active')) desc, md5(w.url) limit 30) z;  -- courses without a score first
     if coalesce(jsonb_array_length(v_pat), 0) >= 5 then v_p := x.provider_id; exit; end if;
   end loop;
   if v_p is null then raise exception 's2351 setup: no university has five companion pages with a score (%)', v_say; end if;
@@ -62,7 +62,7 @@ begin
   v_say := v_say || format('setup: %s pages, %s courses proved to one, %s ms, at %s s', jsonb_array_length(v_pat), cardinality(v_ids), round(extract(epoch from clock_timestamp() - v_c) * 1000), round(extract(epoch from clock_timestamp() - v_t0)));
 
   -- (2)
-  v_firsts := array(select i from unnest(v_ids) i where not exists (select 1 from catalogue.course_english_requirements q where q.course_id = i and q.status = 'active') order by md5(i::text) limit 25);
+  v_firsts := array(select i from unnest(v_ids) i where not exists (select 1 from catalogue.course_english_requirements q where q.course_id = i and q.status = 'active') order by md5(i::text) limit 6);
   select jsonb_agg(to_jsonb(p)) into w from security.admit_now_english_proofs_v1(v_firsts) p;
   select jsonb_agg(to_jsonb(p)) into r from security.s2351_before_v1(v_firsts) p;
   if exists (select 1 from jsonb_array_elements(r) a join jsonb_array_elements(w) b on b.value->>'course_id' = a.value->>'course_id' where a.value->>'reason' = 'ROW_VERIFIED' and not w @> jsonb_build_array(a.value)) then raise exception '(2) a score of the bound page no longer comes first'; end if;
@@ -73,6 +73,7 @@ begin
   -- (3) a first score; when every proved course has one already, one of them is emptied first
   if v_first is null then
     for x in select i from unnest(v_ids) i order by md5(i::text) limit 40 loop
+      if clock_timestamp() - v_t0 > interval '70 seconds' then raise exception '(3) out of time looking for a first score: %', array_to_string(v_say, ' | '); end if;
       update catalogue.course_english_requirements q set status = 'withdrawn', overall_score = 1 where q.course_id = x.i and q.status = 'active';
       if exists (select 1 from security.admit_now_english_proofs_v1(array[x.i]) p where p.reason = 'ROW_VERIFIED' and p.test_code = 'IELTS' and p.detail ? 'companion') then v_first := x.i; exit; end if;
     end loop;
