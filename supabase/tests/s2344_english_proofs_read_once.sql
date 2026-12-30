@@ -152,10 +152,12 @@ do $t$
 declare
   v_t0 timestamptz := clock_timestamp(); v_year int := security.d74_reporting_year_v1(); r record; k text; o text; n text; c int; t timestamptz; v_old numeric := 0; v_new numeric := 0; v_jobs int := 0; v_rows int := 0; v_full int := 0; v_u int; v_us uuid[] := '{}';
 begin
-  for r in select z.* from (select distinct on (j.provider_id, j.kind) j.* from (
-              select c2.provider_id, q.job_id, count(distinct q.evidence_id) pages, 'ielts' kind from pipeline.reader_job_results q join pipeline.coverage_course_pages g on g.evidence_id = q.evidence_id and g.status = 'bound' join catalogue.courses c2 on c2.id = g.course_id
-               where q.route = 'fields_v1' and q.status = 'ok' and q.recorded_at > now() - interval '4 days' group by 1, 2) j where j.pages between 2 and 12 order by j.provider_id, j.kind, j.pages desc) z
-            order by md5(z.provider_id::text) limit 25 loop
+  for r in select z.* from (select distinct on (j.provider_id) j.* from (
+              select c2.provider_id, q.job_id, count(distinct q.evidence_id) pages, max(m.created_at) made from pipeline.reader_job_item_results q join pipeline.reader_job_manifests m on m.job_id = q.job_id
+                join pipeline.coverage_course_pages g on g.evidence_id = q.evidence_id and g.status = 'bound' join catalogue.courses c2 on c2.id = g.course_id
+                join catalogue.providers p2 on p2.id = c2.provider_id join ref.provider_types t2 on t2.id = p2.provider_type_id and t2.code = any (security.pipeline_list_v1('d74.proof_provider_types', '[]'::jsonb))
+               where q.status = 'ok' and q.output ? 'ielts' group by 1, 2) j where j.pages between 1 and 3 order by j.provider_id, j.pages desc, j.made desc) z
+            order by md5(z.provider_id::text) limit 60 loop
     exit when clock_timestamp() > v_t0 + interval '80 seconds';
     foreach k in array string_to_array('d74_english_proofs_v2 d74_english_test_proofs_v1', ' ') loop
       t := clock_timestamp();
