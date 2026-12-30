@@ -3,7 +3,7 @@
 --   (1) security.cycle_due_v1(university, fields, courses, at): what is due and why. A field is looked at on the course's own page and on the document its live value rests on (a fee list, a calendar,
 --       a policy, a guide), so a changed list reaches its courses without a list of lists. TIME_PASSED, NEW_COPY_STORED (a later stored copy nobody has looked at) or CLOSED_SINCE (an award).
 --   (2) security.cycle_look_start_v1 stores one run's due lines, one look for each address. security.cycle_look_step_v1 moves the looks on: the stored copy first, else one capture made the way the copy
---       in use was made; the same bytes, or the same page text, is UNCHANGED and writes nothing. A changed course page is read, and bound only when it proves the same course; else HELD, old copy kept.
+--       in use was made; a stored copy counts only when it was made that way too (the same clicks, cookie and format, never a plain read for a rendered one), or in the view the settings declare; the same bytes, or the same page text, is UNCHANGED and writes nothing. A changed course page is read, and bound only when it proves the same course; else HELD, old copy kept.
 --   (3) an address that names a year: the same address with a later year, taken only from what the university itself lists (its site map and its stored documents), is a row of
 --       pipeline.cycle_address_proposals. Nothing is guessed, fetched or registered from it. None found: NOT_PUBLISHED_YET.
 --   (4) security.cycle_hand_over_v1 gives the changed lines to steps 4 and 5 (security.cycle_update_start_v1, s2326), once each.
@@ -162,6 +162,34 @@ as $function$
 $function$;
 comment on function security.cycle_address_year_v1(text) is 'CF-247 s2327: the latest year named in an address, or null.';
 
+create function security.cycle_copy_made_v1(p_evidence uuid)
+returns jsonb
+language sql stable security definer set search_path to ''
+as $function$
+  -- CF-247 s2327: how a stored copy was made: its clicks and waits, cookie and format, and whether it is a rendered read (true), a plain read (false) or not recorded (null)
+  select jsonb_build_object('actions', case when jsonb_typeof(k.page_actions) = 'array' and k.page_actions <> '[]'::jsonb then k.page_actions end, 'cookie', k.request_cookie, 'format', k.page_format,
+                            'rendered', case when e.metadata->>'read_via' like 'firecrawl%' then true when e.metadata->>'read_via' = 'direct_read' then false end)
+    from pipeline.evidence_artifacts e
+    left join pipeline.ondemand_crawls k on k.id = case when pg_input_is_valid(e.metadata->>'crawl_id', 'uuid') then (e.metadata->>'crawl_id')::uuid end
+   where e.id = p_evidence
+$function$;
+comment on function security.cycle_copy_made_v1(uuid) is 'CF-247 s2327: how a stored copy was made: clicks, cookie, format, rendered or plain.';
+
+create function security.cycle_copy_usable_v1(p_provider uuid, p_url text, p_base uuid, p_later uuid)
+returns boolean
+language plpgsql stable security definer set search_path to ''
+as $function$
+-- CF-247 s2327 (S1-Acceptance 30 Dec 2026 22:16): a later copy of an address stands in for the copy in use only when it shows the same view: made the same way, or in the view the university's settings declare
+declare a jsonb := security.cycle_copy_made_v1(p_base); b jsonb := security.cycle_copy_made_v1(p_later); v jsonb;
+begin
+  if (a->>'rendered')::boolean and not coalesce((b->>'rendered')::boolean, false) then return false; end if;  -- a plain read may miss what the rendered page shows
+  if a - 'rendered' = b - 'rendered' then return true; end if;
+  if b->'actions' = 'null'::jsonb and b->'cookie' = 'null'::jsonb then return false; end if;
+  v := security.course_page_cycle_view_v1(p_provider, p_url, security.d74_reporting_year_v1());
+  return coalesce(lower(v->>'url') = lower(split_part(p_url, '#', 1)) and coalesce(nullif(v->'actions', '[]'::jsonb), 'null'::jsonb) = b->'actions' and v->>'cookie' is not distinct from b->>'cookie', false);
+end $function$;
+comment on function security.cycle_copy_usable_v1(uuid, text, uuid, uuid) is 'CF-247 s2327: whether a later stored copy shows the same view of the page as the copy in use.';
+
 -- (1)
 create function security.cycle_due_v1(p_provider uuid, p_fields text[] default null, p_courses uuid[] default null, p_at timestamptz default now())
 returns table (course_id uuid, award_id uuid, field text, url text, url_kind text, evidence_id uuid, last_checked_at timestamptz, due_since timestamptz, reason text, newer_copy uuid)
@@ -201,7 +229,7 @@ as $function$
       left join lateral (select max(k.looked_at) looked_at from pipeline.cycle_looks k where k.url = a.url and k.outcome in ('UNCHANGED', 'NEW_COPY')) l on true
       left join lateral (select x.id, x.captured_at, x.content_hash from pipeline.evidence_artifacts x
                           where lower(x.source_url) = lower(a.url) and x.source_url = a.url and x.captured_at > e.captured_at and x.storage_path is not null and x.valid_to is null
-                            and x.evidence_type = e.evidence_type and x.mime_type is not distinct from e.mime_type
+                            and x.evidence_type = e.evidence_type and x.mime_type is not distinct from e.mime_type and security.cycle_copy_usable_v1(p_provider, a.url, a.evidence_id, x.id)
                           order by x.captured_at desc, x.id limit 1) n
              on n.content_hash is distinct from e.content_hash and not exists (select 1 from pipeline.cycle_looks k where k.url = a.url and k.evidence_id = n.id and k.state = 'done')
   )
@@ -302,7 +330,7 @@ language plpgsql security definer set search_path to ''
 as $function$
 -- CF-247 s2327: moves the looks of one run on, a few addresses a call. Asked again it only looks for the answers it waits for
 declare
-  r pipeline.cycle_look_runs; k pipeline.cycle_looks; w pipeline.ondemand_crawls; v_base pipeline.evidence_artifacts; v_new pipeline.evidence_artifacts; v_view jsonb; v_res jsonb; v_why text; v_old text; v_text text; v_st text; t record; v_ok integer; v_bad text;
+  r pipeline.cycle_look_runs; k pipeline.cycle_looks; w pipeline.ondemand_crawls; v_base pipeline.evidence_artifacts; v_new pipeline.evidence_artifacts; v_view jsonb; v_res jsonb; v_why text; v_old text; v_text text; v_st text; t record; v_ok integer; v_bad text; v_made jsonb; v_less text;
   v_max integer := greatest(1, coalesce(p_max, security.pipeline_num_v1('cycle.looks_per_step', 10)::integer)); v_wait interval := make_interval(mins => greatest(5, security.pipeline_num_v1('cycle.look_wait_minutes', 60)::integer)); v_moved integer := 0; v_tag text;  -- fixed: the setting's own range
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
@@ -315,15 +343,16 @@ begin
     select * into v_base from pipeline.evidence_artifacts where id = k.base_evidence_id;
     if k.state = 'due' then
       -- the capture is made as the copy in use was made; a copy from before that record: the university's declared view of the same address, else the address itself
-      select * into w from pipeline.ondemand_crawls q where q.id::text = v_base.metadata->>'crawl_id' and q.page_url is not null;
+      v_made := security.cycle_copy_made_v1(v_base.id);
+      select * into w from pipeline.ondemand_crawls q where q.id = case when pg_input_is_valid(v_base.metadata->>'crawl_id', 'uuid') then (v_base.metadata->>'crawl_id')::uuid end and q.page_url is not null;
       begin
         if w.id is not null then
-          v_res := security.ondemand_page_capture_v3(k.provider_id, w.page_url, v_tag, 'course_cycle', case when w.page_format = 'original_file' then 'original_file' when w.page_actions is not null then 'firecrawl' else 'direct_first' end,
+          v_res := security.ondemand_page_capture_v3(k.provider_id, w.page_url, v_tag, 'course_cycle', case when w.page_format = 'original_file' then 'original_file' when w.page_actions is not null or (v_made->>'rendered')::boolean and w.request_cookie is null then 'firecrawl' else 'direct_first' end,
                                                      case when w.page_actions is null and w.page_format is distinct from 'original_file' then w.request_cookie end, w.page_actions);
         else
           v_view := case when k.url_kind = 'page' then security.course_page_cycle_view_v1(k.provider_id, k.url, security.d74_reporting_year_v1()) end;
           if lower(v_view->>'url') is distinct from lower(split_part(k.url, '#', 1)) then v_view := null; end if;
-          v_res := security.ondemand_page_capture_v3(k.provider_id, k.url, v_tag, 'course_cycle', case when v_base.mime_type ~* 'html|markdown|text' or v_base.mime_type is null then case when jsonb_typeof(v_view->'actions') = 'array' and v_view->'actions' <> '[]'::jsonb then 'firecrawl' else 'direct_first' end else 'original_file' end,
+          v_res := security.ondemand_page_capture_v3(k.provider_id, k.url, v_tag, 'course_cycle', case when v_base.mime_type ~* 'html|markdown|text' or v_base.mime_type is null then case when jsonb_typeof(v_view->'actions') = 'array' and v_view->'actions' <> '[]'::jsonb or (v_made->>'rendered')::boolean and v_view->>'cookie' is null then 'firecrawl' else 'direct_first' end else 'original_file' end,
                                                      v_view->>'cookie', case when jsonb_typeof(v_view->'actions') = 'array' and v_view->'actions' <> '[]'::jsonb then v_view->'actions' end);
         end if;
         if v_res->>'state' = 'refused' then perform security.cycle_look_settle_v1(k.id, 'HELD', 'CAPTURE_REFUSED: ' || coalesce(v_res->>'refused', ''));
@@ -381,6 +410,16 @@ begin
       continue;
     end if;
     if v_st <> 'ok' then perform security.cycle_look_settle_v1(k.id, 'HELD', 'READER_FAILED: ' || v_st); v_moved := v_moved + 1; continue; end if;
+    -- a copy that shows another view stays out, and the copy in use stays: the international view lost; or, where it is not recorded how the copy in use was made, a fee or start dates lost
+    select string_agg(f.what, ', ') into v_less
+      from (select q.output from pipeline.reader_job_results q where q.evidence_id = v_base.id and q.route = 'fields_v1' and q.status = 'ok' and q.evidence_sha256 = v_base.content_hash order by q.recorded_at desc limit 1) o
+      cross join (select q.output from pipeline.reader_job_results q where q.evidence_id = v_new.id and q.route = 'fields_v1' and q.status = 'ok' and q.evidence_sha256 = v_new.content_hash order by q.recorded_at desc limit 1) n
+      cross join (select security.cycle_copy_made_v1(v_base.id)->'rendered' = 'null'::jsonb unknown) m
+      cross join lateral (values ('no international view', o.output->'international_view' = 'true'::jsonb and n.output->'international_view' = 'false'::jsonb),
+                                 ('no fee', m.unknown and jsonb_typeof(o.output->'fee') = 'object' and jsonb_typeof(n.output->'fee') is distinct from 'object'),
+                                 ('no start dates', m.unknown and o.output->>'intake_status' = 'read' and n.output->>'intake_status' is distinct from 'read')) f(what, lost)
+     where f.lost;
+    if v_less is not null then perform security.cycle_look_settle_v1(k.id, 'HELD', 'NEW_COPY_SHOWS_LESS: ' || v_less); v_moved := v_moved + 1; continue; end if;
     v_ok := 0; v_bad := null;
     for t in select distinct d.course_id, g.basis from pipeline.cycle_due_lines d join pipeline.coverage_course_pages g on g.course_id = d.course_id and g.status = 'bound' and g.url = k.url where d.look_id = k.id loop
       begin
@@ -433,7 +472,7 @@ begin
 end $function$;
 comment on function security.cycle_hand_over_v1(uuid) is 'CF-247 s2327: gives a run''s changed lines to security.cycle_update_start_v1 (s2326), each once; off while cycle.update_on is 0; service only.';
 
-revoke all on function security.cycle_field_days_v1(text, timestamptz, date), security.cycle_address_shape_v1(text), security.cycle_address_year_v1(text), security.cycle_due_v1(uuid, text[], uuid[], timestamptz),
+revoke all on function security.cycle_field_days_v1(text, timestamptz, date), security.cycle_address_shape_v1(text), security.cycle_address_year_v1(text), security.cycle_copy_made_v1(uuid), security.cycle_copy_usable_v1(uuid, text, uuid, uuid), security.cycle_due_v1(uuid, text[], uuid[], timestamptz),
   security.cycle_look_start_v1(uuid, text[], uuid[], uuid, text), security.cycle_next_address_v1(uuid), security.cycle_look_settle_v1(bigint, text, text), security.cycle_look_step_v1(uuid, integer), security.cycle_hand_over_v1(uuid) from public, anon, authenticated;
 
 insert into pipeline.component_register (kind, name, layer, area, purpose, status, replaces, introduced_in, note)
@@ -446,6 +485,8 @@ select v.kind, v.name, 'L2 acquire', 'Update cycle', v.purpose, 'active', '{}'::
     ('function', 'security.cycle_field_days_v1', 'Days after which a field is looked at again, from the settings'),
     ('function', 'security.cycle_address_shape_v1', 'An address without its years and long file numbers'),
     ('function', 'security.cycle_address_year_v1', 'The latest year named in an address'),
+    ('function', 'security.cycle_copy_made_v1', 'How a stored copy was made: clicks, cookie, format, rendered or plain'),
+    ('function', 'security.cycle_copy_usable_v1', 'Whether a later stored copy shows the same view as the copy in use'),
     ('function', 'security.cycle_due_v1', 'What is due for one university and why; reads only'),
     ('function', 'security.cycle_look_start_v1', 'Starts one look run; off by cycle.update_on'),
     ('function', 'security.cycle_next_address_v1', 'Proposes the later year''s edition of the addresses of a run'),
