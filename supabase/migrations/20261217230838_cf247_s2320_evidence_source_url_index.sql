@@ -2,7 +2,7 @@
 -- A stored copy is looked up by its address on every page check, fee write, start plan and page binding. The one plain index holding the address begins with source_id, so each such lookup
 -- read that whole index (33 MB; 30 Dec 2026: about 150 ms from memory, 1,205 ms when not in memory, against 2 ms through an index that begins with the address).
 --   * One index is added: pipeline.evidence_artifacts (source_url). No function, value, setting, job or feed changes; every query gives the same rows.
---   * The build holds writes to that table for its few seconds (it runs inside the deploy's transaction, so not CONCURRENTLY). It gives up at once, with nothing changed, when it cannot
+--   * The build holds writes to that table for its few seconds (it runs inside the deploy's transaction, so it cannot be built online). It gives up at once, with nothing changed, when it cannot
 --     get the table within lock_timeout or build within statement_timeout.
 -- Replaces: nothing
 -- Retires: nothing (the index on source_id, source_url still serves the lookups by source)
