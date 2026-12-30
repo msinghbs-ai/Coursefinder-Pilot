@@ -42,7 +42,7 @@ declare
   v_ielts uuid := (select id from ref.english_tests where code = 'IELTS'); v_pte uuid := (select id from ref.english_tests where code = 'PTE'); v_key text; v_w jsonb; v_def text; v_got text; v_other uuid; v_seen text[] := '{}'; v_own uuid; v_year integer := security.d74_reporting_year_v1(); v_was jsonb; v_np uuid; v_ans jsonb; v_src uuid;
 begin
   -- (A)
-  for x in select p.oid::regprocedure::text fn from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'security' and p.proname ~ 'english_policy|english_from_policy|signed_page_text_v1' loop
+  for x in select p.oid::regprocedure::text fn from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'security' and p.proname ~ 'english_policy|english_from_policy|english_add_|signed_page_text_v1' loop
     if has_function_privilege('authenticated', x.fn, 'execute') or has_function_privilege('anon', x.fn, 'execute') then raise exception '(A) % is open', x.fn; end if;
   end loop;
 

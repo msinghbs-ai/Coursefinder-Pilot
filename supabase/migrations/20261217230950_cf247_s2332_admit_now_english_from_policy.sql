@@ -1,9 +1,10 @@
 -- CF-247 s2332 AdmitNow-EnglishFromPolicy (COORD-S1 releases 549 and 556 sections 3 and 4; author lane S1-Build-3; S1-Build numbers, merges and deploys). Database and one reader container operation. Generic
 -- engine: no university, country, course, phrase or score is written here.
 --   A course whose own page prints no English score has no route to one, although its university's policy page gives the score and the switched-on "english" block names the course. And a course that shows a
---   general score of its level keeps it, although the policy gives that course another. Two calls, named courses only, each a preview unless asked to write:
+--   general score of its level keeps it, although the policy gives that course another. Three calls, named courses only, each a preview unless asked to write:
 --     security.admit_now_english_from_policy_v1(<course ids>, <reason>, <preview>)            fills an empty course
 --     security.admit_now_english_from_policy_replace_v1(<course ids>, <reason>, <preview>)    old score off and proved score on, in one step with two receipts, or nothing
+--     security.admit_now_english_add_tests_v1(<course ids>, <reason>, <preview>)              adds a test of the course's own page beside the live ones
 --   (1) Reading is the container's: operation english_policy (op-english-policy.ts), on the route of s2264 (ondemand-reader-callback, action ops_read), its signed answer stored once. It reads one score from the
 --       policy copy by the quote the block gives for that test, with the place of every number; and it reads the course's own page for a score or for words that point to another rule. The database reads no page
 --       and no quote: it compares the answer with the block. No signed answer of the confirmed reader build: NO_SIGNED_READING.
@@ -18,6 +19,8 @@
 --       note of the score before it, so both feeds called it a policy score.
 --   (6) Replacing: only a score set from a policy or its concordance gives way, never a person's, a locked one or one read from the course's own page; every live test must be proved again, so nothing is only taken
 --       down. A course without a page of its own: only when no part of any score goes down. security.admit_now_english_policy_put_back_v1 puts the old score back.
+--   (7) security.admit_now_english_add_tests_v1(<course ids>, <reason>, <preview>): a course that shows one test and whose own page prints another gets the missing one, when every live test is proved again with the
+--       same score. The live rows are not touched (release 560 section 2).
 --   What a block gives for a test: {"overall", "min_each" or "bands", "quote", "evidence_id"}. "quote" is a text, or a list of pieces in page order whose last piece holds the score alone and follows the piece
 --   before it directly. IELTS may use the quote of its rule or level. evidence_id may be left out: the copies of the block are tried in order. Each entry of "evidence" states "year", "year_quote" and
 --   "audience_quote"; a quote may be null (the copy prints none), but it must be stated. Three rule keys hold words: english.observation_minimum_patterns (today's), english.test_name_words and
@@ -315,7 +318,47 @@ begin
   end loop;
 end $function$;
 
--- (5) today's writer takes its proofs from (4) when one of the two routes calls it; for every other caller nothing changes
+-- (7) a test the course's own page prints beside the ones that are live
+create function security.admit_now_english_add_proofs_v1(p_courses uuid[])
+ returns table(course_id uuid, provider_id uuid, evidence_id uuid, job_id uuid, url text, test_code text, overall numeric, components jsonb, quote text, sha256 text, reason text, detail jsonb)
+ language plpgsql security definer set search_path to ''
+as $function$
+-- CF-247 s2332 (COORD-S1 release 560 section 2): the first fill passes over a course that has any live test, so a test it lacks is never added. Here the live rows are set aside inside a step that is always undone, and
+-- the first-fill proofs answer as for an empty course. A test that is not live goes on only when every live one is proved again with the very same score; the live rows are never written
+declare c record; p record; v_live jsonb; v_new jsonb; v_msg text; v_n integer; v_other text; v_any boolean;
+begin
+  if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
+  for c in select distinct u id from unnest(coalesce(p_courses, '{}'::uuid[])) u where u is not null order by u loop
+    course_id := c.id; provider_id := null; evidence_id := null; job_id := null; url := null; test_code := null; overall := null; components := null; quote := null; sha256 := null; detail := null; v_new := null; v_any := false;
+    select jsonb_object_agg(t.code, to_jsonb(q)) into v_live from catalogue.course_english_requirements q join ref.english_tests t on t.id = q.english_test_id where q.course_id = c.id and q.status = 'active';
+    if v_live is null then reason := 'NOTHING_LIVE'; return next; continue; end if;
+    begin
+      update catalogue.course_english_requirements q set status = 'withdrawn' where q.course_id = c.id and q.status = 'active';
+      get diagnostics v_n = row_count;
+      if v_n = (select count(*) from jsonb_object_keys(v_live)) then select jsonb_agg(to_jsonb(x)) into v_new from security.admit_now_english_proofs_v1(array[c.id]) x; end if;
+      raise exception 'aadd:COMPARED';
+    exception when others then
+      get stacked diagnostics v_msg = message_text;
+      if v_msg <> 'aadd:COMPARED' then raise; end if;
+    end;
+    if v_new is null then reason := 'LIVE_ROW_HELD'; return next; continue; end if;
+    if v_new #>> '{0,test_code}' is null then reason := v_new #>> '{0,reason}'; detail := v_new #> '{0,detail}'; return next; continue; end if;
+    -- set aside, a live row is a withdrawn one: SCORE_WITHDRAWN_BEFORE says that the page prints that very score
+    select string_agg(k.key, ', ' order by k.key) into v_other from jsonb_each(v_live) k where not exists (select 1 from jsonb_array_elements(v_new) n where n.value->>'test_code' = k.key and n.value->>'reason' = 'SCORE_WITHDRAWN_BEFORE'
+      and (n.value->>'overall')::numeric is not distinct from (k.value->>'overall_score')::numeric and n.value->'components' = k.value->'component_scores');
+    for p in select (n.value->>'provider_id')::uuid provider_id, (n.value->>'evidence_id')::uuid evidence_id, (n.value->>'job_id')::uuid job_id, n.value->>'url' url, n.value->>'test_code' test_code, (n.value->>'overall')::numeric overall, n.value->'components' components,
+                    n.value->>'quote' quote, n.value->>'sha256' sha256, n.value->>'reason' reason, nullif(n.value->'detail', 'null'::jsonb) detail from jsonb_array_elements(v_new) with ordinality n(value, o) order by n.o loop
+      if v_live ? p.test_code then continue; end if;
+      v_any := true; provider_id := p.provider_id; evidence_id := p.evidence_id; job_id := p.job_id; url := p.url; test_code := p.test_code; overall := p.overall; components := p.components; quote := p.quote; sha256 := p.sha256; detail := p.detail;
+      reason := case when v_other is not null then 'LIVE_TEST_NOT_THE_SAME' when p.reason = 'IELTS_NOT_PROVED' and p.detail->>'ielts' = 'SCORE_WITHDRAWN_BEFORE' and v_live ? 'IELTS' then 'ROW_VERIFIED' else p.reason end;
+      detail := case when v_other is not null then jsonb_build_object('live', v_other) when reason = 'ROW_VERIFIED' then jsonb_build_object('beside', (select jsonb_agg(k) from jsonb_object_keys(v_live) k)) else detail end;
+      return next;
+    end loop;
+    if not v_any then test_code := null; overall := null; components := null; quote := null; reason := 'NO_OTHER_TEST_ON_PAGE'; detail := null; return next; end if;
+  end loop;
+end $function$;
+
+-- (5) today's writer takes its proofs from (4) or (7) when one of the routes here calls it; for every other caller nothing changes
 do $edit$
 declare
   d text := pg_get_functiondef('security.admit_now_english_v1(uuid[],text,boolean)'::regprocedure); r record;
@@ -323,10 +366,12 @@ begin
   for r in select * from (values
     (1, $a$v_seen jsonb; v_key text; v_list jsonb;
 begin$a$, $b$v_seen jsonb; v_key text; v_list jsonb;
-  v_policy boolean := coalesce(current_setting('cf.admit_now_english_from', true), '') in ('policy', 'policy_replace');  -- CF-247 s2332: set by the two policy routes for their own call only
+  v_from text := coalesce(current_setting('cf.admit_now_english_from', true), '');  -- CF-247 s2332: set by the routes of s2332 for their own call only
+  v_policy boolean := coalesce(current_setting('cf.admit_now_english_from', true), '') in ('policy', 'policy_replace');
 begin$b$),
     (2, $a$for p in select * from security.admit_now_english_proofs_v1(array[v_course]) loop$a$,
-        $b$for p in select * from security.admit_now_english_proofs_v1(array[v_course]) where not v_policy union all select * from security.admit_now_english_policy_proofs_v1(array[v_course]) where v_policy loop$b$),
+        $b$for p in select * from security.admit_now_english_proofs_v1(array[v_course]) where v_from = '' union all select * from security.admit_now_english_policy_proofs_v1(array[v_course]) where v_policy
+                 union all select * from security.admit_now_english_add_proofs_v1(array[v_course]) where v_from = 'add' loop$b$),
     (3, $a$security.pipeline_num_v1('structured_intake.confidence_verified', 0.9), 'd74:' || p.evidence_id, 'active', now(),$a$,
         $b$security.pipeline_num_v1('structured_intake.confidence_verified', 0.9), case when v_policy then 'policy:' else 'd74:' end || p.evidence_id, 'active', now(),$b$),
     (4, $a$'Admit now, from the course''s own page (s2294)') returning to_jsonb(x) into v_row;$a$,
@@ -337,9 +382,9 @@ begin$b$),
         -- the feeds tell a policy score from a course's own by the words of the note: a row filled from the own page no longer carries the words of the score before it (they stay in the receipt)
         $b$notes = left(case when v_policy then coalesce(x.notes, '') || ' | filled again by Admit now, from the university''s English policy (s2332) ' else 'Filled again by Admit now, from the course''s own page (s2294) ' end ||$b$),
     (7, $a$'decision', 'COORD-S1 release 476 section 2 (Admit-EnglishNamedCourses)'), auth.uid())$a$,
-        $b$'decision', case when v_policy then 'COORD-S1 release 549 (AdmitNow-EnglishFromPolicy)' else 'COORD-S1 release 476 section 2 (Admit-EnglishNamedCourses)' end)
+        $b$'decision', case when v_policy then 'COORD-S1 release 549 (AdmitNow-EnglishFromPolicy)' when v_from = 'add' then 'COORD-S1 release 560 section 2 (AdmitNow-EnglishFromPolicy, a test beside the live ones)' else 'COORD-S1 release 476 section 2 (Admit-EnglishNamedCourses)' end)
                   || case when v_policy then jsonb_build_object('from', 'english_policy', 'policy', p.detail) else '{}'::jsonb end, auth.uid())$b$),
-    (8, $a$'write', 'insert', 'test_code', p.test_code,$a$, $b$'write', case when current_setting('cf.admit_now_english_from', true) = 'policy_replace' then 'replace' else 'insert' end, 'test_code', p.test_code,$b$)) v(o, a, b) order by o loop
+    (8, $a$'write', 'insert', 'test_code', p.test_code,$a$, $b$'write', case when v_from = 'policy_replace' then 'replace' else 'insert' end, 'test_code', p.test_code,$b$)) v(o, a, b) order by o loop
     if (length(d) - length(replace(d, r.a, ''))) / length(r.a) <> 1 then raise exception 's2332: place % of admit_now_english_v1 is not found exactly once', r.o; end if;
     d := replace(d, r.a, r.b);
   end loop;
@@ -360,6 +405,21 @@ begin
   return v_out || jsonb_build_object('route', 'security.admit_now_english_from_policy_v1');
 end $function$;
 comment on function security.admit_now_english_from_policy_v1(uuid[], text, boolean) is 'CF-247 s2332: named courses whose own page prints no English score get it from the policy copy the switched-on English block names, matched by the block''s exact rule and proved by the reader container''s signed answer for each test. A preview unless asked to write.';
+
+create function security.admit_now_english_add_tests_v1(p_courses uuid[], p_reason text, p_preview boolean default true)
+ returns jsonb
+ language plpgsql security definer set search_path to ''
+as $function$
+-- CF-247 s2332: the English tests that the own page of a named course prints and that are not live, beside the live ones, which are not touched. The writer, its limit, receipts and read-back are admit_now_english_v1's
+declare v_before text := coalesce(current_setting('cf.admit_now_english_from', true), ''); v_out jsonb;
+begin
+  if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
+  perform set_config('cf.admit_now_english_from', 'add', true);
+  v_out := security.admit_now_english_v1(p_courses, p_reason, p_preview);
+  perform set_config('cf.admit_now_english_from', v_before, true);
+  return v_out || jsonb_build_object('route', 'security.admit_now_english_add_tests_v1');
+end $function$;
+comment on function security.admit_now_english_add_tests_v1(uuid[], text, boolean) is 'CF-247 s2332: named courses that show some English tests get the others their own page prints, when every live one is proved again with the same score; the live rows are not touched. A preview unless asked to write.';
 
 -- (6) a general score gives way to the policy's own score for the course
 create function security.admit_now_english_from_policy_replace_v1(p_courses uuid[], p_reason text, p_preview boolean default true)
@@ -482,6 +542,7 @@ comment on function security.admit_now_english_policy_put_back_v1(bigint[], text
 
 revoke all on function security.signed_page_text_v1(uuid, text), security.untether_english_policy_keys_v1(uuid), security.untether_english_policy_ref_v1(jsonb, text, jsonb), security.untether_english_policy_shape_v1(jsonb), security.untether_english_policy_answer_v1(jsonb),
   security.english_policy_rule_v1(jsonb, uuid), security.english_policy_readings_v1(uuid[]), security.untether_english_policy_requests_v1(uuid), security.admit_now_english_policy_proofs_v1(uuid[]), security.admit_now_english_from_policy_v1(uuid[], text, boolean),
+  security.admit_now_english_add_proofs_v1(uuid[]), security.admit_now_english_add_tests_v1(uuid[], text, boolean),
   security.admit_now_english_from_policy_replace_v1(uuid[], text, boolean), security.admit_now_english_policy_put_back_v1(bigint[], text, text) from public, anon, authenticated;
 
 insert into pipeline.component_register (kind, name, layer, area, purpose, status, replaces, introduced_in, note) values
@@ -492,17 +553,18 @@ insert into pipeline.component_register (kind, name, layer, area, purpose, statu
   ('function', 'security.admit_now_english_policy_proofs_v1', 'L4 admit', 'Admission', 'Named courses: the English score of the policy, or the reason why not', 'active', '{}'::text[], 's2332', 'COORD-S1 release 549'),
   ('function', 'security.admit_now_english_from_policy_v1', 'L4 admit', 'Admission', 'Named courses: English from the policy copy the switched-on block names', 'active', '{}'::text[], 's2332', 'COORD-S1 release 549'),
   ('function', 'security.admit_now_english_from_policy_replace_v1', 'L4 admit', 'Admission', 'Named courses: the policy score replaces a general one in one step, two receipts', 'active', '{}'::text[], 's2332', 'COORD-S1 release 556'),
+  ('function', 'security.admit_now_english_add_tests_v1', 'L4 admit', 'Admission', 'Named courses: an English test the own page prints beside the live ones', 'active', '{}'::text[], 's2332', 'COORD-S1 release 560'),
   ('function', 'security.admit_now_english_policy_put_back_v1', 'L4 admit', 'Admission', 'The old English score back after a policy replacement', 'active', '{}'::text[], 's2332', 'COORD-S1 release 556')
 on conflict do nothing;
 
 do $post$
 declare r record;
 begin
-  for r in select p.oid::regprocedure::text f from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'security' and p.proname ~ 'english_policy|english_from_policy|signed_page_text_v1' loop
+  for r in select p.oid::regprocedure::text f from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'security' and p.proname ~ 'english_policy|english_from_policy|english_add_|signed_page_text_v1' loop
     if has_function_privilege('anon', r.f, 'execute') or has_function_privilege('authenticated', r.f, 'execute') then raise exception 's2332 read-back: % is open to a caller without the service role', r.f; end if;
   end loop;
-  if (select (length(p.prosrc) - length(replace(p.prosrc, 'v_policy', ''))) / length('v_policy') from pg_proc p where p.oid = 'security.admit_now_english_v1(uuid[],text,boolean)'::regprocedure) <> 9 then
-    raise exception 's2332 read-back: the writer does not hold the new way in'; end if;
+  if (select count(*) from pg_proc p where p.oid = 'security.admit_now_english_v1(uuid[],text,boolean)'::regprocedure and p.prosrc like '%admit_now_english_policy_proofs_v1(array[v_course]) where v_policy%' and p.prosrc like '%admit_now_english_add_proofs_v1(array[v_course]) where v_from = ''add''%'
+         and p.prosrc like '%admit_now_english_proofs_v1(array[v_course]) where v_from = ''''%') <> 1 then raise exception 's2332 read-back: the writer does not hold the new ways in'; end if;
   if security.untether_op_version_v1('english_policy') is distinct from 1 or security.untether_op_field_v1('english_policy') is distinct from 'english' or security.untether_op_version_v1('entry_clause') is distinct from 1 then
     raise exception 's2332 read-back: the lists do not name this operation beside the others'; end if;
   if (select count(*)::text from cron.job where active) is distinct from current_setting('s2332.cron') then raise exception 's2332 read-back: the active jobs changed'; end if;
