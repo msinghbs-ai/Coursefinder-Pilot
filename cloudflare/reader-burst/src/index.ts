@@ -365,6 +365,8 @@ export class ReaderContainer extends DurableObject<Env> {
           ...(m.route === "fields_v1" ? { prepared: true, page_text: m.settings?.proof_page_text || {} } : {}),
           // CF-247 s2277: the own-code label rule of the item's university (settings.own_code_labels, keyed by provider; absent: read as before)
           ...(m.route === "fields_v1" && it.provider_id && m.settings?.own_code_labels?.[it.provider_id] ? { own_code_labels: m.settings.own_code_labels[it.provider_id] } : {}),
+          // CF-247 s2288: the own code and registry code pair rule of the item's university (settings.own_code_pairs, keyed by provider; absent: read as before)
+          ...(m.route === "fields_v1" && it.provider_id && m.settings?.own_code_pairs?.[it.provider_id] ? { own_code_pairs: m.settings.own_code_pairs[it.provider_id] } : {}),
           // Engine-V74-ReaderNormalisation: a job that carries typed settings for the item's university gets typed records beside the reading; what the gateway
           // knows itself (the evidence, the university, the running build) is never taken from the settings
           ...(m.route === "fields_v1" && it.provider_id && m.settings?.typed?.[it.provider_id] ? { typed: { rules: m.settings.typed[it.provider_id].rules || {},

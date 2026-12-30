@@ -236,7 +236,9 @@ export function entryRangeLower(value: number | null, quote: string): number | n
 // v0.59.11 (8 Nov 2026, CF-247 AER reader quality): countryAliases maps a non-ISO country token the page or the model prints to the ISO code it
 // unambiguously means (setting reading.entry_country_aliases, switch reading.entry_country_aliases_on); nullValue keeps a row whose verified
 // grade text is on the page when only its number has no printed basis (switch reading.entry_value_null_on), the number being the only thing left out
-export type EntryParseOptions = { rangeLower?: boolean; countryAliases?: Record<string, string>; nullValue?: boolean;
+export type EntryParseOptions = {
+  rowNotes?: boolean;  // s2278: the read's mapping names notes (aer-table-map.ts notes); set by the reader container only, never by an AI answer
+  rangeLower?: boolean; countryAliases?: Record<string, string>; nullValue?: boolean;
   // v0.70.0 (12 Nov 2026, CF-247 F-AER.03 qualification-first, Platform Admin decision 11 Nov 2026 item 2): international qualifications (public.svc_aer_qualifications_v1)
   // and the words a page uses for every country (reading.entry_global_scope_tokens); with them, a row that names no ISO country is kept for a recognised qualification
   qualifications?: EntryQualification[]; globalTokens?: string[];
@@ -384,7 +386,11 @@ export function entryMatrixParsed(a: any, page: string, bandLines: EntryLineSet 
       valueRemoved = { reason: "count_not_score", value }; value = null;
     }
     const grade = x?.min_grade == null ? null : String(x.min_grade).trim() || null;
-    if (grade && !flat(quote).includes(flat(grade))) { d("grade_not_in_quote"); continue }
+    // s2278 AER-RowNoteReference: only for a mapped table with notes (opts.rowNotes), a row whose quote prints the label of a note may carry that note's words, printed on the page
+    const nt = opts.rowNotes === true && x?.conditions?.note && typeof x.conditions.note === "object" ? x.conditions.note : null;
+    const byNote = !!nt && !!grade && value == null && scale === "none" && flat(String(nt.label || "")).length > 0 && flat(quote).includes(flat(String(nt.label)))
+      && flat(String(nt.line || "")) === flat(`${nt.label} ${grade}`) && on(String(nt.line));
+    if (grade && !byNote && !flat(quote).includes(flat(grade))) { d("grade_not_in_quote"); continue }
     const Q = flat(quote), given0 = entryBandNumber(x?.benchmark_band == null ? null : String(x.benchmark_band).trim() || null, opts.bandLabelWords);
     const given = given0 && !bandIn(quote, given0) && !NA_BAND.test(given0) ? (headerBand(given0, Q, bandLines.heads || []) ?? given0) : given0;
     const published = [...new Set(bandLines.filter((l) => l.band && flat(l.band) && bandIn(quote, l.band) && (flat(l.line).includes(Q) || Q.includes(flat(l.line))))
