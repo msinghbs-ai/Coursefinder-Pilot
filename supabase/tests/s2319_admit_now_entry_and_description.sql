@@ -1,4 +1,4 @@
--- Guards: CF-247 s2317 AdmitNow-EntryAndDescription (COORD-S1 release 513 section 1). Run after its own migration, then rolled back.
+-- Guards: CF-247 s2319 AdmitNow-EntryAndDescription (COORD-S1 release 513 section 1). Run after its own migration, then rolled back.
 -- Universities and courses are picked at run time. The container is not called: a request to it leaves the database only when a transaction is kept, and this one is not. Where the test needs a
 -- signed reading it stores one made from the course's own stored page text ("invented" below). Only one university has every entry wording rule set live; the second one gets the missing
 -- rules here, copied from the first.
@@ -21,14 +21,14 @@ begin
   -- (A)
   select c.id into v_full from catalogue.courses c where c.lifecycle_status = 'active' and nullif(btrim(coalesce(c.description, '')), '') is not null limit 1;
   foreach v_key in array string_to_array('entry_wording description', ' ') loop
-    begin perform security.admit_now_enqueue_v1(jsonb_build_object('universities', 'all', 'fields', jsonb_build_array(v_key)), null, 's2317'); raise exception '(A) % was taken for every university', v_key; exception when sqlstate '22023' then null; end;
+    begin perform security.admit_now_enqueue_v1(jsonb_build_object('universities', 'all', 'fields', jsonb_build_array(v_key)), null, 's2319'); raise exception '(A) % was taken for every university', v_key; exception when sqlstate '22023' then null; end;
   end loop;
-  begin perform security.admit_now_enqueue_v1(jsonb_build_object('courses', jsonb_build_array(v_full), 'fields', '["wording"]'::jsonb), null, 's2317'); raise exception '(A) an unknown field was taken'; exception when sqlstate '22023' then null; end;
+  begin perform security.admit_now_enqueue_v1(jsonb_build_object('courses', jsonb_build_array(v_full), 'fields', '["wording"]'::jsonb), null, 's2319'); raise exception '(A) an unknown field was taken'; exception when sqlstate '22023' then null; end;
   begin
-    r := security.admit_now_enqueue_v1(jsonb_build_object('courses', jsonb_build_array(v_full, 'no such course')), null, 's2317');
+    r := security.admit_now_enqueue_v1(jsonb_build_object('courses', jsonb_build_array(v_full, 'no such course')), null, 's2319');
     if r->'fields' ? 'entry_wording' or r->'fields' ? 'description' then raise exception '(A) a field runs without being named: %', r->'fields'; end if;
     if r #>> '{refused,0,reason}' is distinct from 'NOT_AN_ACTIVE_COURSE' then raise exception '(A) the unknown course: %', r->'refused'; end if;
-    raise exception 's2317 undo this step' using errcode = 'P0099';
+    raise exception 's2319 undo this step' using errcode = 'P0099';
   exception when sqlstate 'P0099' then null; end;
   if has_function_privilege('authenticated', 'public.svc_untether_op_requests_v2(text,uuid,integer,uuid[])', 'execute') or has_function_privilege('authenticated', 'security.admit_now_entry_wording_v1(uuid)', 'execute') then raise exception '(A) open to a signed-in caller'; end if;
 
@@ -38,9 +38,9 @@ begin
      where c.lifecycle_status = 'active' and nullif(btrim(coalesce(c.description, '')), '') is null order by h limit 160) z;  -- fixed: the time limit
   select array_agg(z.course_id) into v_ok from (select distinct on (p.provider_id) p.course_id from security.admit_now_description_proofs_v1(v_pool) p where p.reason = 'ROW_VERIFIED' order by p.provider_id, p.course_id limit 3) z;
   select p.course_id into v_held from security.admit_now_description_proofs_v1(v_pool[1:60]) p where p.reason like 'DESCRIPTION\_%' limit 1;
-  if coalesce(cardinality(v_ok), 0) < 3 or v_held is null then raise exception 's2317 setup: % proved, held %', v_ok, v_held; end if;
+  if coalesce(cardinality(v_ok), 0) < 3 or v_held is null then raise exception 's2319 setup: % proved, held %', v_ok, v_held; end if;
   select max(id) into v_before from pipeline.admin_control_events;
-  r := security.admit_now_enqueue_v1(jsonb_build_object('courses', to_jsonb(v_ok[1:2] || v_held || v_full), 'fields', '["description"]'::jsonb), null, 's2317');
+  r := security.admit_now_enqueue_v1(jsonb_build_object('courses', to_jsonb(v_ok[1:2] || v_held || v_full), 'fields', '["description"]'::jsonb), null, 's2319');
   v_n := 0; v_m := 0; d := '{}';
   for x in select ru.unit_id from pipeline.admit_now_request_units ru where ru.request_id = (r->>'request_id')::uuid loop
     update pipeline.admit_now_units set state = 'running', started_at = now(), phase = (security.admit_now_phases_v1(fields))[1], courses = cardinality(course_ids) where id = x.unit_id;
@@ -58,25 +58,25 @@ begin
   -- the writer stops (its limit of courses in one call cannot be read): the course fails by name and the unit says why
   begin
     update pipeline.platform_toolset_settings set value = '"none"' where toolset_key = 'pipeline' and key = 'admit_now.description_courses_per_call';
-    r := security.admit_now_enqueue_v1(jsonb_build_object('courses', jsonb_build_array(v_ok[3]), 'fields', '["description"]'::jsonb), null, 's2317');
+    r := security.admit_now_enqueue_v1(jsonb_build_object('courses', jsonb_build_array(v_ok[3]), 'fields', '["description"]'::jsonb), null, 's2319');
     select ru.unit_id into v_unit from pipeline.admit_now_request_units ru where ru.request_id = (r->>'request_id')::uuid;
     update pipeline.admit_now_units set state = 'running', started_at = now(), phase = null, courses = 1 where id = v_unit;
     for i in 1 .. 4 loop perform security.admit_now_chunk_v1(v_unit, 50); end loop;
     select * into u from pipeline.admit_now_units where id = v_unit;
     if u.state <> 'failed' or u.counts #>> '{description,failed}' <> '1' or coalesce(u.last_error, '') = '' then raise exception '(C) a stopped writer: % % %', u.state, u.counts, u.last_error; end if;
     v_say := v_say || format('a stopped writer: failed 1, "%s"', left(u.last_error, 60));
-    raise exception 's2317 undo this step' using errcode = 'P0099';
+    raise exception 's2319 undo this step' using errcode = 'P0099';
   exception when sqlstate 'P0099' then null; end;
 
   -- (B), (D), (E) at the university whose entry wording rules are set
   select a.provider_id into v_p from (select c.provider_id, count(*) n from pipeline.untether_op_answers o join catalogue.courses c on c.id = nullif(o.answer #>> '{result,course}', '')::uuid where o.operation = 'entry_clause' and o.reader_build = v_build group by 1) a order by a.n desc limit 1;
-  if v_p is null then raise exception 's2317 setup: no signed entry clause reading on the confirmed build'; end if;
+  if v_p is null then raise exception 's2319 setup: no signed entry clause reading on the confirmed build'; end if;
   v_pool := array(select c.id from catalogue.courses c where c.provider_id = v_p and c.lifecycle_status = 'active' order by c.id);
   select jsonb_object_agg(p.course_id, p.reason) into d from security.admit_now_entry_clause_proofs_v1(v_pool) p;
   if exists (select 1 from security.admit_now_entry_clause_proofs_v1(v_pool) p where p.reason = 'ROW_VERIFIED' and p.clause is null) then raise exception '(D) a proof without a clause'; end if;
   r := public.svc_untether_op_requests_v1('entry_clause', v_p, 100);
   v_ids := array(select k::uuid from jsonb_each_text(d) e(k, w) where w = 'NO_SIGNED_READING' order by k);
-  if cardinality(v_ids) < 2 then raise exception 's2317 setup: % courses without a signed reading', cardinality(v_ids); end if;
+  if cardinality(v_ids) < 2 then raise exception 's2319 setup: % courses without a signed reading', cardinality(v_ids); end if;
   v_new := v_ids[1]; v_late := v_ids[2];
   if (public.svc_untether_op_requests_v2('entry_clause', v_p, 100, v_pool)->'requests') is distinct from r->'requests' then raise exception '(B) all the courses named: another list than the whole one'; end if;
   select count(*) n, bool_and(q.value #>> '{input,course}' = v_new::text) only_it into y from jsonb_array_elements(public.svc_untether_op_requests_v2('entry_clause', v_p, 100, array[v_new])->'requests') q;
@@ -86,10 +86,10 @@ begin
   select k::uuid into v_none from jsonb_each_text(d) e(k, w) where w = 'NO_ENTRY_CLAUSE' order by k limit 1;
   select c.course_id into v_nocopy from pipeline.coverage_course_pages c where c.course_id = any (v_pool) and c.status = 'bound' and c.evidence_id is null and d->>c.course_id::text = 'NO_BOUND_PAGE' limit 1;
   select p.course_id into v_ver from security.admit_now_entry_clause_proofs_v1(array(select k::uuid from jsonb_each_text(d) e(k, w) where w = 'ROW_VERIFIED')) p
-   where security.course_entry_clause_submit_v1(p.course_id, p.evidence_id, p.start_at, p.clause_length, p.clause, 'rolled-back test s2317', true)->>'outcome' = 'write' order by p.course_id limit 1;
-  if v_live is null or v_none is null or v_ver is null then raise exception 's2317 setup: live %, none %, proved %', v_live, v_none, v_ver; end if;
+   where security.course_entry_clause_submit_v1(p.course_id, p.evidence_id, p.start_at, p.clause_length, p.clause, 'rolled-back test s2319', true)->>'outcome' = 'write' order by p.course_id limit 1;
+  if v_live is null or v_none is null or v_ver is null then raise exception 's2319 setup: live %, none %, proved %', v_live, v_none, v_ver; end if;
 
-  r := security.admit_now_enqueue_v1(jsonb_build_object('courses', to_jsonb(array_remove(array[v_ver, v_none, v_live, v_nocopy, v_new], null)), 'fields', '["entry_wording"]'::jsonb), null, 's2317');
+  r := security.admit_now_enqueue_v1(jsonb_build_object('courses', to_jsonb(array_remove(array[v_ver, v_none, v_live, v_nocopy, v_new], null)), 'fields', '["entry_wording"]'::jsonb), null, 's2319');
   select ru.unit_id into v_unit from pipeline.admit_now_request_units ru where ru.request_id = (r->>'request_id')::uuid;
   update pipeline.admit_now_units set state = 'running', started_at = now(), phase = null, courses = cardinality(course_ids) where id = v_unit;
   perform security.admit_now_chunk_v1(v_unit, 50); r := security.admit_now_chunk_v1(v_unit, 50);
@@ -105,8 +105,8 @@ begin
     v_txt := y.v->>'text'; v_at := position(' ' in v_txt);
     d := public.svc_untether_op_answer_store_v1('entry_clause', (y.v->>'evidence_id')::uuid, y.v->'ref', jsonb_build_object('ok', true, 'op', 'entry_clause', 'build', v_code, 'signature', repeat('a', 64), 'unbacked_values', '[]'::jsonb,
            'evidence_sha256', y.v #>> '{ref,copy}', 'request', jsonb_build_object('evidence_id', y.v->>'evidence_id'), 'result', jsonb_build_object('hold', null, 'span', 's1', 'course', v_new, 'lines', 1),
-           'spans', jsonb_build_array(jsonb_build_object('id', 's1', 'start', v_at, 'end', v_at + 120, 'text', substr(v_txt, v_at + 1, 120)))), 's2317 test');
-    if d->>'stored' <> 'true' then raise exception 's2317 setup: the invented reading: %', d; end if;
+           'spans', jsonb_build_array(jsonb_build_object('id', 's1', 'start', v_at, 'end', v_at + 120, 'text', substr(v_txt, v_at + 1, 120)))), 's2319 test');
+    if d->>'stored' <> 'true' then raise exception 's2319 setup: the invented reading: %', d; end if;
   end loop;
   insert into net._http_response (id, status_code, content, timed_out) values (v_req, 200, '{"ok":true,"due":1,"asked":1,"stored":1,"refused":{},"stopped":null}', false);
   for i in 1 .. 6 loop perform security.admit_now_chunk_v1(v_unit, 50); exit when (select state from pipeline.admit_now_units where id = v_unit) <> 'running'; end loop;
@@ -122,7 +122,7 @@ begin
   -- (E) two readers: one busy and then unable, one silent
   for y in select * from (values (1, 'busy, then unable'), (2, 'silent')) k(n, what) loop
     begin
-      r := security.admit_now_enqueue_v1(jsonb_build_object('courses', jsonb_build_array(v_late), 'fields', '["entry_wording"]'::jsonb), null, 's2317');
+      r := security.admit_now_enqueue_v1(jsonb_build_object('courses', jsonb_build_array(v_late), 'fields', '["entry_wording"]'::jsonb), null, 's2319');
       select ru.unit_id into v_unit from pipeline.admit_now_request_units ru where ru.request_id = (r->>'request_id')::uuid;
       update pipeline.admit_now_units set state = 'running', started_at = now(), phase = null, courses = 1 where id = v_unit;
       v_m := 0;
@@ -138,7 +138,7 @@ begin
       if u.state <> 'done' or u.counts #> '{entry_wording,held}' is distinct from '{"NO_SIGNED_READING": 1}'::jsonb or u.detail #>> '{entry_wording_reading,left}' <> '1' or (y.n = 1 and u.detail #>> '{entry_wording_reading,asks}' <> '2') then
         raise exception '(E) %: % % % after % steps', y.what, u.state, u.counts, u.detail->'entry_wording_reading', v_m; end if;
       v_say := v_say || format('reader %s: held NO_SIGNED_READING after %s steps, %s', y.what, v_m, u.detail #> '{entry_wording_reading,answer}');
-      raise exception 's2317 undo this step' using errcode = 'P0099';
+      raise exception 's2319 undo this step' using errcode = 'P0099';
     exception when sqlstate 'P0099' then null; end;
   end loop;
 
@@ -147,7 +147,7 @@ begin
   for x in select r0.provider_id pid from pipeline.reader_rules r0 where r0.state = 'active' and r0.field = 'aer' and r0.rule_key = 'heading_sections' and r0.provider_id <> v_p order by r0.provider_id limit 4 loop
     foreach v_key in array string_to_array('clause_fee_line_patterns clause_footnote_mark_patterns', ' ') loop
       if jsonb_typeof(security.reader_rule_v1(x.pid, 'aer', v_key, null)) is distinct from 'array' then
-        perform security.reader_rule_set_v1('provider', x.pid, 'aer', v_key, security.reader_rule_v1(v_p, 'aer', v_key, null), 's2317 rolled-back proof'); end if;
+        perform security.reader_rule_set_v1('provider', x.pid, 'aer', v_key, security.reader_rule_v1(v_p, 'aer', v_key, null), 's2319 rolled-back proof'); end if;
     end loop;
     v_pool := array(select c.id from catalogue.courses c join pipeline.coverage_course_pages g on g.course_id = c.id and g.status = 'bound' join pipeline.evidence_artifacts e on e.id = g.evidence_id
         where c.provider_id = x.pid and c.lifecycle_status = 'active' and not exists (select 1 from catalogue.course_entry_requirements q where q.course_id = c.id and q.status = 'active')
@@ -163,9 +163,9 @@ begin
       perform public.svc_untether_op_answer_store_v1('entry_clause', (y.v->>'evidence_id')::uuid, y.v->'ref', jsonb_build_object('ok', true, 'op', 'entry_clause', 'build', v_code, 'signature', repeat('a', 64), 'unbacked_values', '[]'::jsonb,
              'evidence_sha256', y.v #>> '{ref,copy}', 'request', jsonb_build_object('evidence_id', y.v->>'evidence_id'))
              || case when y.cid = v_ids[cardinality(v_ids)] then jsonb_build_object('result', jsonb_build_object('hold', 'NO_START_HEADING', 'course', y.cid), 'spans', '[]'::jsonb)
-                     else jsonb_build_object('result', jsonb_build_object('hold', null, 'span', 's1', 'course', y.cid, 'lines', 1), 'spans', jsonb_build_array(jsonb_build_object('id', 's1', 'start', v_at, 'end', v_at + 120, 'text', substr(v_txt, v_at + 1, 120)))) end, 's2317 test');
+                     else jsonb_build_object('result', jsonb_build_object('hold', null, 'span', 's1', 'course', y.cid, 'lines', 1), 'spans', jsonb_build_array(jsonb_build_object('id', 's1', 'start', v_at, 'end', v_at + 120, 'text', substr(v_txt, v_at + 1, 120)))) end, 's2319 test');
     end loop;
-    r := security.admit_now_enqueue_v1(jsonb_build_object('courses', to_jsonb(v_ids), 'fields', '["entry_wording"]'::jsonb), null, 's2317');
+    r := security.admit_now_enqueue_v1(jsonb_build_object('courses', to_jsonb(v_ids), 'fields', '["entry_wording"]'::jsonb), null, 's2319');
     select ru.unit_id into v_unit from pipeline.admit_now_request_units ru where ru.request_id = (r->>'request_id')::uuid;
     update pipeline.admit_now_units set state = 'running', started_at = now(), phase = null, courses = cardinality(course_ids) where id = v_unit;
     for i in 1 .. 6 loop perform security.admit_now_chunk_v1(v_unit, 50); exit when (select state from pipeline.admit_now_units where id = v_unit) <> 'running'; end loop;
@@ -176,5 +176,5 @@ begin
     exit when v_n > 0;
   end loop;
   if v_n < 1 then raise exception '(F) no second university took an entry wording: %', v_say; end if;
-  raise exception 'CF-DBTEST-PASSED s2317: %; % s', array_to_string(v_say, '; '), round(extract(epoch from clock_timestamp() - v_t0));
+  raise exception 'CF-DBTEST-PASSED s2319: %; % s', array_to_string(v_say, '; '), round(extract(epoch from clock_timestamp() - v_t0));
 end $t$;

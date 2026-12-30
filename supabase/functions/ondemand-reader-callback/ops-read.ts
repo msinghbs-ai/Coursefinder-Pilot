@@ -7,7 +7,7 @@
 //   - One gate run (slot, budget) for one call; its readings go one after another on that slot, inside the time limit; the rest stay due.
 //   - s2253: an operation that reads the stored copy's own bytes names the stored file (copy_file) in place of a text. The file is read from the evidence
 //     store by the reader this function is handed, its SHA-256 must be the copy the reading is proved on, and it goes to the container as it is stored.
-//   - s2317: a caller that names its subjects (the list's own column: the course of an entry clause) is handed the due readings of those alone.
+//   - s2319: a caller that names its subjects (the list's own column: the course of an entry clause) is handed the due readings of those alone.
 //   - The answer of this action holds counts and fixed reason codes only: never the key, a signature, page text or a value.
 import { answerOfBuild, hmacHex, ruleDigest, sha256Hex, verifyAnswer, type ProbeRequest } from "../fee-schedule-etl/ops-verify.ts";
 

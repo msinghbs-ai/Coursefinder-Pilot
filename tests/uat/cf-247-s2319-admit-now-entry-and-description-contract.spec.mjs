@@ -1,14 +1,14 @@
-// Guards: CF-247 s2317 AdmitNow-EntryAndDescription (COORD-S1 release 513 section 1): Admit now takes entry_wording and description for named courses, each course through the existing writer by itself; entry wording asks once, by name, for the signed readings its courses lack; nothing ends without a reason.
-// Source contract on the migration and the edge function (no database). The rolled-back database proof is supabase/tests/s2317_admit_now_entry_and_description.sql.
+// Guards: CF-247 s2319 AdmitNow-EntryAndDescription (COORD-S1 release 513 section 1): Admit now takes entry_wording and description for named courses, each course through the existing writer by itself; entry wording asks once, by name, for the signed readings its courses lack; nothing ends without a reason.
+// Source contract on the migration and the edge function (no database). The rolled-back database proof is supabase/tests/s2319_admit_now_entry_and_description.sql.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
 const dir = 'supabase/migrations/'
-const sql = fs.readFileSync(dir + fs.readdirSync(dir).find((f) => f.includes('_s2317_')), 'utf8'), code = sql.replace(/^\s*--.*$/gm, '').replace(/\s--\s.*$/gm, '')
+const sql = fs.readFileSync(dir + fs.readdirSync(dir).find((f) => f.includes('_s2319_')), 'utf8'), code = sql.replace(/^\s*--.*$/gm, '').replace(/\s--\s.*$/gm, '')
 const bodyOf = (fn) => code.match(new RegExp(`function security\\.${fn}\\([\\s\\S]*?as\\s+(\\$\\w*\\$)([\\s\\S]*?)\\1`, 'i'))[2]
 const step = bodyOf('admit_now_named_step_v1'), wording = bodyOf('admit_now_entry_wording_v1')
-const t = fs.readFileSync('supabase/tests/s2317_admit_now_entry_and_description.sql', 'utf8')
+const t = fs.readFileSync('supabase/tests/s2319_admit_now_entry_and_description.sql', 'utf8')
 const { opsRead } = await import(pathToFileURL('supabase/functions/ondemand-reader-callback/ops-read.ts').href)
 
 test('exact replacements on the live definitions; nothing dropped, scheduled or set; no table of values is written', () => {
@@ -52,4 +52,4 @@ test('ops_read: named subjects go to the named list, none named keeps the old ca
   for (const subjects of [[], 'x', ['x'], null, Array(201).fill(id + '2')]) { const b = await run({ subjects }); expect(b.r).toMatchObject({ status: 400, body: { ok: false, error: 'BAD_SUBJECTS' } }); expect(b.calls).toHaveLength(0) }
 })
 
-test('the database proof covers every part', () => { for (const k of ['(A)', '(B)', '(C)', '(D)', '(E)', '(F)', 'CF-DBTEST-PASSED s2317']) expect(t).toContain(k) })
+test('the database proof covers every part', () => { for (const k of ['(A)', '(B)', '(C)', '(D)', '(E)', '(F)', 'CF-DBTEST-PASSED s2319']) expect(t).toContain(k) })
