@@ -3,7 +3,7 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
-const MIG = fs.readFileSync('supabase/migrations/20261217231005_cf247_s2345_savings_year_in_force.sql', 'utf8'), CODE = MIG.replace(/--.*$/gm, '')
+const MIG = fs.readFileSync('supabase/migrations/20261217230884_cf247_s2345_savings_year_in_force.sql', 'utf8'), CODE = MIG.replace(/--.*$/gm, '')
 const fn = (name) => { const at = CODE.indexOf('create function ' + name + '('); expect(at).toBeGreaterThan(0); return CODE.slice(at, CODE.indexOf('$function$;', at)) }
 
 test('a saving moves only from a later year\'s yearly fee, for an award without a year of its own, onto one clear amount of the year in force', () => {
