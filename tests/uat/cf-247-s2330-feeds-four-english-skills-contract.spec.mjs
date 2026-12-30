@@ -23,3 +23,10 @@ test('every v3 action that sends English describes the new field', () => {
   const at = (n) => [...doc.fields, ...doc.pending_fields].filter((f) => f.field_path.endsWith(`english_requirements[].${n}`)).map((f) => `${f.api_surface} ${f.endpoint}`).sort()
   expect(at('subtest_scores')).toEqual(at('subtest_grades')); expect(at('subtest_scores').length).toBe(5)
 })
+
+test('the database proof reads every v3 answer for a known course and fails when one does not hold it; both v2 feeds are compared', () => {
+  const t = readFileSync('supabase/tests/s2330_feeds_four_english_skills.sql', 'utf8')
+  for (const w of ['Website v3 course', 'Zoho v3 course', 'Website v3 search', 'Zoho v3 search', 'Zoho v3 courses']) expect(t).toContain(`('${w}', `)
+  expect(t).toContain('the answer does not hold the test'); expect(t).toContain('= cardinality(v_keys)) <> 5 or v_nulls < 5')
+  for (const w of ['public.website_v2_course(v_keys[i])', 'public.zoho_v2_course(v_keys[i])', 'public.zoho_v2_courses(v_keys[i:i])']) expect(t).toContain(w)
+})
