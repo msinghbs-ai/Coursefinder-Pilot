@@ -19986,6 +19986,51 @@
    "is_nullable": false,
    "description": "Edition years held, latest first.",
    "pending_reason": "array of numbers: ref.api_field_dictionary.data_type has no array<integer> yet (constraint change sent to the Platform Admin)"
+  },
+  {
+   "api_surface": "website",
+   "endpoint": "course",
+   "field_path": "item.english_requirements[].subtest_scores",
+   "data_type": "object",
+   "is_nullable": true,
+   "description": "Score asked for each skill, as held: listening, reading, speaking and writing; a skill whose score is not held is null; null when none is held.",
+   "pending_reason": "added by s2330 (Feeds-FourEnglishSkills); loaded with the next reviewed issue of the list"
+  },
+  {
+   "api_surface": "website",
+   "endpoint": "search",
+   "field_path": "items[].english_requirements[].subtest_scores",
+   "data_type": "object",
+   "is_nullable": true,
+   "description": "Score asked for each skill, as held: listening, reading, speaking and writing; a skill whose score is not held is null; null when none is held.",
+   "pending_reason": "added by s2330 (Feeds-FourEnglishSkills); loaded with the next reviewed issue of the list"
+  },
+  {
+   "api_surface": "zoho",
+   "endpoint": "course",
+   "field_path": "item.english_requirements[].subtest_scores",
+   "data_type": "object",
+   "is_nullable": true,
+   "description": "Score asked for each skill, as held: listening, reading, speaking and writing; a skill whose score is not held is null; null when none is held.",
+   "pending_reason": "added by s2330 (Feeds-FourEnglishSkills); loaded with the next reviewed issue of the list"
+  },
+  {
+   "api_surface": "zoho",
+   "endpoint": "courses",
+   "field_path": "items[].english_requirements[].subtest_scores",
+   "data_type": "object",
+   "is_nullable": true,
+   "description": "Score asked for each skill, as held: listening, reading, speaking and writing; a skill whose score is not held is null; null when none is held.",
+   "pending_reason": "added by s2330 (Feeds-FourEnglishSkills); loaded with the next reviewed issue of the list"
+  },
+  {
+   "api_surface": "zoho",
+   "endpoint": "search",
+   "field_path": "items[].english_requirements[].subtest_scores",
+   "data_type": "object",
+   "is_nullable": true,
+   "description": "Score asked for each skill, as held: listening, reading, speaking and writing; a skill whose score is not held is null; null when none is held.",
+   "pending_reason": "added by s2330 (Feeds-FourEnglishSkills); loaded with the next reviewed issue of the list"
   }
  ]
 }
