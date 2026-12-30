@@ -4,7 +4,7 @@
 --   with only its digest checked. Copies that the gate's own test of public stored university evidence refuses were read and their answers stored.
 --   The change:
 --   (1) security.reader_evidence_public_v1(evidence id): the gate's own test, written once: a stored source snapshot with a https source address, a stored path under the public evidence
---       prefix the gate names, and a SHA-256 content hash. A missing hash fails it (the gate reads a missing hash as no refusal; no such copy is stored, read 30 Dec 2026 22:40).
+--       prefix the gate names, and a SHA-256 content hash. A missing hash fails it (the gate reads a missing hash as no refusal; no such copy is stored, read 30 Dec 2026 22:25).
 --   (2) "evidence_check", a read-only action of public.svc_cloudflare_reader_v1: the test of (1) for every copy one call will read. No slot, no run row, no budget, no switch; the gate and
 --       every other action are exact as they are live.
 --   (3) security.entry_clause_copy_outcome_v1: a copy that fails the test proves nothing (silent, NOT_PUBLIC_STORED_EVIDENCE) before any stored answer is looked at. The answers already
