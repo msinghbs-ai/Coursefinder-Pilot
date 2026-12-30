@@ -17,8 +17,9 @@ test('the page prints no register code: the reading, the signed text of the same
     "nullif(btrim(coalesce(security.read_register_code_v1(p_provider, p_output), '')), '') is not null then return null",
     "coalesce(jsonb_typeof(v_list), 'null') <> 'null' and v_list <> '[]'::jsonb then return null",
     "r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 = v_hash", 'i.result_reader_version = r.reader_version and i.fenced',
+    "regexp_split_to_table(upper(v_text ->> 'text'), '[^A-Z0-9]+') w where length(w) >= 6",
     "nullif(btrim(coalesce(v_text ->> 'text', '')), '') is null then return null", "lower(x ->> 'kind') = any (v_schemes)) then return null",
-    'join catalogue.course_registrations cr on upper(btrim(cr.registration_code)) = t.w and lower(cr.scheme) = any (v_schemes)']) expect(named).toContain(k)
+    'from catalogue.course_registrations cr where cr.scheme = any (v_schemes) and cr.registration_code = any (v_words)']) expect(named).toContain(k)
 })
 
 test('the course comes from the one identity check, by own code or exact name only', () => {

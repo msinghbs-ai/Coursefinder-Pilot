@@ -23,6 +23,8 @@ begin
     raise exception 's2340 pre-flight: the fee writer is not the live definition this change reads'; end if;
   if md5(pg_get_functiondef('security.course_identity_outcome_v2(uuid,uuid)'::regprocedure)) is distinct from '2970453732e470e2f4e64b1bd67006aa' then
     raise exception 's2340 pre-flight: the identity check is not the live definition this change reads'; end if;
+  if exists (select 1 from catalogue.course_registrations cr where cr.registration_code <> upper(btrim(cr.registration_code)) or cr.scheme <> lower(cr.scheme)) then
+    raise exception 's2340 pre-flight: a register code is not stored trimmed and in capitals, so the word check would miss it'; end if;
 end $pre$;
 
 create function security.fee_view_named_course_v1(p_provider uuid, p_evidence uuid, p_output jsonb)
@@ -30,7 +32,7 @@ returns uuid
 language plpgsql stable security definer set search_path to ''
 as $function$
 -- CF-247 s2340: the course a stored fee page names by the university's own code or its exact, unique name, when the page prints no register code of any course; else null
-declare v_schemes text[] := security.course_register_schemes_v1(p_provider); v_list jsonb; v_hash text; v_text jsonb; o record;
+declare v_schemes text[] := security.course_register_schemes_v1(p_provider); v_list jsonb; v_hash text; v_text jsonb; v_words text[]; o record;
 begin
   if p_provider is null or p_evidence is null or jsonb_typeof(p_output) is distinct from 'object' or coalesce(cardinality(v_schemes), 0) = 0 then return null; end if;
   -- the reading prints no register code
@@ -51,10 +53,11 @@ begin
   select i.outcome, i.course_id, i.step into o from security.course_identity_outcome_v2(p_provider, p_evidence) i limit 1;
   if o.outcome is distinct from 'matched' or o.course_id is null or coalesce(o.step, 0) not in (2, 3) then return null; end if;
   -- no word of the text is the registration of another course, printed without its label; a shorter number can be a year, a postcode or an amount
-  if exists (select 1 from (select distinct w from regexp_split_to_table(upper(v_text ->> 'text'), '[^A-Z0-9]+') w where length(w) >= 6) t  -- fixed: shortest code told apart from a plain number
-               join catalogue.course_registrations cr on upper(btrim(cr.registration_code)) = t.w and lower(cr.scheme) = any (v_schemes)
-              where not exists (select 1 from catalogue.course_registrations own
-                                 where own.course_id = o.course_id and lower(own.scheme) = any (v_schemes) and upper(btrim(own.registration_code)) = t.w)) then return null; end if;
+  -- (codes are stored trimmed and in capitals; the lookup index on scheme and code answers)
+  v_words := array(select distinct w from regexp_split_to_table(upper(v_text ->> 'text'), '[^A-Z0-9]+') w where length(w) >= 6);  -- fixed: shortest code told apart from a plain number
+  if exists (select 1 from catalogue.course_registrations cr where cr.scheme = any (v_schemes) and cr.registration_code = any (v_words)
+                and not exists (select 1 from catalogue.course_registrations own
+                                 where own.course_id = o.course_id and own.scheme = cr.scheme and own.registration_code = cr.registration_code)) then return null; end if;
   return o.course_id;
 end $function$;
 comment on function security.fee_view_named_course_v1(uuid, uuid, jsonb) is 'CF-247 s2340: the course a stored fee page names by the university''s own code or its exact, unique name (security.course_identity_outcome_v2, step 2 or 3), only when the page prints no register code of any course; otherwise null.';
