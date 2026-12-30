@@ -39,6 +39,17 @@ begin
     if v_got is distinct from x.want and not (x.want = 'MANUAL_LOCK' and v_got = 'LIVE_ROW_HELD') then raise exception '(C) % expected, % answered: %', x.want, v_got, left(r::text, 900); end if;
     v_say := v_say || v_got;
   end loop;
+  -- (B2) live rows that hold an overall score and no part (as three courses of release 560 section 2 do): the page proves the same overall score, so the missing test goes on; the live rows stay without parts
+  begin
+    update catalogue.course_english_requirements q set component_scores = '{}'::jsonb where q.course_id = v_c;
+    select jsonb_agg(to_jsonb(q) order by q.id) into v_w from catalogue.course_english_requirements q where q.course_id = v_c and q.status = 'active';
+    r := security.admit_now_english_add_tests_v1(array[v_c], 'rolled-back test s2332', false);
+    v_got := (select z.value->>'outcome' from jsonb_array_elements(r->'rows') z where z.value->>'test' = v_code);
+    if (select jsonb_agg(to_jsonb(q) order by q.id) from catalogue.course_english_requirements q where q.course_id = v_c and q.id in (select (w.value->>'id')::uuid from jsonb_array_elements(v_w) w)) is distinct from v_w then v_got := v_got || ', a live row changed'; end if;
+    raise exception 'undo' using errcode = 'P0099';
+  exception when sqlstate 'P0099' then null; end;
+  if v_got is distinct from 'ADMITTED' then raise exception '(B2) live rows without parts: % %', v_got, left(r::text, 1200); end if;
+  v_say := v_say || 'live rows without parts: ADMITTED'::text;
   -- (B)
   r := security.admit_now_english_add_tests_v1(array[v_c], 'rolled-back test s2332', false);
   if not exists (select 1 from jsonb_array_elements(r->'rows') z where z.value->>'test' = v_code and z.value->>'outcome' = 'ADMITTED') then raise exception '(B) %', left(r::text, 1500); end if;

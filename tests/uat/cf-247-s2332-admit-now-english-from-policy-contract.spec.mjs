@@ -20,7 +20,7 @@ async function ask(page, input, keys = {}) {
   const { ops, contract } = await loadOps()
   const r = { field: 'english', keys: { 'english.observation_minimum_patterns': MIN, 'english.own_page_rule_patterns': ['level [a-f]\\M', 'nurses board'], ...keys } }
   const a = await ops.runOp({ job_id: 'j', item_id: 'i', op: 'english_policy', op_version: 1, evidence: { evidence_id: 'e', sha256: await contract.sha256Hex(page), content_type: 'text/plain', text: page }, rules: r,
-    rule_digest: await contract.ruleDigest(r), input: { ask: 'score', test: 'ALFA', tests: T, year: 2031, year_quote: null, audience_quote: null, ...input } }, { build: 'b', maxBytes: 1e6, maxPages: 1 })
+    rule_digest: await contract.ruleDigest(r), input: { ask: 'score', test: 'ALFA', tests: T, year: 2031, year_quote: null, audience_quote: null, years_aside: [], other_audience_quotes: [], ...input } }, { build: 'b', maxBytes: 1e6, maxPages: 1 })
   if (a.ok) for (const s of a.spans) expect([...page].slice(s.start, s.end).join('')).toBe(s.text)
   return a
 }
@@ -52,12 +52,49 @@ test('the operation: every doubt is a hold by name, never a number', async () =>
     ['Alfa 7.0 (min 7.0 in writing, 6.5 in other parts)', { quote: ['Alfa 7.0 (min 7.0 in writing, 6.5 in other parts)'] }, 'QUOTE_SCORE_NOT_READ'], ['Alfa 7.0 and 6.0 sometimes', { quote: ['Alfa 7.0 and 6.0 sometimes'] }, 'QUOTE_SCORE_NOT_READ'],
     ['Alfa 7.0 no band below 6.0 or 6.5 later', { quote: ['Alfa 7.0 no band below 6.0 or 6.5 later'] }, 'QUOTE_SCORE_NOT_READ'], ['Alfa 7.0 no band below 6.5 and 7.0 in writing', { quote: ['Alfa 7.0 no band below 6.5 and 7.0 in writing'] }, 'QUOTE_SCORE_NOT_READ'],
     [good, { quote: q }, 'QUOTE_SCORE_NOT_READ', { 'english.observation_minimum_patterns': [] }],
-    [good + ' For 2031', { quote: q }, 'YEAR_PRINTED_NOT_QUOTED'], [good + ' For 2030', { quote: q, year_quote: 'For 2030' }, 'YEAR_NOT_IN_QUOTE'], [good, { quote: q, year_quote: 'For 2031' }, 'YEAR_QUOTE_NOT_ON_COPY'], [good, { quote: q, audience_quote: 'For all from abroad' }, 'AUDIENCE_QUOTE_NOT_ON_COPY'],
-    [good, { quote: q, ask: 'other' }, 'REQUEST_IDENTITY_MISSING'], [good, { quote: q, tests: [] }, 'REQUEST_IDENTITY_MISSING'], [good, { quote: q }, 'RULE_VALUE_INVALID', { 'english.observation_minimum_patterns': ['(?x)a {n}'] }]]) expect(await hold(page, input, keys), want + ' ' + page).toBe(want)
-  expect((await ask(good + ' For 2031, for all from abroad', { quote: q, year_quote: 'For 2031', audience_quote: 'for all from abroad' })).result).toMatchObject({ hold: null, year: 2031, audience: true })
+    ['For 2031 ' + good, { quote: q }, 'YEAR_PRINTED_NOT_QUOTED'], ['For 2030 ' + good, { quote: q, year_quote: 'For 2030' }, 'YEAR_NOT_IN_QUOTE'], [good, { quote: q, year_quote: 'For 2031' }, 'YEAR_QUOTE_NOT_ON_COPY'], [good, { quote: q, audience_quote: 'For all from abroad' }, 'AUDIENCE_QUOTE_NOT_ON_COPY'],
+    [good, { quote: q, years_aside: null }, 'REQUEST_IDENTITY_MISSING'], [good, { quote: q, other_audience_quotes: 'x' }, 'REQUEST_IDENTITY_MISSING'], [good, { quote: q, ask: 'other' }, 'REQUEST_IDENTITY_MISSING'], [good, { quote: q, tests: [] }, 'REQUEST_IDENTITY_MISSING'], [good, { quote: q }, 'RULE_VALUE_INVALID', { 'english.observation_minimum_patterns': ['(?x)a {n}'] }]]) expect(await hold(page, input, keys), want + ' ' + page).toBe(want)
+  expect((await ask('For 2031, for all from abroad. ' + good, { quote: q, year_quote: 'For 2031', audience_quote: 'for all from abroad' })).result).toMatchObject({ hold: null, year: 2031, audience: true })
   // another name of a test counts only by the rule key
   expect(await hold('Zed 7.0 no band below 6.0', { quote: ['Zed 7.0 no band below 6.0'] })).toBe('QUOTE_NAMES_NO_TEST')
   expect(await hold('Zed 7.0 no band below 6.0', { quote: ['Zed 7.0 no band below 6.0'] }, { 'english.test_name_words': ['ALFA=zed'] })).toBe(null)
+})
+
+test('the operation: year and audience words stand before the score, with nothing else of the kind between (S1-Acceptance, 31 December 04:00, point 2)', async () => {
+  const say = async (page, input) => (await ask(page, input)).result
+  const low = 'Alfa 6.5 no band below 6.0', high = 'Alfa 7.0 no band below 6.5', of = (x) => ({ quote: [x] })
+  // the three forms of the verdict
+  expect(await say('Requirements for 2030 intakes only. ' + low, of(low))).toMatchObject({ hold: 'ANOTHER_YEAR_PRINTED', detail: { years: ['2030'] } })
+  const two = `2030 requirements: ${low}. New from 2031: ${high}.`, half = `HOME STUDENTS ${low}. STUDENTS FROM ABROAD ${high}.`
+  expect((await say(two, { ...of(low), year_quote: 'New from 2031' })).hold).toBe('YEAR_QUOTE_AFTER_SCORE')
+  expect((await say(half, { ...of(low), audience_quote: 'STUDENTS FROM ABROAD', other_audience_quotes: ['HOME STUDENTS'] })).hold).toBe('AUDIENCE_QUOTE_AFTER_SCORE')
+  // the right halves
+  expect(await say(two, { ...of(high), year_quote: 'New from 2031' })).toMatchObject({ hold: null, overall: 7, year: 2031 })
+  expect(await say(half, { ...of(high), audience_quote: 'STUDENTS FROM ABROAD', other_audience_quotes: ['HOME STUDENTS'] })).toMatchObject({ hold: null, overall: 7, audience: true })
+  // the other way round, a year inside or right behind the score, a quote that prints two years
+  expect((await say(`From 2031: ${high}. In 2030: ${low}.`, { ...of(low), year_quote: 'From 2031' })).hold).toBe('ANOTHER_YEAR_AT_SCORE')
+  expect((await say(`From 2031: ${low} (2030 intake)`, { ...of(low), year_quote: 'From 2031' })).hold).toBe('ANOTHER_YEAR_AT_SCORE')
+  expect((await say(`In 2030 and 2031: ${low}`, { ...of(low), year_quote: 'In 2030 and 2031' })).hold).toBe('ANOTHER_YEAR_AT_SCORE')
+  expect((await say(`STUDENTS FROM ABROAD ${high}. HOME STUDENTS ${low}.`, { ...of(low), audience_quote: 'STUDENTS FROM ABROAD', other_audience_quotes: ['HOME STUDENTS'] })).hold).toBe('ANOTHER_AUDIENCE_AT_SCORE')
+  expect((await say(half, { ...of(high), other_audience_quotes: ['HOME STUDENTS'] })).hold).toBe('AUDIENCE_PRINTED_NOT_QUOTED')
+  expect((await say(low, { ...of(low), other_audience_quotes: ['HOME STUDENTS'] })).hold).toBe('OTHER_AUDIENCE_NOT_ON_COPY')
+  // a year that is not the rule's is set aside only by the copy's own words around it
+  const menu = `Key dates 2031 ${low} Last approved: 12 December 2030`
+  expect(await say(menu, of(low))).toMatchObject({ hold: 'YEAR_PRINTED_NOT_QUOTED', detail: { years: ['2030', '2031'] } })
+  expect((await say(menu, { ...of(low), years_aside: ['Key dates 2031'] })).hold).toBe('ANOTHER_YEAR_PRINTED')
+  expect(await say(menu, { ...of(low), years_aside: ['Key dates 2031', 'Last approved: 12 December 2030'] })).toMatchObject({ hold: null, overall: 6.5, year: null })
+  expect((await say(menu, { ...of(low), years_aside: ['Key dates 2029'] })).hold).toBe('YEAR_ASIDE_NOT_ON_COPY')
+})
+
+test('the operation: every way an own page prints a score holds the course (point 1); a short name counts only in capitals', async () => {
+  const own = async (page, tests = T) => { const a = await ask(page, { ask: 'own_page', tests }); return a.result.hold ?? 'clear' }
+  for (const page of ['An overall score of 7 in Alfa is required.', 'Overall 7 (no band below 7) in the Alfa Academic test', 'applicants must score 7 or higher on Alfa', 'English language requirement: 7.0 overall, 7.0 in each band.', 'No band below 6 is accepted.',
+    'at least 6.5 in writing', 'Alfa: 90', 'Union G1 Upper with 176']) expect(await own(page), page).toBe('OWN_PAGE_PRINTS_A_SCORE')
+  for (const page of ['English is taught in 2031.', 'English language requirements must also be met. Duration 1.5 years', 'See the Alfa page.', 'Course code 012345. English language requirements must also be met.', 'Attendance of 80% in English classes']) expect(await own(page), page).toBe('clear')
+  const zap = [...T, { code: 'ZAP', name: 'Zonal Aptitude Paper' }]
+  expect(await own('English language requirements must be zap. 24 units.', zap)).toBe('clear'); expect(await own('ZAP 60', zap)).toBe('OWN_PAGE_PRINTS_A_SCORE')
+  expect((await ask('Alfa 7.0 no band below 6.0 zap', { quote: ['Alfa 7.0 no band below 6.0 zap'], tests: zap })).result.hold).toBe(null)
+  expect((await ask('Nothing.', { ask: 'own_page' }, { 'english.observation_minimum_patterns': [] })).result.hold).toBe('OWN_PAGE_MINIMUM_WORDS_NOT_SET')
 })
 
 test("the operation: the course's own page is clear, prints a score, or points to another rule", async () => {
@@ -131,4 +168,14 @@ test('the database proofs cover the fixtures of the hold, both feeds, the way ba
   for (const w of ['newer, unread', 'newer, changed', 'newer, the same', 'fenced by another job only', 'a build never confirmed', 'an answer of an old build', 'wrong year', 'wrong audience', 'an indirect stricter rule', 'omitted parts', 'SPAN_MISSING', 'one held sibling', 'SCORE_WITHDRAWN_BEFORE',
     'UNCHANGED', 'PUT_BACK_BEFORE', 'CONSUMER_MISMATCH', 'zoho_v3_course', 'LIVE_TEST_NOT_THE_SAME']) expect(all).toContain(w)
   for (const t of tests) { expect(t).toContain("raise exception 'CF-DBTEST-PASSED s2332"); expect(t).not.toMatch(/create\s+temp|\b\d{6}[A-Z]\b/i) }
+})
+
+test('replace takes every form of a score that was set from a policy; a live row without parts says nothing against the parts of the page (points 3 and 4)', () => {
+  expect(replace).toContain("!~ '(^(policy|concordance)(:|$)|:eng-policy(-[a-z]+)*(:|$))' then 'LIVE_FROM_ANOTHER_SOURCE'".replace("' then", "') then"))
+  const form = /(^(policy|concordance)(:|$)|:eng-policy(-[a-z]+)*(:|$))/
+  for (const k of ['policy:x:alfa', 'concordance:x:beta', '012345a:eng-policy-hi:alfa', '012345:eng-policy-row:alfa', '012345:eng-policy:alfa']) expect(k).toMatch(form)
+  for (const k of ['d74:x', 'l4:x', '012345a:alfa', 'x:eng-tab:alfa', 'my-policy:alfa']) expect(k).not.toMatch(form)
+  expect(add).toContain("n.value->>'reason' = 'ROW_VERIFIED' and coalesce(nullif(k.value->'component_scores', 'null'::jsonb), '{}'::jsonb) = '{}'::jsonb")
+  expect(add).toContain("(n.value->>'overall')::numeric is not distinct from (k.value->>'overall_score')::numeric")
+  for (const w of ["jsonb_typeof(x.value->'years_aside') is distinct from 'array'", "jsonb_typeof(x.value->'other_audience_quotes') is distinct from 'array'"]) expect(readings).toContain(w)
 })

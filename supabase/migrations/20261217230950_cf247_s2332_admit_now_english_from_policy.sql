@@ -20,10 +20,11 @@
 --   (6) Replacing: only a score set from a policy or its concordance gives way, never a person's, a locked one or one read from the course's own page; every live test must be proved again, so nothing is only taken
 --       down. A course without a page of its own: only when no part of any score goes down. security.admit_now_english_policy_put_back_v1 puts the old score back.
 --   (7) security.admit_now_english_add_tests_v1(<course ids>, <reason>, <preview>): a course that shows one test and whose own page prints another gets the missing one, when every live test is proved again with the
---       same score. The live rows are not touched (release 560 section 2).
+--       same overall score and, where the live row holds the four parts, the same parts. The live rows are not touched (release 560 section 2).
 --   What a block gives for a test: {"overall", "min_each" or "bands", "quote", "evidence_id"}. "quote" is a text, or a list of pieces in page order whose last piece holds the score alone and follows the piece
---   before it directly. IELTS may use the quote of its rule or level. evidence_id may be left out: the copies of the block are tried in order. Each entry of "evidence" states "year", "year_quote" and
---   "audience_quote"; a quote may be null (the copy prints none), but it must be stated. Three rule keys hold words: english.observation_minimum_patterns (today's), english.test_name_words and
+--   before it directly. IELTS may use the quote of its rule or level. evidence_id may be left out: the copies of the block are tried in order. Each entry of "evidence" states "year", "year_quote",
+--   "audience_quote", "years_aside" (the copy's words that print a year which is not the rule's, a list) and "other_audience_quotes" (the copy's words for other students, a list); a quote may be null and a list
+--   empty (the copy prints none), but each must be stated. The year and audience words stand before the score, with no other year and no other audience between them. Three rule keys hold words: english.observation_minimum_patterns (today's), english.test_name_words and
 --   english.own_page_rule_patterns (new, without a value: until one is set, every course is held by name).
 --   Nothing calls either route by itself.
 -- Consumer API: untouched (G3). Nothing dropped or deleted. No job, setting or schedule; two rule keys are registered, no rule value is set. No temporary objects. No catalogue value is written. Spend: none.
@@ -184,14 +185,14 @@ begin
                            when a.storage_path is null or coalesce(a.content_hash, '') !~ '^[0-9a-f]{64}$' or a.valid_to <= now() then 'POLICY_COPY_NOT_OPEN'
                            when coalesce(x.value->>'sha256', a.content_hash) <> a.content_hash then 'POLICY_COPY_OTHER_BYTES'
                            when security.provider_page_host_v1(c.pid, a.source_url) is distinct from 'own' then 'POLICY_COPY_NOT_OWN_HOST'
-                           when not x.value ? 'year' or not x.value ? 'year_quote' then 'POLICY_YEAR_NOT_STATED'
+                           when not x.value ? 'year' or not x.value ? 'year_quote' or jsonb_typeof(x.value->'years_aside') is distinct from 'array' then 'POLICY_YEAR_NOT_STATED'
                            when x.value->>'year' is distinct from v_year::text then 'POLICY_YEAR_NOT_THIS_YEAR'
-                           when not x.value ? 'audience_quote' then 'POLICY_AUDIENCE_NOT_STATED' end pw
+                           when not x.value ? 'audience_quote' or jsonb_typeof(x.value->'other_audience_quotes') is distinct from 'array' then 'POLICY_AUDIENCE_NOT_STATED' end pw
                  from jsonb_array_elements(b->'evidence') with ordinality x(value, ord) left join pipeline.evidence_artifacts a on a.id = case when pg_input_is_valid(x.value->>'id', 'uuid') then (x.value->>'id')::uuid end
                 where coalesce(t.s->>'evidence_id', v_lvl->>'evidence_id', x.value->>'id') = x.value->>'id' order by x.ord loop
         purpose := 'policy'; ord := e.ord; evidence_id := e.id; url := e.source_url; sha256 := e.content_hash; text_job := null; input := null; ref := null; why := e.pw;
         if why is null then
-          input := jsonb_build_object('ask', 'score', 'test', t.code, 'tests', v_tests, 'quote', v_q, 'year', v_year, 'year_quote', e.en->'year_quote', 'audience_quote', e.en->'audience_quote');
+          input := jsonb_build_object('ask', 'score', 'test', t.code, 'tests', v_tests, 'quote', v_q, 'year', v_year, 'year_quote', e.en->'year_quote', 'audience_quote', e.en->'audience_quote', 'years_aside', e.en->'years_aside', 'other_audience_quotes', e.en->'other_audience_quotes');
           if not v_txt ? e.id::text then v_txt := v_txt || jsonb_build_object(e.id::text, (select jsonb_build_object('job', s.job_id, 'd', encode(sha256(convert_to(s.txt, 'UTF8')), 'hex')) from security.signed_page_text_v1(e.id, e.content_hash) s)); end if;
           text_job := (v_txt #>> array[e.id::text, 'job'])::uuid; ref := security.untether_english_policy_ref_v1(v_keys, v_txt #>> array[e.id::text, 'd'], input);
           why := case when ref is null then 'POLICY_TEXT_NOT_READ' end;
@@ -344,8 +345,10 @@ begin
     if v_new is null then reason := 'LIVE_ROW_HELD'; return next; continue; end if;
     if v_new #>> '{0,test_code}' is null then reason := v_new #>> '{0,reason}'; detail := v_new #> '{0,detail}'; return next; continue; end if;
     -- set aside, a live row is a withdrawn one: SCORE_WITHDRAWN_BEFORE says that the page prints that very score
-    select string_agg(k.key, ', ' order by k.key) into v_other from jsonb_each(v_live) k where not exists (select 1 from jsonb_array_elements(v_new) n where n.value->>'test_code' = k.key and n.value->>'reason' = 'SCORE_WITHDRAWN_BEFORE'
-      and (n.value->>'overall')::numeric is not distinct from (k.value->>'overall_score')::numeric and n.value->'components' = k.value->'component_scores');
+    select string_agg(k.key, ', ' order by k.key) into v_other from jsonb_each(v_live) k where not exists (select 1 from jsonb_array_elements(v_new) n where n.value->>'test_code' = k.key
+      and (n.value->>'reason' = 'SCORE_WITHDRAWN_BEFORE' or (n.value->>'reason' = 'ROW_VERIFIED' and coalesce(nullif(k.value->'component_scores', 'null'::jsonb), '{}'::jsonb) = '{}'::jsonb))
+      and (n.value->>'overall')::numeric is not distinct from (k.value->>'overall_score')::numeric 
+      and coalesce(nullif(nullif(k.value->'component_scores', 'null'::jsonb), '{}'::jsonb), n.value->'components') = n.value->'components');  -- a live row that holds no part says nothing against the parts the page prints
     for p in select (n.value->>'provider_id')::uuid provider_id, (n.value->>'evidence_id')::uuid evidence_id, (n.value->>'job_id')::uuid job_id, n.value->>'url' url, n.value->>'test_code' test_code, (n.value->>'overall')::numeric overall, n.value->'components' components,
                     n.value->>'quote' quote, n.value->>'sha256' sha256, n.value->>'reason' reason, nullif(n.value->'detail', 'null'::jsonb) detail from jsonb_array_elements(v_new) with ordinality n(value, o) order by n.o loop
       if v_live ? p.test_code then continue; end if;
@@ -447,7 +450,7 @@ begin
       v_why := case when v_provider is null then 'COURSE_UNKNOWN' when v_live is null then 'NOTHING_LIVE'
                     when exists (select 1 from jsonb_array_elements(v_live) l where l.value->>'source_requirement_key' like 'l4:%') then 'LIVE_SET_BY_A_PERSON'
                     when exists (select 1 from jsonb_array_elements(v_live) l where l.value->>'source_requirement_key' like 'd74:%' or l.value->>'evidence_id' = v_own::text) then 'LIVE_FROM_OWN_PAGE'
-                    when exists (select 1 from jsonb_array_elements(v_live) l where coalesce(l.value->>'source_requirement_key', '') !~ '^(policy|concordance)(:|$)') then 'LIVE_FROM_ANOTHER_SOURCE' end;  -- fixed: the two forms of a general score
+                    when exists (select 1 from jsonb_array_elements(v_live) l where coalesce(l.value->>'source_requirement_key', '') !~ '(^(policy|concordance)(:|$)|:eng-policy(-[a-z]+)*(:|$))') then 'LIVE_FROM_ANOTHER_SOURCE' end;  -- fixed: the forms of a score that was set from a policy
       if v_why is null then
         begin
           v_out := security.course_english_row_withdraw_v1(array(select (l.value->>'id')::uuid from jsonb_array_elements(v_live) l), 'replaced by the score the university''s English policy gives this course (s2332): ' || v_reason, 'admit_now_policy_replace', (v_live #>> '{0,evidence_id}')::uuid, null);

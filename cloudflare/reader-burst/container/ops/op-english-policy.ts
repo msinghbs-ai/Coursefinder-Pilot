@@ -7,8 +7,10 @@
 //         name, or the words of the rule key english.test_name_words ("<code>=<words>");
 //       - every number of the last piece is accounted for: the first is the overall score, the others belong to the four parts, each number followed by its
 //         parts or each part by its number. No part named: one number more, in the wording of english.observation_minimum_patterns ("in each band").
-//       - year and audience: the copy's own words, as the block quotes them. A year the copy prints and the block does not quote is held.
-//   ask "own_page": a test printed beside a number, or words that point to another rule (english.own_page_rule_patterns), hold the course.
+//       - year and audience: the copy's own words, as the block quotes them, stand before the score, with no other year and none of the other audiences the
+//         block names between them. A year the copy prints and the block neither quotes nor sets aside (years_aside, in the copy's words) is held.
+//   ask "own_page": a number beside a test's name, beside "English" or one of the four parts, or in the wording of a minimum for every part, and words that
+//     point to another rule (english.own_page_rule_patterns), hold the course. A hold too many is fine; a page is clear only when none of these stands on it.
 // The answer is the score with the place of every number, or the one reason to hold. No university, test, score or phrase of any page is written here: the
 // tests come with the question, the words from the rule keys; the four parts are the four every test has.
 import type { KeySpec, OpRequest, Span } from "./op-contract.ts";
@@ -46,15 +48,23 @@ const asWords = (x: string) => { const w = one(x).split(/[^\p{L}\p{N}]+/u).filte
 const whole = (alts: string[]) => new RegExp(`(?<!${L})(?:${[...alts].sort((a, b) => b.length - a.length).join("|")})(?!${L})`, "gu");
 
 /** How each test may be named. */
-function namesOf(tests: Test[], extra: string[]): Map<string, RegExp> {
-  const out = new Map<string, RegExp>(), first = (c: string) => c.split("_")[0];
+type Name = { rx: RegExp; said: Set<string> };  // said: the rule key's own words, which count in any case
+function namesOf(tests: Test[], extra: string[]): Map<string, Name> {
+  const out = new Map<string, Name>(), first = (c: string) => c.split("_")[0];
   for (const t of tests) {
-    const alts = [t.code.replace(/_/g, " "), t.name, ...(tests.some((o) => o.code !== t.code && first(o.code) === first(t.code)) ? [] : [first(t.code)]),
-      ...extra.filter((e) => e.slice(0, e.indexOf("=")).trim() === t.code).map((e) => e.slice(e.indexOf("=") + 1))].map(asWords).filter((x): x is string => x !== null);
-    if (alts.length) out.set(t.code, whole(alts));
+    const words = extra.filter((e) => e.slice(0, e.indexOf("=")).trim() === t.code).map((e) => e.slice(e.indexOf("=") + 1));
+    const alts = [t.code.replace(/_/g, " "), t.name, ...(tests.some((o) => o.code !== t.code && first(o.code) === first(t.code)) ? [] : [first(t.code)]), ...words].map(asWords).filter((x): x is string => x !== null);
+    if (alts.length) out.set(t.code, { rx: whole(alts), said: new Set(words.map(one)) });
   }
   return out;
 }
+
+/** The places a test is named. A code of three letters or fewer ("met" is also a word) counts only in capitals. */
+const namedAt = (f: { s: string; at: number[]; chars: string[] }, n: Name): { from: number; to: number }[] => [...f.s.matchAll(n.rx)].filter((m) => {
+  if (m[0].length > 3 || n.said.has(m[0])) return true;
+  const own = f.chars.slice(f.at[m.index!], f.at[m.index! + m[0].length - 1] + 1).join("");
+  return own === own.toUpperCase();
+}).map((m) => ({ from: m.index!, to: m.index! + m[0].length }));
 
 type Num = { v: number; at: number; end: number };
 /** The overall score and the four parts of one score text; null when a number or a part is left over. */
@@ -127,11 +137,14 @@ export function answer(req: OpRequest, bytes: Uint8Array): Record<string, unknow
 
   if (input.ask === "own_page") {
     if (!rule.length) return held({ hold: "OWN_PAGE_RULE_WORDS_NOT_SET" });
-    for (const [code, rx] of names) for (const m of f.s.matchAll(rx)) {
-      const s = m.index!, e = s + m[0].length, after = /^[^0-9]{0,80}[0-9]+(?:[.][0-9]+)?/.exec(f.s.slice(e, e + 120)), before = /[0-9]+[.][0-9]+[^0-9]{0,40}$/.exec(f.s.slice(Math.max(0, s - 60), s));  // fixed: a score beside a test's name
-      if (after) return held({ hold: "OWN_PAGE_PRINTS_A_SCORE", test: code, span: add("found", s, e + after[0].length) });
-      if (before) return held({ hold: "OWN_PAGE_PRINTS_A_SCORE", test: code, span: add("found", s - before[0].length, e) });
-    }
+    if (!minimum.length) return held({ hold: "OWN_PAGE_MINIMUM_WORDS_NOT_SET" });
+    // a score has one to three digits, and a decimal perhaps: a year, a code or a percentage is none
+    const nums = [...f.s.matchAll(/(?<![0-9.])[0-9]{1,3}(?:[.][0-9]+)?(?![0-9%]|[.][0-9])/g)].map((m) => ({ from: m.index!, to: m.index! + m[0].length, half: /[.][05]$/.test(m[0]) && Number(m[0]) >= 4 }));  // fixed: half: a score of a nine-band test; a length of 1.5 years is none
+    const beside = (p: { from: number; to: number }, half: boolean, far: number) => nums.find((n) => (!half || n.half) && (n.from >= p.to ? n.from - p.to <= far : n.to <= p.from && p.from - n.to <= far));
+    const hit = (p: { from: number; to: number }, n: { from: number; to: number }, test: string | null) => held({ hold: "OWN_PAGE_PRINTS_A_SCORE", test, span: add("found", Math.min(p.from, n.from), Math.max(p.to, n.to)) });
+    for (const [code, name] of names) for (const p of namedAt(f, name)) { const n = beside(p, false, 80); if (n) return hit(p, n, code) }  // fixed: how far a score stands from its test's name
+    for (const r of minimum) for (const m of f.s.matchAll(r)) if (m[0].trim() !== "") return held({ hold: "OWN_PAGE_PRINTS_A_SCORE", test: null, span: add("found", m.index!, m.index! + m[0].length) });
+    for (const m of f.s.matchAll(whole(["english", ...PARTS]))) { const p = { from: m.index!, to: m.index! + m[0].length }, n = beside(p, true, 80); if (n) return hit(p, n, null) }  // no test named: a whole or half score beside the subject
     for (const r of rule) for (const m of f.s.matchAll(r)) if (m[0].trim() !== "") return held({ hold: "OWN_PAGE_POINTS_TO_A_RULE", span: add("found", m.index!, m.index! + m[0].length) });
     return { ok: true, spans, unbacked_values: [], result: { ask: "own_page", hold: null, clear: true } };
   }
@@ -150,24 +163,40 @@ export function answer(req: OpRequest, bytes: Uint8Array): Record<string, unknow
     label = at; from = at + p[i].length;
   }
   if (from - start > PASSAGE_MAX) return held({ hold: "QUOTE_TOO_LONG", chars: from - start });
-  const pass = f.s.slice(start, from), named = [...names].filter(([, rx]) => [...pass.matchAll(rx)].length > 0).map(([c]) => c).sort();
+  const named = [...names].filter(([, name]) => namedAt(f, name).some((x) => x.from >= start && x.to <= from)).map(([c]) => c).sort();
   if (!named.length) return held({ hold: "QUOTE_NAMES_NO_TEST" });
   if (named.length > 1 || named[0] !== input.test) return held({ hold: "QUOTE_NAMES_ANOTHER_TEST", tests: named });
   const r = scoreOf(p[n - 1], minimum);
   if (!r) return held({ hold: "QUOTE_SCORE_NOT_READ" });
-  // year and audience, in the copy's own words
-  const year = String(input.year), yearRx = new RegExp(`(?<![0-9])${year}(?![0-9])`);
+  // year and audience, in the copy's own words: before the score, and nothing else of the kind between them and it
+  const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every(text);
+  if (!strings(input.years_aside) || !strings(input.other_audience_quotes)) return { ok: false, refusal: "REQUEST_IDENTITY_MISSING", detail: "years_aside, other_audience_quotes" };
+  const placesOf = (q: string) => { const out: { from: number; to: number }[] = []; for (let at = f.s.indexOf(q); at >= 0; at = f.s.indexOf(q, at + 1)) out.push({ from: at, to: at + q.length }); return out };
+  const score = label + r.overall.at, before = (q: string) => placesOf(q).filter((x) => x.to <= score).pop();
+  const aside: { from: number; to: number }[] = [];
+  for (const a of input.years_aside.map(one)) { const at = placesOf(a); if (!at.length) return held({ hold: "YEAR_ASIDE_NOT_ON_COPY", quote: a }); aside.push(...at) }
+  const year = String(input.year), around = (x: { from: number; to: number }) => f.s.slice(Math.max(0, x.from - 40), x.to + 40);  // fixed: display width
+  const years = [...f.s.matchAll(/(?<![0-9])20[0-9]{2}(?![0-9])/g)].map((m) => ({ y: m[0], from: m.index!, to: m.index! + 4 })).filter((x) => !aside.some((a) => a.from <= x.from && a.to >= x.to));
+  const yearHold = (hold: string, list: typeof years) => held({ hold, years: [...new Set(list.map((x) => x.y))].sort(), around: list.slice(0, 20).map(around) });  // fixed: the first few places
   if (text(input.year_quote)) {
-    const y = one(input.year_quote), at = f.s.indexOf(y);
-    if (at < 0) return held({ hold: "YEAR_QUOTE_NOT_ON_COPY" });
-    if (!yearRx.test(y)) return held({ hold: "YEAR_NOT_IN_QUOTE", year: input.year });
-    add("year", at, at + y.length);
-  } else if (yearRx.test(f.s)) return held({ hold: "YEAR_PRINTED_NOT_QUOTED", year: input.year });
+    const y = one(input.year_quote), at = before(y);
+    if (!placesOf(y).length) return held({ hold: "YEAR_QUOTE_NOT_ON_COPY" });
+    if (!new RegExp(`(?<![0-9])${year}(?![0-9])`).test(y)) return held({ hold: "YEAR_NOT_IN_QUOTE", year: input.year });
+    if (!at) return held({ hold: "YEAR_QUOTE_AFTER_SCORE" });
+    const other = years.filter((x) => x.y !== year && x.from >= at.from && x.to <= from + 80);  // fixed: a year right behind the score belongs to it
+    if (other.length) return yearHold("ANOTHER_YEAR_AT_SCORE", other);
+    add("year", at.from, at.to);
+  } else if (years.length) return yearHold(years.some((x) => x.y === year) ? "YEAR_PRINTED_NOT_QUOTED" : "ANOTHER_YEAR_PRINTED", years);
+  const others = input.other_audience_quotes.map(one);
+  for (const a of others) if (!placesOf(a).length) return held({ hold: "OTHER_AUDIENCE_NOT_ON_COPY", quote: a });
   if (text(input.audience_quote)) {
-    const y = one(input.audience_quote), at = f.s.indexOf(y);
-    if (at < 0) return held({ hold: "AUDIENCE_QUOTE_NOT_ON_COPY" });
-    add("audience", at, at + y.length);
-  }
+    const y = one(input.audience_quote), at = before(y);
+    if (!placesOf(y).length) return held({ hold: "AUDIENCE_QUOTE_NOT_ON_COPY" });
+    if (!at) return held({ hold: "AUDIENCE_QUOTE_AFTER_SCORE" });
+    const other = others.find((a) => placesOf(a).some((x) => x.from >= at.to && x.from < from));
+    if (other !== undefined) return held({ hold: "ANOTHER_AUDIENCE_AT_SCORE", quote: other });
+    add("audience", at.from, at.to);
+  } else if (others.length) return held({ hold: "AUDIENCE_PRINTED_NOT_QUOTED", quote: others[0] });
   add("passage", start, from);
   add("overall", label + r.overall.at, label + r.overall.end);
   for (const k of PARTS) add(k, label + r.parts[k].at, label + r.parts[k].end);
