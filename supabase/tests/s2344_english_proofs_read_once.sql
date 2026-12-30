@@ -152,14 +152,12 @@ do $t$
 declare
   v_t1 timestamptz; v_year int := security.d74_reporting_year_v1(); r record; k text; o text; n text; c int; t timestamptz; v_old numeric := 0; v_new numeric := 0; v_jobs int := 0; v_rows int := 0; v_full int := 0; v_u int; v_us uuid[] := '{}';
 begin
-  for r in select z.* from (select distinct on (j.provider_id) j.* from (
-              select c2.provider_id, q.job_id, count(distinct q.evidence_id) pages, max(m.created_at) made from pipeline.reader_job_item_results q join pipeline.reader_job_manifests m on m.job_id = q.job_id
-                join pipeline.coverage_course_pages g on g.evidence_id = q.evidence_id and g.status = 'bound' join catalogue.courses c2 on c2.id = g.course_id
+  for r in with rj as materialized (select m.job_id, m.created_at from pipeline.reader_job_manifests m where m.created_at > now() - interval '3 days'),
+             k as materialized (select q.job_id, max(rj.created_at) made, array_agg(q.evidence_id) evs from rj join pipeline.reader_job_item_results q on q.job_id = rj.job_id and q.status = 'ok' group by 1 having count(*) between 2 and 4)
+           select z.* from (select distinct on (c2.provider_id) c2.provider_id, k.job_id from k join pipeline.coverage_course_pages g on g.evidence_id = any (k.evs) and g.status = 'bound' join catalogue.courses c2 on c2.id = g.course_id
                 join catalogue.providers p2 on p2.id = c2.provider_id join ref.provider_types t2 on t2.id = p2.provider_type_id and t2.code = any (security.pipeline_list_v1('d74.proof_provider_types', '[]'::jsonb))
-               where q.status = 'ok' and m.created_at > now() - interval '3 days' group by 1, 2) j where j.pages between 2 and 3 order by j.provider_id, j.made desc) z
-            order by md5(z.provider_id::text) limit 60 loop
-    v_t1 := coalesce(v_t1, clock_timestamp()); exit when clock_timestamp() > v_t1 + interval '55 seconds';
-    continue when (select count(*) from security.d74_course_pages_v1(r.provider_id, r.job_id)) not between 1 and 40;
+               order by c2.provider_id, k.made desc) z order by md5(z.provider_id::text) loop
+    v_t1 := coalesce(v_t1, clock_timestamp()); exit when clock_timestamp() > v_t1 + interval '70 seconds';
     foreach k in array string_to_array('d74_english_proofs_v2 d74_english_test_proofs_v1', ' ') loop
       t := clock_timestamp();
       execute format('select md5(coalesce(jsonb_agg(to_jsonb(x) order by to_jsonb(x)::text), ''[]'')::text) from security.t2344_old_%s($1, $2, $3) x', k) into o using r.provider_id, r.job_id, v_year;
