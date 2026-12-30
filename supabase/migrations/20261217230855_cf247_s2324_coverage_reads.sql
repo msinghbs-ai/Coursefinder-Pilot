@@ -137,7 +137,7 @@ create table pipeline.university_claims (
 create unique index university_claims_one_open_idx on pipeline.university_claims (provider_id, lower(lane), lower(field)) where released_at is null;
 alter table pipeline.university_claims enable row level security;
 revoke all on pipeline.university_claims from public, anon, authenticated;
-comment on table pipeline.university_claims is 'CF-247 s2324 UI-UniversityClaims: which lane works which university, on which field, from when to when. A note for people; no job or writer asks it';
+comment on table pipeline.university_claims is 'CF-247 s2324, the claims screen: which lane works which university, on which field, from when to when. A note for people; no job or writer asks it';
 
 create function security.university_claim_open_v1(p_provider uuid, p_lane text, p_field text) returns jsonb
  language plpgsql security definer set search_path to ''
@@ -178,14 +178,14 @@ begin
   return (select coalesce(jsonb_agg(jsonb_build_object('provider_id', c.provider_id, 'lane', c.lane, 'field', c.field, 'claimed_at', c.claimed_at) order by c.claimed_at, c.id), '[]'::jsonb)
             from pipeline.university_claims c where c.released_at is null);
 end $function$;
-comment on function security.admin_university_claims_v1() is 'CF-247 s2324 UI-UniversityClaims: the open claims (rank 3 and above); reads only';
+comment on function security.admin_university_claims_v1() is 'CF-247 s2324, the claims screen: the open claims (rank 3 and above); reads only';
 
 create function public.admin_university_claims_v1() returns jsonb
  language sql stable set search_path to ''
 as $function$
   select security.admin_university_claims_v1();
 $function$;
-comment on function public.admin_university_claims_v1() is 'CF-247 s2324 UI-UniversityClaims: the screen''s read of security.admin_university_claims_v1';
+comment on function public.admin_university_claims_v1() is 'CF-247 s2324, the claims screen: the screen''s read of security.admin_university_claims_v1';
 
 revoke all on function security.admin_coverage_reasons_v1(), public.admin_coverage_reasons_v1(), security.admin_university_claims_v1(), public.admin_university_claims_v1(),
   security.university_claim_open_v1(uuid, text, text), security.university_claim_close_v1(bigint, text) from public, anon, authenticated;
