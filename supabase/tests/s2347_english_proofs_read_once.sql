@@ -1,4 +1,4 @@
--- Guards: CF-247 s2344 EnglishProofs-ReadPageOnce (COORD-S1 release 586 section 3): today's definitions and the new ones side by side on live reading jobs of several universities:
+-- Guards: CF-247 s2347 EnglishProofs-ReadPageOnce (COORD-S1 release 586 section 3): today's definitions and the new ones side by side on live reading jobs of several universities:
 -- the same rows, value for value, and never slower in all. Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
 CREATE OR REPLACE FUNCTION security.t2344_old_d74_english_proofs_v2(p_provider uuid, p_job uuid, p_year integer)
@@ -164,12 +164,12 @@ begin
       v_old := v_old + extract(epoch from clock_timestamp() - t); t := clock_timestamp();
       execute format('select md5(coalesce(jsonb_agg(to_jsonb(x) order by to_jsonb(x)::text), ''[]'')::text), count(*) from security.%s($1, $2, $3) x', k) into n, c using r.provider_id, r.job_id, v_year;
       v_new := v_new + extract(epoch from clock_timestamp() - t);
-      if o is distinct from n then raise exception 's2344: % differs for job % of %', k, r.job_id, r.provider_id; end if;
+      if o is distinct from n then raise exception 's2347: % differs for job % of %', k, r.job_id, r.provider_id; end if;
       v_rows := v_rows + c; if c > 0 then v_full := v_full + 1; end if;
     end loop;
     v_jobs := v_jobs + 1; v_us := v_us || r.provider_id;
   end loop;
-  if v_full < 4 then raise exception 's2344 setup: only % of % jobs gave rows', v_full, v_jobs; end if;
-  if v_new > v_old then raise exception 's2344: slower, % s against % s', round(v_new, 1), round(v_old, 1); end if;
-  raise exception 'CF-DBTEST-PASSED s2344: % jobs of % universities, both checks, % rows, the same rows from both; % s before, % s now', v_jobs, (select count(distinct u) from unnest(v_us) u), v_rows, round(v_old, 1), round(v_new, 1);
+  if v_full < 4 then raise exception 's2347 setup: only % of % jobs gave rows', v_full, v_jobs; end if;
+  if v_new > v_old then raise exception 's2347: slower, % s against % s', round(v_new, 1), round(v_old, 1); end if;
+  raise exception 'CF-DBTEST-PASSED s2347: % jobs of % universities, both checks, % rows, the same rows from both; % s before, % s now', v_jobs, (select count(distinct u) from unnest(v_us) u), v_rows, round(v_old, 1), round(v_new, 1);
 end $t$;
