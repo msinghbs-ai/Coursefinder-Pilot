@@ -442,10 +442,11 @@ test('v0.40.9: the newer-version link is found inside escaped markup and page it
   const src = w.slice(i, j).replace('export function', 'function').replace(/: string \| null/, '').replace('(html: string, url: string)', '(html, url)')
     .replace('let base: URL', 'let base').replace('let best: { url: string; year: number } | null', 'let best').replace('let u: URL', 'let u').replace(/\(k: string\)/g, '(k)')
   const nv = new Function(src + '\nreturn newestVersionUrl')()
+  const next = new Date().getUTCFullYear() + 1  // "newer" follows the clock, as the reader does (a typed year stops being newer at New Year)
   const b = 'https://study.auckland.ac.nz/ords/r/uoa/catalogue/program?p5_code=DipLang&clear=5'
-  const esc = '&lt;a href=&quot;https:&#x2F;&#x2F;study.auckland.ac.nz&#x2F;ords&#x2F;r&#x2F;uoa&#x2F;catalogue&#x2F;program?p5_code=DipLang&amp;amp;p0_catalogue_year=2027&amp;amp;p0_catalogue_term=Summer&quot;&gt;newer version&lt;&#x2F;a&gt;'
-  expect(nv(esc, b)).toBe('https://study.auckland.ac.nz/ords/r/uoa/catalogue/program?p5_code=DipLang&p0_catalogue_year=2027&p0_catalogue_term=Summer')
-  expect(nv('<a href="/ords/r/uoa/catalogue/program?p5_code=DipArts&p0_catalogue_year=2027">x</a>', b)).toBeNull()
+  const esc = `&lt;a href=&quot;https:&#x2F;&#x2F;study.auckland.ac.nz&#x2F;ords&#x2F;r&#x2F;uoa&#x2F;catalogue&#x2F;program?p5_code=DipLang&amp;amp;p0_catalogue_year=${next}&amp;amp;p0_catalogue_term=Summer&quot;&gt;newer version&lt;&#x2F;a&gt;`
+  expect(nv(esc, b)).toBe(`https://study.auckland.ac.nz/ords/r/uoa/catalogue/program?p5_code=DipLang&p0_catalogue_year=${next}&p0_catalogue_term=Summer`)
+  expect(nv(`<a href="/ords/r/uoa/catalogue/program?p5_code=DipArts&p0_catalogue_year=${next}">x</a>`, b)).toBeNull()
   expect(nv('<a href="/ords/r/uoa/catalogue/program?p5_code=DipLang&p0_catalogue_year=2025">x</a>', b)).toBeNull()
 })
 
