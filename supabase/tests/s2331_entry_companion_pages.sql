@@ -30,7 +30,8 @@ begin
          select d.provider_id, d.rule_key, d.value, d.created_at from pipeline.reader_rule_drafts d where d.field = 'aer' and d.state = 'draft' and d.provider_id is not null
          union all select a.provider_id, a.rule_key, a.value, a.created_at from pipeline.reader_rules a where a.field = 'aer' and a.state = 'active' and a.provider_id is not null) z
         where z.rule_key = 'heading_sections' or z.rule_key like 'clause\_%' order by z.provider_id, z.rule_key, z.created_at desc),
-  n as (select v.provider_id from v where exists (select 1 from pipeline.reader_rules c where c.provider_id = v.provider_id and c.rule_key = 'companion_pages' and c.state = 'active') group by 1 having count(*) = 3 order by 1 limit 1),
+  n as (select v.provider_id from v where exists (select 1 from pipeline.reader_rules c where c.provider_id = v.provider_id and c.rule_key = 'companion_pages' and c.state = 'active') group by 1 having count(*) = 3
+        order by (select count(*) from catalogue.courses k where k.provider_id = v.provider_id and k.lifecycle_status = 'active' and not exists (select 1 from catalogue.course_entry_requirements q where q.course_id = k.id and q.status = 'active')) desc, 1 limit 1),  -- most courses still without a requirement
   s as (select security.reader_rule_set_v1('provider', v.provider_id, 'aer', v.rule_key, v.value, 'rolled-back test s2331: its own newest value') from v join n using (provider_id))
   select (select n.provider_id from n), (select count(*) from s) into v_p, v_n;
   if v_p is null then raise exception 's2331 setup: no university has the three keys and companion pages'; end if;
@@ -42,13 +43,19 @@ begin
   if v_before is distinct from (select md5(string_agg(z::text, '|' order by z.course, z.evidence_id)) from (select i.id course, b.* from unnest(v_all) i(id) cross join lateral security.entry_clause_copies_v1(v_p, i.id, v_keys) b) z) then raise exception '(A) without the rule the copies differ'; end if;
   v_say := format('%s courses, %s copies as before without the rule (%s ms both)', cardinality(v_all), v_n, round(extract(epoch from clock_timestamp() - v_c) * 1000));
 
-  -- the companion pages: addresses in store under the university, not a bound page, whose reading shows the international view
-  select jsonb_agg('^' || regexp_replace(z.url, '([^[:alnum:]])', '\\\1', 'g') || '$' order by z.url) into v_pat from (
-    select distinct e.source_url url from pipeline.evidence_artifacts e where e.entity_id = v_p and e.storage_path is not null and e.valid_to is null and e.mime_type ~* 'html' and e.evidence_type is distinct from 'provider_course_page_text'
-       and not exists (select 1 from pipeline.coverage_course_pages g where g.url = e.source_url and g.status = 'bound')
-       and exists (select 1 from pipeline.reader_job_results q where q.evidence_id = e.id and q.route = 'fields_v1' and q.status = 'ok' and q.evidence_sha256 = e.content_hash and q.output->'international_view' = 'true'::jsonb)
-       and exists (select 1 from pipeline.reader_job_results q where q.evidence_id = e.id and q.route = 'page_text_v1' and q.status = 'ok' and q.evidence_sha256 = e.content_hash)) z;
-  if coalesce(jsonb_array_length(v_pat), 0) < 3 then raise exception 's2331 setup: % companion pages', jsonb_array_length(v_pat); end if;
+  -- the companion pages: addresses in store under the university, not a bound page, whose reading shows the international view, whose heading names a course still without a requirement, and which print a clause; one for each name
+  with c as materialized (select k.id, security.course_identity_title_key_v1(k.canonical_title) name from catalogue.courses k where k.id = any (v_all) and exists (select 1 from pipeline.coverage_course_pages g where g.course_id = k.id and g.status = 'bound')
+      and not exists (select 1 from catalogue.course_entry_requirements q where q.course_id = k.id and q.status = 'active')),
+  e as materialized (select distinct on (a.source_url) a.id, a.source_url url, a.content_hash from pipeline.evidence_artifacts a where a.entity_id = v_p and a.storage_path is not null and a.valid_to is null and a.mime_type ~* 'html' and a.evidence_type is distinct from 'provider_course_page_text'
+      and not exists (select 1 from pipeline.coverage_course_pages g where g.url = a.source_url and g.status = 'bound') order by a.source_url, a.captured_at desc nulls last, a.id),
+  p as materialized (select e.url, t.o, n.name from e
+      cross join lateral (select q.output->'international_view' v from pipeline.reader_job_results q where q.evidence_id = e.id and q.route = 'fields_v1' and q.status = 'ok' and q.evidence_sha256 = e.content_hash order by q.recorded_at desc limit 1) i
+      cross join lateral (select q.output o from pipeline.reader_job_results q where q.evidence_id = e.id and q.route = 'page_text_v1' and q.status = 'ok' and q.evidence_sha256 = e.content_hash order by q.recorded_at desc limit 1) t
+      cross join lateral unnest(security.entry_companion_names_v1(t.o)) n(name) where i.v = 'true'::jsonb and n.name in (select c.name from c)),
+  l as materialized (select p.url, p.name from p where not security.d74_domestic_course_url_v2(v_p, p.url) and security.entry_clause_locate_v1(p.o->>'text', p.o->'headings', p.o->'links', security.aer_heading_section_mapping_v1(security.reader_rule_v1(v_p, 'aer', 'heading_sections', null)),
+      (select jsonb_agg('fee_line=' || w) from jsonb_array_elements_text(security.reader_rule_v1(v_p, 'aer', 'clause_fee_line_patterns', null)) w where btrim(w) <> ''), security.reader_rule_v1(v_p, 'aer', 'clause_footnote_mark_patterns', null)) ->> 'reason' = 'CLAUSE_FOUND')
+  select jsonb_agg('^' || regexp_replace(z.url, '([^[:alnum:]])', '\\\1', 'g') || '$' order by z.url) into v_pat from (select distinct on (l.name) l.url from l order by l.name, l.url limit 25) z;
+  if coalesce(jsonb_array_length(v_pat), 0) < 1 then raise exception 's2331 setup: no stored page prints a clause for a course without one'; end if;
   perform security.reader_rule_set_v1('provider', v_p, 'aer', 'companion_pages', v_pat, 'rolled-back test s2331: addresses in store');
 
   v_c := clock_timestamp();
@@ -56,7 +63,7 @@ begin
   v_say := v_say || format('; %s companion addresses; the reader''s queue of the university: %s copies in %s ms', jsonb_array_length(v_pat), v_n, v_ms);
   v_open := array(select i.id from unnest(v_all) i(id) where exists (select 1 from security.entry_companion_copies_v1(v_p, i.id)));
   if cardinality(v_open) = 0 then raise exception 's2331 setup: no companion page proves a course'; end if;
-if exists (select 1 from unnest(v_open) i(id) cross join lateral security.entry_companion_copies_v1(v_p, i.id) k(ev) where security.entry_companion_basis_v1(v_p, i.id, k.ev) is not null group by k.ev having count(*) > 1) then raise exception '(C) one copy proves two courses'; end if;
+  if exists (select 1 from unnest(v_open) i(id) cross join lateral security.entry_companion_copies_v1(v_p, i.id) k(ev) where security.entry_companion_basis_v1(v_p, i.id, k.ev) is not null group by k.ev having count(*) > 1) then raise exception '(C) one copy proves two courses'; end if;
   select md5(string_agg(z::text, '|' order by z.course, z.evidence_id)) into v_ranks from (select i.id course, b.evidence_id, b.is_bound, b.job_id, b.ref from unnest(v_open) i(id) cross join lateral security.course_rank_copies_v1(v_p, i.id, null) b) z;
   select md5(string_agg(g::text, '|' order by g.course_id)) into v_pages from pipeline.coverage_course_pages g where g.course_id = any (v_open);
 
