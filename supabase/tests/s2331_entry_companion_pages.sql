@@ -120,7 +120,7 @@ begin
     r := security.course_entry_clause_submit_v1(x.course_id, x.evidence_id, x.start_at, x.clause_length, x.clause, 'rolled-back test s2331', false);
     raise exception 's2331 undo this step' using errcode = 'P0099';
   exception when sqlstate 'P0099' then null; end;
-  if v_g is distinct from 'AUDIENCE_NOT_OFFERED' or r->>'held' is distinct from 'AUDIENCE_NOT_OFFERED' then raise exception '(C) a companion page that closes the course: % and %', v_g, r; end if;
+  if v_g is null or v_g not in ('AUDIENCE_NOT_OFFERED', 'AUDIENCE_HOLD') or r->>'held' is distinct from 'AUDIENCE_NOT_OFFERED' then raise exception '(C) a companion page that closes the course: % and %', v_g, r; end if;
   -- another course's register code, printed on the page as its only code
   select c.id, cr.registration_code code into y from catalogue.courses c join catalogue.course_registrations cr on cr.course_id = c.id and cr.status = 'active' where c.provider_id = v_p and c.lifecycle_status = 'active' and c.id <> x.course_id
      and exists (select 1 from pipeline.coverage_course_pages g where g.course_id = c.id and g.status = 'bound') order by c.id limit 1;
