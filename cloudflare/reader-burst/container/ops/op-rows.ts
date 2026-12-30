@@ -85,21 +85,23 @@ export function htmlTextLines(html: string): string[] {
 /** A PDF's rows: text items within two units of height share a line, ordered left to right and joined with " | " (pdfRows in fee-schedule-etl). */
 // deno-lint-ignore no-explicit-any
 // cells (s2285): each printed cell's left edge and width, in the order of its row's cells; read only by fee_schedule_block for a registration whose code stands below its row
-export async function pdfRows(doc: any, maxPages: number): Promise<{ numPages: number; pages: { page: number; rows: string[]; cells: { x: number; w: number }[][] }[] }> {
-  const pages: { page: number; rows: string[]; cells: { x: number; w: number }[][] }[] = [];
+export async function pdfRows(doc: any, maxPages: number): Promise<{ numPages: number; pages: { page: number; rows: string[]; cells: { x: number; w: number; turn?: 1 | -1 }[][] }[] }> {
+  const pages: { page: number; rows: string[]; cells: { x: number; w: number; turn?: 1 | -1 }[][] }[] = [];
   for (let p = 1; p <= Math.min(doc.numPages, maxPages); p++) {
     const tc = await (await doc.getPage(p)).getTextContent();
-    const lines = new Map<number, { x: number; s: string; w: number }[]>();
+    const lines = new Map<number, { x: number; s: string; w: number; turn?: 1 | -1; h?: number }[]>();
     // deno-lint-ignore no-explicit-any
     for (const it of tc.items as any[]) {
       const s = String(it.str ?? "").trim();
       if (!s) continue;
       const y = Math.round(it.transform[5] / 2) * 2;  // fixed: rows within 2 units share a line
       if (!lines.has(y)) lines.set(y, []);
-      lines.get(y)!.push({ x: it.transform[4], s, w: Number(it.width) || 0 });
+      // s2308: text printed on its side (1: reading upwards, -1: downwards) runs along the page's height, so across the page it is as wide as its letters are high. Its row text and order are unchanged
+      const [a, b] = it.transform, h = Math.hypot(a, b), side = Math.abs(b) > Math.abs(a);
+      lines.get(y)!.push({ x: it.transform[4], s, w: Number(it.width) || 0, ...(side ? { turn: b > 0 ? 1 as const : -1 as const, h } : {}) });
     }
     const ordered = [...lines.entries()].sort((a, b) => b[0] - a[0]).map(([, xs]) => xs.sort((a, b) => a.x - b.x));
-    pages.push({ page: p, rows: ordered.map((xs) => xs.map((x) => x.s).join(" | ")), cells: ordered.map((xs) => xs.map((x) => ({ x: x.x, w: x.w }))) });
+    pages.push({ page: p, rows: ordered.map((xs) => xs.map((x) => x.s).join(" | ")), cells: ordered.map((xs) => xs.map((x) => (x.turn ? { x: x.turn > 0 ? x.x - x.h! : x.x, w: x.h!, turn: x.turn } : { x: x.x, w: x.w }))) });
   }
   return { numPages: doc.numPages, pages };
 }

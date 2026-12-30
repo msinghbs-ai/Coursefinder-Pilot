@@ -15,7 +15,7 @@ const FEE = 'ANNUAL INTERNATIONAL STUDENT TUITION FEE 2027', AFTER = 'ANNUAL TUI
 const HEADLINE = [['COURSE', 40, 60], ['CODE', 200, 30], ['PROGRAM', 250, 40], ['YEARS', 300, 30], ['MIDYEAR', 340, 40], [FEE, 390, 90], [AFTER, 490, 90], ['CAMPUS', 590, 40], ['HOURS', 640, 30]]
 const row = (title, code, fee, after, { short = false } = {}) => [[title, 40, 140], [code, 200, 40], ['1234', 250, 20], ['3', 310, 5], ...(short ? [] : [['✓', 355, 6]]), ...(fee ? [[fee, 420, 34]] : []), ...(after ? [[after, 520, 34]] : []), ['S/P', 600, 15], ['120', 645, 15]]
 const page = (kind, ...rows) => [[['Invented International Guide', 40, 200]], HEADLINE, [[kind, 40, 80]], ...rows]
-const pdf = (...pages) => ({ numPages: pages.length, getPage: async (n) => ({ getTextContent: async () => ({ items: pages[n - 1].flatMap((line, i) => line.map(([s, x, w]) => ({ str: s, transform: [1, 0, 0, 1, x, 900 - i * 12], width: w }))) }) }) })
+const pdf = (...pages) => ({ numPages: pages.length, getPage: async (n) => ({ getTextContent: async () => ({ items: pages[n - 1].flatMap((line, i) => line.map(([s, x, w, turn]) => ({ str: s, transform: turn ? [0, 6 * turn, -6 * turn, 0, x, 900 - i * 12] : [1, 0, 0, 1, x, 900 - i * 12], width: w }))) }) }) })
 const keys = (extra = {}) => ({ ...EQUIVALENCE_RULES, 'all.cricos_code_patterns': FEES_SCOPED_CODE_PATTERNS, 'fees.schedule_period_heading_patterns': ['year=\\bannual\\b'], 'fees.schedule_document_audience_patterns': ['International Guide'], 'fees.schedule_amount_range': [1000, 90000], ...extra })
 const CODES = ['000001A', '000002B', '000003C', '000004D']
 const schedule = { fee_year: 2027, fee_period: 'year', codes: CODES, amount_header: FEE, amount_by_header: true }
@@ -62,6 +62,22 @@ test('a heading printed over three lines: its words are joined over their own co
   const sheet = (kind, ...rows) => [[['Invented International Guide', 40, 200]], ...words, [[kind, 40, 80]], ...rows]
   const a = await run(pdf(sheet('Undergraduate degrees', row('Bachelor of One', '000001A', '$30,000', '$24,000')), sheet('Postgraduate degrees', row('Master of Three', '000003C', '$34,000', '$27,200', { short: true }))))
   expect([a.ok, a.unbacked_values, read(a), why(a)]).toEqual([true, [], [['000001A', 30000], ['000003C', 34000]], []])
+})
+
+test('headings printed on their side: the lines beside each other are one heading, so the fee stands under its own; the same words printed flat are refused, never guessed', async () => {
+  // each heading line runs up the page: its printed length (w) is no width; the lines of one heading stand 7 apart, headings further
+  const up = (words, x, turn) => words.map((s, i) => [s, x + 7 * i, 60, turn])
+  const head = (turn, order = (w) => w) => [['COURSE', 40, 30], ...up(['CODE'], 206, turn), ...up(['PROGRAM'], 256, turn), ...up(['YEARS'], 306, turn), ...up(['MIDYEAR'], 350, turn),
+    ...up(order(['ANNUAL', 'INTERNATIONAL', 'STUDENT TUITION', 'FEE 2027']), 427, turn), ...up(order(['ANNUAL TUITION', 'FEE AFTER', 'SCHOLARSHIP']), 527, turn), ...up(['CAMPUS'], 606, turn), ...up(['HOURS'], 650, turn)]
+  const sheet = (h, kind, ...rows) => [[['Invented International Guide', 40, 200]], h, [[kind, 40, 80]], ...rows]
+  const doc = (h) => pdf(sheet(h, 'Undergraduate degrees', row('Bachelor of One', '000001A', '$30,000', '$24,000'), row('Bachelor of Two', '000002B', '$32,000', '$25,600', { short: true })), sheet(h, 'Postgraduate degrees', row('Master of Three', '000003C', '$34,000', '$27,200')))
+  const fees = [['000001A', 30000], ['000002B', 32000], ['000003C', 34000]]
+  for (const h of [head(1), head(-1, (w) => [...w].reverse())]) { const a = await run(doc(h)); expect([read(a), why(a), a.result.amount_header, a.unbacked_values]).toEqual([fees, [], FEE, []]) }
+  expect(read(await run(doc(head(1)), { ...schedule, amount_header: 'SCHOLARSHIP' }))).toEqual([['000001A', 24000], ['000002B', 25600], ['000003C', 27200]])
+  expect(read(await run(doc(head(undefined))))).toEqual([])  // not on its side: seven separate headings, none of them the named one
+  // the text of the rows is what it was: only the place of a cell on its side is told better
+  const p = await O.rows.pdfRows(doc(head(1)), 5), q = await O.rows.pdfRows(doc(head(undefined)), 5)
+  expect(p.pages.map((x) => x.rows)).toEqual(q.pages.map((x) => x.rows)); expect(p.pages[0].cells[1][1]).toEqual({ x: 200, w: 6, turn: 1 })
 })
 
 test('a row that prints two codes gives its fee to neither; a course with its own row keeps its own fee', async () => {

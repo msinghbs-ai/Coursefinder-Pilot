@@ -224,7 +224,7 @@ async function feeScheduleBlock(req: OpRequest, bytes: Uint8Array, ctx: OpContex
   }
   return { ok: true, rows_digest: rowsDigest, spans, unbacked_values: unbacked,
     result: { rows: out, excluded: bound.excluded.map((x) => ({ code: x.code, row: x.line, reason: x.reason })), rejected: read.rejected.map((x) => ({ row: x.line, text: x.raw })),
-      skipped: { ...read.skipped, differing_fees: resolved.differing }, parked: read.parked, year_context: read.year_context, table: read.table, amount_header: read.amount_header ?? null, period: read.period } };
+      skipped: { ...read.skipped, differing_fees: resolved.differing }, parked: read.parked, year_context: read.year_context, table: read.table, amount_header: read.amount_header ?? (bound.rows.some((r) => r.placed) ? sc.amount_header! : null), period: read.period } };
 }
 
 type TermInput = { offering?: string; code?: string; terms?: string[]; start?: string };
