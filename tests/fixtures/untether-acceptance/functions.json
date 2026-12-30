@@ -1,6 +1,6 @@
 {
  "head": "20261217223000",
- "patched": {"security.d74_proof_snapshot_v1": {"by": "s2336", "md5": "bc97d8d7e86b1377b2520634f03c716b"}, "security.entry_resolve_v1": {"by": "s2255", "md5": "8567d354e9d1d78034fe1ad021abff42"}, "security.entry_resolve_v3": {"by": "s2314", "md5": "917ebf1ae3128de84e2b25e0535eee1e"}},
+ "patched": {"security.d74_current_shas_v1": {"by": "s2310", "md5": "2b63ff86071624e4374426e4284c1b32"}, "security.d74_field_shas_v1": {"by": "s2310", "md5": "449d77dc63db11d05b1100073741b971"}, "security.d74_proof_snapshot_v1": {"by": "s2310", "md5": "32ffecd058045c036e8185673e805ee5"}, "security.entry_resolve_v1": {"by": "s2255", "md5": "8567d354e9d1d78034fe1ad021abff42"}, "security.entry_resolve_v3": {"by": "s2314", "md5": "917ebf1ae3128de84e2b25e0535eee1e"}},
  "functions": {
   "api.website_text_array": "fb1fbe6030a95e2c6db38e34ccf86850",
   "api.website_v2_annual": "aef357b3580f56e1247399d477f60057",
@@ -89,6 +89,7 @@
   "security.d74_deadline_central_proofs_v1": "1d150fce1ff8d49b95cf33bddd2f313e",
   "security.d74_domestic_course_url_v2": "59b85198746acf38aff259c69b07fe90",
   "security.d74_downstream_receipt_tg_v1": "7796b4a1cb390cd51258cb3cbd7a5801",
+  "security.d74_english_tests_snapshot_v1": "2330453ccd1527fb4bff1a30402aae6d",
   "security.d74_fee_batch_v1": "34c798c065cdbd6b8d3fc5e38f74b8f6",
   "security.d74_fee_companion_bound_v1": "f70faf704786e00e8a00c07540477885",
   "security.d74_fee_companion_first_year_v1": "699ae975f99b88768891cb84fb002a75",
@@ -577,6 +578,7 @@
    "security.calendar_approved_proposal_starts_v1",
    "security.d74_active_mapping_v1",
    "security.d74_current_shas_v1",
+   "security.d74_english_tests_snapshot_v1",
    "security.d74_field_shas_v1",
    "security.d74_proof_snapshot_v1",
    "security.d74_reporting_year_v1",

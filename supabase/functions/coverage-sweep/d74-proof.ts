@@ -20,9 +20,11 @@ export type ProofSnapshot = {
   english?: { year_sources?: string[]; tests_rx?: string | null; band_detail?: string | null; quote_len?: number[] | null; overall_range?: number[] | null
               exclude_rx?: string | null; non_academic_rx?: string | null; overall_rx?: string | null; minimum_rx?: string | null; sources?: string[] }
   ielts_block?: { groups?: string[]; conn?: string | null; skip_rx?: string | null; end_rx?: string | null
-                  lead?: string | null; owner_rx?: string | null; every?: string[]
+                  lead?: string | null; owner_rx?: string | null; every?: string[]; around?: string | null
                   above?: string | null; after?: string | null; list_score?: string | null; alias?: Record<string, string> }  // s2336, each only where set: english.score_above_name_patterns, score_after_name_patterns, band_list_score_patterns, band_alias_words
-  // universal English reader: english.score_lead_patterns, english.score_lead_owner_patterns, english.every_band_patterns
+  // around: english.score_around_name_patterns (s2310), only where set; universal English reader: english.score_lead_patterns, english.score_lead_owner_patterns, english.every_band_patterns
+  // CF-247 s2310 English-OtherTestsInContainer: the tests besides IELTS that the university's english.tests names, with their block words and ranges; absent: no row is made
+  english_tests?: TestBlockRules & { codes?: string[]; ranges?: Record<string, { overall?: number[] | null; band?: number[] | null }> }
   // PR J part 2: intakes (and closing dates), durations
   intakes?: { date_formats?: string[]; year_sources?: string[]; calendar?: Record<string, unknown> | null }
   // CF-247 s1996 Engine-IntakeScopedDeadline: present only where the university configures its application-round phrases
@@ -289,6 +291,7 @@ export function feeChecks(fields: any, printed: string | null, url: string | nul
 // ---- English: security.ielts_named_block_v1 and security.d74_english_proofs_v2, page-local checks -----------------------------------------
 // D74 fixes (11 Dec 2026, approved by name 07:10): a band score may end a sentence ("no band less than 6.0."), as security.ielts_named_block_v2
 const B = "([4-9](?:[.][05])?)(?!\\.?[0-9])", COMP = "(listening|reading|writing|speaking)", CNC = "(?:listening|reading|writing|speaking)"
+const SKILLS = CNC.slice(3, -1).split("|")
 // Engine-EnglishBandPhrases: a value followed by "in <band>" belongs to the bands named there, never to every band
 const NOT_SUBSET = "(?!\\s+(?:in|for)\\s+(?:the\\s+)?" + CNC + ")"
 const num = (x: string) => Number(x)
@@ -313,12 +316,12 @@ export function bandAliases(x: string, alias: Record<string, string> | null | un
   }
   return x
 }
-export function laterBandHolds(after: string, endRx: string | null, self: string): boolean {
+export function laterBandHolds(after: string, endRx: string | null, self: string, insensitive = false): boolean {  // CF-247 s2310: the other tests read their end names in any case
   const band = "\\m" + COMP + "\\M"
   after = maskSpeakers(after)  // CF-247 s2336
   let boundary = after.length
   if (endRx != null) {
-    const r = pgRegex(endRx, false, true); if (!r) throw new NotPortable(endRx)
+    const r = pgRegex(endRx, insensitive, true); if (!r) throw new NotPortable(endRx)
     r.lastIndex = 0
     for (let m = r.exec(after); m; m = r.exec(after)) {
       const name = m[1] ?? m[0], idx = m.index + m[0].indexOf(name)
@@ -436,6 +439,17 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
       const x = match(rest.slice(Math.max(0, j - 160), j), "\n[ \t]*(" + B + "[ \t\r]*\n\\s*" + above + "\\s*)$", true)  // fixed: the line above and the words before the label
       if (x) { leadTxt = x[1]; m = [x[1], x[2]] }
     }
+    // CF-247 s2310 (release 492 §3): no overall after the name, so a form of english.score_around_name_patterns whose words stand on both sides of it on one line; {n} is the
+    // score. The form must begin before the name and end after it. No row: nothing here changes
+    if (!m && g.around != null) {
+      const before = rest.slice(Math.max(0, j - 120), j), line = before.slice(before.lastIndexOf("\n") + 1), ctx = line + win  // fixed: the words before the label (one line)
+      const re = pgRegex(g.around.split("{n}").join("(?<![0-9.])" + B), true, true); if (!re) throw new NotPortable(g.around)
+      re.lastIndex = 0
+      for (let x = re.exec(ctx); x; x = re.exec(ctx)) {
+        if (x.index < line.length && x.index + x[0].length > line.length) { leadTxt = line.slice(x.index); m = [x[0], x.slice(2).find((y) => y != null) as string]; break }  // group 1 is the whole list of forms, as for the lead form
+        if (x[0] === "") re.lastIndex++
+      }
+    }
     if (!m && lead != null && owner != null) {
       let pre = rest.slice(Math.max(0, j - 120), j)  // fixed: the words before the label (one line)
       const nl = pre.lastIndexOf("\n")
@@ -502,6 +516,88 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
   }
   return partial
 }
+// CF-247 s2310 English-OtherTestsInContainer (approved by COORD-S1, release 488 §5 (c)): the first complete named PTE, TOEFL iBT or OET score block of a page, the twin of
+// security.english_test_named_block_v2, statement for statement. A band takes a value only from words naming it, or from a rule the block states for every band; no default is ever
+// copied. OET has no overall score, so its four bands alone make it complete. Every word comes from the snapshot's rules; no test name, score or university is written here.
+const TN = "([0-9]{1,3}(?:[.][05])?)(?!\\.?[0-9])"
+export type TestBlockRules = { labels?: Record<string, string | null>; end_rx?: string | null; skip_rx?: string | null; lead?: string | null; owner_rx?: string | null; conn?: string | null
+  every?: string[]; groups?: string[]; no_overall?: string[]; alias?: Record<string, string> }  // alias: english.band_alias_words (s2336), only where set
+export function testNamedBlock(text: string | null | undefined, code: string, g: TestBlockRules): Record<string, unknown> | null {
+  const lab = g.labels?.[code] ?? null
+  if (lab == null) return null
+  const t = maskSpeakers(String(text ?? "")), nxt = g.end_rx ?? null, conn = g.conn ?? null, lead = g.lead ?? null, owner = g.owner_rx ?? null
+  const label = pgRegex(lab, true, true); if (!label) throw new NotPortable(lab)
+  const cutAt = (x: string) => { if (nxt == null) return -1; const m = rx(nxt, true).exec(x); return m ? m.index : -1 }
+  let start = 0, partial: Record<string, unknown> | null = null
+  for (;;) {
+    label.lastIndex = start
+    const lm0 = label.exec(t)
+    if (!lm0) break
+    const pos = lm0.index, len = lm0[0].length
+    start = pos + len
+    const full = t.substr(pos, 500)  // fixed: the words that follow the label (one block)
+    let win = full
+    if (g.skip_rx != null && test("^\\s+" + g.skip_rx + "\\M", win.slice(len), true)) continue
+    // the block ends at the next test, the end of its line, or a semicolon
+    let cut = cutAt(win.slice(len))
+    if (cut >= 0) win = win.slice(0, len + cut)
+    if (win.includes("\n")) win = win.slice(0, win.indexOf("\n"))
+    if (win.includes(";")) win = win.slice(0, win.indexOf(";"))
+    // what follows the block on its line, the next line with words and the rest of the window, each up to the next test
+    let cont = full.slice(win.length)
+    const windowRest = t.slice(pos + win.length)
+    let tail = cont.split("\n")[0]
+    cont = cont.replace(/^[^\n]*(\n[ \t\n\r\f\v]*)?/, "")
+    let next = cont.split("\n")[0], after = cont.includes("\n") ? cont.slice(cont.indexOf("\n") + 1) : ""
+    cut = cutAt(tail); if (cut >= 0) { tail = tail.slice(0, cut); next = ""; after = "" }
+    cut = cutAt(next); if (cut >= 0) { next = next.slice(0, cut); after = "" }
+    cut = cutAt(after); if (cut >= 0) after = after.slice(0, cut)
+    const untrimmed = win
+    win = win.replace(/^[ ]+|[ ]+$/g, "")
+    const shown = win  // CF-247 s2336: the quote is the page's own words
+    if (g.alias != null) { win = bandAliases(win, g.alias); tail = bandAliases(tail, g.alias); next = bandAliases(next, g.alias); after = bandAliases(after, g.alias) }
+    let overall: number | null = null, uniform: number | null = null, leadTxt: string | null = null
+    const vals: Record<string, number> = {}
+    let m = match(win, "(?:overall|total)(?:\\s+(?:band|score))?(?:\\s+score)?(?:\\s+(?:of|is))?\\s*:?\\s*" + TN, true)
+    if (!m) m = match(win, TN + "\\s*(?:[(]\\s*)?(?:overall|total)", true)
+    if (!m) m = match(win.slice(len), "^\\s*(?:[(]?Academic[)]?)?\\s*[:-]?\\s*(?:(?:a\\s+)?minimum(?:\\s+score)?(?:\\s+of)?\\s*)?" + TN + "(?!\\s+(?:for|in)\\s)", true)
+    // no overall after the name: the score printed just before it on its line, in a form the rule names, unless what precedes that score owns it
+    if (!m && lead != null && owner != null) {
+      let pre = t.slice(Math.max(0, pos - 120), pos)  // fixed: the words before the label (one line)
+      const nl = pre.lastIndexOf("\n")
+      if (nl >= 0) pre = pre.slice(nl + 1)
+      const lm = match(pre, lead.split("{n}").join("(?<![0-9.])" + TN) + "$", true)
+      if (lm && !test(owner + "$", pre.slice(0, pre.length - lm[1].length), true)) { leadTxt = lm[1]; m = [lm[0], lm.slice(2).find((x) => x != null) as string] }
+    }
+    if (m) overall = num(m[1])
+    const set = (k: string, v: string) => { const c = k.toLowerCase(); if (!(c in vals)) vals[c] = num(v) }
+    if (conn != null) for (const gp of g.groups || []) for (const mm of matchAll(win, gp.split("{n}").join(TN) + "(" + CNC + "(?:" + conn + CNC + ")+)", true)) {
+      for (const c of matchAll(mm[2], COMP, true)) vals[c[1].toLowerCase()] = num(mm[1])
+    }
+    for (const mm of matchAll(win, TN + "\\s+(?:for|in)\\s+(?:the\\s+)?" + COMP, true)) set(mm[2], mm[1])
+    if (conn != null) for (const mm of matchAll(win, "(?<![0-9]\\s)\\m(" + CNC + "(?:" + conn + CNC + ")+)\\s*(?:bands?|scores?|sections?)?\\s*(?:[:=-]|of|at\\s+least|minimum)?\\s*" + TN + NOT_SUBSET, true)) {
+      for (const c of matchAll(mm[1], COMP, true)) set(c[1], mm[mm.length - 1])
+    }
+    for (const mm of matchAll(win, "\\m" + COMP + "(?:\\s+(?:band|score|section|component))?\\s*(?:[:=-]|of|at\\s+least|minimum)?\\s*" + TN + NOT_SUBSET, true)) set(mm[1], mm[2])
+    // a rule stated for every band
+    m = match(win, "(?:no\\s+(?:individual\\s+)?(?:band|section|component|skill|sub-?score|score|communicative\\s+skill)s?(?:\\s+score)?\\s+(?:less|lower|below)(?:\\s+than)?|\\m(?:each|all|every)\\s+(?:of\\s+the\\s+)?(?:bands?|sections?|components?|skills?|sub-?scores?|communicative\\s+skills?)(?:\\s+(?:score|of|at|minimum|at\\s+least))*\\s*:?)\\s*" + TN + NOT_SUBSET, true)
+    if (!m) m = match(win, TN + "\\s+in\\s+(?:each|all|every)(?:\\s+(?:four|4))?\\s+(?:bands?|sections?|components?|skills?|sub-?scores?|communicative\\s+skills?)(?!\\s+of)", true)
+    if (!m) for (const p of g.every || []) { m = match(win, p.split("{n}").join(TN + NOT_SUBSET), true); if (m) break }
+    if (m) uniform = num(m[1])
+    const named = new Set(matchAll(win, "\\m" + COMP + "\\M", true).map((x) => x[1].toLowerCase())), unread = [...named].filter((k) => !(k in vals))
+    if (unread.length && !(named.size === 4 && Object.keys(vals).length === 0)) uniform = null
+    // fail closed, as for IELTS: any band named on the rest of the line, on the next line or later in the window holds the every-band value
+    const word = "\\m" + COMP + "\\M"
+    if (test(word, tail, true) || test(word, next, true) || test(word, after, true)
+      || test("\\m" + COMP + "[^0-9]{0,30}" + TN + "|" + TN + "\\s+(?:in|for)\\s+(?:the\\s+)?" + COMP, tail, true)
+      || laterBandHolds(bandAliases(windowRest, g.alias), nxt, code, true)) uniform = null
+    if (uniform != null) for (const k of SKILLS) if (!(k in vals)) vals[k] = uniform
+    const n = Object.keys(vals).length, quote = showSpeakers((leadTxt ?? "") + shown)
+    if (n === 4 && (overall != null || (g.no_overall || []).includes(code))) return { test: code, complete: true, overall, quote, ...vals, start: pos + (untrimmed.length - untrimmed.trimStart().length) }
+    if (partial === null && (overall != null || n > 0)) partial = { test: code, complete: false, overall, quote, named: vals }
+  }
+  return partial
+}
 const numberRx = (n: number) => { const t = String(n); return t.replace(".", "[.]") + (Number.isInteger(n) ? "([.]0)?" : "") }
 
 export type EnglishChecks = { field: "english"; portable: boolean; why?: string; source: string | null; quote: string | null; overall: number | null; minimum_band: number | null
@@ -549,6 +645,34 @@ export function englishChecks(fields: any, printed: string | null, url: string |
   } catch (err) {
     return { field: "english", portable: false, why: String((err as Error).message).slice(0, 200), source: null, quote: null, overall: null, minimum_band: null,
       components: null, year_source: null, quote_start: null, checks: empty }
+  }
+}
+
+// CF-247 s2310: one row for each test the page prints a score for, with the page checks of security.d74_english_test_proofs_v1; the binding, the copy's hash and an already
+// filled value stay the database's checks, as for IELTS
+export type EnglishTestChecks = { field: "english_tests"; portable: boolean; why?: string; rows: { ordinal: number; fact: Record<string, unknown>; checks: Record<string, boolean> }[]; checks: Record<string, boolean> }
+export function englishTestChecks(fields: any, printed: string | null, url: string | null, year: number, s: ProofSnapshot): EnglishTestChecks | null {
+  const g = s.english_tests, e = s.english || {}
+  if (!g || !(g.codes || []).length) return null
+  try {
+    const notRequired = (e.year_sources || []).includes("not_required"), ql = e.quote_len
+    const inside = (x: number, r: number[] | null | undefined) => !!r && x >= Number(r[0]) && x <= Number(r[1])
+    const rows = (g.codes || []).map((code, i) => ({ code, ordinal: i + 1, b: testNamedBlock(printed, code, g) as any })).filter((x) => x.b !== null).map(({ code, ordinal, b }) => {
+      const quote = String(b.quote ?? ""), rg = g.ranges?.[code] ?? {}, noOverall = (g.no_overall || []).includes(code)
+      const components: Record<string, number> | null = b.complete === true ? { listening: b.listening, reading: b.reading, writing: b.writing, speaking: b.speaking } : null
+      const bands = components ? Object.values(components) : []
+      const ys = notRequired ? null : yearSource(s, e.year_sources, year, quote, url, printed, false)
+      return { ordinal, fact: { test: code, overall: b.overall ?? null, components, quote, quote_start: printed ? fold(printed).indexOf(fold(quote)) : null, year_source: ys },
+        checks: { reporting_year: notRequired || ys !== null, block_incomplete: b.complete !== true,
+          quote_len: !!ql && quote.length >= Number(ql[0]) && quote.length <= Number(ql[1]), quote_on_page: printed != null && printedOn(printed, quote),
+          excluded: e.exclude_rx != null && !!test(e.exclude_rx, quote, true),
+          band_range: !!rg.band && bands.every((x) => inside(x, rg.band)) && (noOverall || (b.overall != null && inside(Number(b.overall), rg.overall))),
+          bands_differ: e.band_detail === "lowest_only" && new Set(bands).size > 1 } }
+    })
+    return { field: "english_tests", portable: true, rows, checks: { domestic_view: domesticView(url, s), international_view: fields?.international_view === true, year_not_required: notRequired,
+      source_allowed: (e.sources || []).includes("course_page") && ["lowest_only", "per_band"].includes(String(e.band_detail ?? "")) } }
+  } catch (err) {
+    return { field: "english_tests", portable: false, why: String((err as Error).message).slice(0, 200), rows: [], checks: {} }
   }
 }
 
@@ -742,7 +866,7 @@ export function d74Proof(fields: any, printed: string | null, url: string | null
   const year = Number(s.year)
   return { version: D74_PROOF_VERSION, rules_sha: s.rules_sha ?? null, ...(s.field_shas ? { field_shas: s.field_shas } : {}), year,
     identity: printedIdentity(fields, s),
-    rows: [feeChecks(fields, printed, url, year, s), englishChecks(fields, printed, url, year, s),
+    rows: [feeChecks(fields, printed, url, year, s), englishChecks(fields, printed, url, year, s), ...(s.english_tests ? [englishTestChecks(fields, printed, url, year, s)] : []),  // CF-247 s2310
            // PR J part 2: only when the snapshot carries the part 2 rules
            ...(s.intakes ? [intakeChecks(fields, printed, url, year, s), deadlineProof(fields, printed, url, year, s)] : []),
            ...(s.duration ? [durationChecks(printed, url, s)] : []),
