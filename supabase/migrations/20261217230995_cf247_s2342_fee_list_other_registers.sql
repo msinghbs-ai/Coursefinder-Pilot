@@ -123,20 +123,16 @@ begin
   return jsonb_build_object('ok', true, 'schedule', p_schedule, 'before', r.rows_by_title, 'after', p_rows_by_title);
 end $function$;
 
-do $grants$
-declare f text;
-begin
-  foreach f in array array['security.provider_register_schemes_v1(uuid)', 'security.fee_list_country_v1(text,text)', 'security.fee_schedule_title_row_check_v1(text,text,integer,text,numeric,text)',
-                           'security.fee_schedule_registration_rows_by_title_set_v1(text,boolean,text)'] loop
-    execute format('revoke all on function %s from public, anon, authenticated, service_role', f);
-  end loop;
-end $grants$;
+revoke all on function security.provider_register_schemes_v1(uuid) from public, anon, authenticated, service_role;
+revoke all on function security.fee_list_country_v1(text, text) from public, anon, authenticated, service_role;
+revoke all on function security.fee_schedule_title_row_check_v1(text, text, integer, text, numeric, text) from public, anon, authenticated, service_role;
+revoke all on function security.fee_schedule_registration_rows_by_title_set_v1(text, boolean, text) from public, anon, authenticated, service_role;
 grant execute on function security.fee_schedule_registration_rows_by_title_set_v1(text, boolean, text) to service_role;
 
 do $edit$
-declare e record; d text;
+declare g record; e record; d text;
 begin
-  for e in select * from (values
+  for g in select v.sig, jsonb_agg(jsonb_build_object('was', v.was, 'now_is', v.now_is)) edits from (values
     ('security.fee_schedule_register_v1(uuid,text,integer,text,text,text,text,text,text)', $x$  select min(upper(btrim(pr.registration_code))) into v_cricos from catalogue.provider_registrations pr
    where pr.provider_id = p_provider and lower(pr.registration_scheme) = 'cricos' and coalesce$x$, $x$  -- CF-247 s2342: the university's one code in its own country's provider register, and which register that is
   select min(upper(btrim(pr.registration_code))), min(lower(pr.registration_scheme)) into v_cricos, v_register from catalogue.provider_registrations pr
@@ -286,10 +282,13 @@ $x$, $x$ -- CF-247 s2342: a fee list row without a code names its course by the 
  if v_course is null then raise exception 'course register code not resolved';end if;
 $x$),
     ('public.svc_coursefacts_apply_record(uuid,uuid,text,text,text,text,text,jsonb,boolean)', $x$source not qualified for AU course facts$x$, $x$source not qualified for course facts$x$)
-    ) v(sig, was, now_is) loop
-    d := pg_get_functiondef(e.sig::regprocedure);
-    if (length(d) - length(replace(d, e.was, ''))) <> length(e.was) then raise exception 's2342: a statement to change is not found exactly once in %: %', e.sig, left(e.was, 80); end if;
-    execute replace(d, e.was, e.now_is);
+    ) v(sig, was, now_is) group by v.sig loop  -- one new definition for each function, after all its statements are changed
+    d := pg_get_functiondef(g.sig::regprocedure);
+    for e in select x->>'was' was, x->>'now_is' now_is from jsonb_array_elements(g.edits) x loop
+      if (length(d) - length(replace(d, e.was, ''))) <> length(e.was) then raise exception 's2342: a statement to change is not found exactly once in %: %', g.sig, left(e.was, 80); end if;
+      d := replace(d, e.was, e.now_is);
+    end loop;
+    execute d;
   end loop;
 end $edit$;
 
