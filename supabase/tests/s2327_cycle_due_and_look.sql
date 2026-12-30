@@ -106,6 +106,7 @@ begin
   v_c := clock_timestamp();
   r := security.cycle_look_step_v1(v_run, 50);
   v_say := v_say || format('call 5 %s ms', round(extract(epoch from clock_timestamp() - v_c) * 1000));
+  if r->>'open' = '0' then v_c := clock_timestamp(); r := security.cycle_look_step_v1(v_run, 50); v_say := v_say || format('last call %s ms', round(extract(epoch from clock_timestamp() - v_c) * 1000)); end if;
   if r->>'open' <> '0' or (select state from pipeline.cycle_look_runs where id = v_run) <> 'looked' then raise exception '(C) the run did not end: %', r; end if;
   if not exists (select 1 from pipeline.cycle_looks q join pipeline.coverage_course_pages g on g.course_id = v_cs[3] and g.url = q.url and g.evidence_id = q.evidence_id and g.identity_basis = 'cricos_code' where q.run_id = v_run and q.outcome = 'NEW_COPY') then
     raise exception '(C) the changed page is not bound: %', (select jsonb_agg(to_jsonb(q)) from pipeline.cycle_looks q where q.run_id = v_run and q.why like '%PROVED%'); end if;
@@ -126,12 +127,13 @@ begin
   select g.evidence_id, 'https://' || substring(g.url from '^https://([^/?#]+)') into v_new, v_url from pipeline.coverage_course_pages g where g.course_id = v_cs[1];
   insert into pipeline.cycle_look_runs (provider_id, reason, state) values (v_p, 'rolled-back test s2327', 'looked') returning id into v_run;
   insert into pipeline.cycle_looks (run_id, provider_id, url, url_kind, base_evidence_id) values (v_run, v_p, v_url || '/s2327-test/0010/1234567/2026-fees.pdf', 'source', v_new) returning id into v_id;
-  if security.cycle_next_address_v1(v_id) not in ('NOT_PUBLISHED_YET', 'NOT_LISTED') then raise exception '(D) an address nobody lists is proposed'; end if;
+  perform security.cycle_next_address_v1(v_run);
+  if (select q.next_address from pipeline.cycle_looks q where q.id = v_id) not in ('NOT_PUBLISHED_YET', 'NOT_LISTED') then raise exception '(D) an address nobody lists is proposed'; end if;
   insert into pipeline.evidence_artifacts select (jsonb_populate_record(a, jsonb_build_object('id', gen_random_uuid(), 'entity_id', v_p, 'content_hash', md5(u) || md5(u), 'captured_at', now(), 'evidence_group_key', null, 'capture_version', null, 'valid_to', null, 'source_url', u))).*
     from pipeline.evidence_artifacts a cross join unnest(array[v_url || '/s2327-test/0010/7654321/2027-fees.pdf', 'https://another-host.example/s2327-test/0010/7654321/2027-fees.pdf', v_url || '/s2327-test/0010/7654321/2027-guide.pdf']) u where a.id = v_new;
   select count(*) into v_crawls from pipeline.ondemand_crawls;
-  v_c := clock_timestamp(); perform security.cycle_next_address_v1(v_id); v_say := v_say || format('next address %s ms', round(extract(epoch from clock_timestamp() - v_c) * 1000));
-  if security.cycle_next_address_v1(v_id) <> 'PROPOSED' or (select jsonb_agg(p.new_url) from pipeline.cycle_address_proposals p where p.look_id = v_id) <> jsonb_build_array(v_url || '/s2327-test/0010/7654321/2027-fees.pdf') then
+  v_c := clock_timestamp(); perform security.cycle_next_address_v1(v_run); v_say := v_say || format('next address %s ms', round(extract(epoch from clock_timestamp() - v_c) * 1000));
+  if (select q.next_address from pipeline.cycle_looks q where q.id = v_id) <> 'PROPOSED' or (select jsonb_agg(p.new_url) from pipeline.cycle_address_proposals p where p.look_id = v_id) <> jsonb_build_array(v_url || '/s2327-test/0010/7654321/2027-fees.pdf') then
     raise exception '(D) the proposals: %', (select jsonb_agg(p.new_url) from pipeline.cycle_address_proposals p where p.look_id = v_id); end if;
   if (select count(*) from pipeline.ondemand_crawls) <> v_crawls then raise exception '(D) a proposal was fetched'; end if;
 

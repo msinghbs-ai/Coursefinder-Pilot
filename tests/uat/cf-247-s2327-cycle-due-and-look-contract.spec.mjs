@@ -45,7 +45,7 @@ test('the same bytes or the same text stop the look; a changed page is bound onl
 test("the next year's address is a proposal: listed by the university, on its own site, never fetched", () => {
   const b = body('cycle_next_address_v1')
   expect(b).toContain('pipeline.site_map_returns')
-  expect(b).toContain("security.provider_page_host_v1(k.provider_id, x.url) is not distinct from 'own'")
+  expect(b).toContain("security.provider_page_host_v1(v_p, c.url) is not distinct from 'own'")
   expect(b).not.toMatch(/capture|submit|fee_schedule_register|rebind/)
 })
 

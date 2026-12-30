@@ -248,47 +248,51 @@ end $function$;
 comment on function security.cycle_look_start_v1(uuid, text[], uuid[], uuid, text) is 'CF-247 s2327: starts one run of the update cycle''s look for one university: its due lines and one look for each address; off while cycle.update_on is 0; service only.';
 
 -- (3)
-create function security.cycle_next_address_v1(p_look bigint)
-returns text
+create function security.cycle_next_address_v1(p_run uuid)
+returns jsonb
 language plpgsql security definer set search_path to ''
 as $function$
--- CF-247 s2327: the later year's edition of an address that names a year, only from what the university itself lists: its newest site maps and its stored documents; a proposal, never a fetch
-declare k pipeline.cycle_looks; v_year integer; v_shape text; v_last integer := security.d74_reporting_year_v1() + 1; v_n integer; v_map boolean; v_answer text;
+-- CF-247 s2327: the later year's edition of each address of a run that names a year, only from what the university itself lists: its newest site maps and its stored documents. One reading of those
+-- lists for the whole run. A proposal, never a fetch
+declare v_p uuid; v_last integer := security.d74_reporting_year_v1() + 1; v_days integer := greatest(1, security.pipeline_num_v1('fetch.remap_days', 30)::integer); v_years text; v_map boolean;
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
-  select * into k from pipeline.cycle_looks where id = p_look;
-  v_year := security.cycle_address_year_v1(k.url);
-  if v_year is null then return null; end if;
-  v_shape := security.cycle_address_shape_v1(k.url);
-  v_map := exists (select 1 from pipeline.university_site_maps m where m.provider_id = k.provider_id and m.state = 'done' and m.finished_at > now() - make_interval(days => security.pipeline_num_v1('fetch.remap_days', 30)::integer));
+  select r.provider_id into v_p from pipeline.cycle_look_runs r where r.id = p_run;
+  -- the years worth looking for: after the earliest year an address of this run names, to the year after the reporting year
+  select string_agg(y::text, '|') into v_years from generate_series((select min(security.cycle_address_year_v1(k.url)) + 1 from pipeline.cycle_looks k where k.run_id = p_run), v_last) y;
+  if v_years is null then return '{}'::jsonb; end if;
+  v_map := exists (select 1 from pipeline.university_site_maps m where m.provider_id = v_p and m.state = 'done' and m.finished_at > now() - make_interval(days => v_days));
   insert into pipeline.cycle_address_proposals (provider_id, old_url, new_url, new_year, found_in, look_id)
-  select k.provider_id, k.url, x.url, max(security.cycle_address_year_v1(x.url)), min(x.found_in), k.id
-    from (select split_part(z.url, '#', 1) url, 'site_map' found_in from pipeline.university_site_maps m join pipeline.site_map_returns s on s.map_id = m.id cross join lateral unnest(s.urls) z(url)
-           where m.provider_id = k.provider_id and m.state = 'done' and m.finished_at > now() - make_interval(days => security.pipeline_num_v1('fetch.remap_days', 30)::integer)
-          union all
-          select split_part(e.source_url, '#', 1), 'stored_document' from pipeline.evidence_artifacts e where e.entity_id = k.provider_id and e.storage_path is not null and e.valid_to is null) x
-   where x.url ~* '^https://' and security.cycle_address_year_v1(x.url) > v_year and security.cycle_address_year_v1(x.url) <= v_last and security.cycle_address_shape_v1(x.url) = v_shape
-     and security.provider_page_host_v1(k.provider_id, x.url) is not distinct from 'own'
-   group by x.url
+  with k as materialized (select z.id, z.url, z.y, security.cycle_address_shape_v1(z.url) shape from (select q.id, q.url, security.cycle_address_year_v1(q.url) y from pipeline.cycle_looks q where q.run_id = p_run) z where z.y is not null),
+  x as materialized (
+    select z.url, min(z.found_in) found_in from (
+      select split_part(u.url, '#', 1) url, 'site_map' found_in from pipeline.university_site_maps m join pipeline.site_map_returns s on s.map_id = m.id cross join lateral unnest(s.urls) u(url)
+       where m.provider_id = v_p and m.state = 'done' and m.finished_at > now() - make_interval(days => v_days) and u.url ~ v_years
+      union all
+      select split_part(e.source_url, '#', 1), 'stored_document' from pipeline.evidence_artifacts e where e.entity_id = v_p and e.source_url ~ v_years and e.storage_path is not null and e.valid_to is null) z
+     where z.url ~* '^https://' group by z.url),
+  c as materialized (select x.url, x.found_in, security.cycle_address_year_v1(x.url) y, security.cycle_address_shape_v1(x.url) shape from x)
+  select v_p, k.url, c.url, c.y, c.found_in, k.id from k join c on c.shape = k.shape and c.y > k.y and c.y <= v_last
+   where security.provider_page_host_v1(v_p, c.url) is not distinct from 'own'
   on conflict (provider_id, old_url, new_url) do nothing;
-  v_n := (select count(*) from pipeline.cycle_address_proposals p where p.provider_id = k.provider_id and p.old_url = k.url and p.new_year > v_year);
-  v_answer := case when v_n > 0 then 'PROPOSED' when v_map then 'NOT_PUBLISHED_YET' else 'NOT_LISTED' end;  -- NOT_LISTED: no recent site map to say so from
-  update pipeline.cycle_looks set next_address = v_answer where id = k.id;
-  return v_answer;
+  update pipeline.cycle_looks q
+     set next_address = case when exists (select 1 from pipeline.cycle_address_proposals p where p.provider_id = v_p and p.old_url = q.url and p.new_year > security.cycle_address_year_v1(q.url)) then 'PROPOSED'
+                             when v_map then 'NOT_PUBLISHED_YET' else 'NOT_LISTED' end  -- NOT_LISTED: no recent site map to say so from
+   where q.run_id = p_run and security.cycle_address_year_v1(q.url) is not null;
+  return coalesce((select jsonb_object_agg(z.a, z.n) from (select q.next_address a, count(*) n from pipeline.cycle_looks q where q.run_id = p_run and q.next_address is not null group by 1) z), '{}'::jsonb);
 end $function$;
-comment on function security.cycle_next_address_v1(bigint) is 'CF-247 s2327: proposes the later year''s edition of an address that names a year, from the university''s own site map and stored documents; service only.';
+comment on function security.cycle_next_address_v1(uuid) is 'CF-247 s2327: proposes the later year''s edition of each address of a run that names a year, from the university''s own site map and stored documents; service only.';
 
 create function security.cycle_look_settle_v1(p_look bigint, p_outcome text, p_why text)
 returns void
 language plpgsql security definer set search_path to ''
 as $function$
--- CF-247 s2327: ends one look: its outcome on each of its lines that has none yet, and the next year's address where it names a year
+-- CF-247 s2327: ends one look: its outcome on each of its lines that has none yet
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
   update pipeline.cycle_looks k set state = 'done', outcome = p_outcome, why = left(p_why, 300), looked_at = now() where k.id = p_look;  -- fixed: display width
   update pipeline.cycle_due_lines t set look_outcome = p_outcome, look_why = left(p_why, 300), copy_is_new = p_outcome = 'NEW_COPY', evidence_id = case when p_outcome = 'NEW_COPY' then k.evidence_id else k.base_evidence_id end  -- fixed: display width
     from pipeline.cycle_looks k where k.id = p_look and t.look_id = k.id and t.look_outcome is null;
-  perform security.cycle_next_address_v1(p_look);
 end $function$;
 comment on function security.cycle_look_settle_v1(bigint, text, text) is 'CF-247 s2327: ends one look and answers its due lines; service only.';
 
@@ -391,8 +395,11 @@ begin
     if v_ok > 0 then perform security.cycle_look_settle_v1(k.id, 'NEW_COPY', k.why); else perform security.cycle_look_settle_v1(k.id, 'HELD', coalesce(v_bad, 'PAGE_NO_LONGER_BOUND')); end if;
     v_moved := v_moved + 1;
   end loop;
-  if not exists (select 1 from pipeline.cycle_looks z where z.run_id = r.id and z.state <> 'done') then update pipeline.cycle_look_runs set state = 'looked', finished_at = coalesce(finished_at, now()) where id = r.id; end if;
-  return jsonb_build_object('run', r.id, 'moved', v_moved, 'open', (select count(*) from pipeline.cycle_looks z where z.run_id = r.id and z.state <> 'done'),
+  -- every address answered: the next year's addresses in a call of their own, so that no step does both
+  if r.state = 'looking' and not exists (select 1 from pipeline.cycle_looks z where z.run_id = r.id and z.state <> 'done') then
+    if v_moved = 0 then perform security.cycle_next_address_v1(r.id); update pipeline.cycle_look_runs set state = 'looked', finished_at = now() where id = r.id; r.state := 'looked'; end if;
+  end if;
+  return jsonb_build_object('run', r.id, 'state', r.state, 'moved', v_moved, 'open', (select count(*) from pipeline.cycle_looks z where z.run_id = r.id and z.state <> 'done'),
                             'outcomes', (select jsonb_object_agg(z.o, z.n) from (select coalesce(q.outcome, 'WAITING') o, count(*) n from pipeline.cycle_looks q where q.run_id = r.id group by 1) z));
 end $function$;
 comment on function security.cycle_look_step_v1(uuid, integer) is 'CF-247 s2327: moves the looks of one run on: capture, compare the bytes, then the text, read a changed course page and bind it only when it proves the same course; off while cycle.update_on is 0; service only.';
@@ -427,7 +434,7 @@ end $function$;
 comment on function security.cycle_hand_over_v1(uuid) is 'CF-247 s2327: gives a run''s changed lines to security.cycle_update_start_v1 (s2326), each once; off while cycle.update_on is 0; service only.';
 
 revoke all on function security.cycle_field_days_v1(text, timestamptz, date), security.cycle_address_shape_v1(text), security.cycle_address_year_v1(text), security.cycle_due_v1(uuid, text[], uuid[], timestamptz),
-  security.cycle_look_start_v1(uuid, text[], uuid[], uuid, text), security.cycle_next_address_v1(bigint), security.cycle_look_settle_v1(bigint, text, text), security.cycle_look_step_v1(uuid, integer), security.cycle_hand_over_v1(uuid) from public, anon, authenticated;
+  security.cycle_look_start_v1(uuid, text[], uuid[], uuid, text), security.cycle_next_address_v1(uuid), security.cycle_look_settle_v1(bigint, text, text), security.cycle_look_step_v1(uuid, integer), security.cycle_hand_over_v1(uuid) from public, anon, authenticated;
 
 insert into pipeline.component_register (kind, name, layer, area, purpose, status, replaces, introduced_in, note)
 select v.kind, v.name, 'L2 acquire', 'Update cycle', v.purpose, 'active', '{}'::text[], 's2327', 'COORD-S1 release 522 section 2'
@@ -441,7 +448,7 @@ select v.kind, v.name, 'L2 acquire', 'Update cycle', v.purpose, 'active', '{}'::
     ('function', 'security.cycle_address_year_v1', 'The latest year named in an address'),
     ('function', 'security.cycle_due_v1', 'What is due for one university and why; reads only'),
     ('function', 'security.cycle_look_start_v1', 'Starts one look run; off by cycle.update_on'),
-    ('function', 'security.cycle_next_address_v1', 'Proposes the later year''s edition of an address'),
+    ('function', 'security.cycle_next_address_v1', 'Proposes the later year''s edition of the addresses of a run'),
     ('function', 'security.cycle_look_settle_v1', 'Ends one look and answers its due lines'),
     ('function', 'security.cycle_look_step_v1', 'Moves the looks of a run on; off by cycle.update_on'),
     ('function', 'security.cycle_hand_over_v1', 'Hands the changed lines to the read and compare; off by cycle.update_on')) v(kind, name, purpose)
@@ -450,7 +457,7 @@ on conflict do nothing;
 do $post$
 declare v text;
 begin
-  foreach v in array string_to_array('security.cycle_due_v1(uuid,text[],uuid[],timestamptz) security.cycle_look_start_v1(uuid,text[],uuid[],uuid,text) security.cycle_next_address_v1(bigint) security.cycle_look_settle_v1(bigint,text,text) security.cycle_look_step_v1(uuid,integer) security.cycle_hand_over_v1(uuid)', ' ') loop
+  foreach v in array string_to_array('security.cycle_due_v1(uuid,text[],uuid[],timestamptz) security.cycle_look_start_v1(uuid,text[],uuid[],uuid,text) security.cycle_next_address_v1(uuid) security.cycle_look_settle_v1(bigint,text,text) security.cycle_look_step_v1(uuid,integer) security.cycle_hand_over_v1(uuid)', ' ') loop
     if has_function_privilege('anon', v, 'execute') or has_function_privilege('authenticated', v, 'execute') then raise exception 's2327 read-back: % is open to a caller without the service role', v; end if;
   end loop;
   if security.pipeline_num_v1('cycle.update_on', 1) <> 0 then raise exception 's2327 read-back: the update cycle is not off'; end if;
