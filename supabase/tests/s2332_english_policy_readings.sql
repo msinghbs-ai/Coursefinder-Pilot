@@ -123,16 +123,19 @@ begin
             join catalogue.course_english_requirements q on q.course_id = c.id and q.status = 'active' and q.english_test_id = v_ielts and q.evidence_id = g.evidence_id and q.source_requirement_key like 'd74:%' where s.module = 'english' order by g.bound_at desc limit 12 loop
     exit when clock_timestamp() - v_t0 > interval '90 seconds' or v_n = 1;
     begin
-      delete from catalogue.course_english_requirements q where q.course_id = x.id;
+      delete from catalogue.course_english_requirements q where q.course_id = x.id and q.english_test_id <> v_ielts;
+      update catalogue.course_english_requirements q set status = 'withdrawn', overall_score = q.overall_score - 1, notes = 'Default of the policy for the level' where q.course_id = x.id;  -- a general score that was taken off
       r := security.admit_now_english_v1(array[x.id], 'rolled-back test s2332', false);
       if (r->>'admitted')::integer > 0 then
         if exists (select 1 from catalogue.course_english_requirements q where q.course_id = x.id and q.status = 'active' and (q.source_requirement_key not like 'd74:%' or q.notes not like '%own page (s2294)%'))
            or exists (select 1 from pipeline.admin_control_events e where e.id > v_ev and e.action = 'admit_now_english' and e.detail->>'course_id' = x.id::text and (e.detail ? 'policy' or e.detail->>'decision' not like '%476%' or e.detail->>'write' <> 'insert')) then raise exception '(F) the own-page write changed: %', left(r::text, 900); end if;
+        select stable_key into v_key from catalogue.courses where id = x.id;
+        if not exists (select 1 from jsonb_array_elements(public.website_v2_course(v_key) #> '{item,english_requirements}') e where e.value->>'test_code' = 'IELTS' and e.value->>'source' = 'course_page') then raise exception '(F) the feed does not say that the score is the course''s own: %', left((public.website_v2_course(v_key) #> '{item,english_requirements}')::text, 500); end if;
         v_n := 1;
       end if;
       raise exception 's2332 undo this step' using errcode = 'P0099';
     exception when sqlstate 'P0099' then null; end;
   end loop;
-  v_say := v_say || format('own-page write as before: %s course', v_n);
+  v_say := v_say || format('own-page write as before and shown as the course''s own: %s course', v_n);
   raise exception 'CF-DBTEST-PASSED s2332: % (% s)', array_to_string(v_say, ' | '), round(extract(epoch from clock_timestamp() - v_t0));
 end $t$;

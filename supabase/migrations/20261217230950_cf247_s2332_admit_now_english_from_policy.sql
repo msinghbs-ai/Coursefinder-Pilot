@@ -14,7 +14,8 @@
 --       the course is named by one rule of the block, by exact title or course code. A rule that takes a whole study level never admits; a title that several active courses have needs the block's own course list;
 --       the copy is one the block names: same bytes, own host, open, with its year and audience stated in its own words. The newest stored copy of the same address must prove the same score: unread or different, refused;
 --       held by name: a lock, a Layer 4 item, a not-offered item or hold, a score taken back before, a test without a quote or without its four parts, another test when IELTS is not proved.
---   (5) The writer is today's (admit_now_english_v1: one receipt a row, reversible, both feeds read back). Only its proofs differ.
+--   (5) The writer is today's (admit_now_english_v1: one receipt a row, reversible, both feeds read back). Only its proofs differ. One fault of it is mended: a row filled again from the course's own page kept the
+--       note of the score before it, so both feeds called it a policy score.
 --   (6) Replacing: only a score set from a policy or its concordance gives way, never a person's, a locked one or one read from the course's own page; every live test must be proved again, so nothing is only taken
 --       down. A course without a page of its own: only when no part of any score goes down. security.admit_now_english_policy_put_back_v1 puts the old score back.
 --   What a block gives for a test: {"overall", "min_each" or "bands", "quote", "evidence_id"}. "quote" is a text, or a list of pieces in page order whose last piece holds the score alone and follows the piece
@@ -23,7 +24,7 @@
 --   english.own_page_rule_patterns (new, without a value: until one is set, every course is held by name).
 --   Nothing calls either route by itself.
 -- Consumer API: untouched (G3). Nothing dropped or deleted. No job, setting or schedule; two rule keys are registered, no rule value is set. No temporary objects. No catalogue value is written. Spend: none.
--- Replaces: security.admit_now_english_v1 (md5 2c4debd1), by exact replacements, each found once in the live definition; without the new callers it reads and writes as before; security.untether_op_version_v1,
+-- Replaces: security.admit_now_english_v1 (md5 2c4debd1), by exact replacements, each found once in the live definition; without the new callers it reads and writes as before, but for that note; security.untether_op_version_v1,
 --   _field_v1, _cases_v1, _shape_v1 and _reads_rows_v1 (one line each)
 -- Retires: nothing
 -- Guards: tests/uat/cf-247-s2332-admit-now-english-from-policy-contract.spec.mjs; rolled-back database test supabase/tests/s2332_admit_now_english_from_policy.sql
@@ -332,8 +333,9 @@ begin$b$),
         $b$case when v_policy then 'Admit now, from the university''s English policy (s2332)' else 'Admit now, from the course''s own page (s2294)' end) returning to_jsonb(x) into v_row;$b$),
     (5, $a$source_requirement_key = 'd74:' || p.evidence_id, status = 'active', last_verified_at = now(), valid_to = null,$a$,
         $b$source_requirement_key = case when v_policy then 'policy:' else 'd74:' end || p.evidence_id, status = 'active', last_verified_at = now(), valid_to = null,$b$),
-    (6, $a$|| ' | filled again by Admit now, from the course''s own page (s2294) ' ||$a$,
-        $b$|| case when v_policy then ' | filled again by Admit now, from the university''s English policy (s2332) ' else ' | filled again by Admit now, from the course''s own page (s2294) ' end ||$b$),
+    (6, $a$notes = left(coalesce(x.notes, '') || ' | filled again by Admit now, from the course''s own page (s2294) ' ||$a$,
+        -- the feeds tell a policy score from a course's own by the words of the note: a row filled from the own page no longer carries the words of the score before it (they stay in the receipt)
+        $b$notes = left(case when v_policy then coalesce(x.notes, '') || ' | filled again by Admit now, from the university''s English policy (s2332) ' else 'Filled again by Admit now, from the course''s own page (s2294) ' end ||$b$),
     (7, $a$'decision', 'COORD-S1 release 476 section 2 (Admit-EnglishNamedCourses)'), auth.uid())$a$,
         $b$'decision', case when v_policy then 'COORD-S1 release 549 (AdmitNow-EnglishFromPolicy)' else 'COORD-S1 release 476 section 2 (Admit-EnglishNamedCourses)' end)
                   || case when v_policy then jsonb_build_object('from', 'english_policy', 'policy', p.detail) else '{}'::jsonb end, auth.uid())$b$),
