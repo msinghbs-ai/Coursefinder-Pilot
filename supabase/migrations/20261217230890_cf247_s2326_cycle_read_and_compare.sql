@@ -236,6 +236,8 @@ begin
       select z.value->>'key' into v_rep from jsonb_array_elements(case when jsonb_typeof(y.report->o.field) = 'array' then y.report->o.field else '[]'::jsonb end) e
         cross join lateral jsonb_array_elements(case when jsonb_typeof(e.value->'outcomes') = 'array' then e.value->'outcomes' else '[]'::jsonb end) z
        where z.value->>'course_id' = o.entity_id::text order by (z.value->>'key' = 'admitted') desc, (z.value->>'key' like 'unchanged%') desc, z.value->>'key' limit 1;
+      -- a reading that never started is true of every course of the unit
+      if coalesce(u.detail->>'read_refused', '') <> '' then v_rep := 'READ_NOT_STARTED: ' || left(u.detail->>'read_refused', 200); end if;  -- fixed: display width
       v_why := case when v_rep = 'admitted' or v_rep like 'unchanged%' then v_rep else nullif(concat_ws(', ', v_rep, v_why), '') end;
     end if;
     -- a course whose stored copy the cycle found unchanged is not read again (the same test as admit_now_unit_project_v1)

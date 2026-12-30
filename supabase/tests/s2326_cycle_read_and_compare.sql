@@ -106,10 +106,10 @@ begin
   select * into u from pipeline.admit_now_units where id = (r #>> '{units,0,unit}')::uuid;
   if u.state <> 'done' or not u.detail ? 'links_outcomes' or not u.detail ? 'intakes_outcomes' then raise exception '(H) the unit: % % % %', u.state, u.counts, u.last_error, u.detail; end if;
   -- the reasons kept by course add up to the step's own totals: no reason is lost, none is another course's
-  for x in select z.f, h.key why, h.value::integer n from (values ('links'), ('intakes')) z(f) cross join lateral jsonb_each_text(coalesce(u.counts #> array[z.f, 'held'], '{}'::jsonb)) h loop
+  for x in select z.f, h.key why, h.value::integer n from (values ('links'), ('intakes')) z(f) cross join lateral jsonb_each_text(coalesce(u.counts #> array[z.f, 'held'], '{}'::jsonb)) h where h.key not like 'READ_NOT_STARTED%' loop
     if (select count(*) from jsonb_each_text(u.detail->(x.f || '_outcomes')) k where x.why = any (string_to_array(k.value, ', '))) not between 1 and x.n then raise exception '(H) % %: % in the totals, by course %', x.f, x.why, x.n, u.detail->(x.f || '_outcomes'); end if;
   end loop;
-  if (select count(*) from pipeline.cycle_outcomes o where o.run_id = v_run and o.outcome is not null) <> 10 or exists (select 1 from pipeline.cycle_outcomes o where o.run_id = v_run and o.outcome = 'HELD' and (o.why is null or o.why like '%step counts%')) then
+  if (select count(*) from pipeline.cycle_outcomes o where o.run_id = v_run and o.outcome is not null) <> 10 or exists (select 1 from pipeline.cycle_outcomes o where o.run_id = v_run and o.outcome = 'HELD' and (o.why is null or o.why like '%step counts%' or o.field = 'intakes' and u.detail ? 'read_refused' and o.why not like 'READ_NOT_STARTED%')) then
     raise exception '(H) the outcomes: %', (select jsonb_agg(jsonb_build_array(o.field, o.outcome, o.why)) from pipeline.cycle_outcomes o where o.run_id = v_run); end if;
   v_say := v_say || format('5 courses, one at a time: %s', (select jsonb_object_agg(z.k, z.n) from (select o.field || ' ' || o.outcome || ' ' || coalesce(o.why, '') k, count(*) n from pipeline.cycle_outcomes o where o.run_id = v_run group by 1) z));
 
