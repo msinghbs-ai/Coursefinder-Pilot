@@ -10,7 +10,7 @@ import { applyChunks, stopsTheList, sumNative, sumVerified } from "./apply-chunk
 import { splitBlockConfigured, splitBlockRead, type SplitBlockRules } from "./split-block.ts";  // CF-247 s2061
 import { feeDispatch, FEE_OP, FEE_OP_VERSION, operationOnly, type Dispatch } from "./ops-dispatch.ts";  // CF-247 s2197 Untether-Cutover step 2 (fee)
 import { corePointerHeld } from "./ops-dispatch.ts";  // CF-247 s2335 FeeRun-StoredCopyOnly
-import { changedCopyHeld, COPY_CHANGED } from "./ops-dispatch.ts";  // CF-247 s2342 FeeList-ChangedCopyHeld
+import { changedCopyHeld, COPY_CHANGED } from "./ops-dispatch.ts";  // CF-247 s2344 FeeList-ChangedCopyHeld
 import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Firecrawl client (logged in pipeline.firecrawl_calls)
 
 // CF-247 Decision 162 step 2: provider international fee schedules (one document per provider per fee year).
@@ -750,7 +750,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       if (!retainedOnly && mode === "apply" && body.expected_sha256 !== undefined && body.expected_sha256 !== sha) {
         throw Error("The schedule changed after preview; a fresh preview is required");
       }
-      // CF-247 s2342 FeeList-ChangedCopyHeld (release 582 §3): a list the read pointer has switched to the reader container is switched for one stored copy. Other bytes of that list are
+      // CF-247 s2344 FeeList-ChangedCopyHeld (release 582 §3): a list the read pointer has switched to the reader container is switched for one stored copy. Other bytes of that list are
       // held by name here, before any row is read, in every mode: today's parser never reads a changed copy of a switched list, and nothing is registered or written.
       if (reg[t(body.schedule)]) {
         const moved = await changedCopyHeld((fn, args) => Promise.resolve(c.rpc(fn, args)), t(body.schedule), capture?.content_hash ?? sha);

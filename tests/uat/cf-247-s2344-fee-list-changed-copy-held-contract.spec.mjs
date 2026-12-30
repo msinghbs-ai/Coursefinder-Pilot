@@ -1,6 +1,6 @@
-// Guards: CF-247 s2342 FeeList-ChangedCopyHeld (COORD-S1 release 582 section 3): a list switched to the reader container is switched for one stored copy. Other bytes of that list are held by
+// Guards: CF-247 s2344 FeeList-ChangedCopyHeld (COORD-S1 release 582 section 3): a list switched to the reader container is switched for one stored copy. Other bytes of that list are held by
 // name before any row is read, in every mode that reads rows; today's parser never reads them, and nothing is registered or written.
-// The worker's own handler runs here on an invented list: the database, the storage and the reader container are stand-ins. Database half: supabase/tests/s2342_fee_list_changed_copy_held.sql.
+// The worker's own handler runs here on an invented list: the database, the storage and the reader container are stand-ins. Database half: supabase/tests/s2344_fee_list_changed_copy_held.sql.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -9,16 +9,16 @@ import crypto from 'node:crypto'
 import { build } from 'esbuild'
 
 const F = 'supabase/functions/fee-schedule-etl/index.ts', W = fs.readFileSync(F, 'utf8'), D = fs.readFileSync('supabase/functions/fee-schedule-etl/ops-dispatch.ts', 'utf8')
-const MIG = fs.readFileSync('supabase/migrations/20261217230882_cf247_s2342_fee_list_changed_copy_held.sql', 'utf8')
+const MIG = fs.readFileSync('supabase/migrations/20261217230882_cf247_s2344_fee_list_changed_copy_held.sql', 'utf8')
 const BYTES = Buffer.from('%PDF-1.4 the changed list'), SHA = crypto.createHash('sha256').update(BYTES).digest('hex'), OWN = 'b'.repeat(64), EV = '11111111-1111-4111-8111-111111111111', PATHN = 'layer2/x/list.pdf'
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2342-'))
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2344-'))
 let handler, M
 test.beforeAll(async () => {
   const out = path.join(dir, 'w.mjs'), d = path.join(dir, 'd.mjs')
   const plugins = [{ name: 'stand-ins', setup(b) {
     b.onResolve({ filter: /^(jsr|npm):/ }, (a) => ({ path: a.path, namespace: 's' }))
-    b.onLoad({ filter: /.*/, namespace: 's' }, (a) => ({ loader: 'js', contents: a.path.includes('supabase-js') ? 'export const createClient = () => globalThis.__s2342.client'
-      : a.path.includes('unpdf') ? 'export const getDocumentProxy = async () => { globalThis.__s2342.parsed++; return globalThis.__s2342.pdf }' : '' })) } }]
+    b.onLoad({ filter: /.*/, namespace: 's' }, (a) => ({ loader: 'js', contents: a.path.includes('supabase-js') ? 'export const createClient = () => globalThis.__s2344.client'
+      : a.path.includes('unpdf') ? 'export const getDocumentProxy = async () => { globalThis.__s2344.parsed++; return globalThis.__s2344.pdf }' : '' })) } }]
   await build({ entryPoints: ['supabase/functions/fee-schedule-etl/ops-dispatch.ts'], bundle: true, format: 'esm', platform: 'neutral', outfile: d, logLevel: 'silent', plugins }); M = await import(d)
   await build({ entryPoints: [F], bundle: true, format: 'esm', platform: 'neutral', outfile: out, logLevel: 'silent', plugins })
   globalThis.Deno = { env: { get: (k) => ({ SUPABASE_URL: 'https://db.example.invalid', SUPABASE_SERVICE_ROLE_KEY: 'k' })[k] }, serve: (h) => { handler = h } }
@@ -27,7 +27,7 @@ test.beforeAll(async () => {
 
 const PAGE = ['International tuition fees 2027 per year', 'Bachelor of Paper | 000001A | $11,000', 'Bachelor of Glass | 000002B | $12,000']
 const LIST = { url: 'https://uni.example.invalid/list.pdf', provider_cricos: '00000X', fee_year: 2027, fee_period: 'year', format: 'pdf', label: 'Invented list' }
-// the database's answer: a switched list, asked about a copy (s2342), or one that was never switched
+// the database's answer: a switched list, asked about a copy (s2344), or one that was never switched
 const answerOf = (switched, a) => !switched ? { candidate: false, route: 'old', why: 'NO_CORE_POINTER' } : a.p_copy_digest && a.p_copy_digest !== switched
   ? { candidate: true, route: 'old', why: 'COPY_CHANGED', copy_changed: true, switched_copy: switched } : { candidate: true, route: 'old', why: 'PROOF_CHANGED' }
 async function run(body, { switched = OWN, routeError = null } = {}) {
@@ -43,11 +43,11 @@ async function run(body, { switched = OWN, routeError = null } = {}) {
     if (fn === 'svc_fee_schedule_source_register_v1') return ok({ registered: true, source_id: 's1' })
     return ok(null)
   }
-  globalThis.__s2342 = { parsed: 0, client: { rpc, storage: { from: () => ({ download: async () => ({ data: new Blob([BYTES]), error: null }) }) } },
+  globalThis.__s2344 = { parsed: 0, client: { rpc, storage: { from: () => ({ download: async () => ({ data: new Blob([BYTES]), error: null }) }) } },
     pdf: { numPages: 1, getPage: async () => ({ getTextContent: async () => ({ items: PAGE.flatMap((l, i) => l.split(' | ').map((str, x) => ({ str, transform: [1, 0, 0, 1, 40 + x * 200, 800 - i * 20] }))) }) }) } }
   const res = await handler(new Request('https://w.example.invalid', { method: 'POST', headers: { 'x-cf-run-nonce': 'n' },
     body: JSON.stringify({ schedule: 'invented_list', retained_only: true, storage_path: PATHN, expected_sha256: SHA, ...body }) }))
-  return { status: res.status, answer: await res.json(), calls: calls.map((c) => c[0]), parsed: globalThis.__s2342.parsed }
+  return { status: res.status, answer: await res.json(), calls: calls.map((c) => c[0]), parsed: globalThis.__s2344.parsed }
 }
 const WRITERS = /source_register|apply|dry_run_record|preview|enqueue|own_code_rows|cloudflare_reader/
 

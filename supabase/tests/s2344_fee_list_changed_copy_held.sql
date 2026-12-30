@@ -1,4 +1,4 @@
--- Guards: CF-247 s2342 FeeList-ChangedCopyHeld (COORD-S1 release 582 section 3). Run after its own migration (and s2335's), then rolled back. Lists, copies and works are picked at run time.
+-- Guards: CF-247 s2344 FeeList-ChangedCopyHeld (COORD-S1 release 582 section 3). Run after its own migration (and s2335's), then rolled back. Lists, copies and works are picked at run time.
 -- The worker is not called: its answers are synthetic rows of net._http_response, and the requests the functions make leave the database only after a commit, which never comes.
 --   (A) every live pointer: its own copy answers as security.untether_read_route_v1 says; another copy answers COPY_CHANGED with the copy the switch stands on, also with another registration,
 --       other rules, and no confirmed reader build; a question without a copy is never "changed"; a list with no pointer, or one switched back, is read by today's parser as before;
@@ -25,7 +25,7 @@ begin
     r := public.svc_untether_read_route_v1(p.operation, p.subject_kind, p.subject_key, null, null, null);
     if r->>'candidate' <> 'true' or r ? 'copy_changed' then raise exception '(A) no copy asked: % %', p.subject_key, r; end if;
   end loop;
-  if n < 1 then raise exception 's2342 setup: no switched fee list'; end if;
+  if n < 1 then raise exception 's2344 setup: no switched fee list'; end if;
   begin
     update pipeline.platform_toolset_settings set value = to_jsonb('another'::text) where toolset_key = 'pipeline' and key = 'cycle.intended_reader_build';
     select x.* into p from pipeline.untether_read_pointers x where x.route = 'core' and x.operation = 'fee_schedule_block' order by x.subject_key limit 1;
@@ -33,7 +33,7 @@ begin
     if public.svc_untether_read_route_v1(p.operation, p.subject_kind, p.subject_key, v_other, p.registration, p.rule_set_version)->>'why' <> 'COPY_CHANGED' then raise exception '(A) no confirmed build, another copy'; end if;
     update pipeline.untether_read_pointers set route = 'old', copy_digest = null, registration = null, rule_set_version = null, reader_build = null where operation = p.operation and subject_kind = p.subject_kind and subject_key = p.subject_key;
     if public.svc_untether_read_route_v1(p.operation, p.subject_kind, p.subject_key, v_other, p.registration, p.rule_set_version)->>'why' <> 'NO_CORE_POINTER' then raise exception '(A) switched back'; end if;
-    raise exception 's2342 undo this step' using errcode = 'P0099';
+    raise exception 's2344 undo this step' using errcode = 'P0099';
   exception when sqlstate 'P0099' then null; end;
   if public.svc_untether_read_route_v1('fee_schedule_block', 'fee_schedule_registration', 'a list nobody switched', v_other, null, null)->>'why' <> 'NO_CORE_POINTER' then raise exception '(A) a list with no pointer'; end if;
   v_say := v_say || format('(A) %s switched lists: own copy as before, another copy held by name, also with no confirmed build; not switched or switched back: as before', n);
@@ -45,7 +45,7 @@ begin
     select * into strict reg from pipeline.fee_schedule_registrations f where f.schedule_key = p.schedule_key;
     select e.* into ev from pipeline.evidence_artifacts e where e.source_url = reg.url and e.content_hash = p.copy_digest and e.storage_path is not null and security.evidence_object_readback_v1(e.id) is null order by e.captured_at desc limit 1;
     continue when ev.id is null or coalesce(reg.authorised_scope_required, false);
-    v_sha := encode(sha256(convert_to('s2342 ' || gen_random_uuid(), 'UTF8')), 'hex');
+    v_sha := encode(sha256(convert_to('s2344 ' || gen_random_uuid(), 'UTF8')), 'hex');
     insert into pipeline.evidence_artifacts (id, entity_id, source_id, evidence_type, source_url, storage_path, content_hash, mime_type, captured_at, metadata)
     values (gen_random_uuid(), ev.entity_id, ev.source_id, ev.evidence_type, ev.source_url, ev.storage_path, v_sha, ev.mime_type, now() + interval '1 second', coalesce(ev.metadata, '{}'::jsonb)) returning id into v_new;
     update pipeline.brain_fee_schedule_work set evidence_id = null, sha256 = null, year_context = null, preview = null, registration = null, request_action = null, request_id = null, lost_retry_of = null where gap_id = p.gap_id;
@@ -81,5 +81,5 @@ begin
   update net._http_response set status_code = 502, content = 'no json' where id = v_req;
   if security.monitor_fee_stage_v1(run, v_owner, 'read')->>'reason' <> 'Registered schedule reader failed' then raise exception '(C) an answer that is not JSON'; end if;
   v_say := v_say || '(C) the changed-page refresh holds it by name with both copies; other failures as before'::text;
-  raise exception 'CF-DBTEST-PASSED s2342: %', array_to_string(v_say, ' | ');
+  raise exception 'CF-DBTEST-PASSED s2344: %', array_to_string(v_say, ' | ');
 end $t$;
