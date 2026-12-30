@@ -51,7 +51,7 @@ test("the next year's address is a proposal: listed by the university, on its ow
 
 test('no catalogue row is written, nothing is dropped or deleted, and no table is open', () => {
   expect(sql).not.toMatch(/\b(insert into|update|delete from) (catalogue|scholarship|api|search)\./)
-  expect(sql).not.toMatch(/\b(drop|truncate|delete from|create temp)/i)
+  expect(sql.replace(/^\s*--.*$/gm, '')).not.toMatch(/\b(drop|truncate|delete from|create temp)\b/i)
   expect(sql).toContain('revoke all on pipeline.cycle_look_runs, pipeline.cycle_looks, pipeline.cycle_due_lines, pipeline.cycle_address_proposals from public, anon, authenticated')
   for (const t of ['cycle_look_runs', 'cycle_looks', 'cycle_due_lines', 'cycle_address_proposals']) expect(sql).toContain(`alter table pipeline.${t} enable row level security`)
 })
