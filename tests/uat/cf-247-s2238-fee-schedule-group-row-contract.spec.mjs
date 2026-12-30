@@ -85,7 +85,7 @@ test('the worker reads a group list only from its stored web copy and only by th
   expect(W).toContain('c.rpc("svc_fee_schedule_group_pick_v1", { p_provider_cricos: sc.provider_cricos,')
   expect(W).toContain('if (!core && !split && !groupMode && retainedOnly && sc.codes?.length && yearContext)')
   expect((W.match(/const prov = split \|\| groupMode \? null/g) || []).length).toBe(2)
-  expect(W).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.41";  \/\/ CF-247 s2202 .* CF-247 s2238 FeeSchedule-GroupRow/)
+  expect(W).toMatch(/const VERSION = "fee-schedule-etl-v0\.9\.42";  \/\/ CF-247 s2202 .* CF-247 s2238 FeeSchedule-GroupRow/)
   // nothing is divided or annualised; no catalogue value
   expect(GR).not.toMatch(/periods_per_year|\/\s*years|annualis(e|ing)\(/)
   for (const word of ['UNSW', 'Faculty of', 'Doctorate', 'Master', 'Canberra', 'units of credit', '208', '104']) expect(GR).not.toContain(word)
