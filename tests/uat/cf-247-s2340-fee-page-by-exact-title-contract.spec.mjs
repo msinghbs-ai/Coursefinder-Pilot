@@ -37,7 +37,10 @@ test('the address must belong to one course, and to the very course the page nam
 
 test('the writer: the name proof counts only on that page; it is held for every level answer but OK; the others as before', () => {
   expect(writer).toContain("when idn.id_step > 1 and r.evidence_id is distinct from g.bound_evidence_id and not nm.by_name then 'IDENTITY_REFUSED:name_proof_not_on_bound_page' end id_block")
-  expect(writer).toContain('then coalesce(security.fee_view_named_course_v1(c.provider_id, r.evidence_id, r.output) = g.course_id, false) else false end by_name) nm')
+  // a copy other than the bound page reaches the writer only through the view function; with no register code read, only by the named course
+  expect(writer).toContain("select g1.course_id, g1.evidence_id, g1.url\n                       from (select security.field_view_bound_course_v1('fees', r.job_id, r.evidence_id, r.output) cid) vw")
+  expect(writer).toContain("coalesce(idn.id_step > 1, false) and r.evidence_id is distinct from g.bound_evidence_id")
+  expect(writer).toContain("and nullif(btrim(coalesce(security.read_register_code_v1(c.provider_id, r.output), '')), '') is null by_name) nm")
   expect(writer).toContain("coalesce(k0.level_reason = 'FEE_OUTSIDE_LEVEL_BAND', false) or (k0.by_name and k0.level_reason is distinct from 'OK') off_level")
   expect(writer).toContain("when k.off_level then coalesce(k.level_reason, 'FEE_LEVEL_BAND_MISSING')")
   for (const k of ["'MAPPING_VERSION_NOT_ACTIVE'", "'TYPED_HELD'", "'IDENTITY_HELD:identity_names_another_course'", 'security.page_audience_outcome_v1(b.provider_id, b.bound_evidence_id) aud',
@@ -55,5 +58,5 @@ test('housekeeping: pre-flight on each definition read, read-back, no catalogue 
 
 test('the rolled-back test covers the naming, each refusal by plant, the unapproved source, the write and its repeat', () => {
   for (const k of ["'code read', 'code list', 'own code read', 'not international', 'no fee', 'another job', 'text list', 'text word', 'text word far', 'own word', 'no text', 'two courses', 'another course'",
-    "if n_ref <> 39 then", 'held:source_not_approved', "h->>'reason' = 'FEE_LEVEL_BAND_MISSING'", "jsonb_build_object('unchanged', n_part)", 'CF-DBTEST-PASSED s2340']) expect(DBT).toContain(k)
+    "if n_ref <> 39 then", 'held:source_not_approved', "h->>'reason' = 'FEE_LEVEL_BAND_MISSING'", "jsonb_build_object('unchanged', cardinality(v_five))", 'CF-DBTEST-PASSED s2340']) expect(DBT).toContain(k)
 })

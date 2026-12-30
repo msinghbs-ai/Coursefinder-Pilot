@@ -175,9 +175,10 @@ begin
       -- (security.course_identity_outcome_v2: one row, matched, hold or refuse)
       left join lateral (select o.outcome id_outcome, o.reason id_reason, o.course_id id_course, o.step id_step
                            from security.course_identity_outcome_v2(c.provider_id, r.evidence_id) o limit 1) idn on true
-      -- CF-247 s2340: the declared fee page names this very course by its own code or its exact name, and prints no register code
-      cross join lateral (select case when idn.id_step > 1 and r.evidence_id is distinct from g.bound_evidence_id
-                                      then coalesce(security.fee_view_named_course_v1(c.provider_id, r.evidence_id, r.output) = g.course_id, false) else false end by_name) nm
+      -- CF-247 s2340: a copy other than the bound page is tied to a course only by security.field_view_bound_course_v1. When its reading carries no register code, that function gave the course by
+      -- security.fee_view_named_course_v1: the page names it by its own code or exact name and prints no register code of any course
+      cross join lateral (select coalesce(idn.id_step > 1, false) and r.evidence_id is distinct from g.bound_evidence_id
+                                 and nullif(btrim(coalesce(security.read_register_code_v1(c.provider_id, r.output), '')), '') is null by_name) nm
      where r.job_id = p_job and r.status = 'ok' and r.output->'fee' is not null and jsonb_typeof(r.output->'fee') = 'object'
        and (r.output->'fee'->>'year') ~ '^[0-9]{4}$'
        -- CF-247 s2183 T10: a reading whose year or amount has not the form D74 accepts is left out and listed (malformed_readings), never corrected
