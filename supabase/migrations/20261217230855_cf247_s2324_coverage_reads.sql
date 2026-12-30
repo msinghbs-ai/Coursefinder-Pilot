@@ -1,4 +1,4 @@
--- CF-247 s2321: the server reads of UI-CompletenessReasons (Pilot #2699) and UI-UniversityClaims (Pilot #2700). Both names approved by the Platform Admin, 30 Dec 2026, about 08:31;
+-- CF-247 s2324: the server reads of UI-CompletenessReasons (Pilot #2699) and UI-UniversityClaims (Pilot #2700). Both names approved by the Platform Admin, 30 Dec 2026, about 08:31;
 -- the reads given to S1-Build-2 by COORD-S1 release 519 section 2.
 --   * public.admin_coverage_reasons_v1(): why each missing value of Coverage & completeness is missing, counted for each course group and provider. The courses and the seven tests are those of
 --     the coverage section (security.admin_course_delivery_v1), so the missing counts are the screen's own. Each missing value has one reason, the first that holds:
@@ -14,16 +14,16 @@
 -- Reads only, apart from the claims table. No value, setting, job, frozen API, screen or existing function changes. No university, course, lane or field name is written here.
 -- Replaces: nothing (new functions and one new table)
 -- Retires: nothing
--- Guards: tests/uat/cf-247-s2321-coverage-reads-contract.spec.mjs; rolled-back database test supabase/tests/s2321_coverage_reads.sql
+-- Guards: tests/uat/cf-247-s2324-coverage-reads-contract.spec.mjs; rolled-back database test supabase/tests/s2324_coverage_reads.sql
 
 set local lock_timeout = '10s';  -- fixed: lock wait for the new table and its foreign key
 
 do $pre$
 begin
   if to_regprocedure('public.admin_coverage_reasons_v1()') is not null or to_regprocedure('public.admin_university_claims_v1()') is not null or to_regclass('pipeline.university_claims') is not null then
-    raise exception 's2321 pre-flight: a read or the table already exists'; end if;
+    raise exception 's2324 pre-flight: a read or the table already exists'; end if;
   if (select md5(p.prosrc) from pg_catalog.pg_proc p where p.oid = 'security.admin_course_delivery_v1(text)'::regprocedure) is distinct from 'b58ff0b72c7b82de0787b2d14af33337' then
-    raise exception 's2321 pre-flight: the coverage section is not the one these counts follow; compare the two before this goes live'; end if;
+    raise exception 's2324 pre-flight: the coverage section is not the one these counts follow; compare the two before this goes live'; end if;
 end $pre$;
 
 -- 1. The reasons
@@ -113,7 +113,7 @@ begin
     group by w.scope, w.provider_id, w.yr, w.courses) r
   );
 end $function$;
-comment on function security.admin_coverage_reasons_v1() is 'CF-247 s2321 UI-CompletenessReasons: why each missing value of Coverage & completeness is missing (rank 3 and above); reads only';
+comment on function security.admin_coverage_reasons_v1() is 'CF-247 s2324 UI-CompletenessReasons: why each missing value of Coverage & completeness is missing (rank 3 and above); reads only';
 
 create function public.admin_coverage_reasons_v1() returns jsonb
  language sql stable set search_path to ''
@@ -121,7 +121,7 @@ create function public.admin_coverage_reasons_v1() returns jsonb
 as $function$
   select security.admin_coverage_reasons_v1();
 $function$;
-comment on function public.admin_coverage_reasons_v1() is 'CF-247 s2321 UI-CompletenessReasons: the screen''s read of security.admin_coverage_reasons_v1';
+comment on function public.admin_coverage_reasons_v1() is 'CF-247 s2324 UI-CompletenessReasons: the screen''s read of security.admin_coverage_reasons_v1';
 
 -- 2. Who works a university now
 create table pipeline.university_claims (
@@ -137,7 +137,7 @@ create table pipeline.university_claims (
 create unique index university_claims_one_open_idx on pipeline.university_claims (provider_id, lower(lane), lower(field)) where released_at is null;
 alter table pipeline.university_claims enable row level security;
 revoke all on pipeline.university_claims from public, anon, authenticated;
-comment on table pipeline.university_claims is 'CF-247 s2321 UI-UniversityClaims: which lane works which university, on which field, from when to when. A note for people; no job or writer asks it';
+comment on table pipeline.university_claims is 'CF-247 s2324 UI-UniversityClaims: which lane works which university, on which field, from when to when. A note for people; no job or writer asks it';
 
 create function security.university_claim_open_v1(p_provider uuid, p_lane text, p_field text) returns jsonb
  language plpgsql security definer set search_path to ''
@@ -153,7 +153,7 @@ begin
   select c.* into v from pipeline.university_claims c where c.provider_id = p_provider and lower(c.lane) = lower(v_lane) and lower(c.field) = lower(v_field) and c.released_at is null;
   return jsonb_build_object('claim_id', v.id, 'claimed_at', v.claimed_at, 'opened', false);  -- the same claim was open already
 end $function$;
-comment on function security.university_claim_open_v1(uuid, text, text) is 'CF-247 s2321: a lane records that it works a university on a field; asked again while open, it answers the open claim';
+comment on function security.university_claim_open_v1(uuid, text, text) is 'CF-247 s2324: a lane records that it works a university on a field; asked again while open, it answers the open claim';
 
 create function security.university_claim_close_v1(p_claim bigint, p_outcome text) returns jsonb
  language plpgsql security definer set search_path to ''
@@ -166,7 +166,7 @@ begin
   if v.id is null then raise exception 'INVALID_INPUT: no open claim with this id' using errcode = '22023'; end if;
   return jsonb_build_object('claim_id', v.id, 'released_at', v.released_at, 'outcome', v.outcome);
 end $function$;
-comment on function security.university_claim_close_v1(bigint, text) is 'CF-247 s2321: a lane closes its claim and says how it ended (closed, handed on, stopped); the row is kept';
+comment on function security.university_claim_close_v1(bigint, text) is 'CF-247 s2324: a lane closes its claim and says how it ended (closed, handed on, stopped); the row is kept';
 
 create function security.admin_university_claims_v1() returns jsonb
  language plpgsql stable security definer set search_path to ''
@@ -178,14 +178,14 @@ begin
   return (select coalesce(jsonb_agg(jsonb_build_object('provider_id', c.provider_id, 'lane', c.lane, 'field', c.field, 'claimed_at', c.claimed_at) order by c.claimed_at, c.id), '[]'::jsonb)
             from pipeline.university_claims c where c.released_at is null);
 end $function$;
-comment on function security.admin_university_claims_v1() is 'CF-247 s2321 UI-UniversityClaims: the open claims (rank 3 and above); reads only';
+comment on function security.admin_university_claims_v1() is 'CF-247 s2324 UI-UniversityClaims: the open claims (rank 3 and above); reads only';
 
 create function public.admin_university_claims_v1() returns jsonb
  language sql stable set search_path to ''
 as $function$
   select security.admin_university_claims_v1();
 $function$;
-comment on function public.admin_university_claims_v1() is 'CF-247 s2321 UI-UniversityClaims: the screen''s read of security.admin_university_claims_v1';
+comment on function public.admin_university_claims_v1() is 'CF-247 s2324 UI-UniversityClaims: the screen''s read of security.admin_university_claims_v1';
 
 revoke all on function security.admin_coverage_reasons_v1(), public.admin_coverage_reasons_v1(), security.admin_university_claims_v1(), public.admin_university_claims_v1(),
   security.university_claim_open_v1(uuid, text, text), security.university_claim_close_v1(bigint, text) from public, anon, authenticated;
@@ -196,8 +196,8 @@ do $post$
 begin
   if exists (select 1 from pg_catalog.pg_proc p where p.oid in ('security.admin_coverage_reasons_v1()'::regprocedure, 'public.admin_coverage_reasons_v1()'::regprocedure, 'security.admin_university_claims_v1()'::regprocedure,
        'public.admin_university_claims_v1()'::regprocedure) and (p.provolatile <> 's' or pg_catalog.has_function_privilege('anon', p.oid, 'execute') or not pg_catalog.has_function_privilege('authenticated', p.oid, 'execute'))) then
-    raise exception 's2321 read-back: a read is not a read, or its access is not the coverage section''s'; end if;
+    raise exception 's2324 read-back: a read is not a read, or its access is not the coverage section''s'; end if;
   if pg_catalog.has_function_privilege('authenticated', 'security.university_claim_open_v1(uuid,text,text)', 'execute') or pg_catalog.has_table_privilege('authenticated', 'pipeline.university_claims', 'select') then
-    raise exception 's2321 read-back: the claims are open to a browser'; end if;
-  if (select count(*) from pipeline.university_claims) <> 0 then raise exception 's2321 read-back: the table is not empty'; end if;
+    raise exception 's2324 read-back: the claims are open to a browser'; end if;
+  if (select count(*) from pipeline.university_claims) <> 0 then raise exception 's2324 read-back: the table is not empty'; end if;
 end $post$;

@@ -1,9 +1,9 @@
-// Guards: CF-247 s2321, the server reads of UI-CompletenessReasons and UI-UniversityClaims (COORD-S1 release 519 section 2): the missing values are the coverage section's own, each has exactly one
+// Guards: CF-247 s2324, the server reads of UI-CompletenessReasons and UI-UniversityClaims (COORD-S1 release 519 section 2): the missing values are the coverage section's own, each has exactly one
 // reason, a reader that found nothing never counts as "held" or "not published", the reads are rank 3 and read only, and a claim is a note that nothing in the engine asks.
-// Database half: supabase/tests/s2321_coverage_reads.sql (every row against the live section, the sums, the access, the claims).
+// Database half: supabase/tests/s2324_coverage_reads.sql (every row against the live section, the sums, the access, the claims).
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
-const DIR = 'supabase/migrations', files = fs.readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort(), FILE = files.find((f) => f.includes('_s2321_')), M = fs.readFileSync(`${DIR}/${FILE}`, 'utf8')
+const DIR = 'supabase/migrations', files = fs.readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort(), FILE = files.find((f) => f.includes('_s2324_')), M = fs.readFileSync(`${DIR}/${FILE}`, 'utf8')
 const code = M.replace(/^\s*--.*$/gm, '').replace(/\s--\s.*$/gm, ''), flat = (t) => t.replace(/\s+/g, '').toLowerCase()
 const fn = (name) => { const i = code.indexOf(`create function ${name}(`); expect(i, name).toBeGreaterThan(-1); return code.slice(i, code.indexOf('$function$;', i)) }
 

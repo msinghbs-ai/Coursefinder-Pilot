@@ -1,4 +1,4 @@
--- Guards: CF-247 s2321, the reads of UI-CompletenessReasons and UI-UniversityClaims (COORD-S1 release 519 section 2). Run after the migration in one transaction, then rolled back.
+-- Guards: CF-247 s2324, the reads of UI-CompletenessReasons and UI-UniversityClaims (COORD-S1 release 519 section 2). Run after the migration in one transaction, then rolled back.
 --   (A) as a signed-in person of rank 3 or above: one row for every row of the coverage section, the same courses, and missing = courses minus filled in all seven fields;
 --   (B) the four reasons add up to missing in every row and field; the two "part of" counts are never larger than their whole; no count where the outcome is not recorded; one time, one row count;
 --   (C) the time of the read: from disk under 15 s, then from memory under 6 s (its own limit is 20 s); (D) signed out, or below rank 3: refused, both reads;
@@ -14,7 +14,7 @@ begin
     if v_rank >= 3 and v_user is null then v_user := u.id; elsif v_rank < 3 and v_low is null then v_low := u.id; end if;
     exit when v_user is not null and v_low is not null;
   end loop;
-  if v_user is null then raise exception 's2321: nobody of rank 3 was found'; end if;
+  if v_user is null then raise exception 's2324: nobody of rank 3 was found'; end if;
   perform set_config('request.jwt.claims', jsonb_build_object('sub', v_user, 'role', 'authenticated')::text, true);
   v_cov := public.admin_course_delivery_v1('coverage');
   for n in 1..2 loop t0 := clock_timestamp(); v_why := public.admin_coverage_reasons_v1(); v_ms := v_ms || (extract(epoch from clock_timestamp() - t0) * 1000)::int; end loop;
@@ -55,6 +55,6 @@ begin
     begin perform public.admin_university_claims_v1(); raise exception '(D) below rank 3: the claims answered'; exception when insufficient_privilege then null; end;
   end if;
   if v_ms[1] > 15000 or v_ms[2] > 6000 then raise exception '(C) the reads take % ms; the aim is 15000 from disk and 6000 from memory', v_ms; end if;
-  raise exception 'CF-DBTEST-PASSED s2321: % rows equal the section, all add up; % ms (two reads); a person below rank 3 %; international courses: %', jsonb_array_length(v_why), v_ms,
+  raise exception 'CF-DBTEST-PASSED s2324: % rows equal the section, all add up; % ms (two reads); a person below rank 3 %; international courses: %', jsonb_array_length(v_why), v_ms,
     case when v_low is null then 'not found, so not tried' else 'refused' end, v_sum;
 end $t$;
