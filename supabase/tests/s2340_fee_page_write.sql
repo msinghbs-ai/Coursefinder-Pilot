@@ -2,7 +2,7 @@
 -- course's second page. The version is set active for fees inside this transaction only. Three tests, because each fits the Management API's 100-second answer limit only alone:
 --   s2340_fee_page_by_exact_title.sql (naming and refusals), s2340_fee_page_write.sql (this file), s2340_fee_page_repeat.sql (the same job again).
 --   With the source's tuition approval set inside this transaction, the governed writer writes every yearly and study-period fee and holds every whole-course price FEE_LEVEL_BAND_MISSING; each written row
---   carries the amount, year and period its page prints, the page's copy as evidence and the note. The list of written fees is printed as one count and md5, to be compared with a separate read of the job.
+--   carries the amount, year and period its page prints, the page's copy as evidence and the note, and the writer's read-back finds its sample on both feeds. The list of written fees is printed as one count and md5, to be compared with a separate read of the job.
 -- A missing prerequisite fails the test (test setup). Ends with CF-DBTEST-PASSED. All rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
@@ -36,6 +36,9 @@ begin
      and security.fee_basis_family_v1(f.basis) is not distinct from security.fee_basis_family_v1(i.output->>'fee_period')
      and f.notes like 'declared fees view of the bound page %' and f.notes like '%the fee page prints no register code; its own course code or exact name names the course%';
   if n <> n_part then raise exception '% of % written fees carry what their page prints', n, n_part; end if;
+  -- the writer's own read-back of the first fees (setting gdam.readback_consumer_sample): each stands on the website and in Zoho, version 3
+  if v_admit #> '{readback,by_class}' is distinct from jsonb_build_object('showing', least(n_part, (v_admit #>> '{readback,sampled}')::int)) or (v_admit #>> '{readback,sampled}')::int < 20 then
+    raise exception 'the read-back answered: %', left((v_admit->'readback')::text, 400); end if;
   v_t := v_t || format('%s written, %s whole-course held, list md5 %s, read-back %s, %s s; ', n, n_total, v_md5, v_admit #> '{readback,by_class}', round(extract(epoch from clock_timestamp() - t0)::numeric, 1));
   raise exception 'CF-DBTEST-PASSED s2340: %', v_t;
 end $t$;
