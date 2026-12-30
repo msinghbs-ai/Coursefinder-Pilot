@@ -16,7 +16,9 @@ declare
   v_txt text; v_at int; v_end int; v_p uuid; v_code text := coalesce(security.reader_build_image_code_v1(), security.reader_build_intended_v1()->>'build');
 begin
   -- (B)
-  v_ids := array(select q.course_id from catalogue.course_entry_requirements q join catalogue.courses c on c.id = q.course_id and c.lifecycle_status = 'active' where q.status = 'active' and q.provenance->>'contract' = 's2226' order by length(q.description) desc, q.course_id limit 3);
+  v_ids := array(select q.course_id from catalogue.course_entry_requirements q join catalogue.courses c on c.id = q.course_id and c.lifecycle_status = 'active' where q.status = 'active' and q.provenance->>'contract' = 's2226' order by length(q.description) desc, q.course_id limit 4);
+  -- only those whose clause is read on today's settings
+  v_ids := array(select (z.value->>'course_id')::uuid from jsonb_array_elements(security.admit_now_entry_replace_v1(v_ids, 'rolled-back test s2321')->'rows') z where z.value->>'outcome' <> 'NO_SIGNED_READING');
   if cardinality(v_ids) < 2 then raise exception 's2321 setup: % live clauses', cardinality(v_ids); end if;
   select max(id) into v_ev from pipeline.admin_control_events;
   select jsonb_agg(to_jsonb(q) order by q.id) into v_was from catalogue.course_entry_requirements q where q.course_id = any (v_ids);
