@@ -127,7 +127,7 @@ test('previews by default, service role only; nothing dropped, scheduled or set;
 })
 
 test('the database proofs cover the fixtures of the hold, both feeds, the way back and the replacing', () => {
-  const all = tests.join('\n'); expect(tests).toHaveLength(4)
+  const all = tests.join('\n'); expect(tests).toHaveLength(5)
   for (const w of ['newer, unread', 'newer, changed', 'newer, the same', 'fenced by another job only', 'a build never confirmed', 'an answer of an old build', 'wrong year', 'wrong audience', 'an indirect stricter rule', 'omitted parts', 'SPAN_MISSING', 'one held sibling', 'SCORE_WITHDRAWN_BEFORE',
     'UNCHANGED', 'PUT_BACK_BEFORE', 'CONSUMER_MISMATCH', 'zoho_v3_course', 'LIVE_TEST_NOT_THE_SAME']) expect(all).toContain(w)
   for (const t of tests) { expect(t).toContain("raise exception 'CF-DBTEST-PASSED s2332"); expect(t).not.toMatch(/create\s+temp|\b\d{6}[A-Z]\b/i) }

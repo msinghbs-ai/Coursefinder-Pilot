@@ -2,7 +2,7 @@
 -- is written inside the test on the versions its pages were read with; the container's answers are made in the test in the operation's own form and stored through the service's own store (the operation itself is proved in
 -- the contract spec and on stored pages).
 --   (D) refused by name, nothing written: the cases of the copies, readings, builds and pages of the hold of 31 December 01:16; (E) a feed that shows something else undoes the course.
---   The first fill and the cases of the block are s2332_admit_now_english_from_policy.sql, the replacing is s2332_english_policy_replace.sql.
+--   The first fill is s2332_admit_now_english_from_policy.sql, the cases of the block are s2332_english_policy_block.sql, the replacing is s2332_english_policy_replace.sql.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
 

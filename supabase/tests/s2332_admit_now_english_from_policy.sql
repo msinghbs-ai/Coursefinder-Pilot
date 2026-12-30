@@ -3,9 +3,8 @@
 -- the contract spec and on stored pages).
 --   (A) nothing is open to a caller without the service role; without a word a call is a preview, and a preview writes nothing; without a signed answer nothing is proved;
 --   (B) named courses whose own page prints no score get the policy's: one row and one receipt each, shown as university policy in both feeds; a second call writes nothing; a held sibling does not stop a valid one;
---   (C) the row goes back by today's withdrawal route, and the score taken back is not written again;
---   (D) refused by name, nothing written: the cases of the block itself (rules, levels, quotes, copies, year, audience). The cases of the copies, readings and pages, the replacing are
---       s2332_english_policy_readings.sql and s2332_english_policy_replace.sql.
+--   (C) the row goes back by today's withdrawal route, and the score taken back is not written again.
+--   The refusals are s2332_english_policy_block.sql and s2332_english_policy_readings.sql, the replacing is s2332_english_policy_replace.sql, a test beside the live ones s2332_english_add_tests.sql.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
 
@@ -115,50 +114,6 @@ begin
   if (v_rec->>'withdrawn')::integer <> 1 then raise exception '(C) take back: %', v_rec; end if;
   r := security.admit_now_english_from_policy_v1(array[v_ids[3]], 'rolled-back test s2332', false);
   if not exists (select 1 from jsonb_array_elements(r->'rows') z where z.value->>'test' = 'IELTS' and z.value->>'outcome' = 'SCORE_WITHDRAWN_BEFORE') or (r->>'admitted')::integer <> 0 then raise exception '(C) written again: %', left(r::text, 900); end if;
-
-  -- (D) each case by itself, undone after it
-  select g.evidence_id into v_own from pipeline.coverage_course_pages g where g.course_id = v_c and g.status = 'bound' order by g.bound_at desc nulls last limit 1;
-  select g.evidence_id into v_other from pipeline.coverage_course_pages g where g.course_id = v_ids[2] and g.status = 'bound' order by g.bound_at desc nulls last limit 1;
-  for x in select * from (values ('NO_RULE_NAMES_THE_COURSE', '{rules,0,match}', '{"exact_titles":["No such course"]}'::jsonb, ''), ('RULE_NOT_EXACT', '{rules,0,match}', jsonb_build_object('study_levels', (select jsonb_agg(code) from ref.study_levels)), 'a study level'),
-      ('RULE_NOT_EXACT', '{rules,0,match}', '"free words"'::jsonb, 'free words'), ('RULES_TIE', '{rules}', (b0->'rules') || (b0->'rules'), ''), ('COURSE_LIST_DIFFERS', '{course_scope}', jsonb_build_array(jsonb_build_object('course_id', v_c, 'level', 'B')), ''),
-      ('LEVEL_NOT_IN_BLOCK', '{rules,0,level}', '"Z"', ''), ('QUOTE_NOT_GIVEN', '{levels,A,IELTS,quote}', 'null', ''), ('FOUR_PARTS_NOT_GIVEN', '{levels,A,IELTS,min_each}', 'null', 'omitted parts'), ('QUOTE_DISAGREES', '{levels,A,IELTS,overall}', '8.5', ''),
-      ('QUOTE_NOT_ON_COPY', '{levels,A,IELTS,quote}', '["IELTS of no page","7.0 no band below 7.0"]', ''), ('POLICY_COPY_OTHER_BYTES', '{evidence,0,sha256}', to_jsonb(repeat('0', 64)), ''), ('POLICY_BLOCK_OF_ANOTHER_UNIVERSITY', '{provider_id}', to_jsonb(gen_random_uuid()), ''),
-      ('POLICY_COPY_UNKNOWN', '{evidence}', (select jsonb_build_array(jsonb_build_object('id', a.id)) from pipeline.coverage_course_pages g join pipeline.evidence_artifacts a on a.id = g.evidence_id where g.status = 'bound' and g.provider_id <> v_p limit 1), ''),
-      ('POLICY_YEAR_NOT_THIS_YEAR', '{evidence,0,year}', to_jsonb(v_year - 1), 'wrong year'), ('POLICY_YEAR_NOT_STATED', '{evidence}', jsonb_build_array((b0 #> '{evidence,0}') - 'year_quote'), ''), ('POLICY_AUDIENCE_NOT_STATED', '{evidence}', jsonb_build_array((b0 #> '{evidence,0}') - 'audience_quote'), ''),
-      ('AUDIENCE_QUOTE_NOT_ON_COPY', '{evidence,0,audience_quote}', '"for another audience"', 'wrong audience'), ('NO_POLICY_BLOCK', '{contract}', '"other"', '')) z(want, path, val, note) loop
-    v_got := null; r := null;
-    begin
-      b := case when x.path is null then b0 else jsonb_set(b0, x.path::text[], x.val, true) end;
-      update pipeline.uni_adapter_mapping_versions v set mapping = jsonb_set(v.mapping, '{english}', b) where v.provider_id = v_p and v.version = any (v_vers);
-      case
-        when x.want = 'TITLE_NOT_UNIQUE' then update catalogue.courses k set canonical_title = (select c.canonical_title from catalogue.courses c where c.id = v_c) where k.id = v_ids[2];
-        when x.note like 'newer,%' then
-          update pipeline.evidence_artifacts a set source_url = d.source_url, captured_at = d.captured_at + interval '1 hour' from pipeline.evidence_artifacts d where a.id = v_other and d.id = v_doc;
-          if x.note = 'newer, unread' then update pipeline.reader_job_results o set status = 'failed' where o.evidence_id = v_other and o.route = 'page_text_v1';
-          else update pipeline.reader_job_results o set output = jsonb_set(o.output, '{text}', to_jsonb(v_txt || ' newer')) where o.evidence_id = v_other and o.route = 'page_text_v1'; end if;
-        when x.want = 'NOT_OFFERED' then insert into pipeline.course_offering_holds (course_id, provider_id, state, before_lifecycle, evidence, reason, approved_by, held_by, held_at) values (v_c, v_p, 'held', 'active', '{}'::jsonb, 'rolled-back test s2332', 'test', 'test', now());
-        when x.want = 'MANUAL_LOCK' then insert into pipeline.manual_locks (entity, entity_id, field, mode) select 'course', v_c, 'english', (select l.mode from pipeline.manual_locks l where l.entity = 'course' limit 1);
-        when x.want = 'LAYER4_PENDING' then update pipeline.layer4_review_items i set entity_id = v_c where i.id = (select o.id from pipeline.layer4_review_items o where o.entity_type = 'course' and o.field_code = 'course_english' and o.status = 'pending' limit 1);
-        when x.want like 'OWN_PAGE%' then delete from pipeline.untether_op_answers o where o.operation = 'english_policy' and o.evidence_id = v_own; perform security.s2332_answers(v_p, jsonb_build_object(v_c::text, x.want));
-        when x.note = 'fenced by another job only' then update pipeline.reader_job_items i set fenced = false where i.evidence_id = v_doc and i.route = 'page_text_v1' and i.job_id in (select o.job_id from pipeline.reader_job_results o where o.evidence_id = v_doc and o.route = 'page_text_v1');
-        when x.note = 'a build never confirmed' then update pipeline.reader_job_results o set reader_build = 'never' where o.evidence_id = v_doc and o.route = 'page_text_v1';
-        when x.note = 'an answer of an old build' then update pipeline.untether_op_answers o set reader_build = 'old' where o.operation = 'english_policy' and o.evidence_id = v_doc;
-        else null;
-      end case;
-      if x.path is not null or x.note in ('newer, changed', 'newer, the same') then perform security.s2332_answers(v_p, case when x.want = 'AUDIENCE_QUOTE_NOT_ON_COPY' then jsonb_build_object('hold', x.want) when x.note = 'newer, changed' then jsonb_build_object('plus', v_other) else '{}'::jsonb end); end if;
-      r := security.admit_now_english_from_policy_v1(array[v_c], 'rolled-back test s2332', x.want = 'ROW_VERIFIED');
-      v_got := coalesce((select z.value->>'outcome' from jsonb_array_elements(r->'rows') z where z.value->>'test' = 'IELTS'), r #>> '{rows,0,outcome}');
-      raise exception 's2332 undo this step' using errcode = 'P0099';
-    exception when sqlstate 'P0099' then null;
-      when others then v_got := 'set-up refused: ' || left(sqlerrm, 160);
-    end;
-    if v_got is distinct from x.want then raise exception '(D) % (%) expected, % answered: %', x.want, x.note, v_got, left(r::text, 1500); end if;
-    v_seen := v_seen || (x.want || case when x.note <> '' then ' (' || x.note || ')' else '' end);
-  end loop;
-  v_say := v_say || format('%s cases by name: %s', cardinality(v_seen), array_to_string(v_seen, ', '));
-  r := security.admit_now_english_from_policy_v1(array[v_np], 'rolled-back test s2332', false);
-  if v_np is not null and r #>> '{rows,0,outcome}' <> 'NO_BOUND_PAGE' then raise exception '(D) a first fill without a page: %', left(r::text, 900); end if;
-  if exists (select 1 from catalogue.course_english_requirements q where q.course_id in (v_c, v_np)) then raise exception '(D) a refused course was written'; end if;
 
   raise exception 'CF-DBTEST-PASSED s2332: % (% s)', array_to_string(v_say, ' | '), round(extract(epoch from clock_timestamp() - v_t0));
 end $t$;
