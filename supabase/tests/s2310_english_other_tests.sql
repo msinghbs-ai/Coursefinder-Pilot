@@ -61,10 +61,11 @@ begin
             where j.route = 'fields_v1' and j.state = 'done' and j.finished_at > now() - interval '6 days' and j.items_total between 2 and 25
               and exists (select from jsonb_array_elements(case when jsonb_typeof(m.mappings) = 'array' then m.mappings else '[]'::jsonb end) q where q.value->>'provider_id' = v_prov::text)
             order by j.finished_at desc limit 6 loop
-    -- fixed: four pages that name another test; the database reads one page in about a second, and this test reads them several times
+    -- fixed: the four shortest pages that name another test; the database reads one page in about a second, and this test reads them several times
     v_pick := array(select res.evidence_id from pipeline.reader_job_item_results res join pipeline.evidence_artifacts e on e.id = res.evidence_id
                      where res.job_id = x.id and res.status = 'ok' and exists (select from pipeline.reader_job_results t, jsonb_each_text(s->'english_tests'->'labels') l
-                       where t.evidence_id = e.id and t.evidence_sha256 = e.content_hash and t.route = 'page_text_v1' and t.status = 'ok' and t.output->>'text' ~* l.value) order by res.evidence_id limit 4);
+                       where t.evidence_id = e.id and t.evidence_sha256 = e.content_hash and t.route = 'page_text_v1' and t.status = 'ok' and t.output->>'text' ~* l.value)
+                     order by (select min(length(t.output->>'text')) from pipeline.reader_job_results t where t.evidence_id = e.id and t.evidence_sha256 = e.content_hash and t.route = 'page_text_v1' and t.status = 'ok'), res.evidence_id limit 4);
     continue when cardinality(v_pick) < 2;
     perform set_config('cf.d74_proof_pages', array_to_string(v_pick, ','), true);
     select count(*) into v_n from security.d74_english_test_proofs_v1(v_prov, x.id, v_year);
