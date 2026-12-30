@@ -229,7 +229,7 @@ begin
           cross join lateral (select regexp_replace(btrim(case when w.whole then l.value->>'description' else l.value->>'quote' end), '[[:space:]]+', ' ', 'g') said) t
           cross join lateral (select case when t.said = v_clause then 'SAME' when position(t.said in v_clause) > 0 then case when w.whole then 'CHANGED' else 'SAME' end
                                           when position(t.said in v_text) > 0 then 'PRINTED_ELSEWHERE' else 'CHANGED' end state) o;
-        if not exists (select 1 from jsonb_array_elements(v_state) z where z.value->>'state' = 'CHANGED' or z.value->>'state' = 'PRINTED_ELSEWHERE' and (z.value->>'named')::boolean) then v_why := 'UNCHANGED';
+        if not exists (select 1 from jsonb_array_elements(v_state) z where z.value->>'state' <> 'SAME') then v_why := 'UNCHANGED';
         elsif exists (select 1 from jsonb_array_elements(v_state) z where z.value->>'state' = 'PRINTED_ELSEWHERE' and not (z.value->>'named')::boolean) then v_why := 'STILL_PRINTED_OUTSIDE_CLAUSE';
         else  -- every row that the clause does not say itself must be of the same page
           v_why := (select z.value->>'guard' from jsonb_array_elements(v_state) z where z.value->>'guard' is not null order by 1 limit 1);
