@@ -4,7 +4,7 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
-const MIG = fs.readFileSync('supabase/migrations/20261217230883_cf247_s2350_english_replace_same_course_page.sql', 'utf8'), CODE = MIG.replace(/--.*$/gm, '')
+const MIG = fs.readFileSync('supabase/migrations/20261217230881_cf247_s2350_english_replace_same_course_page.sql', 'utf8'), CODE = MIG.replace(/--.*$/gm, '')
 const FN = CODE.slice(CODE.indexOf('create function security.admit_now_replace_guard_v2('), CODE.indexOf('$function$;'))
 
 test('the first guard decides first; only "another document" is looked at again, in this order: same page, own binding, code, edition, age', () => {
