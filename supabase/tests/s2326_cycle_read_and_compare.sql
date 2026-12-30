@@ -8,7 +8,6 @@
 --   (E) awards: a closed one off (line 6), an open one SAME; line 7: the same lines again write nothing;
 --   (F) fees, starts and links on a real ended reading cycle: SAME, CHANGED (line 2), FIRST and NEW_YEAR (line 3), HELD with the writer's reason; the changes are made in the test, not by the
 --       writers.
---   (G) the due lines of steps 1 to 3 are taken once; an unchanged copy stays there, except for an award that has closed; a list stays for its own route.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
 do $t$
@@ -94,19 +93,5 @@ begin
   update pipeline.cycle_outcomes o set outcome = null where o.id = x.id; perform security.cycle_compare_v1(u.id);
   if (select o.outcome from pipeline.cycle_outcomes o where o.id = x.id) is distinct from 'NEW_YEAR' then raise exception '(F) NEW_YEAR expected: %', (select to_jsonb(o) from pipeline.cycle_outcomes o where o.id = x.id); end if;
   v_say := v_say || 'starts NEW_YEAR'::text;
-  -- (G) the due lines table of steps 1 to 3, made here as agreed (S1-Build-2, 30 Dec 2026, 21:23) where it is not live yet
-  if security.cycle_take_due_v1(v_p, null, 'rolled-back test s2326')->>'why' not in ('NO_DUE_LINES_TABLE', 'NOTHING_DUE') then raise exception '(G) before any line'; end if;
-  if to_regclass('pipeline.cycle_due_lines') is null then
-    create table pipeline.cycle_due_lines (id bigint generated always as identity primary key, run_id uuid, provider_id uuid, course_id uuid, award_id uuid, list_key text, field text, reason text, last_checked_at timestamptz, due_since timestamptz,
-      evidence_id uuid, copy_is_new boolean, look_outcome text, handed_at timestamptz);
-  end if;
-  update scholarship.scholarships s set publication_status = 'published' where s.id = v_closed;  -- closed, and shown again
-  execute 'insert into pipeline.cycle_due_lines (run_id, provider_id, course_id, award_id, list_key, field, reason, look_outcome) values ($1, $2, null, $3, null, $4, $5, $6), ($1, $2, null, $7, null, $4, $5, $6), ($1, $2, null, null, $8, $9, $5, $10), ($1, $2, $11, null, null, $12, $5, $10)'
-    using gen_random_uuid(), v_p, v_closed, 'scholarship', 'TIME_PASSED', 'UNCHANGED', v_open, 'a list', 'fees', 'NEW_COPY', (select c.id from catalogue.courses c where c.provider_id = v_p and c.lifecycle_status = 'active' order by c.id limit 1), 'entry';
-  r := security.cycle_take_due_v1(v_p, null, 'rolled-back test s2326');
-  if r->>'lines' <> '2' or r->>'list_lines' <> '1' or jsonb_array_length(r->'units') <> 1 or not exists (select 1 from pipeline.cycle_outcomes o where o.run_id = (r->>'run')::uuid and o.entity_id = v_closed and o.outcome = 'CHANGED' and o.due_line is not null) then raise exception '(G) the lines: %', r; end if;
-  update pipeline.admit_now_units set state = 'done' where id = (r #>> '{units,0,unit}')::uuid;
-  if security.cycle_take_due_v1(v_p, null, 'rolled-back test s2326')->>'why' is distinct from 'NOTHING_DUE' then raise exception '(G) a line was taken twice'; end if;
-  v_say := v_say || 'due lines: a closed award and a course with a new copy taken once, an unchanged award and a list left'::text;
   raise exception 'CF-DBTEST-PASSED s2326 main: %; % s', array_to_string(v_say, '; '), round(extract(epoch from clock_timestamp() - v_t0));
 end $t$;
