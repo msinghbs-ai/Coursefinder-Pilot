@@ -8,7 +8,8 @@
 --   (2) when a unit ends, security.cycle_compare_v1 compares each due field with the value kept and stores one outcome: SAME, CHANGED, NEW_YEAR, FIRST, GONE or HELD, with the writer's own reason
 --       and the receipts.
 --   (3) the outcomes are rows of pipeline.cycle_outcomes, one for each due field of a run.
---   Ships off: setting cycle.update_on is 0, and nothing calls (1).
+--   (4) security.cycle_take_due_v1 takes the lines that steps 1 to 3 leave in pipeline.cycle_due_lines (S1-Build-2), each once, and hands them to (1). An outcome keeps the id of its line.
+--   Ships off: setting cycle.update_on is 0, and nothing calls (1) or (4).
 -- Consumer API: untouched (G3). Nothing dropped or deleted. No job or schedule, no rule row. No temporary objects. Nothing is written by this file but the setting's row. Spend: none.
 -- Replaces: security.admit_now_field_chunk_v1 (md5 a54b2be0), security.admit_now_finish_v1 (4cfa7a36) and security.admit_now_english_step_v1 (c83a3b18), by exact replacements, each found once in the live definition
 -- Retires: nothing
@@ -43,6 +44,7 @@ create table pipeline.cycle_outcomes (
   entity_id uuid not null,
   field text not null,
   due_reason text not null,
+  due_line text,
   before jsonb,
   after jsonb,
   outcome text check (outcome in ('SAME', 'CHANGED', 'NEW_YEAR', 'FIRST', 'GONE', 'HELD')),
@@ -101,15 +103,15 @@ begin
   if exists (select 1 from pipeline.admit_now_units u where u.provider_id = p_provider and u.state in ('queued', 'running')) then return jsonb_build_object('started', false, 'why', 'BUSY'); end if;
 
   -- one row a due field, each with its live value; a line that cannot be taken is refused by name
-  insert into pipeline.cycle_outcomes (run_id, provider_id, entity, entity_id, field, due_reason, before)
-  select v_run, p_provider, z.entity, z.id, z.field, max(z.why), security.cycle_live_value_v1(z.entity, z.id, z.field)
-    from (select 'course' entity, c.id, f.value field, coalesce(nullif(d.value->>'reason', ''), 'DUE') why from jsonb_array_elements(p_due) d
+  insert into pipeline.cycle_outcomes (run_id, provider_id, entity, entity_id, field, due_reason, due_line, before)
+  select v_run, p_provider, z.entity, z.id, z.field, max(z.why), max(z.line), security.cycle_live_value_v1(z.entity, z.id, z.field)
+    from (select 'course' entity, c.id, f.value field, coalesce(nullif(d.value->>'reason', ''), 'DUE') why, d.value->>'line' line from jsonb_array_elements(p_due) d
             join catalogue.courses c on c.id::text = d.value->>'course' and c.provider_id = p_provider and c.lifecycle_status = 'active'
             cross join lateral jsonb_array_elements_text(case when jsonb_typeof(d.value->'fields') = 'array' then d.value->'fields' else '[]'::jsonb end) f where f.value = any (v_known) and f.value <> 'aer'
           union all
-          select 'award', s.id, 'award', coalesce(nullif(d.value->>'reason', ''), 'DUE') from jsonb_array_elements(p_due) d join scholarship.scholarships s on s.id::text = d.value->>'award' and s.provider_id = p_provider and s.lifecycle_status = 'active'
+          select 'award', s.id, 'award', coalesce(nullif(d.value->>'reason', ''), 'DUE'), d.value->>'line' from jsonb_array_elements(p_due) d join scholarship.scholarships s on s.id::text = d.value->>'award' and s.provider_id = p_provider and s.lifecycle_status = 'active'
           union all
-          select 'university', p_provider, 'aer', coalesce(nullif(d.value->>'reason', ''), 'DUE') from jsonb_array_elements(p_due) d where jsonb_typeof(d.value->'fields') = 'array' and d.value->'fields' ? 'aer') z
+          select 'university', p_provider, 'aer', coalesce(nullif(d.value->>'reason', ''), 'DUE'), d.value->>'line' from jsonb_array_elements(p_due) d where jsonb_typeof(d.value->'fields') = 'array' and d.value->'fields' ? 'aer') z
    group by z.entity, z.id, z.field;
   get diagnostics v_n = row_count;
   select coalesce(jsonb_agg(d.value), '[]'::jsonb) into v_refused from jsonb_array_elements(p_due) d
@@ -157,6 +159,31 @@ begin
                             'awards', (select jsonb_object_agg(z.w, z.n) from (select o.outcome || ':' || coalesce(o.why, '') w, count(*) n from pipeline.cycle_outcomes o where o.run_id = v_run and o.entity = 'award' group by 1) z));
 end $function$;
 comment on function security.cycle_update_start_v1(uuid, jsonb, uuid, text) is 'CF-247 s2326: starts the read and compare of one university''s due lines through Admit now; keeps the live values first; awards run at once; off while cycle.update_on is 0; service only.';
+
+-- the due lines that steps 1 to 3 left for a university (pipeline.cycle_due_lines, S1-Build-2): each is taken once
+create function security.cycle_take_due_v1(p_provider uuid, p_actor uuid, p_reason text)
+returns jsonb
+language plpgsql security definer set search_path to ''
+as $function$
+-- CF-247 s2326: a line with a new copy goes to cycle_update_start_v1; an award whose closing date has passed goes too, because no new copy is needed for that. A line of a list stays: its list has its own route
+declare v_due jsonb; v_ids text[]; r jsonb; v_lists integer;
+begin
+  if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
+  if security.pipeline_num_v1('cycle.update_on', 0) < 1 then raise exception 'OFF: cycle.update_on is 0; the update cycle starts nothing' using errcode = '22023'; end if;
+  if to_regclass('pipeline.cycle_due_lines') is null then return jsonb_build_object('started', false, 'why', 'NO_DUE_LINES_TABLE'); end if;
+  with l as (select d.* from pipeline.cycle_due_lines d where d.provider_id = p_provider and d.handed_at is null and (d.look_outcome = 'NEW_COPY'
+               or d.award_id is not null and exists (select 1 from scholarship.scholarships s where s.id = d.award_id and s.publication_status = 'published' and security.scholarship_closed_v1(s.application_close_date, s.application_close_precision)))),
+  t as (select l.id::text id, l.reason, l.course_id, l.award_id, l.list_key, case l.field when 'link' then 'links' when 'entry' then 'entry_wording' when 'entry_rank' then 'aer' else l.field end field from l),
+  c as (select x.course_id from t x where x.course_id is not null group by 1 order by 1 limit greatest(1, security.pipeline_num_v1('admit_now.batch_courses', 200)::integer))
+  select jsonb_agg(case when t.award_id is not null then jsonb_build_object('award', t.award_id, 'reason', t.reason, 'line', t.id) else jsonb_strip_nulls(jsonb_build_object('course', t.course_id, 'fields', jsonb_build_array(t.field), 'reason', t.reason, 'line', t.id)) end),
+         array_agg(t.id) into v_due, v_ids from t where t.list_key is null and (t.award_id is not null or t.course_id in (select c.course_id from c));
+  select count(*) into v_lists from pipeline.cycle_due_lines d where d.provider_id = p_provider and d.handed_at is null and d.list_key is not null and d.look_outcome = 'NEW_COPY';
+  if v_due is null then return jsonb_build_object('started', false, 'why', 'NOTHING_DUE', 'list_lines', v_lists); end if;
+  r := security.cycle_update_start_v1(p_provider, v_due, p_actor, p_reason);
+  if (r->>'started')::boolean then update pipeline.cycle_due_lines d set handed_at = now() where d.id::text = any (v_ids); end if;
+  return r || jsonb_build_object('lines', cardinality(v_ids), 'list_lines', v_lists);
+end $function$;
+comment on function security.cycle_take_due_v1(uuid, uuid, text) is 'CF-247 s2326: takes a university''s due lines once and starts their read and compare; off while cycle.update_on is 0; service only.';
 
 -- the step of a unit whose courses have a live English score or entry wording: the replace routes, a few courses a step; a missing reading is asked for once and waited for
 create function security.cycle_replace_step_v1(p_unit uuid)
@@ -256,7 +283,7 @@ begin
                              when 'english' then string_to_array('english', ' ') when 'entry_wording' then string_to_array('entry', ' ') when 'description' then string_to_array('description descriptions courses', ' ') else '{}'::text[] end)),
        case when o.field = 'aer' then u.detail->'aer_receipt_ids' end, '[]'::jsonb) else '[]'::jsonb end;
     update pipeline.cycle_outcomes c set after = v_now, outcome = v_outcome, decided_at = now(), receipts = v_receipts,
-           why = coalesce(v_why, case when v_outcome = 'HELD' then case when coalesce(u.last_error, '') <> '' then 'STEP_FAILED: ' || left(u.last_error, 200) else 'NO_ANSWER_FOR_THIS_COURSE' end end)  -- fixed: display width
+           why = coalesce(v_why, case when v_outcome = 'HELD' then case when coalesce(u.last_error, '') <> '' then 'STEP_FAILED: ' || left(u.last_error, 200) else 'NO_ANSWER_FOR_THIS_COURSE' || coalesce('; the step counts: ' || (select left(string_agg(k.key, ', ' order by k.key), 200) from jsonb_each_text(v_held) k), '') end end)  -- fixed: display width
      where c.id = o.id;
     v_n := v_n + 1;
   end loop;
@@ -285,12 +312,13 @@ $b$)) v(f, a, b) loop
   end loop;
 end $edit$;
 
-revoke all on function security.cycle_live_value_v1(text, uuid, text), security.cycle_update_start_v1(uuid, jsonb, uuid, text), security.cycle_replace_step_v1(uuid), security.cycle_compare_v1(uuid) from public, anon, authenticated;
+revoke all on function security.cycle_live_value_v1(text, uuid, text), security.cycle_update_start_v1(uuid, jsonb, uuid, text), security.cycle_take_due_v1(uuid, uuid, text), security.cycle_replace_step_v1(uuid), security.cycle_compare_v1(uuid) from public, anon, authenticated;
 
 insert into pipeline.component_register (kind, name, layer, area, purpose, status, replaces, introduced_in, note) values
   ('table', 'pipeline.cycle_outcomes', 'L4 admit', 'Update cycle', 'One outcome for each due field of an update cycle run', 'active', '{}'::text[], 's2326', 'COORD-S1 release 522 section 3'),
   ('function', 'security.cycle_live_value_v1', 'L4 admit', 'Update cycle', 'The live value of one field, for the comparison', 'active', '{}'::text[], 's2326', 'COORD-S1 release 522 section 3'),
   ('function', 'security.cycle_update_start_v1', 'L4 admit', 'Update cycle', 'Starts the read and compare of one university''s due lines through Admit now; off by cycle.update_on', 'active', '{}'::text[], 's2326', 'COORD-S1 release 522 section 3'),
+  ('function', 'security.cycle_take_due_v1', 'L4 admit', 'Update cycle', 'Takes a university''s due lines (pipeline.cycle_due_lines) once and starts them', 'active', '{}'::text[], 's2326', 'COORD-S1 release 533 section 1'),
   ('function', 'security.cycle_replace_step_v1', 'L4 admit', 'Update cycle', 'The step of a unit whose courses have a live English score or entry wording', 'active', '{}'::text[], 's2326', 'COORD-S1 release 522 section 3'),
   ('function', 'security.cycle_compare_v1', 'L4 admit', 'Update cycle', 'The outcome of each due field when a unit ends', 'active', '{}'::text[], 's2326', 'COORD-S1 release 522 section 3')
 on conflict do nothing;
@@ -298,7 +326,7 @@ on conflict do nothing;
 do $post$
 declare v text;
 begin
-  foreach v in array string_to_array('security.cycle_update_start_v1(uuid,jsonb,uuid,text) security.cycle_replace_step_v1(uuid) security.cycle_compare_v1(uuid)', ' ') loop
+  foreach v in array string_to_array('security.cycle_update_start_v1(uuid,jsonb,uuid,text) security.cycle_take_due_v1(uuid,uuid,text) security.cycle_replace_step_v1(uuid) security.cycle_compare_v1(uuid)', ' ') loop
     if has_function_privilege('anon', v, 'execute') or has_function_privilege('authenticated', v, 'execute') then raise exception 's2326 read-back: % is open to a caller without the service role', v; end if;
   end loop;
   if security.pipeline_num_v1('cycle.update_on', 1) <> 0 then raise exception 's2326 read-back: the update cycle is not off'; end if;
