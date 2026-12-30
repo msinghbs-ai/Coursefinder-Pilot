@@ -13,7 +13,7 @@
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
 do $t$
 declare
-  v_t0 timestamptz := clock_timestamp(); v_say text[] := '{}'; r jsonb; d jsonb; x record; y record; v_pool uuid[]; v_ids uuid[]; v_c uuid; v_c2 uuid; v_old jsonb; v_all jsonb; v_was jsonb; v_ev bigint; v_sup bigint; v_n int; v_key text; v_def text; v_def2 text;
+  v_t0 timestamptz := clock_timestamp(); v_say text[] := '{}'; r jsonb; d jsonb; x record; y record; v_pool uuid[]; v_ids uuid[]; v_c uuid; v_c2 uuid; v_old jsonb; v_all jsonb; v_was jsonb; v_ev bigint; v_sup bigint; v_n int; v_key text; v_def text;
   v_ielts uuid := (select id from ref.english_tests where code = 'IELTS'); v_row uuid; v_doc uuid; v_txt text; v_at int; v_end int; v_p uuid; v_code text := coalesce(security.reader_build_image_code_v1(), security.reader_build_intended_v1()->>'build'); v_rec bigint; f text;
 begin
   -- (A)
@@ -47,18 +47,14 @@ begin
   if (select jsonb_agg(to_jsonb(q) order by q.id) from catalogue.course_english_requirements q where q.course_id = v_c) is distinct from v_was or exists (select 1 from pipeline.admin_control_events e where e.id > v_ev and e.detail->>'course_id' = v_c::text) then raise exception '(A) the preview wrote'; end if;
 
   -- (D) a feed that shows something else: the old score stays
-  v_def := pg_get_functiondef('public.zoho_v3_course(text)'::regprocedure);
-  begin
-    execute $z$create or replace function public.zoho_v3_course(p_course text) returns jsonb language sql stable security definer set search_path to '' as 'select ''{"item":{"english_requirements":[{"test_code":"IELTS","min_overall_score":1,"min_band_score":1}]}}''::jsonb'$z$;
-  exception when others then  -- the parameter has another name: the same body under it
-    execute regexp_replace(v_def, 'AS \$function\$.*\$function\$', $z$AS $function$ begin return '{"item":{"english_requirements":[{"test_code":"IELTS","min_overall_score":1,"min_band_score":1}]}}'::jsonb; end $function$$z$);
-  end;
+  v_def := pg_get_functiondef('public.website_v3_course(text)'::regprocedure);
+  execute regexp_replace(v_def, 'AS \$function\$.*\$function\$', $z$AS $function$ begin return '{"item":{"english_requirements":[{"test_code":"IELTS","min_overall_score":1,"min_band_score":1}]}}'::jsonb; end $function$$z$);
   r := security.admit_now_english_replace_v1(array[v_c], 'rolled-back test s2321', false);
   if r #>> '{rows,0,outcome}' <> 'CONSUMER_MISMATCH' then raise exception '(D) the failed new score: %', left(r::text, 1500); end if;
   if (select jsonb_agg(to_jsonb(q) order by q.id) from catalogue.course_english_requirements q where q.course_id = v_c) is distinct from v_was or exists (select 1 from pipeline.admin_control_events e where e.id > v_ev and e.detail->>'course_id' = v_c::text) then
     raise exception '(D) the old score did not stay as it was'; end if;
   execute v_def;
-  if md5(pg_get_functiondef('public.zoho_v3_course(text)'::regprocedure)) <> md5(v_def) then raise exception '(D) the feed is not back'; end if;
+  if md5(pg_get_functiondef('public.website_v3_course(text)'::regprocedure)) <> md5(v_def) then raise exception '(D) the feed is not back'; end if;
   -- a live test that the page does not print beside a changed IELTS
   begin
     insert into catalogue.course_english_requirements (course_id, english_test_id, overall_score, component_scores, source_id, evidence_id, confidence, source_requirement_key, status)
@@ -150,8 +146,7 @@ begin
   select jsonb_agg(to_jsonb(q) order by q.id) into v_was from catalogue.course_entry_requirements q where q.course_id = v_c2;
   -- (G) a feed that shows something else: the old rows stay
   v_def := pg_get_functiondef('public.website_v3_course(text)'::regprocedure);
-  execute regexp_replace(v_def, 'AS \$function\$.*\$function\$', case when v_def ~ 'LANGUAGE sql' then $z$AS $function$ select '{"item":{"entry":{"requirements_note":"something else"}}}'::jsonb $function$$z$
-                                                              else $z$AS $function$ begin return '{"item":{"entry":{"requirements_note":"something else"}}}'::jsonb; end $function$$z$ end);
+  execute regexp_replace(v_def, 'AS \$function\$.*\$function\$', $z$AS $function$ begin return '{"item":{"entry":{"requirements_note":"something else"}}}'::jsonb; end $function$$z$);
   r := security.admit_now_entry_replace_v1(array[v_c2], 'rolled-back test s2321', false);
   if r #>> '{rows,0,outcome}' <> 'CONSUMER_MISMATCH' then raise exception '(G) the failed new clause: %', left(r::text, 1500); end if;
   if (select jsonb_agg(to_jsonb(q) order by q.id) from catalogue.course_entry_requirements q where q.course_id = v_c2) is distinct from v_was or exists (select 1 from pipeline.admin_control_events e where e.id > v_ev and e.detail->>'course_id' = v_c2::text) then
