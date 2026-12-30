@@ -29,7 +29,9 @@ test('the container finds the condition: the database cuts at headings, asks the
 
 test('every doubt holds both: elsewhere, not closed, inside the text, both said', () => {
   const b = body('entry_second_outcome_v1')
-  for (const w of ['SECOND_SECTION_ELSEWHERE', 'SECOND_SECTION_NOT_CLOSED', 'SECOND_SECTION_INSIDE_TEXT', 'SECOND_SECTION_SAYS_BOTH', 'SECOND_SECTION_NOT_READ']) expect(b).toContain(w)
+  for (const w of ['SECOND_SECTION_ELSEWHERE', 'SECOND_SECTION_NOT_CLOSED', 'SECOND_SECTION_INSIDE_TEXT', 'SECOND_SECTION_SAYS_BOTH', 'SECOND_SECTION_REPEATED', 'SECOND_SECTION_NOT_READ']) expect(b).toContain(w)
+  expect(body('entry_second_block_v1')).toContain("when s.behind > 1 then")
+  expect(b).toMatch(/strpos\(v_loc ->> 'clause', E'\\n'\) = 0\s+and \(rtrim.*q\.no_ask.* or not exists \(select 1 from unnest\(q\.asks\)/)
 })
 
 test('the proofs, the writer and the comparison ask the same question', () => {

@@ -4,7 +4,7 @@
 --   (A) without the rule the reader is asked exactly what it was asked before, and a proved text has no second row;
 --   (B) with it a live text whose page has a second condition is not "unchanged": it waits for the reading, then both go in together, each with a receipt; both feeds show both; again: unchanged;
 --   (C) a course without a text gets both rows in one step; the page's own words that nothing is asked: the text alone;
---   (D) neither goes in: a rule that cannot be read, a section that is not closed or stands elsewhere, words that are not there, a second row that cannot be written, a feed that does not show it, and the
+--   (D) neither goes in: a rule that cannot be read, a section that is not closed, stands elsewhere or twice behind the text, a line that says both, words that are not there, a second row that cannot be written, a feed that does not show it, and the
 --       Layer 4 way;
 --   (E) the time of the reader's queue of the whole university.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
@@ -103,12 +103,19 @@ begin
   exception when sqlstate 'P0099' then null; end;
   v_say := v_say || '; without a text both in one step; "nothing is asked": the text alone';
 
-  -- (D)
+  -- (D) the cut itself, on invented lines: one heading behind the text; the same heading twice behind it; once before and once behind
+  for g in select * from (values ('cut', E'Entry\nA degree.\nFolio\nYou may send one.\nFees'), ('repeated', E'Entry\nA degree.\nFolio\nYou may send one.\nFees\nFolio\nYou must send one.\nFees'), ('cut', E'Folio\nEntry\nA degree.\nFolio\nYou must send one.\nFees'),
+                                 ('open', E'Entry\nA degree.\nFolio\nYou must send one.'), ('elsewhere', E'Folio\nEntry\nA degree.'), ('absent', E'Entry\nA degree.')) t(want, page) loop
+    v_why := security.entry_second_block_v1(g.page, '{"section": {"start": ["Entry"]}}', '{"section": {"start": ["Folio"], "stop": ["Fees"]}}') ->> 'state';
+    if v_why is distinct from g.want then raise exception '(D) the cut: % and not %', v_why, g.want; end if;
+  end loop;
   select to_jsonb(p) into v_text from security.admit_now_entry_clause_proofs_v1(array[v_x]) p;
   if v_text ->> 'reason' is distinct from 'ROW_VERIFIED' then raise exception '(D) before: %', v_text ->> 'reason'; end if;
   select max(id) into v_ev from pipeline.admin_control_events;
   for g in select * from (values ('SECOND_SECTION_RULE_INVALID', v_rule || '["subject_prerequisite:colour=blue"]'::jsonb), ('SECOND_SECTION_RULE_INVALID', '["general_note:start=a", "general_note:stop=b", "general_note:words=c"]'::jsonb),
                                  ('SECOND_SECTION_NOT_CLOSED', jsonb_build_array('portfolio_interview:start=' || v_start, 'portfolio_interview:stop=no such line s2333', 'portfolio_interview:words=' || v_words)),
+                                 ('SECOND_SECTION_REPEATED', v_rule || jsonb_build_array('subject_prerequisite:start=' || v_stop)),
+                                 ('SECOND_SECTION_SAYS_BOTH', v_rule || jsonb_build_array('subject_prerequisite:none=' || btrim(left(v_words, 12)))),
                                  ('SECOND_NO_ENTRY_CLAUSE', jsonb_build_array('subject_prerequisite:start=' || v_start, 'subject_prerequisite:stop=' || v_stop, 'subject_prerequisite:words=no such words s2333')),
                                  ('SECOND_SECTION_ELSEWHERE', jsonb_build_array('subject_prerequisite:start=' || (select btrim(y) from string_to_table((select z.printed from security.entry_clause_copies_v1(v_p, v_x, null) z where z.evidence_id = v_copy), E'\n') with ordinality t(y, o) where btrim(y) <> '' order by o limit 1), 'subject_prerequisite:stop=' || v_stop, 'subject_prerequisite:words=' || v_words))) t(want, rule) loop
     begin
@@ -146,7 +153,7 @@ begin
     if d ->> 'held' is distinct from 'SECOND_SECTION_OTHER_LIVE_ENTRY_ROWS' or v_n <> (select count(*) from pipeline.layer4_review_items) then raise exception '(D) the Layer 4 way: %', d; end if;
     raise exception 's2333 undo this step' using errcode = 'P0099';
   exception when sqlstate 'P0099' then null; end;
-  v_say := v_say || '; eight ways that keep both out';
+  v_say := v_say || '; ten ways that keep both out';
 
   -- (E)
   v_c := clock_timestamp();

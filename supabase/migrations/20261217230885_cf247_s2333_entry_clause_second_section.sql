@@ -6,8 +6,8 @@
 --       Two kinds, subject_prerequisite and portfolio_interview: both feeds already carry them in places of their own (prerequisites, selection_tasks), apart from the entry text.
 --   (2) security.entry_second_questions_v1 cuts the stored page text from the section's heading to the heading that ends it, behind the last heading of the entry text, and puts it as one more question of
 --       the container's entry_clause operation: the same operation, build and signature, with the section's own rule rows. The database judges no wording: the container finds the condition, or says why not.
---   (3) security.entry_second_outcome_v1, for one copy whose entry text is proved: the second rows; or none, when the page has no such section or its one line says that nothing is asked; or the reason that
---       holds the course: not read yet, not closed, printed elsewhere only, inside the entry text, a hold of the container. The proofs and the writer both ask it, so a caller of either gets the same answer.
+--   (3) security.entry_second_outcome_v1, for one copy whose entry text is proved: the second rows; or none, when the page has no such section or its one line says that nothing is asked, and nothing else; or the reason that
+--       holds the course: not read yet, not closed, printed elsewhere only or twice behind the text, one line that says both, inside the entry text, a hold of the container. The proofs and the writer both ask it, so a caller of either gets the same answer.
 --   (4) security.course_entry_clause_submit_v1 writes the second rows with the text, each with a receipt of its own; if one is not written, nothing is. With a second condition the Layer 4 way is closed: a
 --       person would accept the text alone. security.admit_now_entry_clause_v1 reads both feeds back for the second rows as well.
 --   (5) security.admit_now_entry_replace_v1 (s2321) compares the second rows too: the same is UNCHANGED, and a live text whose page has a second condition that is not live is replaced by both.
@@ -32,7 +32,7 @@ insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind,
    'text_list', null, 3, 'entries', 'security.entry_second_sections_v1 (entry clause, s2333)', true, 95, 'CF-247 s2333 (COORD-S1 release 554)');
 
 create function security.entry_second_sections_v1(p_provider uuid)
-returns table(kind text, valid boolean, sections jsonb, no_ask text[])
+returns table(kind text, valid boolean, sections jsonb, no_ask text[], asks text[])
 language sql stable security definer set search_path to ''
 as $function$
   -- CF-247 s2333: the university's second sections, each in the form the container's entry clause operation takes (aer.heading_sections); an entry that cannot be read makes the whole value invalid, never a pass
@@ -45,7 +45,7 @@ as $function$
   select x.k, g.ok and bool_or(x.r like 'start%') and bool_or(x.r = 'stop') and bool_or(x.r = 'words'),
          coalesce(jsonb_agg(case when x.r = 'words' or x.r = 'none' then 'kind:prior_qualification=' else x.r || '=' end || x.v order by x.o), '[]'::jsonb)  -- fixed: the operation's own name for the words that make a line a condition
            || case when bool_or(x.r = 'audience') then '[]'::jsonb else '["audience=all"]'::jsonb end,
-         coalesce(array_agg(lower(x.v) order by x.o) filter (where x.r = 'none'), '{}')
+         coalesce(array_agg(lower(x.v) order by x.o) filter (where x.r = 'none'), '{}'), coalesce(array_agg(lower(x.v) order by x.o) filter (where x.r = 'words'), '{}')
     from x cross join g group by x.k, g.ok
 $function$;
 comment on function security.entry_second_sections_v1(uuid) is 'CF-247 s2333: a university''s second conditions beside the entry requirement (rule aer.clause_second_sections), each as the rule rows of the container''s entry clause operation.';
@@ -55,27 +55,27 @@ returns jsonb
 language sql immutable set search_path to ''
 as $function$
   -- CF-247 s2333: the second section as the page prints it: behind the last heading of the entry text, from the line that starts it to the line that ends it. absent: no such line on the page; elsewhere: only
-  -- before the entry text; open: nothing ends it; cut: its place (counted from 1) and its text
+  -- before the entry text; repeated: more than one such line behind the entry text, and nobody can say which one counts; open: nothing ends it; cut: its place (counted from 1) and its text
   with v as materialized (
     select array(select lower(btrim(x)) from jsonb_array_elements_text(coalesce(p_first #> '{section,start}', '[]'::jsonb)) x where btrim(x) <> '') f, array(select lower(btrim(x)) from jsonb_array_elements_text(coalesce(p_first #> '{section,start_prefix}', '[]'::jsonb)) x where btrim(x) <> '') fp,
            array(select lower(btrim(x)) from jsonb_array_elements_text(coalesce(p_second #> '{section,start}', '[]'::jsonb)) x where btrim(x) <> '') b, array(select lower(btrim(x)) from jsonb_array_elements_text(coalesce(p_second #> '{section,start_prefix}', '[]'::jsonb)) x where btrim(x) <> '') bp,
            array(select lower(btrim(x)) from jsonb_array_elements_text(coalesce(p_second #> '{section,stop}', '[]'::jsonb)) x where btrim(x) <> '') e),
   l as materialized (select t.o, t.y, lower(btrim(t.y)) z from string_to_table(p_text, E'\n') with ordinality t(y, o)),
   m as materialized (select l.o, l.z = any (v.f) or exists (select 1 from unnest(v.fp) x where left(l.z, length(x)) = x) is_text, l.z = any (v.b) or exists (select 1 from unnest(v.bp) x where left(l.z, length(x)) = x) is_second, l.z = any (v.e) is_stop from l, v),
-  s as materialized (select min(m.o) o, (select count(*) from m x where x.is_second) n from m where m.is_second and m.o > (select max(x.o) from m x where x.is_text)),
+  s as materialized (select min(m.o) o, count(*) behind, (select count(*) from m x where x.is_second) n from m where m.is_second and m.o > (select max(x.o) from m x where x.is_text)),
   e as materialized (select min(m.o) o from m, s where m.is_stop and m.o > s.o)
-  select case when s.n = 0 then '{"state": "absent"}'::jsonb when s.o is null then '{"state": "elsewhere"}'::jsonb when e.o is null then '{"state": "open"}'::jsonb
+  select case when s.n = 0 then '{"state": "absent"}'::jsonb when s.o is null then '{"state": "elsewhere"}'::jsonb when s.behind > 1 then '{"state": "repeated"}'::jsonb when e.o is null then '{"state": "open"}'::jsonb
               else jsonb_build_object('state', 'cut', 'at', (select coalesce(sum(length(l.y) + 1), 0) + 1 from l where l.o < s.o), 'text', (select string_agg(l.y, E'\n' order by l.o) from l where l.o between s.o and e.o)) end
     from s, e
 $function$;
 comment on function security.entry_second_block_v1(text, jsonb, jsonb) is 'CF-247 s2333: the second section of a stored page text, cut at the university''s own headings behind the entry requirement.';
 
 create function security.entry_second_questions_v1(p_provider uuid, p_keys jsonb, p_text text, p_input jsonb)
-returns table(kind text, state text, no_ask text[], at integer, printed text, keys jsonb, ref jsonb)
+returns table(kind text, state text, no_ask text[], asks text[], at integer, printed text, keys jsonb, ref jsonb)
 language sql stable security definer set search_path to ''
 as $function$
   -- CF-247 s2333: one copy's second sections as questions of the entry clause operation: the cut text, the section's rule rows beside the university's fee line and footnote rows, and what the answer is proved on
-  select q.kind, case when q.valid then b.b ->> 'state' else 'invalid' end, q.no_ask, (b.b ->> 'at')::integer, b.b ->> 'text', k.k, security.untether_entry_clause_ref_v1(k.k, b.b ->> 'text', p_input)
+  select q.kind, case when q.valid then b.b ->> 'state' else 'invalid' end, q.no_ask, q.asks, (b.b ->> 'at')::integer, b.b ->> 'text', k.k, security.untether_entry_clause_ref_v1(k.k, b.b ->> 'text', p_input)
     from security.entry_second_sections_v1(p_provider) q
     cross join lateral (select case when q.valid then security.entry_second_block_v1(p_text, security.aer_heading_section_mapping_v1(p_keys -> 'aer.heading_sections'), security.aer_heading_section_mapping_v1(q.sections)) end b offset 0) b  -- worked out once
     cross join lateral (select p_keys || jsonb_build_object('aer.heading_sections', q.sections) k offset 0) k
@@ -96,7 +96,7 @@ begin
   if k.printed is null or v_keys is null then return '{"reason": "SECOND_SECTION_NOT_READ"}'::jsonb; end if;
   for q in select * from security.entry_second_questions_v1(p_provider, v_keys, k.printed, k.input) z order by z.kind loop
     if q.state = 'absent' then continue; end if;
-    v_why := case q.state when 'invalid' then 'SECOND_SECTION_RULE_INVALID' when 'elsewhere' then 'SECOND_SECTION_ELSEWHERE' when 'open' then 'SECOND_SECTION_NOT_CLOSED'
+    v_why := case q.state when 'invalid' then 'SECOND_SECTION_RULE_INVALID' when 'elsewhere' then 'SECOND_SECTION_ELSEWHERE' when 'open' then 'SECOND_SECTION_NOT_CLOSED' when 'repeated' then 'SECOND_SECTION_REPEATED'
                           else case when q.at <= p_start then 'SECOND_SECTION_ELSEWHERE' when q.at < p_start + p_length then 'SECOND_SECTION_INSIDE_TEXT' end end;
     if v_why is null then
       select security.untether_entry_clause_shape_v1(a.answer) into v_loc from pipeline.untether_op_answers a
@@ -107,8 +107,10 @@ begin
                       or substr(k.printed, q.at + (v_loc ->> 'start')::integer - 1, (v_loc ->> 'length')::integer) is distinct from v_loc ->> 'clause' then 'SIGNED_READING_NOT_ON_COPY' end;
     end if;
     if v_why is null and exists (select 1 from unnest(q.no_ask) w where strpos(lower(v_loc ->> 'clause'), w) > 0) then
-      -- the page's own words that nothing is asked: they must be all that the section says
-      if strpos(v_loc ->> 'clause', E'\n') > 0 then v_why := 'SECOND_SECTION_SAYS_BOTH'; else continue; end if;
+      -- the page's own words that nothing is asked: they are the whole line, or the one line holds none of the words that make a condition; a line that says both holds the course
+      if strpos(v_loc ->> 'clause', E'\n') = 0
+         and (rtrim(lower(btrim(v_loc ->> 'clause')), ' .') = any (select rtrim(btrim(w), ' .') from unnest(q.no_ask) w) or not exists (select 1 from unnest(q.asks) w where strpos(lower(v_loc ->> 'clause'), w) > 0)) then continue; end if;
+      v_why := 'SECOND_SECTION_SAYS_BOTH';
     end if;
     if v_why is not null then return jsonb_build_object('reason', v_why, 'section', q.kind); end if;
     v_rows := v_rows || jsonb_build_object('kind', q.kind, 'start', q.at + (v_loc ->> 'start')::integer - 1, 'length', (v_loc ->> 'length')::integer, 'clause', v_loc ->> 'clause', 'ref', q.ref);
