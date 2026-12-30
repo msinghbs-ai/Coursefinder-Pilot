@@ -158,7 +158,7 @@ create function security.award_country_shown_v1(p_award uuid, p_answer text)
 returns jsonb
 language plpgsql stable security definer set search_path to ''
 as $function$
-declare s scholarship.scholarships; v jsonb; v_status text; v_codes jsonb;
+declare s scholarship.scholarships; v jsonb; v_status text; v_codes jsonb; v_want text;
 begin
   select * into strict s from scholarship.scholarships x where x.id = p_award;
   if s.lifecycle_status is distinct from 'active' or (p_answer <> 'round_over' and s.publication_status is distinct from 'published') then return jsonb_build_object('website', 'award not shown'); end if;
@@ -169,8 +169,8 @@ begin
                 where z.top @> jsonb_build_array(jsonb_build_object('scholarship_id', s.stable_key))) then raise exception 'REFUSED: CONSUMER_MISMATCH (zoho still shows the award)' using errcode = '22023'; end if;
     return jsonb_build_object('website', 'gone', 'zoho', 'gone');
   end if;
-  if jsonb_typeof(v) is distinct from 'object' or v_codes is distinct from to_jsonb(s.nationalities)
-     or v_status is distinct from 'under_review' and v_status is distinct from case when p_answer = 'list' or v->>'student_type' = 'domestic' then 'restricted' when p_answer = 'no_limit' then 'unrestricted' else 'unknown' end then
+  v_want := case when p_answer = 'list' or v->>'student_type' is not distinct from 'domestic' then 'restricted' when p_answer = 'no_limit' then 'unrestricted' else 'unknown' end;
+  if jsonb_typeof(v) is distinct from 'object' or v_codes is distinct from to_jsonb(s.nationalities) or (v_status is distinct from 'under_review' and v_status is distinct from v_want) then
     raise exception 'REFUSED: CONSUMER_MISMATCH (the website answers % with %)', coalesce(v_status, 'nothing'), coalesce(v_codes::text, 'no list') using errcode = '22023'; end if;
   return jsonb_build_object('website', v_status, 'countries', jsonb_array_length(v_codes));
 end $function$;
