@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 
-const sql = readFileSync('supabase/migrations/20261217230930_cf247_s2330_feeds_four_english_skills.sql', 'utf8')
+const sql = readFileSync('supabase/migrations/20261217230875_cf247_s2330_feeds_four_english_skills.sql', 'utf8')
 const doc = JSON.parse(readFileSync('docs/api/v3/field-dictionary.json', 'utf8'))
 const live = 'tests/fixtures/untether-acceptance/live/security.course_v3_fields_v1'
 
