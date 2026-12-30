@@ -24,10 +24,11 @@
 --   What a block gives for a test: {"overall", "min_each" or "bands", "quote", "evidence_id"}. "quote" is a text, or a list of pieces in page order whose last piece holds the score alone and follows the piece
 --   before it directly. IELTS may use the quote of its rule or level. evidence_id may be left out: the copies of the block are tried in order. Each entry of "evidence" states "year", "year_quote",
 --   "audience_quote", "years_aside" (the copy's words that print a year which is not the rule's, a list) and "other_audience_quotes" (the copy's words for other students, a list); a quote may be null and a list
---   empty (the copy prints none), but each must be stated. The year and audience words stand before the score, with no other year and no other audience between them. Three rule keys hold words: english.observation_minimum_patterns (today's), english.test_name_words and
---   english.own_page_rule_patterns (new, without a value: until one is set, every course is held by name).
+--   empty (the copy prints none), but each must be stated. The year and audience words stand before the score, with no other year and no other audience between them. Four rule keys hold words:
+--   english.observation_minimum_patterns (today's), english.test_name_words, english.own_page_rule_patterns and english.other_audience_patterns (the last two new, without a value: until one is set, every course is held by name).
+--   A year the block sets aside still holds where it stands at the score, and the words for other students count whether or not the block names them: what a block leaves out never opens a score.
 --   Nothing calls either route by itself.
--- Consumer API: untouched (G3). Nothing dropped or deleted. No job, setting or schedule; two rule keys are registered, no rule value is set. No temporary objects. No catalogue value is written. Spend: none.
+-- Consumer API: untouched (G3). Nothing dropped or deleted. No job, setting or schedule; three rule keys are registered, no rule value is set. No temporary objects. No catalogue value is written. Spend: none.
 -- Replaces: security.admit_now_english_v1 (md5 2c4debd1), by exact replacements, each found once in the live definition; without the new callers it reads and writes as before, but for that note; security.untether_op_version_v1,
 --   _field_v1, _cases_v1, _shape_v1 and _reads_rows_v1 (one line each)
 -- Retires: nothing
@@ -54,7 +55,9 @@ insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind,
   ('english', 'test_name_words', 'English policy: other names of a test', 'Other words a page uses for a test, "<test code>=<words>" (whole words, case ignored). A test is always known by its code and its name. No row: no other name counts.', 'text_list', null, 0, 'names',
    'reader operation english_policy (s2332)', true, 630, 'CF-247 s2332 AdmitNow-EnglishFromPolicy (COORD-S1 release 556)'),
   ('english', 'own_page_rule_patterns', 'English policy: own page points to another rule', 'Regular expressions (case ignored) for words of a course''s own page that point to another English rule without printing a score, for example a named level or a registration body. Such a course does not take the general score of the policy. No row: every course is held (OWN_PAGE_RULE_WORDS_NOT_SET).', 'regex_list', null, 0, 'patterns',
-   'reader operation english_policy (s2332)', true, 631, 'CF-247 s2332 AdmitNow-EnglishFromPolicy (COORD-S1 release 556)')
+   'reader operation english_policy (s2332)', true, 631, 'CF-247 s2332 AdmitNow-EnglishFromPolicy (COORD-S1 release 556)'),
+  ('english', 'other_audience_patterns', 'English policy: words for other students', 'Regular expressions (case ignored) for the words with which a policy page opens its part for students who are not international, for example a heading for domestic students. Where they stand between the words for international students and a score, or before a score whose block names no audience, the score is held. No row: every score is held (OTHER_AUDIENCE_WORDS_NOT_SET).', 'regex_list', null, 0, 'patterns',
+   'reader operation english_policy (s2332)', true, 632, 'CF-247 s2332 AdmitNow-EnglishFromPolicy (COORD-S1 release 556)')
 on conflict (field, rule_key) do nothing;
 
 -- (2) the newest page text of exactly these bytes, tied to its own job, item and result and to a confirmed reader build
@@ -74,7 +77,8 @@ create function security.untether_english_policy_keys_v1(p_provider uuid)
  returns jsonb language sql stable security definer set search_path to ''
 as $function$
   select jsonb_strip_nulls(jsonb_build_object('english.observation_minimum_patterns', security.reader_rule_v1(p_provider, 'english', 'observation_minimum_patterns', null),
-           'english.test_name_words', security.reader_rule_v1(p_provider, 'english', 'test_name_words', null), 'english.own_page_rule_patterns', security.reader_rule_v1(p_provider, 'english', 'own_page_rule_patterns', null)))
+           'english.test_name_words', security.reader_rule_v1(p_provider, 'english', 'test_name_words', null), 'english.own_page_rule_patterns', security.reader_rule_v1(p_provider, 'english', 'own_page_rule_patterns', null),
+           'english.other_audience_patterns', security.reader_rule_v1(p_provider, 'english', 'other_audience_patterns', null)))
 $function$;
 create function security.untether_english_policy_ref_v1(p_keys jsonb, p_copy text, p_input jsonb)
  returns jsonb language sql stable set search_path to ''
@@ -94,7 +98,7 @@ as $function$
         || case when jsonb_typeof(p_answer #> '{result,detail}') = 'object' then (p_answer #> '{result,detail}') - 'span' else '{}'::jsonb end
     when p_answer #>> '{result,ask}' = 'own_page' then case when p_answer #> '{result,clear}' = 'true'::jsonb then jsonb_build_object('ask', 'own_page', 'clear', true) end
     else (select jsonb_build_object('ask', 'score', 'test', p_answer #> '{result,test}', 'overall', p_answer #> '{result,overall}', 'components', p_answer #> '{result,components}', 'start', (x ->> 'start')::int + 1,
-                                    'length', (x ->> 'end')::int - (x ->> 'start')::int, 'passage', x -> 'text', 'year', p_answer #> '{result,year}', 'audience', p_answer #> '{result,audience}')
+                                    'length', (x ->> 'end')::int - (x ->> 'start')::int, 'passage', x -> 'text', 'year', p_answer #> '{result,year}', 'audience', p_answer #> '{result,audience}', 'aside', coalesce(p_answer #> '{result,aside}', '[]'::jsonb))
             from jsonb_array_elements(p_answer -> 'spans') x
            where x ->> 'id' = p_answer #>> '{result,span}' and btrim(coalesce(x ->> 'text', '')) <> '' and (x ->> 'end')::int > (x ->> 'start')::int
              and (select count(*) from jsonb_array_elements(p_answer -> 'spans') y join lateral (select case when y ->> 'id' = 'overall' then p_answer #>> '{result,overall}' else p_answer #>> array['result', 'components', y ->> 'id'] end v) z on true
@@ -303,7 +307,7 @@ begin
           if v_why is null then
             evidence_id := r.evidence_id; url := r.url; sha256 := r.sha256; job_id := r.text_job; v_reason := null; v_say := null;
             quote := case when length(v_a->>'passage') <= 700 then v_a->>'passage' else left(v_a->>'passage', 300) || ' … ' || right(v_a->>'passage', 400) end;  -- fixed: display width
-            v_say := jsonb_build_object('year', v_a->'year', 'audience', v_a->'audience'); exit;
+            v_say := jsonb_build_object('year', v_a->'year', 'audience', v_a->'audience', 'years_set_aside', v_a->'aside'); exit;  -- what the block set aside is shown with the proof
           end if;
           -- of several copies the most telling refusal is named: the quote stands on one of them and still fails
           if v_reason is null or v_reason = 'QUOTE_NOT_ON_COPY' then v_reason := v_why; end if;

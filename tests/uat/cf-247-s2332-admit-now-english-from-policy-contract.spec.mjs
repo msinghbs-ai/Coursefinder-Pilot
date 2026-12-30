@@ -18,7 +18,7 @@ const T = [{ code: 'ALFA', name: 'Alfa Academic' }, { code: 'BETA_IBT', name: 'B
 const MIN = ['no (?:band|part) (?:below|under) {n}', 'min[.]? {n} in each part']
 async function ask(page, input, keys = {}) {
   const { ops, contract } = await loadOps()
-  const r = { field: 'english', keys: { 'english.observation_minimum_patterns': MIN, 'english.own_page_rule_patterns': ['level [a-f]\\M', 'nurses board'], ...keys } }
+  const r = { field: 'english', keys: { 'english.observation_minimum_patterns': MIN, 'english.own_page_rule_patterns': ['level [a-f]\\M', 'nurses board'], 'english.other_audience_patterns': ['(?:home|local) students'], ...keys } }
   const a = await ops.runOp({ job_id: 'j', item_id: 'i', op: 'english_policy', op_version: 1, evidence: { evidence_id: 'e', sha256: await contract.sha256Hex(page), content_type: 'text/plain', text: page }, rules: r,
     rule_digest: await contract.ruleDigest(r), input: { ask: 'score', test: 'ALFA', tests: T, year: 2031, year_quote: null, audience_quote: null, years_aside: [], other_audience_quotes: [], ...input } }, { build: 'b', maxBytes: 1e6, maxPages: 1 })
   if (a.ok) for (const s of a.spans) expect([...page].slice(s.start, s.end).join('')).toBe(s.text)
@@ -79,11 +79,33 @@ test('the operation: year and audience words stand before the score, with nothin
   expect((await say(half, { ...of(high), other_audience_quotes: ['HOME STUDENTS'] })).hold).toBe('AUDIENCE_PRINTED_NOT_QUOTED')
   expect((await say(low, { ...of(low), other_audience_quotes: ['HOME STUDENTS'] })).hold).toBe('OTHER_AUDIENCE_NOT_ON_COPY')
   // a year that is not the rule's is set aside only by the copy's own words around it
-  const menu = `Key dates 2031 ${low} Last approved: 12 December 2030`
+  const gap = ' words'.repeat(40), menu = `Key dates 2031${gap} ${low}${gap} Last approved: 12 December 2030`
   expect(await say(menu, of(low))).toMatchObject({ hold: 'YEAR_PRINTED_NOT_QUOTED', detail: { years: ['2030', '2031'] } })
   expect((await say(menu, { ...of(low), years_aside: ['Key dates 2031'] })).hold).toBe('ANOTHER_YEAR_PRINTED')
   expect(await say(menu, { ...of(low), years_aside: ['Key dates 2031', 'Last approved: 12 December 2030'] })).toMatchObject({ hold: null, overall: 6.5, year: null })
   expect((await say(menu, { ...of(low), years_aside: ['Key dates 2029'] })).hold).toBe('YEAR_ASIDE_NOT_ON_COPY')
+})
+
+test('the operation: what a block sets aside or leaves out never opens a score (SS-Programme-Control, 31 December 05:16)', async () => {
+  const say = async (page, input, keys) => (await ask(page, input, keys)).result
+  const low = 'Alfa 6.5 no band below 6.0', high = 'Alfa 7.0 no band below 6.5', of = (x) => ({ quote: [x] })
+  // a year set aside still governs a score it stands at
+  const two = `From 2031: ${high}. In 2030: ${low}.`
+  for (const years_aside of [[], ['In 2030']]) expect((await say(two, { ...of(low), year_quote: 'From 2031', years_aside })).hold).toBe('ANOTHER_YEAR_AT_SCORE')
+  expect((await say(`In 2030: ${low}. Later more.`, { ...of(low), years_aside: ['In 2030'] })).hold).toBe('ANOTHER_YEAR_AT_SCORE')
+  expect((await say(`${low} (2030)`, { ...of(low), years_aside: ['(2030)'] })).hold).toBe('ANOTHER_YEAR_AT_SCORE')
+  const far = `Last approved in 2030. ${'words '.repeat(40)}${low}`
+  expect(await say(far, { ...of(low), years_aside: ['approved in 2030'] })).toMatchObject({ hold: null, overall: 6.5, aside: [expect.stringContaining('approved in 2030')] })
+  // the list of other audiences may be short or empty: the rule key's words count, and without a value every score is held
+  const half = `STUDENTS FROM ABROAD: ${high}. HOME STUDENTS: ${low}.`
+  for (const other_audience_quotes of [[], ['HOME STUDENTS']]) expect((await say(half, { ...of(low), audience_quote: 'STUDENTS FROM ABROAD', other_audience_quotes })).hold).toBe('ANOTHER_AUDIENCE_AT_SCORE')
+  expect((await say(half, of(low))).hold).toBe('AUDIENCE_PRINTED_NOT_QUOTED')
+  expect(await say(half, { ...of(high), audience_quote: 'STUDENTS FROM ABROAD' })).toMatchObject({ hold: null, overall: 7 })
+  expect((await say(low, of(low), { 'english.other_audience_patterns': [] })).hold).toBe('OTHER_AUDIENCE_WORDS_NOT_SET')
+  // a bare whole number beside the subject, as a half score
+  const own = async (page) => (await ask(page, { ask: 'own_page' })).result.hold ?? 'clear'
+  for (const page of ['English language requirement: 7', 'English language requirement: 7.0', 'English language requirement 7 overall', 'English language requirement\n\n7\nFees', 'English language score: 65', '7 in writing']) expect(await own(page), page).toBe('OWN_PAGE_PRINTS_A_SCORE')
+  for (const page of ['Meet the English language requirements\n5. Send your form', 'English at Year 12 level', '7 for generic feedback on academic writing', '4 Writing', 'English language requirements must also be met.\nDuration\n4 years']) expect(await own(page), page).toBe('clear')
 })
 
 test('the operation: every way an own page prints a score holds the course (point 1); a short name counts only in capitals', async () => {
