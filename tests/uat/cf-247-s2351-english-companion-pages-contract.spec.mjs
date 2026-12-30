@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 
-const MIG = readFileSync(new URL('../../supabase/migrations/20261217230888_cf247_s2351_english_companion_pages.sql', import.meta.url), 'utf8')
+const MIG = readFileSync(new URL('../../supabase/migrations/20261217230891_cf247_s2351_english_companion_pages.sql', import.meta.url), 'utf8')
 const CODE = MIG.replace(/--.*$/gm, '')
 
 test('the bound page comes first; a companion page is asked only when it gives no score, and is proved by its heading and code', () => {
