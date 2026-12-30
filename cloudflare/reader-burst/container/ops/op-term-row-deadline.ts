@@ -81,8 +81,9 @@ export function layoutProblem(list: unknown): string | null {
 export type TermRow = { line: number; quote: string; term: string; close: string; year?: string; start?: string; note?: string | null };
 export type Read = { hold: string; quote?: string } | { hold: null; rows: TermRow[]; marker_note: boolean; scopeLine: number | null; noteLine: number | null };
 /** security.term_rows_read_v1: the rows the configured template reads on one page (under the configured heading when there is one). Lines are 1-based. */
-export function readRows(text: string | null, list: unknown, formats: unknown, year: number | null): Read {
-  if (text == null || year == null || !Number.isInteger(year) || layoutProblem(list) !== null || !Array.isArray(formats)) return { hold: "invalid_scope" };
+// everyYear (s2311 Deadline-ReadInContainer): every year's rows, each with its printed year; the database keeps the intake's own year
+export function readRows(text: string | null, list: unknown, formats: unknown, year: number | null, everyYear = false): Read {
+  if (text == null || (!everyYear && (year == null || !Number.isInteger(year))) || layoutProblem(list) !== null || !Array.isArray(formats)) return { hold: "invalid_scope" };
   const L = termRowLayout(list);
   let cScope: string | null = null;
   if ((L.scope ?? "") !== "") {
@@ -113,7 +114,7 @@ export function readRows(text: string | null, list: unknown, formats: unknown, y
     tpl.names.forEach((k, j) => { row[k] = m[j + 1] == null ? null : btrim(m[j + 1]); });
     const term = String(row.term);
     if (!T.includes(term)) { if (NT.includes(term)) continue; return { hold: "unknown_term", quote: line }; }
-    if ("year" in row && Number(row.year) !== year) continue;  // another year's row is not this intake's (never transferred)
+    if (!everyYear && "year" in row && Number(row.year) !== year) continue;  // another year's row is not this intake's (never transferred)
     rows.push(row as TermRow);
   }
   if (matched === 0) return { hold: "no_rows" };
