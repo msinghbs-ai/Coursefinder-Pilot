@@ -3,7 +3,7 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
-const sql = fs.readFileSync('supabase/migrations/20261217230970_cf247_s2337_entry_clause_offering_from_page.sql', 'utf8')
+const sql = fs.readFileSync('supabase/migrations/20261217230878_cf247_s2337_entry_clause_offering_from_page.sql', 'utf8')
 const body = sql.replace(/^\s*--.*$/gm, '')
 const fn = (name) => { const i = body.indexOf(`create function ${name}(`); expect(i, name).toBeGreaterThan(-1); return body.slice(i, body.indexOf('$function$;', i)) }
 const words = fn('security.page_offer_words_v1'), online = fn('security.course_online_only_v1')
