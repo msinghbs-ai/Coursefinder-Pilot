@@ -752,7 +752,7 @@ end $function$;
 do $t$
 declare
   v_ev uuid := '1be6f057-9623-4071-b677-a900d5995483'; u uuid; v_sha text; v_url text; v_txt text; v_reg jsonb; v_key text; v_rows jsonb; v_all jsonb; v_code text; v_src jsonb; v_app jsonb; v_in jsonb; v_ctx text; v_dig text;
-  v_hdr text := '2027 Estimated Fees'; v_h text := 'Course 2026 Fees 2027 Fees'; n int; m int; b int := 0; k int; x jsonb; r record; q record; v_ref text; v_bad int := 0; v_held jsonb; v_t timestamptz; v_ms int; v_val jsonb; v_ex text; v_other uuid; v_paths text; v_say text := ''; v_or jsonb; v_nr jsonb; v_of jsonb; v_nf jsonb; v_os jsonb; v_ns jsonb;
+  v_hdr text := '2027 Estimated Fees'; v_h text := 'Course 2026 Fees 2027 Fees'; n int; m int; b int := 0; k int; x jsonb; r record; q record; v_ref text; v_bad int := 0; v_held jsonb; v_t timestamptz; v_ms int; v_val jsonb; v_ex text; v_other uuid; v_paths text; v_say text := ''; v_or jsonb; v_nr jsonb; v_of jsonb; v_nf jsonb; v_os jsonb; v_ns jsonb; o_two jsonb;
 begin
   select e.content_hash, e.source_url, pipeline.evidence_provider_v1(e.entity_id, e.metadata, e.id) into v_sha, v_url, u from pipeline.evidence_artifacts e where e.id = v_ev;
   select z.output->>'text' into v_txt from pipeline.reader_job_results z where z.evidence_id = v_ev and z.route = 'page_text_v1' and z.status = 'ok' and z.evidence_sha256 = v_sha order by z.recorded_at desc limit 1;
@@ -831,8 +831,11 @@ begin
   if v_app->'title_held'->0->>'reason' is distinct from 'AMOUNT_NOT_IN_YEAR_COLUMN' then raise exception 's2342 (4): last year''s amount: %', left(v_app::text, 500); end if;
   v_app := public.svc_fee_schedule_apply_verified_v1(v_code, 2027, v_key, v_ev, v_sha, v_ctx, jsonb_build_array(x || jsonb_build_object('course_cricos', 'ZZ99')));
   if v_app->>'reason' is distinct from 'TITLE_LIST_FORM_NOT_BUILT' then raise exception 's2342 (4): a code on a list of names: %', left(v_app::text, 500); end if;
-  v_app := public.svc_fee_schedule_apply_verified_v1(v_code, 2027, v_key, v_ev, v_sha, v_ctx, jsonb_build_array(x, x));
-  if v_app->'title_held'->0->>'reason' is distinct from 'NAME_ON_TWO_ROWS' or jsonb_array_length(v_app->'title_held') <> 2 then raise exception 's2342 (4): a name on two rows: %', left(v_app::text, 500); end if;
+  -- a name the list prints on two rows, only one of them handed on
+  select y into o_two from jsonb_array_elements(v_all) y where security.fee_schedule_title_row_check_v1(v_txt, v_hdr, 2027, y->>'title', (y->>'amount')::numeric, y->>'quote') is null
+     and (select count(*) from jsonb_array_elements(v_all) w where w->>'title' = y->>'title') > 1 limit 1;
+  v_app := public.svc_fee_schedule_apply_verified_v1(v_code, 2027, v_key, v_ev, v_sha, v_ctx, jsonb_build_array(o_two));
+  if v_app->'title_held'->0->>'reason' is distinct from 'NAME_ON_TWO_ROWS' then raise exception 's2342 (4): a name on two rows: % for %', left(v_app::text, 500), o_two; end if;
   for q in select * from (values
       ('Course One', 44006, 'Course One $41,910 $44,006', v_h || E'\nCourse One $41,910 $44,006', null),
       ('Course One', 44006, 'Course One | $ 41,910 | $ 44,006', v_h || E'\nCourse Two $1,910 $4,006\n\nCourse One  $41,910 $44,006', null),

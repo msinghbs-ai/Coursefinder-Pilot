@@ -213,7 +213,7 @@ $x$),
     ('security.fee_schedule_source_register_v1(text,jsonb,uuid,text,jsonb)', $x$'facts',jsonb_build_array('international_fee'),'course_identity','exact CRICOS course code within the provider'))$x$, $x$'facts',jsonb_build_array('international_fee'),'course_identity',case when reg.rows_by_title then 'exact title, unique within the provider' when reg.provider_register='cricos' then 'exact CRICOS course code within the provider' else 'exact course register code within the provider' end))$x$),
     ('security.fee_schedule_source_register_v1(text,jsonb,uuid,text,jsonb)', $x$     'Exact CRICOS course code within the provider','Retained$x$, $x$     case when reg.rows_by_title then 'Exact title, unique within the provider' when reg.provider_register='cricos' then 'Exact CRICOS course code within the provider' else 'Exact course register code within the provider' end,'Retained$x$),
     ('public.svc_fee_schedule_apply_verified_v1(text,integer,text,uuid,text,text,jsonb)', $x$ v_list_text text;  -- CF-247 s2238 FeeSchedule-GroupRow$x$, $x$ v_list_text text;  -- CF-247 s2238 FeeSchedule-GroupRow
-  v_cur text; v_schemes text[]; v_ignore jsonb; v_title_held jsonb := '[]'::jsonb; v_title_rows jsonb := '[]'::jsonb;  -- CF-247 s2342$x$),
+  v_cur text; v_schemes text[]; v_names text[]; v_ignore jsonb; v_title_held jsonb := '[]'::jsonb; v_title_rows jsonb := '[]'::jsonb;  -- CF-247 s2342$x$),
     ('public.svc_fee_schedule_apply_verified_v1(text,integer,text,uuid,text,text,jsonb)', $x$      and lower(pr.registration_scheme)='cricos' and upper(btrim(pr.registration_code))=upper(btrim(p_provider_cricos)))
     and exists(select from$x$, $x$      and lower(pr.registration_scheme)=reg.provider_register and upper(btrim(pr.registration_code))=upper(btrim(p_provider_cricos)))  -- CF-247 s2342: the register the list's code belongs to
     and exists(select from$x$),
@@ -237,10 +237,13 @@ $x$, $x$  v_own := reg.row_code = 'own_code';
     select r.output->>'text' into v_list_text from pipeline.reader_job_results r
      where r.evidence_id = retained.id and r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 = p_sha256
        and coalesce(r.output->>'text_truncated', 'false') <> 'true' order by r.recorded_at desc limit 1;
+    select array_agg(lower(regexp_replace(security.identity_title_strip_v1(regexp_replace(btrim(replace(l.x, '|', ' ')), '(\s+[$]?\s*[0-9][0-9,.]*)+\s*$', ''), v_ignore), '[^[:alnum:]]', '', 'g'))) into v_names
+      from regexp_split_to_table(coalesce(v_list_text, ''), E'
+') l(x) where l.x ~ '[0-9]{1,3}(,[0-9]{3})+';
     for v_x in select x from jsonb_array_elements(p_rows) x loop
       v_chk := to_jsonb(security.fee_schedule_title_row_check_v1(v_list_text, reg.amount_header_quote, p_fee_year, v_x->>'title', (v_x->>'amount')::numeric, v_x->>'quote'));
-      if v_chk is null and (select count(*) from jsonb_array_elements(p_rows) y where lower(regexp_replace(security.identity_title_strip_v1(y->>'title', v_ignore), '[^[:alnum:]]', '', 'g'))
-           = lower(regexp_replace(security.identity_title_strip_v1(v_x->>'title', v_ignore), '[^[:alnum:]]', '', 'g'))) > 1 then v_chk := to_jsonb('NAME_ON_TWO_ROWS'::text); end if;
+      -- a name printed on two rows of the list is no row's name, whichever of them is handed on
+      if v_chk is null and cardinality(array_positions(v_names, lower(regexp_replace(security.identity_title_strip_v1(v_x->>'title', v_ignore), '[^[:alnum:]]', '', 'g')))) <> 1 then v_chk := to_jsonb('NAME_ON_TWO_ROWS'::text); end if;
       if v_chk is not null then v_title_held := v_title_held || jsonb_build_array(jsonb_build_object('title', v_x->>'title', 'reason', v_chk #>> '{}')); continue; end if;
       v_title_rows := v_title_rows || jsonb_build_array(v_x);
     end loop;
@@ -307,7 +310,7 @@ begin
       ('public.svc_fee_schedule_registrations_v2(boolean)', '6143d77cd34155351652e9c155f8bc16'),
       ('security.fee_schedule_bind_v1(uuid,text,text)', '43716e05475a38ea5fe8564bb51c2881'),
       ('security.fee_schedule_source_register_v1(text,jsonb,uuid,text,jsonb)', '10b4237b57437a646a230d3ce9638752'),
-      ('public.svc_fee_schedule_apply_verified_v1(text,integer,text,uuid,text,text,jsonb)', 'bacf633c687a216c2e92fa731b3e44fc'),
+      ('public.svc_fee_schedule_apply_verified_v1(text,integer,text,uuid,text,text,jsonb)', 'd25813798991eda57f02bfd90c34f3d1'),
       ('public.svc_fee_schedule_apply(text,integer,text,text,text,text,jsonb)', 'd840b97dd0d23a640e3c7e569b24cc1f'),
       ('public.svc_coursefacts_apply_record(uuid,uuid,text,text,text,text,text,jsonb,boolean)', 'ef16bbb36c6528ecbdfac6150b84ec14')) v(sig, want) loop
     if (select md5(prosrc) from pg_proc where oid = f.sig::regprocedure) is distinct from f.want then raise exception 's2342 read-back: % is not the definition of this change', f.sig; end if;
