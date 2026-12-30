@@ -988,8 +988,10 @@ export function feeRow(pr, r, c) {
   return { provider_id: pr, evidence_id: r.evidence_id, registration: r.registration, equal: r.qualifying === true && ['EQUAL', 'BOTH_HELD'].includes(r.class),
     backed: Array.isArray(r.blocks) && r.blocks.length === 0, dispatched, class: r.class, note: (r.blocks ?? []).join(', ') || null,
     answer: { refusal, detail: r.answer?.detail ?? null }, today: r.outcome_today, c1: r.outcome_c1, deltas: r.deltas, unregistered: c?.unregistered ?? [],
-    ...(r.qualifying === true && r.class === 'EQUAL' ? { rows_as_read: { rows: Array.isArray(r.answer?.rows) ? r.answer.rows : null, year_line: r.answer?.year_context ?? r.answer?.result?.year_context ?? null,
-      amount_header: r.answer?.amount_header ?? null } } : { proof: feeProof(r) }) }  // PROBE (s1-build fee rows, never merged): rows as read for EQUAL lists, database only
+    ...(r.qualifying === true && r.class === 'EQUAL' ? { rows_as_read: (() => { const sp = new Map([...(r.answer?.spans ?? []), ...(r.answer?.result?.spans ?? [])].map((x) => [x.id, x]))
+      return { rows: Array.isArray(r.answer?.rows) ? r.answer.rows.map((x) => ({ ...x, quote: [x.code_span, x.heading_span, x.span].map((id) => sp.get(id)?.text).filter(Boolean).join(' | ') || null })) : null,
+        year_line: r.answer?.year_context ?? r.answer?.result?.year_context ?? null, amount_header: r.answer?.amount_header ?? r.answer?.result?.amount_header ?? null,
+        answer_keys: Object.keys(r.answer ?? {}).join(','), spans: sp.size } })() } : { proof: feeProof(r) }) }  // PROBE (s1-build fee rows, never merged): rows as read for EQUAL lists, database only
 }
 /** Release 206 §2 and §5: the proof of a fee row that is not a match: per differing course its code, today's amount, the operation's amount and the typed
  *  reason (UNCLASSIFIED when none); the blocks that stop qualification; each unbacked value by kind (a row's code and amount, or the year proof); and the
