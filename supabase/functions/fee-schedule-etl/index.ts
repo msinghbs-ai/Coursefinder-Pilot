@@ -803,13 +803,13 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       // CF-247 s2349 FeeSchedule-RegisterWithoutCricos (b): rows by name, only from the stored web copy, under the one year column the registration names; the database proves each row
       const byTitle = sc.rowsByTitle === true;
       if (byTitle) {
-        const why = !retainedOnly || !capture ? "not_a_stored_copy_read" : !isHtml ? "not_a_web_table" : !sc.amountHeader ? "amount_header_missing" : sc.codes?.length || groupMode ? "read_by_code" : null;
+        const why = !retainedOnly || !capture ? "not_a_stored_copy_read" : !isHtml ? "not_a_web_table" : !sc.amountHeader ? "amount_header_missing" : sc.codes?.length || groupMode ? "read_by_code" : splitBlockConfigured(readRules.splitBlock) ? "split_block_configured" : null;
         if (why) return j({ ok: false, mode, reason: "FEE_SCHEDULE_ROWS_BY_NAME_UNREAD", detail: why, schedule: t(body.schedule), sha256: capture?.content_hash, workerVersion: VERSION }, 422);
       }
       const named = byTitle ? readTitleRows({ html: new TextDecoder().decode(b), column: sc.amountHeader!, cells: readRules.cells, range: readRules.range, exclude: readRules.exclude }) : null;
       if (named && !named.tables) return j({ ok: false, mode, reason: "FEE_SCHEDULE_ROWS_BY_NAME_UNREAD", detail: "no_table_prints_the_named_column", schedule: t(body.schedule), sha256: capture?.content_hash, workerVersion: VERSION }, 422);
       // CF-247 s2061: a split-block list (configured) is read from its stored copy only, block by block; the year and audience come from the document
-      const split = !core && !named && retainedOnly && splitBlockConfigured(readRules.splitBlock) ? splitBlockRead(pageRows, sc.fee_year, readRules.splitBlock!) : null;
+      const split = !core && retainedOnly && splitBlockConfigured(readRules.splitBlock) ? splitBlockRead(pageRows, sc.fee_year, readRules.splitBlock!) : null;
       if (split && !split.context) {
         return j({ ok: false, mode, reason: "FEE_SCHEDULE_YEAR_OR_AUDIENCE_UNPROVED", split_block: split.reason, schedule: t(body.schedule),
           sha256: capture?.content_hash, workerVersion: VERSION }, 422);
@@ -848,7 +848,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
         : isMd ? new TextDecoder().decode(b).split(/\r?\n/) : pageRows;
       // CF-247 s2208 FeeSchedule-AudienceCompanion: a list that proves no audience itself may be proved by its registration's companion copy
       let companion: { evidence_id: string; outcome: string; sha256?: string } | null = null, companionLine: string | null = null;
-      if (!core && !named && !split && retainedOnly && !retainedScheduleYearContext(headingRows, sc, readRules.docAudience || [], readRules.otherAudience || [], readRules.periodPatterns || {}, sc.amountHeader)) {
+      if (!core && !split && retainedOnly && !retainedScheduleYearContext(headingRows, sc, readRules.docAudience || [], readRules.otherAudience || [], readRules.periodPatterns || {}, sc.amountHeader)) {
         const { data: comp, error: compErr } = await c.rpc("svc_fee_schedule_audience_companion_v1", { p_schedule: t(body.schedule), p_fee_year: sc.fee_year });
         if (compErr) throw Error("audience companion: " + compErr.message);
         if (comp?.evidence_id) {
@@ -974,7 +974,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
             // CF-247 s2208 release 288 section 3 (ii): the companion copy this read checked (id and hash) rides on every row; the apply cites it, never a fresh lookup
             .map((x) => companionLine && companion?.outcome === "proved_audience" ? { ...x, companion_evidence_id: companion.evidence_id, companion_sha256: companion.sha256 ?? null } : x)
           : parsed.rows.map(({ raw, ...x }) => x);
-        const chunks = applyChunks(rowsOut, chunkRows, named ? (x) => x.title : undefined);  // CF-247 s2349: a row by name is its own key
+        const chunks = named ? applyChunks(rowsOut, chunkRows, (x) => x.title) : applyChunks(rowsOut, chunkRows);  // CF-247 s2349: a row by name is its own key
         const parts: any[] = [];
         for (let i = 0; i < chunks.length; i++) {
           const { data: part, error: ae } = verified

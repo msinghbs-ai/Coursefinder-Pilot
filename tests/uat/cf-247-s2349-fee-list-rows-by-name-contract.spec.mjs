@@ -42,6 +42,6 @@ test('the list is written in parts, a row by name its own key, and every other l
   const rows = ['b', 'a', 'c'].map((title) => ({ course_cricos: '', title }))
   expect(applyChunks(rows, 2, (x) => x.title).map((c) => c.length)).toEqual([2, 1]); expect(applyChunks(rows, 2).length).toBe(1)
   const w = fs.readFileSync('supabase/functions/fee-schedule-etl/index.ts', 'utf8')
-  for (const k of ['!retainedOnly || !capture ? "not_a_stored_copy_read"', 'const split = !core && !named && retainedOnly', 'named ? (x) => x.title : undefined']) expect(w).toContain(k)
+  for (const k of ['!retainedOnly || !capture ? "not_a_stored_copy_read"', '"split_block_configured" : null', 'named ? applyChunks(rowsOut, chunkRows, (x) => x.title) : applyChunks(rowsOut, chunkRows)']) expect(w).toContain(k)
   expect(w).not.toContain('`layer2/AU/fee-schedules/'); expect(w.match(/layer2\/\$\{sc\.country \?\? "AU"\}\/fee-schedules\//g)?.length).toBe(3)
 })
