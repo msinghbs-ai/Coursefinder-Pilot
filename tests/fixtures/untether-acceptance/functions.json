@@ -1,6 +1,6 @@
 {
  "head": "20261217223000",
- "patched": {"security.entry_resolve_v1": {"by": "s2255", "md5": "8567d354e9d1d78034fe1ad021abff42"}, "security.entry_resolve_v3": {"by": "s2314", "md5": "917ebf1ae3128de84e2b25e0535eee1e"}},
+ "patched": {"security.entry_resolve_v1": {"by": "s2255", "md5": "8567d354e9d1d78034fe1ad021abff42"}, "security.entry_resolve_v3": {"by": "s2314", "md5": "917ebf1ae3128de84e2b25e0535eee1e"}, "security.course_v3_fields_v1": {"by": "s2330", "md5": "e1ebe77eff21c2fc86723d116a6135c8"}},
  "functions": {
   "api.website_text_array": "fb1fbe6030a95e2c6db38e34ccf86850",
   "api.website_v2_annual": "aef357b3580f56e1247399d477f60057",
