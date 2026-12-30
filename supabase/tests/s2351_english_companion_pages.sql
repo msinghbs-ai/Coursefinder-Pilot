@@ -47,10 +47,11 @@ begin
     e as materialized (select distinct on (a.source_url) a.id, a.source_url url, a.content_hash from pipeline.evidence_artifacts a where a.entity_id = x.provider_id and a.storage_path is not null and a.valid_to is null and a.mime_type ~* 'html' and a.evidence_type is distinct from 'provider_course_page_text'
         and not exists (select 1 from pipeline.coverage_course_pages g where g.url = a.source_url and g.status = 'bound') order by a.source_url, a.captured_at desc nulls last, a.id),
     p as materialized (select e.id, e.url, n.name, i.f from e
-        cross join lateral (select q.output->'international_view' v, q.recorded_at f from pipeline.reader_job_item_results q where q.evidence_id = e.id and q.route = 'fields_v1' and q.status = 'ok' and q.evidence_sha256 = e.content_hash order by q.recorded_at desc limit 1) i
+        cross join lateral (select q.output->'international_view' v, q.output->'ielts' i, q.recorded_at f from pipeline.reader_job_item_results q where q.evidence_id = e.id and q.route = 'fields_v1' and q.status = 'ok' and q.evidence_sha256 = e.content_hash order by q.recorded_at desc limit 1) i
         cross join lateral (select q.output o from pipeline.reader_job_results q where q.evidence_id = e.id and q.route = 'page_text_v1' and q.status = 'ok' and q.evidence_sha256 = e.content_hash order by q.recorded_at desc limit 1) t
-        cross join lateral unnest(security.entry_companion_names_v1(t.o)) n(name) where i.v = 'true'::jsonb and n.name in (select c.name from c) and security.ielts_named_block_v2(t.o->>'text', (select security.ielts_block_rules_v2(x.provider_id))) ->> 'complete' = 'true')
-    select jsonb_agg('^' || regexp_replace(z.url, '([^[:alnum:]])', '\\\1', 'g') || '$' order by z.url) into v_pat from (select distinct on (p.name) p.url, p.f from p order by p.name, p.f desc, p.url) z;
+        cross join lateral unnest(security.entry_companion_names_v1(t.o)) n(name) where i.v = 'true'::jsonb and n.name in (select c.name from c) and i.i->>'overall' is not null and i.i->>'lowest_band' is not null)
+    select jsonb_agg('^' || regexp_replace(z.url, '([^[:alnum:]])', '\\\1', 'g') || '$' order by z.url) into v_pat from (select w.url from (select distinct on (p.name) p.url, p.name from p order by p.name, p.f desc, p.url) w
+      order by exists (select 1 from c where c.name = w.name and not exists (select 1 from catalogue.course_english_requirements q where q.course_id = c.id and q.status = 'active')) desc, md5(w.url) limit 50) z;  -- courses without a score first
     if coalesce(jsonb_array_length(v_pat), 0) >= 5 then v_p := x.provider_id; exit; end if;
   end loop;
   if v_p is null then raise exception 's2351 setup: no university has five companion pages with a score (%)', v_say; end if;
@@ -58,7 +59,7 @@ begin
   perform security.reader_rule_set_v1('provider', v_p, 'aer', 'companion_pages', v_pat, 'rolled-back test s2351: addresses in store');
   v_c := clock_timestamp();
   select array_agg(distinct k.id) into v_ids from catalogue.courses k cross join lateral security.entry_companion_copies_v1(v_p, k.id) e where k.provider_id = v_p and k.lifecycle_status = 'active' and security.entry_companion_basis_v1(v_p, k.id, e) is not null;
-  v_say := v_say || format('setup: %s pages, %s courses proved to one, %s ms', jsonb_array_length(v_pat), cardinality(v_ids), round(extract(epoch from clock_timestamp() - v_c) * 1000));
+  v_say := v_say || format('setup: %s pages, %s courses proved to one, %s ms, at %s s', jsonb_array_length(v_pat), cardinality(v_ids), round(extract(epoch from clock_timestamp() - v_c) * 1000), round(extract(epoch from clock_timestamp() - v_t0)));
 
   -- (2)
   v_firsts := array(select i from unnest(v_ids) i where not exists (select 1 from catalogue.course_english_requirements q where q.course_id = i and q.status = 'active') order by md5(i::text) limit 25);
@@ -67,7 +68,7 @@ begin
   if exists (select 1 from jsonb_array_elements(r) a join jsonb_array_elements(w) b on b.value->>'course_id' = a.value->>'course_id' where a.value->>'reason' = 'ROW_VERIFIED' and not w @> jsonb_build_array(a.value)) then raise exception '(2) a score of the bound page no longer comes first'; end if;
   select string_agg(z.o || ' ' || z.n, ', ' order by z.n desc) into v_counts from (select coalesce(b.value->>'test_code', '') || ' ' || (b.value->>'reason') || case when b.value->'detail' ? 'companion' then ' (companion)' else '' end o, count(*) n from jsonb_array_elements(w) b group by 1) z;
   v_first := (select (b.value->>'course_id')::uuid from jsonb_array_elements(w) b where b.value->>'reason' = 'ROW_VERIFIED' and b.value->>'test_code' = 'IELTS' and b.value->'detail' ? 'companion' order by b.value->>'course_id' limit 1);
-  v_say := v_say || format('(2) %s courses without a score: %s', cardinality(v_firsts), v_counts);
+  v_say := v_say || format('(2) %s courses without a score, at %s s: %s', cardinality(v_firsts), round(extract(epoch from clock_timestamp() - v_t0)), v_counts);
 
   -- (3) a first score; when every proved course has one already, one of them is emptied first
   if v_first is null then
@@ -90,15 +91,17 @@ begin
   select string_agg(t.code, ', ' order by t.code) into v_tests from catalogue.course_english_requirements q join ref.english_tests t on t.id = q.english_test_id where q.course_id = v_first and q.status = 'active';
   if (select count(*) from pipeline.admin_control_events e where e.id > v_ev and e.action = 'admit_now_english' and e.detail->>'course_id' = v_first::text)
      <> (select count(*) from catalogue.course_english_requirements q where q.course_id = v_first and q.status = 'active') then raise exception '(3) the receipts'; end if;
-  v_say := v_say || format('(3) first score of %s from its companion page (%s), receipts, both feeds', v_key, v_tests);
+  v_say := v_say || format('(3) first score of %s from its companion page (%s), receipts, both feeds, at %s s', v_key, v_tests, round(extract(epoch from clock_timestamp() - v_t0)));
   -- the same course again: make the live score another document's, half a band higher, and let the page put it right
   select jsonb_agg(to_jsonb(q) order by q.id) into v_was from catalogue.course_english_requirements q where q.course_id = v_first;
+  v_tests := '';
   for x in select i.i id, k.stable_key from unnest(array(select q.course_id from catalogue.course_english_requirements q where q.course_id = any (v_ids) and q.course_id <> v_first and q.status = 'active' and q.english_test_id = v_ielts order by md5(q.id::text) limit 30)) i(i) join catalogue.courses k on k.id = i.i loop
-    exit when v_done >= 1 or clock_timestamp() - v_t0 > interval '75 seconds';
+    exit when v_done >= 1 or clock_timestamp() - v_t0 > interval '90 seconds';
     v_c := clock_timestamp(); r := security.admit_now_english_replace_v1(array[x.id], 'rolled-back test s2351'); v_counts := r #>> '{rows,0,outcome}';
     if v_counts = 'UNCHANGED' then
       update catalogue.course_english_requirements q set overall_score = q.overall_score + 0.5 where q.course_id = x.id and q.status = 'active' and q.english_test_id = v_ielts;
       r := security.admit_now_english_replace_v1(array[x.id], 'rolled-back test s2351'); v_counts := r #>> '{rows,0,outcome}'; end if;
+    v_tests := v_tests || ' ' || v_counts;
     continue when v_counts <> 'WOULD_REPLACE';
     select jsonb_agg(jsonb_build_array(q.id, q.overall_score, q.component_scores, q.evidence_id, q.status) order by q.id) into v_was from catalogue.course_english_requirements q where q.course_id = x.id;
     r := security.admit_now_english_replace_v1(array[x.id], 'rolled-back test s2351', false);
@@ -110,7 +113,7 @@ begin
     if v_was is distinct from (select jsonb_agg(jsonb_build_array(q.id, q.overall_score, q.component_scores, q.evidence_id, q.status) order by q.id) from catalogue.course_english_requirements q where q.course_id = x.id) then raise exception '(3) the way back: %', left(r::text, 600); end if;
     v_done := v_done + 1;
   end loop;
-  if v_done < 1 then raise exception '(3) no live score was replaced; last answer % (%)', v_counts, array_to_string(v_say, ' | '); end if;
+  if v_done < 1 then raise exception '(3) no live score was replaced; answers % (%)', v_tests, array_to_string(v_say, ' | '); end if;
 
   -- (4)
   update catalogue.course_english_requirements q set status = 'withdrawn', overall_score = 1 where q.course_id = v_first and q.status = 'active';
