@@ -9,8 +9,9 @@
 --   * Every v3 course answer takes it: course, search, sync, Zoho course, courses, search, sync and the export file. The website search filters and sorts on the fee it shows.
 --   * security.course_previous_year_supersede_v1 (s1764) takes an earlier year's fee or start off only once the course's own year in force has reached the reporting year. Before, from 1 January the
 --     first next-year fee or start written for a course would have taken this year's off.
+--   * security.gate_fee_year_tg: once next year's fee was held, a corrected fee for this year was refused as "older than the year already held". A year still in force is no longer older.
 -- The frozen v2 surface is untouched (G3); Zoho v3's search still chooses its rows with v2's filters. No value, job, screen, access or other setting changes. Nothing dropped or deleted. Spend: none.
--- Replaces: in place, public.website_v3_course_item_r28, public.website_v3_course_search_core, public.zoho_v3_sync, public.zoho_v3_export_page, security.course_previous_year_supersede_v1
+-- Replaces: in place, public.website_v3_course_item_r28, public.website_v3_course_search_core, public.zoho_v3_sync, public.zoho_v3_export_page, security.course_previous_year_supersede_v1, security.gate_fee_year_tg
 -- Retires: nothing
 -- Guards: tests/uat/cf-247-s2323-fees-show-year-in-force-contract.spec.mjs; rolled-back database test supabase/tests/s2323_fees_show_year_in_force.sql
 
@@ -21,7 +22,7 @@ declare x record;
 begin
   for x in select * from (values ('public.website_v3_course_item_r28(jsonb)', 'ad07a1b2f345956d193318b22edbbdb1'), ('public.website_v3_course_search_core(jsonb,integer,integer,text)', '43ce9055b409be2699f8e6b18db06708'),
       ('public.zoho_v3_sync(text,boolean,text[],integer)', '503ac57a350b7b7ed65416cb75310f11'), ('public.zoho_v3_export_page(text,integer)', '59c0e0fbcb19a7ff089cb36f97f34c08'),
-      ('security.course_previous_year_supersede_v1(uuid[])', '4b51fd2c429b4a9ac3886c692e7bea68')) v(fn, md) loop
+      ('security.course_previous_year_supersede_v1(uuid[])', '4b51fd2c429b4a9ac3886c692e7bea68'), ('security.gate_fee_year_tg()', 'bbfbb227fe2f390c6705435c04849bae')) v(fn, md) loop
     if (select md5(p.prosrc) from pg_catalog.pg_proc p where p.oid = x.fn::regprocedure) is distinct from x.md then raise exception 's2323 pre-flight: % is not the definition this change edits', x.fn; end if;
   end loop;
 end $pre$;
@@ -29,7 +30,7 @@ end $pre$;
 insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, kind, value, min_value, max_value, unit, sort, reason, section, used_by, updated_at)
 values ('pipeline', 'fees.year_in_force_lead_days', 'Fees: days ahead for the year in force',
   'The website and Zoho show the fee for the year a student would start. That year comes from the course''s own next start. For a course with no start on file it is the year of today plus this many days (120: from early September the next year''s fee is the one shown).',
-  'number', '120'::jsonb, 0, 365, 'days', 3342, 'CF-247 s2323 Fees-ShowYearInForce (COORD-S1 release 522)', 'Fees', 'security.course_year_in_force_v1 (Website v3, Zoho v3, and when an earlier year''s fee or start is taken off)', now())
+  'number', '120'::jsonb, 0, 365, 'days', 3342, 'CF-247 s2323 Fees-ShowYearInForce (COORD-S1 release 522)', 'Fees', 'security.course_year_in_force_v1 (Website v3, Zoho v3, when an earlier year''s fee or start is taken off, and the fee year gate)', now())
 on conflict (toolset_key, key) do nothing;
 
 create function security.course_year_in_force_v1(p_course uuid) returns integer
@@ -111,7 +112,8 @@ begin
     ('security.course_previous_year_supersede_v1(uuid[])', 2, $a$where i.status = 'active' and i.intake_year < v_year and$a$,
       $b$where i.status = 'active' and i.intake_year < v_year and security.course_year_in_force_v1(i.course_id) >= v_year and$b$),
     ('security.course_previous_year_supersede_v1(uuid[])', 1, $a$  v_year integer := security.d74_reporting_year_v1();$a$,
-      $b$  v_year integer := security.d74_reporting_year_v1();  -- s2323: a year still in force for the course (a start not past) is never taken off$b$)) v(fn, n, a, b) loop
+      $b$  v_year integer := security.d74_reporting_year_v1();  -- s2323: a year still in force for the course (a start not past) is never taken off$b$),
+    ('security.gate_fee_year_tg()', 1, $a$when v_held is not null and new.fee_year < v_held then$a$, $b$when v_held is not null and new.fee_year < v_held and new.fee_year < security.course_year_in_force_v1(new.course_id) then  /* s2323 */$b$)) v(fn, n, a, b) loop
     d := pg_get_functiondef(x.fn::regprocedure);
     if (length(d) - length(replace(d, x.a, ''))) <> x.n * length(x.a) then raise exception 's2323: a statement to change in % is not found % time(s): %', x.fn, x.n, left(x.a, 80); end if;
     execute replace(d, x.a, x.b);

@@ -49,6 +49,11 @@ test('an earlier year\'s fee or start is taken off only when the course\'s own y
   expect(code).toContain('and security.course_year_in_force_v1(i.course_id) >= v_year and$b$')
 })
 
+test('the fee year gate does not call a year still in force older than the next year already held', () => {
+  expect(code).toContain('$b$when v_held is not null and new.fee_year < v_held and new.fee_year < security.course_year_in_force_v1(new.course_id) then')
+  expect(code).toContain("('security.gate_fee_year_tg()', 'bbfbb227fe2f390c6705435c04849bae')")
+})
+
 test('the database test goes through the live writer and proves the fee lines of section 7 and the turn of the year', () => {
   expect(T.match(/security\.native_fee_admit_v1\(/g).length).toBeGreaterThanOrEqual(5)
   for (const s of ['(1) website', '(1) the two feeds differ', '(1) Zoho sync', '(1) the export line', '(2) %', '(7) an unchanged reading wrote something', '(8) a refused value changed the feed', '(1b) after the turn', '(3) after the last start']) expect(T).toContain(s)
