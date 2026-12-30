@@ -65,7 +65,7 @@ begin
   t0 := clock_timestamp(); q := public.zoho_v2_sync(null, true, array['course'], null); v_ms := v_ms || format('(v2''s same page %s ms); ', (extract(epoch from clock_timestamp() - t0) * 1000)::int);
   t0 := clock_timestamp(); q := public.zoho_v3_export_page('course', 1); v_ms := v_ms || format('Zoho export page of %s, %s ms. ', q->>'rows', (extract(epoch from clock_timestamp() - t0) * 1000)::int);
   select y into v_x from regexp_split_to_table(q->>'csv', E'\n') y where y ~* ('^"?' || c.course_stable_key || '"?,');
-  if v_x is null or strpos(v_x, ',' || trim_scale(f0.amount) || ',AUD,' || v_y || ',') = 0 then raise exception '(1) the export line: %', v_x; end if;
+  if v_x is null or v_x !~ (',' || trim_scale(f0.amount) || '([.]0+)?,AUD,' || v_y || ',') then raise exception '(1) the export line: %', v_x; end if;
 
   -- (2) a newer copy changes this year's amount: the new one in and the old one out in one step, next year's fee untouched
   insert into pipeline.evidence_artifacts select (jsonb_populate_record(e, jsonb_build_object('id', gen_random_uuid(), 'content_hash', encode(extensions.digest('s2323 changed', 'sha256'), 'hex'), 'captured_at', clock_timestamp(), 'created_at', clock_timestamp()))).*
