@@ -137,12 +137,19 @@ begin
   v_say := v_say || '(4) a page of another course, a refused page and a page without the international view give nothing'::text;
 
   -- (5)
-  select j.job_id into v_job from pipeline.reader_job_item_results j where j.evidence_id = v_page and j.route = 'fields_v1' and j.status = 'ok' order by j.recorded_at desc limit 1;
-  perform set_config('cf.english_companion', '', true); perform set_config('cf.d74_proof_pages', v_page::text, true);
-  select md5(coalesce(string_agg(p.course_id::text || p.bound::text, ',' order by p.evidence_id), '')) into v_rows from security.d74_course_pages_v1(v_p, v_job) p;
-  if exists (select 1 from security.d74_course_pages_v1(v_p, v_job) p where p.evidence_id = v_page and p.bound) then raise exception '(5) unasked, the companion page is bound'; end if;
+  -- a proved companion page that is not already the course's own official link
+  v_job := null; v_new := v_page;
+  for x in select i.i id, e.e page from unnest(v_ids) i(i) cross join lateral security.entry_companion_copies_v1(v_p, i.i) e(e) where security.entry_companion_basis_v1(v_p, i.i, e.e) is not null order by md5(i.i::text) loop
+    select j.job_id into v_job from pipeline.reader_job_item_results j where j.evidence_id = x.page and j.route = 'fields_v1' and j.status = 'ok' order by j.recorded_at desc limit 1;
+    perform set_config('cf.english_companion', '', true); perform set_config('cf.d74_proof_pages', x.page::text, true);
+    if exists (select 1 from security.d74_course_pages_v1(v_p, v_job) p where p.evidence_id = x.page and not p.bound) then v_first := x.id; v_page := x.page; exit; end if;
+    v_job := null;
+  end loop;
+  if v_job is null then raise exception '(5) setup: every companion page is an official link already'; end if;
+  select i into v_other from unnest(v_ids) i where i <> v_first and security.entry_companion_basis_v1(v_p, i, v_page) is null order by md5(i::text) limit 1;
+  select md5(coalesce(string_agg(coalesce(p.course_id::text, '-') || p.bound::text, ',' order by p.evidence_id), '')) into v_rows from security.d74_course_pages_v1(v_p, v_job) p;
   perform set_config('cf.english_companion', v_other || ':' || v_page, true);
-  if v_rows is distinct from (select md5(coalesce(string_agg(p.course_id::text || p.bound::text, ',' order by p.evidence_id), '')) from security.d74_course_pages_v1(v_p, v_job) p) then raise exception '(5) a pair that is not proved changed a row'; end if;
+  if v_rows is distinct from (select md5(coalesce(string_agg(coalesce(p.course_id::text, '-') || p.bound::text, ',' order by p.evidence_id), '')) from security.d74_course_pages_v1(v_p, v_job) p) then raise exception '(5) a pair that is not proved changed a row'; end if;
   perform set_config('cf.english_companion', v_first || ':' || v_page, true);
   if not exists (select 1 from security.d74_course_pages_v1(v_p, v_job) p where p.evidence_id = v_page and p.bound and p.course_id = v_first) then raise exception '(5) the proved pair is not bound'; end if;
   perform set_config('cf.english_companion', '', true); perform set_config('cf.d74_proof_pages', '', true);
