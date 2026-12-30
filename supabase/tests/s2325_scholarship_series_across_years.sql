@@ -21,12 +21,12 @@ begin
   end loop;
 
   -- (G) before anything moves
-  select count(*) filter (where o.rn = 1 and n.rn > 1), jsonb_agg(s.name order by s.name) filter (where o.rn = 1 and n.rn > 1), count(*) filter (where o.rn > 1 and n.rn = 1) into x
+  select count(*) filter (where o.rn = 1 and n.rn > 1) later, jsonb_agg(s.name order by s.name) filter (where o.rn = 1 and n.rn > 1) names, count(*) filter (where o.rn > 1 and n.rn = 1) back into x
     from scholarship.scholarships s join security.scholarship_rounds_v1(null) n on n.scholarship_id = s.id
     join (select z.id, row_number() over (partition by z.provider_id, security.scholarship_series_key_v1(z.name) order by (z.name ~* '^\s*(\d{4}\s*[-:]|(semester|sem|trimester|term|intake)\s*\d)')::int,
                  (coalesce(substring(z.name from '(20\d\d)')::int, 9999) < extract(year from now())::int)::int, z.updated_at desc, z.id::text) rn from scholarship.scholarships z where z.lifecycle_status = 'active') o on o.id = s.id
    where s.publication_status = 'published';
-  v_say := v_say || format('published awards that are now another round of a listed one: %s %s; the other way %s', x.count, x.jsonb_agg, x.count_1);
+  v_say := v_say || format('published awards that are now another round of a listed one: %s %s; the other way %s', x.later, x.names, x.back);
 
   -- (B)
   v_ids := array(select s.id from scholarship.scholarships s where s.publication_status = 'published' and security.scholarship_closed_v1(s.application_close_date, s.application_close_precision) order by s.id);
