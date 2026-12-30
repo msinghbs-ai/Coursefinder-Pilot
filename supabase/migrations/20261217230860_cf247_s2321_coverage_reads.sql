@@ -74,12 +74,10 @@ begin
                    ('intakes',4), ('course_entry_first_read',5), ('course_english',6)) k(code, i) on k.code=r.field_code
      where r.status='pending' and r.entity_type='course'
   ),
-  page as materialized (  -- the stored copies recorded for the course's own page
-    select g.course_id, g.evidence_id from pipeline.coverage_course_pages g where g.status='bound' and g.evidence_id is not null
-    union select y.course_id, y.evidence_id from pipeline.course_page_cycle_state y where y.evidence_id is not null
-  ),
   told as materialized (
-    select g.id, g.i, pg.course_id is not null as stored,
+    select g.id, g.i,
+      exists (select 1 from pipeline.coverage_course_pages y where y.course_id=g.id and y.status='bound' and y.evidence_id is not null)
+        or exists (select 1 from pipeline.course_page_cycle_state y where y.course_id=g.id and y.evidence_id is not null) as stored,  -- a copy of the course's own page
       case when d.course_id is not null then 'withdrawn'
            when h.course_id is not null or (l.outcome='held' and l.source_kind in ('d74_batch','bulk_admit','validator_outcome')) then 'held'  -- a value reached a check; a reader or a capture that found nothing did not
            when l.outcome='absent_on_page' then 'not_published'
@@ -92,11 +90,10 @@ begin
          and a.absence_class in ('not_published_for_year','not_on_this_page','explicitly_not_stated') and (a.reporting_year=g.yr or (a.reporting_year is null and not g.yearly))
     left join down d on d.course_id=g.id and d.i=g.i
     left join person h on h.course_id=g.id and h.i=g.i
-    left join (select distinct p.course_id from page p) pg on pg.course_id=g.id
   ),
   newer as materialized (  -- a value not found, whose page has a newer stored copy than the one checked; the copies' times are read for these courses only
-    select distinct t.id, t.i from told t join page p on p.course_id=t.id join pipeline.evidence_artifacts e on e.id=p.evidence_id and e.storage_path is not null
-     where t.why='not_published' and e.captured_at>t.checked_at
+    select t.id, t.i from told t where t.why='not_published' and exists (select 1 from pipeline.evidence_artifacts e where e.storage_path is not null and e.captured_at>t.checked_at
+      and e.id in ((select y.evidence_id from pipeline.coverage_course_pages y where y.course_id=t.id and y.status='bound'), (select y.evidence_id from pipeline.course_page_cycle_state y where y.course_id=t.id)))
   ),
   recorded as (select array_agg(exists (select 1 from told t where t.i=n and t.why='not_published') order by n) as r from generate_series(1,7) n),
   counted as (
