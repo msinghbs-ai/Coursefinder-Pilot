@@ -20,10 +20,11 @@ begin
   if x.s is null then raise exception 's2329 setup: no list whose last write is still current'; end if;
   select * into reg from pipeline.fee_schedule_registrations g where g.schedule_key = x.s and g.state = 'active'; select * into a from pipeline.evidence_artifacts z where z.id = x.ev;
   with w as materialized (select distinct on (e.detail->>'course_id') (e.detail->>'row_id')::uuid row_id, e.detail d from pipeline.admin_control_events e where e.area = 'fees' and e.action = 'pilot_write_v1' and e.created_at > now() - interval '30 days' and e.detail->>'method' = 'schedule_verified' and e.detail->>'schedule' = x.s
-                            and e.detail #>> '{evidence,id}' = x.ev::text order by e.detail->>'course_id', e.id desc)
+                            and e.detail #>> '{evidence,id}' = x.ev::text order by e.detail->>'course_id', e.id desc),
+       m as (select w.d->'read' rd from w group by 1 order by count(*) desc limit 1)  -- the rows of one read, as the apply asks
   select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('course_cricos', cr.registration_code, 'title', '', 'amount', f.amount, 'quote', w.d->>'quote', 'rules_digest', w.d->>'rules_digest', 'read_route', w.d->'read', 'amount_header', w.d->>'amount_header')) order by f.course_id),
          min(w.d->>'year_context'), array_agg(f.course_id order by f.course_id) into v_rows, v_ctx, v_c
-    from w join catalogue.course_fees f on f.id = w.row_id and f.status = 'active' and f.evidence_id = a.id
+    from w join m on w.d->'read' is not distinct from m.rd join catalogue.course_fees f on f.id = w.row_id and f.status = 'active' and f.evidence_id = a.id
     join catalogue.course_registrations cr on cr.course_id = f.course_id and lower(cr.scheme) = 'cricos' and position(cr.registration_code in w.d->>'quote') > 0
    where not exists (select 1 from pipeline.manual_locks l where l.entity = 'course' and l.entity_id = f.course_id);
   if coalesce(cardinality(v_c), 0) < 6 then raise exception 's2329 setup: % rows of list %', cardinality(v_c), left(x.s, 12); end if;
