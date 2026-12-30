@@ -836,6 +836,12 @@ begin
      and (select count(*) from jsonb_array_elements(v_all) w where w->>'title' = y->>'title') > 1 limit 1;
   v_app := public.svc_fee_schedule_apply_verified_v1(v_code, 2027, v_key, v_ev, v_sha, v_ctx, jsonb_build_array(o_two));
   if v_app->'title_held'->0->>'reason' is distinct from 'NAME_ON_TWO_ROWS' then raise exception 's2342 (4): a name on two rows: % for %', left(v_app::text, 500), o_two; end if;
+  -- a list that prints no amount with a comma: its names cannot be counted, so no row of it is taken
+  update pipeline.reader_job_results z set output = z.output || jsonb_build_object('text', v_hdr || E'\n' || 'Bachelor of Applied Computing $44006') where z.evidence_id = v_ev and z.route = 'page_text_v1' and z.status = 'ok';
+  v_app := public.svc_fee_schedule_apply_verified_v1(v_code, 2027, v_key, v_ev, v_sha, v_ctx, jsonb_build_array(jsonb_build_object('title', 'Bachelor of Applied Computing', 'amount', 44006, 'quote', 'Bachelor of Applied Computing $44006', 'rules_digest', v_dig, 'course_cricos', '')));
+  if security.fee_schedule_title_row_check_v1(v_hdr || E'\nBachelor of Applied Computing $44006', v_hdr, 2027, 'Bachelor of Applied Computing', 44006, 'Bachelor of Applied Computing $44006') is not null
+     or v_app->>'reason' is distinct from 'TITLE_ROWS_ALL_HELD' or v_app->'title_held'->0->>'reason' is distinct from 'NAME_ON_TWO_ROWS' then raise exception 's2342 (4): a list whose names cannot be counted: %', left(v_app::text, 500); end if;
+  update pipeline.reader_job_results z set output = z.output || jsonb_build_object('text', v_txt) where z.evidence_id = v_ev and z.route = 'page_text_v1' and z.status = 'ok';
   for q in select * from (values
       ('Course One', 44006, 'Course One $41,910 $44,006', v_h || E'\nCourse One $41,910 $44,006', null),
       ('Course One', 44006, 'Course One | $ 41,910 | $ 44,006', v_h || E'\nCourse Two $1,910 $4,006\n\nCourse One  $41,910 $44,006', null),
