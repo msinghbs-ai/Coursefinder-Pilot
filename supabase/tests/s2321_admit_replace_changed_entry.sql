@@ -102,10 +102,10 @@ begin
     if d->>'stored' <> 'true' then raise exception 's2321 setup: the invented reading: %', d; end if;
   end loop;
   r := security.admit_now_entry_replace_v1(v_ids, 'rolled-back test s2321', false);
-  if (r #>> '{counts,STILL_PRINTED_OUTSIDE_CLAUSE}')::int is distinct from 3 then raise exception '(F) unnamed: %', left(r::text, 2500); end if;
+  if (r #>> '{counts,STILL_PRINTED_OUTSIDE_CLAUSE}')::int is distinct from 3 then raise exception '(F) unnamed: %', (select jsonb_agg(jsonb_build_array(z.value->'outcome', z.value->'detail', left(z.value->>'clause', 40), (select jsonb_agg(jsonb_build_array(left(l.value->>'live', 20), l.value->'state', l.value->'guard')) from jsonb_array_elements(z.value->'live') l))) from jsonb_array_elements(r->'rows') z); end if;
   if (select jsonb_agg(to_jsonb(q) order by q.id) from catalogue.course_entry_requirements q where q.course_id = any (v_ids)) is distinct from v_was or exists (select 1 from pipeline.admin_control_events e where e.id > v_ev and (e.detail->>'course_id')::uuid = any (v_ids)) then raise exception '(F) written before the rows were named'; end if;
   r := security.admit_now_entry_replace_v1(v_ids, 'rolled-back test s2321', false, v_old);
-  if (r->>'replaced')::int <> 3 then raise exception '(F) with the old rows named: %', left(r::text, 2500); end if;
+  if (r->>'replaced')::int <> 3 then raise exception '(F) with the old rows named: %', (select jsonb_agg(jsonb_build_array(z.value->'outcome', z.value->'detail', left(z.value->>'clause', 40), (select jsonb_agg(jsonb_build_array(left(l.value->>'live', 20), l.value->'state', l.value->'guard')) from jsonb_array_elements(z.value->'live') l))) from jsonb_array_elements(r->'rows') z); end if;
   if exists (select 1 from catalogue.course_entry_requirements q where q.id = any (v_old) and q.status = 'active') or (select count(*) from pipeline.admin_control_events e where e.id > v_ev and e.action = 'course_entry_row_withdraw' and e.target::uuid = any (v_old)) <> cardinality(v_old) then raise exception '(F) the old rows'; end if;
   for x in select c.stable_key, z.value v from jsonb_array_elements(r->'rows') z join catalogue.courses c on c.id = (z.value->>'course_id')::uuid loop
     foreach d in array array[public.website_v3_course(x.stable_key), public.zoho_v3_course(x.stable_key)] loop
