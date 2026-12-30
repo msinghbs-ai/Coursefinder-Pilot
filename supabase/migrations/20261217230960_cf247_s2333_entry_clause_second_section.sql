@@ -77,8 +77,8 @@ as $function$
   -- CF-247 s2333: one copy's second sections as questions of the entry clause operation: the cut text, the section's rule rows beside the university's fee line and footnote rows, and what the answer is proved on
   select q.kind, case when q.valid then b.b ->> 'state' else 'invalid' end, q.no_ask, (b.b ->> 'at')::integer, b.b ->> 'text', k.k, security.untether_entry_clause_ref_v1(k.k, b.b ->> 'text', p_input)
     from security.entry_second_sections_v1(p_provider) q
-    cross join lateral (select case when q.valid then security.entry_second_block_v1(p_text, security.aer_heading_section_mapping_v1(p_keys -> 'aer.heading_sections'), security.aer_heading_section_mapping_v1(q.sections)) end b) b
-    cross join lateral (select p_keys || jsonb_build_object('aer.heading_sections', q.sections) k) k
+    cross join lateral (select case when q.valid then security.entry_second_block_v1(p_text, security.aer_heading_section_mapping_v1(p_keys -> 'aer.heading_sections'), security.aer_heading_section_mapping_v1(q.sections)) end b offset 0) b  -- worked out once
+    cross join lateral (select p_keys || jsonb_build_object('aer.heading_sections', q.sections) k offset 0) k
    where p_keys is not null and coalesce(p_text, '') <> ''
 $function$;
 comment on function security.entry_second_questions_v1(uuid, jsonb, text, jsonb) is 'CF-247 s2333: the second sections of one stored page text, as questions of the container''s entry clause operation.';
