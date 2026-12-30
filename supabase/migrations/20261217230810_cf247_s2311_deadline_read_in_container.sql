@@ -8,11 +8,12 @@
 --   * security.closing_term_rows_v1, closing_sections_select_v1 and closing_central_dates_v1: the intake's own year, terms, course code and start against those rows, each printed date made
 --     a date with the university's own formats (security.config_date_v1). Same answers, same named holds, same quotes as today;
 --   * public.svc_ondemand_submit_v1 carries each university's rule in the job (settings.closing_rows) and in its pages' reuse key; no other university's settings or keys change;
---   * security.reader_output_part_module_v1: closing_rows belongs to the closing dates when an earlier judgement is carried to a new build.
+--   * security.reader_output_part_module_v1: closing_rows belongs to the closing dates when an earlier judgement is carried to a new build. Two earlier keys it did not name are named with it
+--     (release 503 §3): own_label (s2277) to the page, own_pair (s2288) to the fees; unnamed, a difference in one of them held every module of a university.
 --   No switch entry and nothing that lapses with an image. A page not yet read with the live rule is read as today, with the same answer, until the old readings are retired by their own change.
 --   With no such layout a university reads and judges exactly as before. Needs the reader image of this build; before it, nothing changes.
 -- Consumer API: untouched (G3). No table, job, schedule, rule or setting. Nothing dropped or deleted. No temporary objects. Spend: none. No live row is changed by this migration.
--- Replaces: security.d74_deadline_term_row_proofs_v1 (two places), security.d74_deadline_central_proofs_v1 (six places), public.svc_ondemand_submit_v1 (three places) and security.reader_output_part_module_v1 (one place); edited in place, every other line is the live definition
+-- Replaces: security.d74_deadline_term_row_proofs_v1 (two places), security.d74_deadline_central_proofs_v1 (six places), public.svc_ondemand_submit_v1 (three places) and security.reader_output_part_module_v1 (two places); edited in place, every other line is the live definition
 -- Retires: nothing (security.term_rows_read_v1, central_term_dates_v1, central_term_relative_dates_v1 and course_section_term_proof_v1 stay until every page is read with the rule)
 -- Guards: tests/uat/cf-247-s2311-deadline-read-in-container-contract.spec.mjs; rolled-back database test supabase/tests/s2311_deadline_read_in_container.sql
 do $pre$
@@ -257,6 +258,14 @@ $b$;
     when 'null_reason'$b$;
   if (length(d) - length(replace(d, a, ''))) <> length(a) then raise exception 's2311: a statement to change is not found exactly once'; end if;
   d := replace(d, a, b);
+  a := $a$      when p_key in ('ok', 'cricos', 'cricos_codes', 'prepared_page_sha256', 'prepared_page', 'text_prep', 'year_presence', 'international_view') then 'page'
+      when p_key in ('fee', 'fee_status', 'fee_period', 'fee_refused') then 'fees'
+$a$;
+  b := $b$      when p_key in ('ok', 'cricos', 'cricos_codes', 'prepared_page_sha256', 'prepared_page', 'text_prep', 'year_presence', 'international_view', 'own_label') then 'page'  -- s2277's label decides the page's identity; named by CF-247 s2311 (release 503 section 3)
+      when p_key in ('fee', 'fee_status', 'fee_period', 'fee_refused', 'own_pair') then 'fees'  -- s2288's code pair serves the fee lists; named by CF-247 s2311
+$b$;
+  if (length(d) - length(replace(d, a, ''))) <> length(a) then raise exception 's2311: a statement to change is not found exactly once'; end if;
+  d := replace(d, a, b);
   execute d;
 end $edit$;
 
@@ -268,6 +277,6 @@ begin
     raise exception 's2311 read-back: security.d74_deadline_central_proofs_v1 is not the definition of this change'; end if;
   if (select md5(prosrc) from pg_proc where oid = 'public.svc_ondemand_submit_v1(uuid,text,uuid[],text,jsonb,integer,text,text,uuid[])'::regprocedure) is distinct from '4bec9f651471a892327f8e8d3d42e16e' then
     raise exception 's2311 read-back: public.svc_ondemand_submit_v1 is not the definition of this change'; end if;
-  if (select md5(prosrc) from pg_proc where oid = 'security.reader_output_part_module_v1(text,text)'::regprocedure) not in ('28f8182d5be169d9192267ffce79f180', '7a556acfb37f8a0317a2fa8af495079e') then
+  if (select md5(prosrc) from pg_proc where oid = 'security.reader_output_part_module_v1(text,text)'::regprocedure) not in ('50b9d8c42a4261ad56b9ea37e8d421a6', '257b5a6a794c3a72ffdf7f19081909c7') then
     raise exception 's2311 read-back: security.reader_output_part_module_v1 is not the definition of this change'; end if;
 end $post$;

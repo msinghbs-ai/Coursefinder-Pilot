@@ -111,5 +111,8 @@ begin
   if v_u is null or exists (select 1 from pipeline.reader_dispatch_queue q where q.job_id = (v_j->'jobs'->>0)::uuid and q.body->'settings' ? 'closing_rows') then raise exception 's2311 (5): a university with no layout carries one'; end if;
   -- (6)
   if security.reader_output_part_module_v1('key', 'closing_rows') is distinct from 'deadline' or security.reader_output_part_module_v1('key', 'closing_date') is distinct from 'deadline' then raise exception 's2311 (6): the rows belong to no field'; end if;
+  if security.reader_output_part_module_v1('key', 'own_label') is distinct from 'page' or security.reader_output_part_module_v1('key', 'own_pair') is distinct from 'fees' or security.reader_output_part_module_v1('key', 'cricos') is distinct from 'page'
+     or security.reader_output_part_module_v1('key', 'fee') is distinct from 'fees' or security.reader_output_part_module_v1('key', 's2311_unknown') is not null or security.reader_output_part_module_v1('null_reason', 'own_pair') is not null then
+    raise exception 's2311 (6): a key is named wrongly'; end if;
   raise exception 'CF-DBTEST-PASSED s2311: % invented pages equal; live pages equal with the old readings unusable: %; % ms', n, btrim(v_sum), round(1000 * extract(epoch from clock_timestamp() - v_t0));
 end $t$;

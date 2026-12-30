@@ -68,13 +68,13 @@ test('the reading job carries the rule only where a university has one; both rou
   expect(sv).toContain('const closing = prepared && !isPdf ? closingRows(prepared.text, j.closing_rows) : null'); expect(sv).toContain('...(closing ? { closing_rows: closing } : {})'); expect(sv.match(/withClosing\(readPageText\(/g)).toHaveLength(2)
   expect(gw.match(/closing_rows: m\.settings\.closing_rows\[it\.provider_id\]/g)).toHaveLength(2)
   expect(fs.readFileSync('cloudflare/reader-burst/container/Dockerfile', 'utf8')).toContain('COPY cloudflare/reader-burst/container/ops/op-closing-rows.ts ./reader/')
-  expect(M).toContain("if p_route in ('fields_v1', 'page_text_v1') then"); expect(M).toContain("- 'own_code_pairs' - 'closing_rows')"); expect(M).toContain("'a12_closing_rows'"); expect(M).toContain("p_key in ('closing_date', 'closing_rows') then 'deadline'")
+  expect(M).toContain("if p_route in ('fields_v1', 'page_text_v1') then"); expect(M).toContain("- 'own_code_pairs' - 'closing_rows')"); expect(M).toContain("'a12_closing_rows'"); expect(M).toContain("p_key in ('closing_date', 'closing_rows') then 'deadline'"); expect(M).toContain("'international_view', 'own_label') then 'page'"); expect(M).toContain("'fee_refused', 'own_pair') then 'fees'")
 })
 
 test('the new database functions search no page text; today\'s readings stay for a page not yet read with the rule; four functions change, in place, each statement found once', () => {
   const made = M.slice(M.indexOf('create or replace function security.closing_rows_rule_v1'), M.indexOf('do $edit$')), code = made.replace(/^\s*--.*$/gm, '').replace(/'(?:[^']|'')*'/g, "''")
   expect(code).not.toMatch(/regexp_|\bsimilar to\b|!?~\*?\s/i); expect(code).not.toMatch(/\b(insert|update|delete|truncate)\b/i)
   expect(M).toMatch(/coalesce\(security\.closing_term_rows_v1\([\s\S]*?security\.term_rows_read_v1\(p\.printed/); expect(M).toMatch(/coalesce\(security\.closing_sections_select_v1\([\s\S]*?security\.course_section_term_proof_v1\(r\.printed/)
-  expect(M).toContain("where v_cr->'central' is null"); expect(M.match(/is not found exactly once/g)).toHaveLength(12); expect(M).not.toMatch(/\bdrop\b/i)
+  expect(M).toContain("where v_cr->'central' is null"); expect(M.match(/is not found exactly once/g)).toHaveLength(13); expect(M).not.toMatch(/\bdrop\b/i)
   expect(M.match(/FUNCTION|function security\.closing_/g).length).toBeGreaterThanOrEqual(5)
 })
