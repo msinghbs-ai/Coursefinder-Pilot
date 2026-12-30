@@ -60,14 +60,15 @@ begin
   update pipeline.evidence_artifacts a set captured_at = d.captured_at - interval '1 day' from pipeline.evidence_artifacts d where d.id = v_doc and lower(a.source_url) = lower(d.source_url) and a.id <> d.id and a.captured_at >= d.captured_at;  -- a newer unread copy is a case of its own below
   -- the versions the pages were read with hold the same block as the active one: they hold the same test block too
   v_vers := array(select v.version from pipeline.uni_adapter_mapping_versions v where v.provider_id = v_p and security.mapping_module_digest_v1(v_p, v.version, 'english') = security.mapping_module_digest_v1(v_p, v_ver, 'english'));
-  v_ids := array(select c.id from (select k.id from catalogue.courses k where k.provider_id = v_p and k.lifecycle_status = 'active' and not exists (select 1 from catalogue.course_english_requirements q where q.course_id = k.id)
+  v_ids := array(select c.id from (select k.id from catalogue.courses k where k.provider_id = v_p and k.lifecycle_status = 'active' and not exists (select 1 from catalogue.course_english_requirements q where q.course_id = k.id and q.status = 'active')
                                       and exists (select 1 from pipeline.coverage_course_pages g where g.course_id = k.id and g.status = 'bound') and (select count(*) from catalogue.courses o where o.provider_id = v_p and o.canonical_title = k.canonical_title and o.lifecycle_status = 'active') = 1
-                                    order by k.id limit 90) c
+                                    order by k.id limit 40) c
                   where (select p.reason from security.admit_now_english_proofs_v1(array[c.id]) p limit 1) = 'NO_ENGLISH_ON_PAGE' limit 5);
   if cardinality(v_ids) < 4 then raise exception 's2332 setup: % courses without a score', cardinality(v_ids); end if;
   v_c := v_ids[1];
-  select k.id into v_np from catalogue.courses k where k.provider_id = v_p and k.lifecycle_status = 'active' and not exists (select 1 from pipeline.coverage_course_pages g where g.course_id = k.id and g.status = 'bound') and not exists (select 1 from catalogue.course_english_requirements q where q.course_id = k.id)
+  select k.id into v_np from catalogue.courses k where k.provider_id = v_p and k.lifecycle_status = 'active' and not exists (select 1 from pipeline.coverage_course_pages g where g.course_id = k.id and g.status = 'bound') and not exists (select 1 from catalogue.course_english_requirements q where q.course_id = k.id and q.status = 'active')
      and (select p.reason from security.admit_now_english_proofs_v1(array[k.id]) p limit 1) = 'NO_BOUND_PAGE' and (select count(*) from catalogue.courses o where o.provider_id = v_p and o.canonical_title = k.canonical_title and o.lifecycle_status = 'active') = 1 order by k.id limit 1;
+  delete from catalogue.course_english_requirements q where q.course_id = any (v_ids || v_np);  -- inactive rows of earlier scores: the cases below start from none
   b0 := jsonb_build_object('contract', 'english_policy_v1', 'provider_id', v_p, 'evidence', jsonb_build_array(jsonb_build_object('id', v_doc, 'sha256', (select content_hash from pipeline.evidence_artifacts where id = v_doc), 'year', v_year, 'year_quote', v_year::text, 'audience_quote', null)),
     'rules', jsonb_build_array(jsonb_build_object('rule_id', 'T1', 'precedence', 1, 'level', 'A', 'match', jsonb_build_object('exact_titles', (select jsonb_agg(c.canonical_title) from catalogue.courses c where c.id = any (v_ids || v_np))))),
     'levels', jsonb_build_object('A', jsonb_build_object('IELTS', jsonb_build_object('overall', m[3]::numeric, 'min_each', m[4]::numeric, 'quote', jsonb_build_array(m[1], m[2])),
