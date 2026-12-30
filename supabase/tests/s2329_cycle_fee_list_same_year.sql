@@ -13,19 +13,20 @@ declare
 begin
   if has_function_privilege('authenticated', 'security.fee_list_replace_changed_v1(text,text,integer,text,uuid,text,jsonb)', 'execute') then raise exception '(0) the function is open'; end if;
   -- the list: written by the verified apply, every row's quote prints its course code, the rules it was read under are today's, no key scope
-  select e.detail->>'schedule' s, (e.detail #>> '{evidence,id}')::uuid ev, count(*) n into x
-    from pipeline.admin_control_events e join pipeline.fee_schedule_registrations g on g.schedule_key = e.detail->>'schedule' and g.state = 'active' and not coalesce(g.capture_only, false) and not coalesce(g.authorised_scope_required, false) and coalesce(g.row_code, 'registry') = 'registry'
-    join catalogue.course_fees f on f.id::text = e.detail->>'row_id' and f.status = 'active' and f.evidence_id::text = e.detail #>> '{evidence,id}'
-    join catalogue.course_registrations cr on cr.course_id = f.course_id and lower(cr.scheme) = 'cricos' and e.detail->>'quote' like '%' || cr.registration_code || '%'
-   where e.area = 'fees' and e.action = 'pilot_write_v1' and e.detail->>'method' = 'schedule_verified' and not e.detail ? 'audience_companion' and e.detail->>'rules_digest' = security.fee_schedule_rules_digest_v1((e.detail->>'provider_id')::uuid)
-   group by 1, 2 having count(*) >= 6 order by max(e.created_at) desc limit 1;
+  with w as materialized (select e.detail->>'schedule' s, (e.detail #>> '{evidence,id}')::uuid ev, count(*) n, max(e.created_at) at_, min(e.detail->>'provider_id') p, min(e.detail->>'rules_digest') d, bool_or(e.detail ? 'audience_companion' or e.detail ? 'own_code' or e.detail ? 'group') other
+                            from pipeline.admin_control_events e where e.area = 'fees' and e.action = 'pilot_write_v1' and e.created_at > now() - interval '30 days' and e.detail->>'method' = 'schedule_verified' group by 1, 2 having count(*) >= 6)
+  select w.s, w.ev, w.n into x from w join pipeline.fee_schedule_registrations g on g.schedule_key = w.s and g.state = 'active' and not coalesce(g.capture_only, false) and not coalesce(g.authorised_scope_required, false) and coalesce(g.row_code, 'registry') = 'registry'
+   where not w.other and w.d = security.fee_schedule_rules_digest_v1(w.p::uuid) and (select count(*) from catalogue.course_fees f where f.evidence_id = w.ev and f.status = 'active') >= 6 order by w.at_ desc limit 1;
   if x.s is null then raise exception 's2329 setup: no list whose last write is still current'; end if;
   select * into reg from pipeline.fee_schedule_registrations g where g.schedule_key = x.s and g.state = 'active'; select * into a from pipeline.evidence_artifacts z where z.id = x.ev;
-  select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('course_cricos', cr.registration_code, 'title', '', 'amount', f.amount, 'quote', e.detail->>'quote', 'rules_digest', e.detail->>'rules_digest', 'read_route', e.detail->'read', 'amount_header', e.detail->>'amount_header')) order by f.course_id),
-         min(e.detail->>'year_context'), array_agg(f.course_id order by f.course_id) into v_rows, v_ctx, v_c
-    from pipeline.admin_control_events e join catalogue.course_fees f on f.id::text = e.detail->>'row_id' and f.status = 'active' and f.evidence_id = a.id
-    join catalogue.course_registrations cr on cr.course_id = f.course_id and lower(cr.scheme) = 'cricos' and e.detail->>'quote' like '%' || cr.registration_code || '%'
-   where e.area = 'fees' and e.action = 'pilot_write_v1' and e.detail->>'method' = 'schedule_verified' and e.detail->>'schedule' = x.s and not exists (select 1 from pipeline.manual_locks l where l.entity = 'course' and l.entity_id = f.course_id);
+  with w as materialized (select distinct on (e.detail->>'course_id') (e.detail->>'row_id')::uuid row_id, e.detail d from pipeline.admin_control_events e where e.area = 'fees' and e.action = 'pilot_write_v1' and e.created_at > now() - interval '30 days' and e.detail->>'method' = 'schedule_verified' and e.detail->>'schedule' = x.s
+                            and e.detail #>> '{evidence,id}' = x.ev::text order by e.detail->>'course_id', e.id desc)
+  select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('course_cricos', cr.registration_code, 'title', '', 'amount', f.amount, 'quote', w.d->>'quote', 'rules_digest', w.d->>'rules_digest', 'read_route', w.d->'read', 'amount_header', w.d->>'amount_header')) order by f.course_id),
+         min(w.d->>'year_context'), array_agg(f.course_id order by f.course_id) into v_rows, v_ctx, v_c
+    from w join catalogue.course_fees f on f.id = w.row_id and f.status = 'active' and f.evidence_id = a.id
+    join catalogue.course_registrations cr on cr.course_id = f.course_id and lower(cr.scheme) = 'cricos' and position(cr.registration_code in w.d->>'quote') > 0
+   where not exists (select 1 from pipeline.manual_locks l where l.entity = 'course' and l.entity_id = f.course_id);
+  if coalesce(cardinality(v_c), 0) < 6 then raise exception 's2329 setup: % rows of list %', cardinality(v_c), left(x.s, 12); end if;
   -- an older copy of the same address, and a copy of another address
   insert into pipeline.evidence_artifacts select (jsonb_populate_record(a, jsonb_build_object('id', gen_random_uuid(), 'content_hash', repeat('b', 64), 'captured_at', a.captured_at - interval '30 days', 'evidence_group_key', null, 'capture_version', null))).* returning id into v_old;
   insert into pipeline.evidence_artifacts select (jsonb_populate_record(a, jsonb_build_object('id', gen_random_uuid(), 'content_hash', repeat('c', 64), 'source_url', a.source_url || '?another', 'captured_at', a.captured_at - interval '30 days', 'evidence_group_key', null, 'capture_version', null))).* returning id into v_other;
