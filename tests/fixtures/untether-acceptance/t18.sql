@@ -58,6 +58,11 @@ select fx.is('T18.4 a wrong amount is put right by D74', (fx.fee_write('p1', 'd1
 select fx.is('T18.4 and by Admit now', fx.now('d2k'), '{"admitted": 1}');
 select fx.is('T18.4 a wrong year is put right by D74', (fx.fee_write('p1', 'd3k'))->>'written', '1');
 select fx.is('T18.4 and by Admit now', fx.now('d4k'), '{"admitted": 1}');
+-- s2323: D74 writes the printed year as a row of its own (d3), so the fee stored under the earlier year stays active beside it, and nothing on it says
+-- that its year was a mistake; Admit now meets its own key and puts the row itself right (d4). The feeds answer the year the course starts in: the
+-- earlier year while no start says otherwise, the printed year for a course that starts in that year
+select fx.is('T18.4 the earlier year is answered while no start says otherwise', fx.four('d3') || ' ; ' || fx.four('d4'), '-1 AUD 41000 annual ; 0 AUD 41000 annual');
+insert into catalogue.course_intakes (course_id, intake_year, intake_label, start_date) values (fx.id('d3'), fx.yr(), 'Start', fx.d(2, 20));
 select fx.is('T18.4 everywhere', (select string_agg(distinct fx.four('d' || n), ' ; ') from generate_series(1, 4) n), '0 AUD 41000 annual');
 select fx.is('T18.5 stored for the whole course, a yearly fee is answered as a third a year on a three-year course', (public.website_v3_course(fx.reg('d5'), 'AU') #>> '{item,tuition,annual_amount}')::numeric::int::text, '13667');
 select fx.is('T18.5 Admit now puts the basis right', fx.now('d6k') || ' ', '{"admitted": 1} ');
