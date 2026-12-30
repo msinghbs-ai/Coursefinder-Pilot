@@ -1,5 +1,5 @@
--- CF-247 s2340 AdmitNow-FeePageByExactTitle (COORD-S1 release 569 section 2), rolled back, on the signed fields job release 569 names (by id prefix 95347f3a), read with the fees version that declares the
--- course's second page. The version is set active for fees inside this transaction only. Three tests, because each fits the Management API's 100-second answer limit only alone:
+-- CF-247 s2340 AdmitNow-FeePageByExactTitle (COORD-S1 release 569 section 2), rolled back, on the signed fields job e638bef4 (by id prefix), read with the settings of the fees version that
+-- is switched on live and declares the course's second page (the same pages as release 569's job). Nothing is switched for the test. Three tests, because each fits the Management API's 100-second answer limit only alone:
 --   s2340_fee_page_by_exact_title.sql (naming and refusals), s2340_fee_page_write.sql (every fee written), s2340_fee_page_repeat.sql (this file).
 --   With the source's tuition approval set inside this transaction, five courses are written; the same job sent again for the same five changes nothing: five unchanged, no second row, no new time.
 -- A missing prerequisite fails the test (test setup). Ends with CF-DBTEST-PASSED. All rolled back.
@@ -9,10 +9,12 @@ declare jb uuid; pv uuid; ver int; r jsonb; v_five uuid[]; m1 text; m2 text; t0 
 begin
   select j.id, (m->>'provider_id')::uuid, (m->>'mapping_version')::int into jb, pv, ver
     from pipeline.reader_jobs j join pipeline.reader_job_manifests mf on mf.job_id = j.id cross join lateral jsonb_array_elements(mf.mappings) m
-   where left(j.id::text, 8) = '95347f3a' and j.route = 'fields_v1' and j.state = 'done';
+   where left(j.id::text, 8) = 'e638bef4' and j.route = 'fields_v1' and j.state = 'done';
   if jb is null then raise exception 'test setup: the named job was not found'; end if;
-  update pipeline.mapping_module_state s set active_version = ver where s.provider_id = pv and s.module = 'fees';
-  if not found then raise exception 'test setup: the university has no fees module row'; end if;
+  if not exists (select 1 from pipeline.mapping_module_state s join pipeline.uni_adapter_mapping_versions v on v.provider_id = s.provider_id and v.version = s.active_version
+                  cross join pipeline.reader_job_manifests mf cross join lateral jsonb_array_elements(mf.mappings) m
+                  where s.provider_id = pv and s.module = 'fees' and mf.job_id = jb and m->>'provider_id' = pv::text and m->>'mapping_sha256' = encode(sha256(convert_to(v.mapping::text, 'UTF8')), 'hex')) then
+    raise exception 'test setup: the job was not read with the settings of the fees version that is switched on'; end if;
 
   insert into search.enrichment_source_gates (projection_code, domain_code, source_id, gate_status, approval_ref, approved_at, created_at, updated_at)
   values ('courses', 'provider_current_tuition', security.coverage_sweep_source(pv), 'approved', 's2340 rolled-back test', now(), now(), now()) on conflict do nothing;
