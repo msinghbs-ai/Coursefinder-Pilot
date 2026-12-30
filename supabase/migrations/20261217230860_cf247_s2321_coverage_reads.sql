@@ -117,6 +117,7 @@ comment on function security.admin_coverage_reasons_v1() is 'CF-247 s2321 UI-Com
 
 create function public.admin_coverage_reasons_v1() returns jsonb
  language sql stable set search_path to ''
+ set statement_timeout to '20s'  -- fixed: API time-out of this one read, as public.admin_intake_progress_v1: it is asked only when a person opens Why missing, and a first read from disk takes some seconds
 as $function$
   select security.admin_coverage_reasons_v1();
 $function$;
