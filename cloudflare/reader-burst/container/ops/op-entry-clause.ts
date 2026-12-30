@@ -21,7 +21,7 @@ export const KEYS: KeySpec[] = [
 /** btrim and lower as PostgreSQL reads them: only the space character is trimmed. */
 const btrim = (s: string) => s.replace(/^ +| +$/g, "");
 const low = (s: string) => btrim(s).toLowerCase();
-/** A line, heading or link of the page: a carriage return at either end is blank, as a space is (s2345 EntryClause-CarriageReturnIsBlank, COORD-S1 release 587). The stored text itself stays. */
+/** A line, heading or link of the page: a carriage return at either end is blank, as a space is (s2348 EntryClause-CarriageReturnIsBlank, COORD-S1 release 587). The stored text itself stays. */
 const line = (s: string) => s.replace(/^[ \r]+|[ \r]+$/g, "");
 const lowLine = (s: string) => line(s).toLowerCase();
 type Held = { reason: string } & Record<string, unknown>;
@@ -123,7 +123,7 @@ export function locate(text: string, headings: string[], links: string[], R: Rul
     if (!anyKind) return { reason: "NO_ENTRY_CLAUSE", closed_by: closed, lines: z - a + 1 };
     if (rep) return rep;
     if (note) return note;
-    const end = pos[z] + raw[z].replace(/\r+$/, "").length;  // s2345: the clause ends before the line's own carriage return
+    const end = pos[z] + raw[z].replace(/\r+$/, "").length;  // s2348: the clause ends before the line's own carriage return
     return { reason: "CLAUSE_FOUND", at: pos[a], end, clause: text.slice(pos[a], end), lines: clause.filter((x) => x >= a && x <= z).length, closed_by: closed, start_line: s };
   }
 

@@ -1,10 +1,10 @@
-// Guards: CF-247 s2345 EntryClause-CarriageReturnIsBlank (COORD-S1 release 587): a page whose lines end with a carriage return gives the same entry clause, or the same hold, as the page without them,
+// Guards: CF-247 s2348 EntryClause-CarriageReturnIsBlank (COORD-S1 release 587): a page whose lines end with a carriage return gives the same entry clause, or the same hold, as the page without them,
 // in the container as in the database; the stored words are not changed.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import { loadOps } from '../../cloudflare/reader-burst/test/c1/fee-compare.mjs'
 
-const sql = fs.readFileSync('supabase/migrations/' + fs.readdirSync('supabase/migrations').find((f) => f.endsWith('_cf247_s2345_entry_clause_carriage_return.sql')), 'utf8')
+const sql = fs.readFileSync('supabase/migrations/' + fs.readdirSync('supabase/migrations').find((f) => f.endsWith('_cf247_s2348_entry_clause_carriage_return.sql')), 'utf8')
 const RULES = ['start=Entry block', 'start_prefix=To enter', 'stop=Next block', 'or=OR', 'kind:prior_qualification=finished school', 'skip=score table', 'audience=all']
 async function read(text, headings = [], links = []) {
   const { ops, contract } = await loadOps()

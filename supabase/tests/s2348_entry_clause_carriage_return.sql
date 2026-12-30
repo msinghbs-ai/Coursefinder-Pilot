@@ -1,10 +1,10 @@
--- Guards: CF-247 s2345 EntryClause-CarriageReturnIsBlank (COORD-S1 release 587). Run after its own migration, then rolled back. The definition before this change stands beside it, inside this transaction.
+-- Guards: CF-247 s2348 EntryClause-CarriageReturnIsBlank (COORD-S1 release 587). Run after its own migration, then rolled back. The definition before this change stands beside it, inside this transaction.
 --   (A) an invented page whose lines end with a carriage return gives the same answer as the page without them, for a clause and for each hold; the clause ends before the last line's own mark;
 --   (B) stored pages with carriage returns, picked at run time, each read between two of its own headings: the same reason as the definition before gives on the page without them, and the same words;
 --   (C) stored pages with none: the same answer as before, whole.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '95s';  -- fixed: below the Management API's answer limit
-CREATE OR REPLACE FUNCTION security.s2345_before_v1(p_text text, p_headings jsonb, p_links jsonb, p_mapping jsonb, p_currency jsonb, p_footnote jsonb)
+CREATE OR REPLACE FUNCTION security.s2348_before_v1(p_text text, p_headings jsonb, p_links jsonb, p_mapping jsonb, p_currency jsonb, p_footnote jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
  IMMUTABLE
@@ -209,10 +209,10 @@ begin
       (array['You finished school.', 'score table', 'More.'], 'SKIP_LINE_INSIDE_BLOCK', null), (array['You finished school.*'], 'FOOTNOTE_MARK_UNRESOLVED', null),
       (array['You finished school.*', '* a note'], 'CLAUSE_FOUND', E'You finished school.*\r\n* a note')) v(body, want, words) loop
     v_plain := array_to_string(array['Top', 'Entry block'] || c.body || array['Next block', 'End'], chr(10));
-    a := security.entry_clause_locate_v1(replace(v_plain, chr(10), v_r || chr(10)), '[]', '[]', v_map, v_no, v_mark); b := security.s2345_before_v1(v_plain, '[]', '[]', v_map, v_no, v_mark);
+    a := security.entry_clause_locate_v1(replace(v_plain, chr(10), v_r || chr(10)), '[]', '[]', v_map, v_no, v_mark); b := security.s2348_before_v1(v_plain, '[]', '[]', v_map, v_no, v_mark);
     if a->>'reason' is distinct from c.want or b->>'reason' is distinct from c.want or a->>'clause' is distinct from c.words then raise exception '(A) % and %, not %', a, b, c.want; end if;
     if security.entry_clause_locate_v1(v_plain, '[]', '[]', v_map, v_no, v_mark) is distinct from b then raise exception '(A) a page with none reads differently: %', b; end if;
-    if security.s2345_before_v1(replace(v_plain, chr(10), v_r || chr(10)), '[]', '[]', v_map, v_no, v_mark)->>'reason' = 'CLAUSE_FOUND' then raise exception '(A) the case was read before this change'; end if;
+    if security.s2348_before_v1(replace(v_plain, chr(10), v_r || chr(10)), '[]', '[]', v_map, v_no, v_mark)->>'reason' = 'CLAUSE_FOUND' then raise exception '(A) the case was read before this change'; end if;
     v_a := v_a + 1;
   end loop;
   -- (B) and (C)
@@ -225,18 +225,18 @@ begin
     if strpos(v_plain, v_r) > 0 then v_none := v_none + 1; continue; end if;  -- a carriage return inside a line: not this form
     select jsonb_agg(jsonb_build_object('text', regexp_replace(y->>'text', '[ \r]*\r[ \r]*', ' ', 'g'))) into h from jsonb_array_elements(x.heads) y where btrim(regexp_replace(y->>'text', '\s', ' ', 'g')) <> '';
     m := security.aer_heading_section_mapping_v1(jsonb_build_array('start=' || btrim(h->1->>'text'), 'stop=' || btrim(h->2->>'text'), 'kind:prior_qualification=e', 'audience=all'));
-    a := security.entry_clause_locate_v1(x.txt, h, '[]', m, v_no, v_mark); b := security.s2345_before_v1(v_plain, h, '[]', m, v_no, v_mark);
+    a := security.entry_clause_locate_v1(x.txt, h, '[]', m, v_no, v_mark); b := security.s2348_before_v1(v_plain, h, '[]', m, v_no, v_mark);
     if a->>'reason' is distinct from b->>'reason' or replace(coalesce(a->>'clause', ''), v_r, '') is distinct from coalesce(b->>'clause', '') then raise exception '(B) % and %', left(a::text, 700), left(b::text, 700); end if;
     if a->>'reason' = 'CLAUSE_FOUND' then
       v_found := v_found + 1;
       if substr(x.txt, (a->>'start')::int, (a->>'length')::int) is distinct from a->>'clause' then raise exception '(B) the clause is not at its place'; end if;
     end if;
     if x.cr then
-      o := security.s2345_before_v1(x.txt, h, '[]', m, v_no, v_mark); if o->>'reason' is distinct from a->>'reason' then v_open := v_open + 1; end if;
+      o := security.s2348_before_v1(x.txt, h, '[]', m, v_no, v_mark); if o->>'reason' is distinct from a->>'reason' then v_open := v_open + 1; end if;
       v_n := v_n + 1; v_u := v_u || x.pid;
     elsif a is distinct from b then raise exception '(C) a page with none reads differently'; else v_none := v_none + 1; end if;
   end loop;
-  if v_n < 60 or v_open < 10 then raise exception 's2345 setup: % pages with carriage returns, % read differently now', v_n, v_open; end if;
-  raise exception 'CF-DBTEST-PASSED s2345 in % s: (A) % cases; (B) % stored pages with carriage returns at % universities read as the same page without them, % of them with another answer than before; (C) % pages as before; % clauses, each at its place',
+  if v_n < 60 or v_open < 10 then raise exception 's2348 setup: % pages with carriage returns, % read differently now', v_n, v_open; end if;
+  raise exception 'CF-DBTEST-PASSED s2348 in % s: (A) % cases; (B) % stored pages with carriage returns at % universities read as the same page without them, % of them with another answer than before; (C) % pages as before; % clauses, each at its place',
     round(extract(epoch from clock_timestamp() - v_t0)::numeric, 1), v_a, v_n, (select count(distinct u) from unnest(v_u) u), v_open, v_none, v_found;
 end $t$;
