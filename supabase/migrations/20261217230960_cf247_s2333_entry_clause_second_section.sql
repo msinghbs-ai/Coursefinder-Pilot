@@ -56,15 +56,16 @@ language sql immutable set search_path to ''
 as $function$
   -- CF-247 s2333: the second section as the page prints it: behind the last heading of the entry text, from the line that starts it to the line that ends it. absent: no such line on the page; elsewhere: only
   -- before the entry text; open: nothing ends it; cut: its place (counted from 1) and its text
-  with l as materialized (select o, y, lower(btrim(y)) z, sum(length(y) + 1) over (order by o) - length(y) as at from string_to_table(p_text, E'\n') with ordinality t(y, o)),
-  a as (select l.o from l where l.z <> '' and (l.z in (select lower(btrim(v)) from jsonb_array_elements_text(coalesce(p_first #> '{section,start}', '[]'::jsonb)) v)
-                or exists (select 1 from jsonb_array_elements_text(coalesce(p_first #> '{section,start_prefix}', '[]'::jsonb)) v where btrim(v) <> '' and left(l.z, length(btrim(v))) = lower(btrim(v))))),
-  b as (select l.o from l where l.z <> '' and (l.z in (select lower(btrim(v)) from jsonb_array_elements_text(coalesce(p_second #> '{section,start}', '[]'::jsonb)) v)
-                or exists (select 1 from jsonb_array_elements_text(coalesce(p_second #> '{section,start_prefix}', '[]'::jsonb)) v where btrim(v) <> '' and left(l.z, length(btrim(v))) = lower(btrim(v))))),
-  s as (select min(b.o) o from b where b.o > (select max(a.o) from a)),
-  e as (select min(l.o) o from l, s where l.o > s.o and l.z in (select lower(btrim(v)) from jsonb_array_elements_text(coalesce(p_second #> '{section,stop}', '[]'::jsonb)) v))
-  select case when not exists (select 1 from b) then '{"state": "absent"}'::jsonb when s.o is null then '{"state": "elsewhere"}'::jsonb when e.o is null then '{"state": "open"}'::jsonb
-              else jsonb_build_object('state', 'cut', 'at', (select l.at from l where l.o = s.o), 'text', (select string_agg(l.y, E'\n' order by l.o) from l where l.o between s.o and e.o)) end
+  with v as materialized (
+    select array(select lower(btrim(x)) from jsonb_array_elements_text(coalesce(p_first #> '{section,start}', '[]'::jsonb)) x where btrim(x) <> '') f, array(select lower(btrim(x)) from jsonb_array_elements_text(coalesce(p_first #> '{section,start_prefix}', '[]'::jsonb)) x where btrim(x) <> '') fp,
+           array(select lower(btrim(x)) from jsonb_array_elements_text(coalesce(p_second #> '{section,start}', '[]'::jsonb)) x where btrim(x) <> '') b, array(select lower(btrim(x)) from jsonb_array_elements_text(coalesce(p_second #> '{section,start_prefix}', '[]'::jsonb)) x where btrim(x) <> '') bp,
+           array(select lower(btrim(x)) from jsonb_array_elements_text(coalesce(p_second #> '{section,stop}', '[]'::jsonb)) x where btrim(x) <> '') e),
+  l as materialized (select t.o, t.y, lower(btrim(t.y)) z from string_to_table(p_text, E'\n') with ordinality t(y, o)),
+  m as materialized (select l.o, l.z = any (v.f) or exists (select 1 from unnest(v.fp) x where left(l.z, length(x)) = x) is_text, l.z = any (v.b) or exists (select 1 from unnest(v.bp) x where left(l.z, length(x)) = x) is_second, l.z = any (v.e) is_stop from l, v),
+  s as materialized (select min(m.o) o, (select count(*) from m x where x.is_second) n from m where m.is_second and m.o > (select max(x.o) from m x where x.is_text)),
+  e as materialized (select min(m.o) o from m, s where m.is_stop and m.o > s.o)
+  select case when s.n = 0 then '{"state": "absent"}'::jsonb when s.o is null then '{"state": "elsewhere"}'::jsonb when e.o is null then '{"state": "open"}'::jsonb
+              else jsonb_build_object('state', 'cut', 'at', (select coalesce(sum(length(l.y) + 1), 0) + 1 from l where l.o < s.o), 'text', (select string_agg(l.y, E'\n' order by l.o) from l where l.o between s.o and e.o)) end
     from s, e
 $function$;
 comment on function security.entry_second_block_v1(text, jsonb, jsonb) is 'CF-247 s2333: the second section of a stored page text, cut at the university''s own headings behind the entry requirement.';
