@@ -42,6 +42,16 @@ test('the same bytes or the same text stop the look; a changed page is bound onl
   expect(b).toContain("'NEW_COPY_NOT_PROVED: '")
 })
 
+test('a later stored copy counts only in the same view, and a copy that shows another view stays out', () => {
+  expect(body('cycle_due_v1')).toContain('security.cycle_copy_usable_v1(p_provider, a.url, a.evidence_id, x.id)')
+  const m = body('cycle_copy_made_v1')
+  for (const w of ['page_actions', 'request_cookie', 'page_format', 'read_via']) expect(m).toContain(w)
+  const b = body('cycle_look_step_v1')
+  expect(b).toMatch(/\(v_made->>'rendered'\)::boolean and w\.request_cookie is null then 'firecrawl'/)
+  expect(b.indexOf("'NEW_COPY_SHOWS_LESS: '")).toBeGreaterThan(-1)
+  expect(b.indexOf("'NEW_COPY_SHOWS_LESS: '")).toBeLessThan(b.indexOf('security.course_page_rebind_v2('))
+})
+
 test("the next year's address is a proposal: listed by the university, on its own site, never fetched", () => {
   const b = body('cycle_next_address_v1')
   expect(b).toContain('pipeline.site_map_returns')
