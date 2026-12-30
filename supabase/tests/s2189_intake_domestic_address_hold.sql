@@ -45,7 +45,6 @@ begin
     from jsonb_array_elements(r->'rows') x where (x->>'course_id')::uuid = any (v_int);
   if n_other > 0 then raise exception 's2189 domestic hold (D): % starts of internationally read courses are held by the domestic rule', n_other; end if;
   if n_int_rows = 0 then raise exception 's2189 domestic hold (D): the writer gave no outcome for the internationally read courses'; end if;
-  raise notice 's2189 domestic hold: courses read at a domestic address %, at an international address %; starts held audience_domestic_view %; other starts %; counts %',
+  raise exception 'CF-DBTEST-PASSED s2189 domestic hold: courses read at a domestic address %, at an international address %; starts held audience_domestic_view %; starts of internationally read courses % (none held by the rule); counts %',
     cardinality(v_dom), cardinality(v_int), n_dom, n_int_rows, r->'counts';
-  raise notice 'CF-DBTEST-PASSED';
 end $t$;
