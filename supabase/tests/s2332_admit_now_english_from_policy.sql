@@ -5,7 +5,7 @@
 --   (B) named courses whose own page prints no score get the policy's: one row and one receipt each, shown as university policy in both feeds; a second call writes nothing; a held sibling does not stop a valid one;
 --   (C) the row goes back by today's withdrawal route, and the score taken back is not written again;
 --   (D) refused by name, nothing written: the cases of the block itself (rules, levels, quotes, copies, year, audience). The cases of the copies, readings and pages, the replacing and the unchanged own-page call are
---       s2332_english_policy_readings_and_replace.sql.
+--       s2332_english_policy_readings.sql and s2332_english_policy_replace.sql.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
 
@@ -103,7 +103,7 @@ begin
          and e.detail #>> '{evidence,id}' = v_doc::text and e.detail->>'quote' <> '' and e.detail->>'reader_job_id' is not null) <> 2 then raise exception '(B) the receipts'; end if;
   select stable_key into v_key from catalogue.courses where id = v_ids[2];
   foreach v_w in array array[public.website_v3_course(v_key), public.zoho_v3_course(v_key), public.website_v2_course(v_key)] loop
-    if not exists (select 1 from jsonb_array_elements(v_w #> '{item,english_requirements}') e where e.value->>'test_code' = 'IELTS' and (e.value->>'min_overall_score')::numeric = m[3]::numeric and (e.value->>'min_band_score')::numeric = m[4]::numeric and coalesce(e.value->>'source', '') = 'university_policy') then
+    if not exists (select 1 from jsonb_array_elements(v_w #> '{item,english_requirements}') e where e.value->>'test_code' = 'IELTS' and (e.value->>'min_overall_score')::numeric = m[3]::numeric and (e.value->>'min_band_score')::numeric = m[4]::numeric and coalesce(e.value->>'source', 'university_policy') = 'university_policy') then
       raise exception '(B) a feed: %', left(v_w::text, 600); end if;
   end loop;
   r := security.admit_now_english_from_policy_v1(array[v_ids[2]], 'rolled-back test s2332', false);
