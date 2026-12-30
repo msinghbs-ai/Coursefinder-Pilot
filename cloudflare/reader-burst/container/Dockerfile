@@ -27,6 +27,8 @@ COPY cloudflare/reader-burst/container/ops/op-own-code-label.ts ./reader/
 COPY cloudflare/reader-burst/container/ops/op-own-code-pair.ts ./reader/
 # CF-247 s2332: one English score of a policy page, and what a course's own page says about English
 COPY cloudflare/reader-burst/container/ops/op-english-policy.ts ./reader/
+# CF-247 s2311: the rows a page prints about closing dates (intakes.term_row_layout, course_section_layout, central_term_layout)
+COPY cloudflare/reader-burst/container/ops/op-closing-rows.ts ./reader/
 COPY cloudflare/reader-burst/container/server.ts ./server.ts
 # CF-247 s1999 Engine-ReaderImageBuildBinding: the image records the hash of its own reader code; /health reports it
 RUN cat server.ts reader/*.ts | sha256sum | cut -c1-16 > code.sha
