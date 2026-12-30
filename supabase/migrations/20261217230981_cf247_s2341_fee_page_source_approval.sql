@@ -1,5 +1,5 @@
--- CF-247 s2341 FeePage-SourceApprovedByQualifiedVersion (COORD-S1 release 575 section 2; author lane S1-Build-2; S1-Build numbers, merges and deploys; merges only on the Platform Admin's own yes to
--- the name). Database only. Generic engine: no university, address, code, amount or year is written here.
+-- CF-247 s2341 FeePage-SourceApprovedByQualifiedVersion (COORD-S1 release 575 section 2; author lane S1-Build-2; S1-Build numbers, merges and deploys; named by the Platform Admin on
+-- 31 Dec 2026 06:25, release 586 section 1, for the three universities that release names). Database only. Generic engine: no university, address, code, amount or year is written here.
 --   A fee is written, and shown on the website and in Zoho, only when its source has an approved row in search.enrichment_source_gates. A fee list gets that row with its first proved receipt; a
 --   university's own course pages get it from no route that is still in use. So a university whose page-fee version is qualified and switched on could write nothing (source_not_approved).
 --   (1) security.fee_page_source_approve_v1: records that approval for the course-page source of ONE named university, by an explicit call. A preview by default: it writes nothing unless p_apply is
