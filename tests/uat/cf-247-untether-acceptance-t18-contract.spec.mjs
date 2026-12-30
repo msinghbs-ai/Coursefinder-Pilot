@@ -9,5 +9,5 @@ const ALL = Array.from({ length: 6 }, (_, i) => i + 1)
 test('T18: card, course page and Zoho answer the annual fee the page prints, and a published answer or a stored basis that no longer agrees is seen', () => {
   const passed = runCase('t18.sql', { set: 'card', before: [FEE] })
   expect(steps(passed)).toEqual(ALL)
-  expect(passed).toHaveLength(19)
+  expect(passed).toHaveLength(20)
 })
