@@ -95,7 +95,8 @@ declare v jsonb := public.zoho_v2_sync(p_cursor, p_full, p_entities, p_page_size
 begin
   -- CF-247 s2323: v2's page as it is, with the fee of the year in force on each course
   if jsonb_typeof(v->'items') = 'array' then
-    v := jsonb_set(v, '{items}', (select coalesce(jsonb_agg(case when x->>'entity' = 'course' and jsonb_typeof(x->'item') = 'object' then jsonb_set(x, '{item}', security.course_v3_fee_in_force_v1(x->'item', null)) else x end order by n), '[]'::jsonb)
+    v := jsonb_set(v, '{items}', (select coalesce(jsonb_agg(case when x->>'entity' = 'course' and jsonb_typeof(x->'item') = 'object' then jsonb_set(x, '{item}', security.course_v3_fee_in_force_v1(x->'item',
+                                            (select z.ref_id from pipeline.zoho_sync_items z where z.entity = 'course' and z.item_key = x->>'id' limit 1))) else x end order by n), '[]'::jsonb)
                                     from jsonb_array_elements(v->'items') with ordinality q(x, n)));
   end if;
   return v;
@@ -116,7 +117,7 @@ begin
     ('public.zoho_v3_export_page(text,integer)', 1, $a$from (select z.item i, z.item_key k from pipeline.zoho_sync_items z where z.entity = 'course' and z.removed_at is null and z.item is not null
            order by z.item->'provider'->>'name', z.item->>'title', z.item_key limit v_lim offset v_off) x$a$,
       $b$from (select security.course_v3_fee_in_force_v1(y.i, y.c) i, y.k from (select z.item i, z.item_key k, z.ref_id c from pipeline.zoho_sync_items z where z.entity = 'course' and z.removed_at is null and z.item is not null
-           order by z.item->'provider'->>'name', z.item->>'title', z.item_key limit v_lim offset v_off) y) x  -- s2323: the fee of the year in force$b$),
+           order by z.item->'provider'->>'name', z.item->>'title', z.item_key limit v_lim offset v_off) y offset 0) x  -- s2323: the fee of the year in force, worked out once a row (offset 0 keeps the step out of every column)$b$),
     ('security.course_previous_year_supersede_v1(uuid[])', 2, $a$where f.status = 'active' and f.fee_year < v_year and$a$,
       $b$where f.status = 'active' and f.fee_year < v_year and security.course_year_in_force_v1(f.course_id) >= v_year and$b$),
     ('security.course_previous_year_supersede_v1(uuid[])', 2, $a$where i.status = 'active' and i.intake_year < v_year and$a$,
