@@ -11,7 +11,7 @@
 --     already-filled checks. No second copy of the rows is stored.
 --   * security.d74_english_test_proof_compare_v1: both readings of one job side by side, kept in pipeline.d74_proof_equivalence_tests. The container's rows count only when that
 --     comparison is clean for the reader build (security.d74_proof_equivalence_clean_v1, the same rule as the other fields). Until then the database reads, as today.
--- Definitions changed in place, by exact statement; the migration stops if one is not the definition s2336 leaves (four of them), or the one read on 30 Dec 2026 (the others).
+-- Definitions changed in place, by exact statement; the migration stops if one is not the definition s2336 leaves (four of them), or the live one read on 31 Dec 2026 at 05:42, head 20261217230850 (the others).
 -- Stands on s2336 (English score forms).
 -- G3 untouched. No setting, job, cron or rule value. Nothing dropped or deleted. No temporary objects. Spend: none.
 -- Replaces: twelve functions in place, named in the pre-flight below
@@ -35,7 +35,7 @@ begin
       ('security.d74_proof_kind_pages_v1(uuid,uuid,text,integer)', 'd31a419a1324498b106bff457b46ab25'),
       ('security.d74_english_test_proofs_ck_v1(uuid,uuid,integer)', 'aa7ad6acc82b2ffd657721dc7a03208d'),
       ('security.proof_compare_confirmed_tick_v1()', 'c5123756bcc665b9274af7a34bfbd1f7'),
-      ('security.reader_output_part_module_v1(text,text)', 'bfc3be1ec98f56811dfbfb8a4847f749')) v(sig, want) loop
+      ('security.reader_output_part_module_v1(text,text)', '50b9d8c42a4261ad56b9ea37e8d421a6')) v(sig, want) loop
     if (select md5(prosrc) from pg_proc where oid = f.sig::regprocedure) is distinct from f.want then raise exception 's2310 pre-flight: % is not the definition this change edits', f.sig; end if;
   end loop;
 end $pre$;
@@ -365,7 +365,7 @@ begin
       ('security.d74_proof_kind_pages_v1(uuid,uuid,text,integer)', 'db0d0cb245c1bb2aceb10d4e6433d5dc'),
       ('security.d74_english_test_proofs_ck_v1(uuid,uuid,integer)', '42ecea6598c881e90e91c0185304a61e'),
       ('security.proof_compare_confirmed_tick_v1()', 'fc0839f4a53e65e249a86b29215cfdb0'),
-      ('security.reader_output_part_module_v1(text,text)', '145c1ceb4b3dfbfad88411444aca8dee')) v(sig, want) loop
+      ('security.reader_output_part_module_v1(text,text)', '257b5a6a794c3a72ffdf7f19081909c7')) v(sig, want) loop
     if (select md5(prosrc) from pg_proc where oid = f.sig::regprocedure) is distinct from f.want then raise exception 's2310 read-back: % is not the definition of this change', f.sig; end if;
   end loop;
   if exists (select 1 from pipeline.reader_rules x where x.field = 'english' and x.rule_key = 'score_around_name_patterns') then raise exception 's2310 read-back: the new key holds a value'; end if;
