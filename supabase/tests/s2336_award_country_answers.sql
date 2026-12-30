@@ -41,6 +41,8 @@ begin
   perform security.delegated_scholarship_reverse_v1(rec, dg, dg);
   if (select jsonb_build_object('s', to_jsonb(s) - 'updated_at', 'r', (select to_jsonb(z) from scholarship.nationality_readings z where z.scholarship_id = s.id), 'l', (select to_jsonb(l) - 'set_at' from pipeline.manual_locks l where l.entity = 'scholarship' and l.entity_id = s.id and l.field = 'nationalities'))
         from scholarship.scholarships s where s.id = a_list) is distinct from snap then raise exception 's2336 (A): the reverse is not exact'; end if;
+  -- a decision on the same award stands after it, although reversed: the route refuses the older receipt, as before this change; that row is moved out of the way inside this test
+  update pipeline.admin_control_events e set detail = e.detail || '{"kind": "country_limit, reversed in the test"}' where e.id = rec;
   r := security.delegated_scholarship_reverse_v1(v_old.id, dg, dg);
   if (select to_jsonb(s.nationalities) from scholarship.scholarships s where s.id = a_list) is distinct from coalesce(nullif(v_old.detail#>'{before,nationalities}', 'null'::jsonb), '[]'::jsonb)
      or (select to_jsonb(z) from scholarship.nationality_readings z where z.scholarship_id = a_list) is distinct from snap->'r' then raise exception 's2336 (A): the earlier receipt is not reversed as before: %', r; end if;

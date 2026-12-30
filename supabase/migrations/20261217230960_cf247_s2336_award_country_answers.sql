@@ -300,7 +300,7 @@ begin
     -- a name that also matches inside another country's name would read one country as another
     for r in with n as (select t.code, btrim(y) term from ref.nationality_terms t cross join lateral regexp_split_to_table(t.names, '\|') y where not t.region and btrim(y) <> '')
              select a.code, a.term, b.code other, b.term longer from n a join n b on b.code <> a.code and (a.code = any (v_codes) or b.code = any (v_codes))
-              where regexp_replace(b.term, '\(\?<?![^)]*\)', '', 'g') ~* security.country_term_pattern_v1(a.term) order by 1, 3 loop
+              where replace(regexp_replace(b.term, '\(\?<?![^)]*\)', '', 'g'), U&'\2019', '''') ~* security.country_term_pattern_v1(a.term) order by 1, 3 loop
       v_bad := v_bad || jsonb_build_object('code', r.code, 'why', 'STANDS_IN_ANOTHER_NAME', 'name', r.term, 'other', r.other, 'other_name', r.longer);
     end loop;
     if jsonb_array_length(v_bad) > 0 or p_preview then raise exception 'UNDO' using errcode = '22023'; end if;
