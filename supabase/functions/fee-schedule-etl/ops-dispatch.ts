@@ -96,14 +96,14 @@ export async function changedCopyHeld(rpc: Rpc, schedule: string, copy: string):
   if (r.error) throw Error("untether read route: " + r.error.message);
   return r.data?.copy_changed === true ? { switched_copy: typeof r.data.switched_copy === "string" ? r.data.switched_copy : null } : null;
 }
-/** CF-247 s2343 FeeList-ChangedCopyQualify: what a trial of a changed copy is read under: the switch's own registration, rules and confirmed build (svc_fee_list_copy_trial_v1). */
+/** CF-247 s2346 FeeList-ChangedCopyQualify: what a trial of a changed copy is read under: the switch's own registration, rules and confirmed build (svc_fee_list_copy_trial_v1). */
 export type Trial = { build: string; image_code: string | null; registration: string; rule_set_version: string };
 /** The dispatcher for one stored-copy read of one registered list. */
 export async function feeDispatch(p: { rpc: Rpc; schedule: string; reg: Reg; providerCricos: string; providerId: string | null;
   capture: { evidence_id: string; storage_path: string; content_hash: string; kind: "pdf" | "html" | "md" }; bytes: Uint8Array;
   env: (k: string) => string | undefined; fetcher?: typeof fetch; by: string; trial?: Trial }): Promise<Dispatch> {
   const copy = String(p.capture.content_hash || "").toLowerCase(), registration = await registrationDigest(p.reg);
-  // s2343: a trial of a changed copy asks no route. It is read only under the very registration the switch was proved on (and, below, the very rules)
+  // s2346: a trial of a changed copy asks no route. It is read only under the very registration the switch was proved on (and, below, the very rules)
   if (p.trial && p.trial.registration !== registration) return { route: "core", refused: "TRIAL_REGISTRATION_CHANGED", build: p.trial.build };
   // first: is there a core pointer for this list at all (the rules are read only then)
   const first = p.trial ? { data: { candidate: true } as Record<string, unknown>, error: null } : await p.rpc("svc_untether_read_route_v1", { p_operation: FEE_OP, p_subject_kind: SUBJECT_KIND, p_subject_key: p.schedule, p_copy_digest: copy,

@@ -1,7 +1,7 @@
-// Guards: CF-247 s2343 FeeList-ChangedCopyQualify (COORD-S1 release 582 section 3): a changed copy of a list switched to the reader container is read by the container as a trial, under the
+// Guards: CF-247 s2346 FeeList-ChangedCopyQualify (COORD-S1 release 582 section 3): a changed copy of a list switched to the reader container is read by the container as a trial, under the
 // switch's own registration, rules and build, and taken only when the one check of the database passes it. Today's parser never reads it; with the update cycle off it stays held.
 // The worker's own handler runs here on an invented list: the database, the storage and the reader container are stand-ins, the answer is signed as the container signs it.
-// Database half: supabase/tests/s2343_fee_list_changed_copy_qualify.sql.
+// Database half: supabase/tests/s2346_fee_list_changed_copy_qualify.sql.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -10,10 +10,10 @@ import crypto from 'node:crypto'
 import { build, buildSync } from 'esbuild'
 
 const F = 'supabase/functions/fee-schedule-etl/index.ts', DISPATCH = 'supabase/functions/fee-schedule-etl/ops-dispatch.ts', W = fs.readFileSync(F, 'utf8')
-const MIG = fs.readFileSync('supabase/migrations/20261217231000_cf247_s2343_fee_list_changed_copy_qualify.sql', 'utf8')
+const MIG = fs.readFileSync('supabase/migrations/20261217231000_cf247_s2346_fee_list_changed_copy_qualify.sql', 'utf8')
 const BUILD = 'aaaabbbbcccc', CODE = '0123456789abcdef', KEY = 'a-test-signing-key-of-forty-characters-0', OWN = 'b'.repeat(64), EV = '11111111-1111-4111-8111-111111111111', PATHN = 'layer2/x/list.pdf'
 const BYTES = Buffer.from('%PDF-1.4 the changed list'), SHA = crypto.createHash('sha256').update(BYTES).digest('hex')
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2343-'))
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2346-'))
 let handler, C, M, REG, RULESET
 const RULES = { schedule_amount_cell_patterns: ['^\\$[0-9]{1,3}(?:,[0-9]{3})+$'], schedule_amount_range: [1000, 90000] }
 const LIST = { url: 'https://uni.example.invalid/list.pdf', provider_cricos: '00000X', fee_year: 2027, fee_period: 'year', format: 'pdf', label: 'Invented list' }
@@ -25,8 +25,8 @@ test.beforeAll(async () => {
   buildSync({ entryPoints: [DISPATCH], bundle: true, format: 'esm', platform: 'neutral', outfile: d, logLevel: 'silent' }); M = await import(d)
   await build({ entryPoints: [F], bundle: true, format: 'esm', platform: 'neutral', outfile: out, logLevel: 'silent', plugins: [{ name: 'stand-ins', setup(b) {
     b.onResolve({ filter: /^(jsr|npm):/ }, (a) => ({ path: a.path, namespace: 's' }))
-    b.onLoad({ filter: /.*/, namespace: 's' }, (a) => ({ loader: 'js', contents: a.path.includes('supabase-js') ? 'export const createClient = () => globalThis.__s2343.client'
-      : a.path.includes('unpdf') ? 'export const getDocumentProxy = async () => globalThis.__s2343.pdf' : '' })) } }] })
+    b.onLoad({ filter: /.*/, namespace: 's' }, (a) => ({ loader: 'js', contents: a.path.includes('supabase-js') ? 'export const createClient = () => globalThis.__s2346.client'
+      : a.path.includes('unpdf') ? 'export const getDocumentProxy = async () => globalThis.__s2346.pdf' : '' })) } }] })
   globalThis.Deno = { env: { get: (k) => ({ SUPABASE_URL: 'https://db.example.invalid', SUPABASE_SERVICE_ROLE_KEY: 'k', READER_BURST_URL: 'https://reader.example.invalid', READER_BURST_SIGNING_KEY: KEY })[k] }, serve: (h) => { handler = h } }
   await import(out)
   REG = await M.registrationDigest(LIST)
@@ -50,7 +50,7 @@ async function run(body, { trialAnswer, cycle = false, take = { passed: true, ta
     if (fn === 'svc_fee_schedule_preview') return ok({ rows: a.p_rows.length, bound: a.p_rows.length })
     return ok(null)
   }
-  globalThis.__s2343 = { client: { rpc, storage: { from: () => ({ download: async () => ({ data: new Blob([BYTES]), error: null }) }) } },
+  globalThis.__s2346 = { client: { rpc, storage: { from: () => ({ download: async () => ({ data: new Blob([BYTES]), error: null }) }) } },
     pdf: { numPages: 1, getPage: async () => ({ getTextContent: async () => ({ items: PAGE.flatMap((l, i) => l.split(' | ').map((str, x) => ({ str, transform: [1, 0, 0, 1, 40 + x * 200, 800 - i * 20] }))) }) }) } }
   const real = globalThis.fetch
   globalThis.fetch = async (_u, i) => {

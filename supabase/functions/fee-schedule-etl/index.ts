@@ -11,7 +11,7 @@ import { splitBlockConfigured, splitBlockRead, type SplitBlockRules } from "./sp
 import { feeDispatch, FEE_OP, FEE_OP_VERSION, operationOnly, type Dispatch } from "./ops-dispatch.ts";  // CF-247 s2197 Untether-Cutover step 2 (fee)
 import { corePointerHeld } from "./ops-dispatch.ts";  // CF-247 s2335 FeeRun-StoredCopyOnly
 import { changedCopyHeld, COPY_CHANGED } from "./ops-dispatch.ts";  // CF-247 s2344 FeeList-ChangedCopyHeld
-import { type Trial } from "./ops-dispatch.ts";  // CF-247 s2343 FeeList-ChangedCopyQualify
+import { type Trial } from "./ops-dispatch.ts";  // CF-247 s2346 FeeList-ChangedCopyQualify
 import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Firecrawl client (logged in pipeline.firecrawl_calls)
 
 // CF-247 Decision 162 step 2: provider international fee schedules (one document per provider per fee year).
@@ -660,7 +660,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       const registerSource = mode === "register_source";
       const retainedOnly = body.retained_only === true;
       const expectedSha = t(body.expected_sha256);
-      // CF-247 s2343 FeeList-ChangedCopyQualify (release 582 §3): mode qualify_copy reads one changed stored copy of a switched list as a trial and says what the switch would take. With
+      // CF-247 s2346 FeeList-ChangedCopyQualify (release 582 §3): mode qualify_copy reads one changed stored copy of a switched list as a trial and says what the switch would take. With
       // take true, the switch names that copy when every check of the database passes. It never registers, applies or stores
       const qualifyCopy = mode === "qualify_copy";
       if (qualifyCopy && (!retainedOnly || body.codes !== undefined)) throw Error("A trial of a changed copy reads one stored copy, whole");
@@ -757,11 +757,11 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       }
       // CF-247 s2344 FeeList-ChangedCopyHeld (release 582 §3): a list the read pointer has switched to the reader container is switched for one stored copy. Other bytes of that list are
       // held by name here, before any row is read, in every mode: today's parser never reads a changed copy of a switched list, and nothing is registered or written.
-      let trial: Trial | null = null;  // CF-247 s2343
+      let trial: Trial | null = null;  // CF-247 s2346
       if (reg[t(body.schedule)]) {
         const moved = await changedCopyHeld((fn, args) => Promise.resolve(c.rpc(fn, args)), t(body.schedule), capture?.content_hash ?? sha);
         if (qualifyCopy && !moved) return j({ ok: false, mode, reason: "FEE_SCHEDULE_COPY_NOT_CHANGED", schedule: t(body.schedule), sha256: capture?.content_hash ?? sha, workerVersion: VERSION }, 409);
-        // CF-247 s2343: a changed copy is read by the container as a trial, asked for by name (qualify_copy) or, with the update cycle on, by the dry run that meets it
+        // CF-247 s2346: a changed copy is read by the container as a trial, asked for by name (qualify_copy) or, with the update cycle on, by the dry run that meets it
         let whyHeld: string | null = null;
         if (moved && capture && retainedOnly && !overlayMode && (qualifyCopy || (mode === "dry_run" && body.codes === undefined))) {
           const { data: tr, error: trErr } = await c.rpc("svc_fee_list_copy_trial_v1", { p_schedule: t(body.schedule), p_evidence: capture.evidence_id, p_sha256: capture.content_hash });
@@ -797,7 +797,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
         dispatch = await feeDispatch({ rpc: dispatchRpc, schedule: t(body.schedule), reg: reg[t(body.schedule)], providerCricos: sc.provider_cricos,
           providerId: null, capture, bytes: b, env: dispatchEnv, by: VERSION.slice(0, 26) });
       }
-      if (trial && capture) {  // CF-247 s2343: the route above refuses a changed copy; the trial reads it in the container under the switch's own registration, rules and build; nothing else may read it
+      if (trial && capture) {  // CF-247 s2346: the route above refuses a changed copy; the trial reads it in the container under the switch's own registration, rules and build; nothing else may read it
         dispatch = await feeDispatch({ rpc: dispatchRpc, schedule: t(body.schedule), reg: reg[t(body.schedule)], providerCricos: sc.provider_cricos,
           providerId: null, capture, bytes: b, env: dispatchEnv, by: VERSION.slice(0, 26), trial });
         if (dispatch.route !== "core" || "refused" in dispatch) return j({ ok: false, mode, reason: COPY_CHANGED, held: true, schedule: t(body.schedule), sha256: capture.content_hash, evidence_id: capture.evidence_id,
@@ -930,7 +930,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       const only = sc.codes ? new Set(asked && asked.length ? asked : sc.codes) : asked ? new Set(asked) : null;
       const parsed = only ? { rows: parsedAll.rows.filter((r) => only.has(r.course_cricos)), rejected: parsedAll.rejected } : parsedAll;
       const parked = only ? parsedAll.rows.filter((r) => !only.has(r.course_cricos)).map((r) => r.course_cricos) : [];
-      // CF-247 s2343 FeeList-ChangedCopyQualify: the trial's rows go to the one check of the database. Taken: the switch names this copy (its own receipt and way back) and a dry run goes on
+      // CF-247 s2346 FeeList-ChangedCopyQualify: the trial's rows go to the one check of the database. Taken: the switch names this copy (its own receipt and way back) and a dry run goes on
       // with these same rows. Not taken: the copy stays held, with every reason; the live fees and the switch are as they were
       if (trial && capture && core) {
         const { data: taken, error: takeErr } = await c.rpc("svc_fee_list_copy_take_v1", { p_schedule: t(body.schedule), p_evidence: capture.evidence_id, p_sha256: capture.content_hash,

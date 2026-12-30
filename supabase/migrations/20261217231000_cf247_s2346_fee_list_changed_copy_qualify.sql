@@ -1,4 +1,4 @@
--- CF-247 s2343 FeeList-ChangedCopyQualify (approved by name: COORD-S1 release 582 section 3, 31 Dec 2026 06:15, under the Platform Admin's delegation of 26 December for general engine
+-- CF-247 s2346 FeeList-ChangedCopyQualify (approved by name: COORD-S1 release 582 section 3, 31 Dec 2026 06:15, under the Platform Admin's delegation of 26 December for general engine
 -- fixes). Stands on s2344 FeeList-ChangedCopyHeld. Database and one edge function (fee-schedule-etl v0.9.46). Generic engine: no university, list, address, amount or value is written here.
 --   After s2344 a changed copy of a list switched to the reader container is held by name. This change is how such a copy is taken:
 --   (1) public.svc_fee_list_copy_trial_v1 says whether one stored copy may be read as a trial: the list is active and switched, the copy is the newest stored one of the list's own address, newer
@@ -16,22 +16,22 @@
 -- Consumer API: untouched (G3). Nothing dropped or deleted. No job, setting, rule row or schedule. No temporary objects. Nothing is admitted by this file. Spend: none.
 -- Replaces: nothing (additive; the worker's hold of s2344 stays the answer wherever a copy is not taken)
 -- Retires: nothing
--- Guards: tests/uat/cf-247-s2343-fee-list-changed-copy-qualify-contract.spec.mjs; rolled-back database test supabase/tests/s2343_fee_list_changed_copy_qualify.sql
+-- Guards: tests/uat/cf-247-s2346-fee-list-changed-copy-qualify-contract.spec.mjs; rolled-back database test supabase/tests/s2346_fee_list_changed_copy_qualify.sql
 set local lock_timeout = '5s';  -- fixed: lock wait for the function definitions
 
 do $pre$
 begin
-  if pg_get_functiondef('public.svc_untether_read_route_v1(text,text,text,text,text,text)'::regprocedure) not like '%COPY_CHANGED%' then raise exception 's2343 pre-flight: s2344 is not live'; end if;
-  if to_regprocedure('security.untether_cutover_switch_v1(jsonb,text,text)') is null or to_regprocedure('security.untether_cutover_rollback_v1(bigint,text,text)') is null then raise exception 's2343 pre-flight: the switch is not there'; end if;
-  if to_regprocedure('security.fee_list_copy_check_v1(text,uuid,text,jsonb,text,jsonb)') is not null then raise exception 's2343 pre-flight: already applied'; end if;
-  perform set_config('s2343.cron', (select count(*)::text from cron.job where active), true);
+  if pg_get_functiondef('public.svc_untether_read_route_v1(text,text,text,text,text,text)'::regprocedure) not like '%COPY_CHANGED%' then raise exception 's2346 pre-flight: s2344 is not live'; end if;
+  if to_regprocedure('security.untether_cutover_switch_v1(jsonb,text,text)') is null or to_regprocedure('security.untether_cutover_rollback_v1(bigint,text,text)') is null then raise exception 's2346 pre-flight: the switch is not there'; end if;
+  if to_regprocedure('security.fee_list_copy_check_v1(text,uuid,text,jsonb,text,jsonb)') is not null then raise exception 's2346 pre-flight: already applied'; end if;
+  perform set_config('s2346.cron', (select count(*)::text from cron.job where active), true);
 end $pre$;
 
 create function security.fee_list_copy_trial_v1(p_schedule text, p_evidence uuid, p_sha256 text)
 returns jsonb
 language plpgsql stable security definer set search_path to ''
 as $function$
--- CF-247 s2343: may this stored copy of a switched fee list be read as a trial, and under what
+-- CF-247 s2346: may this stored copy of a switched fee list be read as a trial, and under what
 declare
   p pipeline.untether_read_pointers; r pipeline.fee_schedule_registrations; a pipeline.evidence_artifacts; v_provider uuid; v_build text := security.reader_build_intended_v1() ->> 'build'; v_own timestamptz; v_n int;
 begin
@@ -68,7 +68,7 @@ create function security.fee_list_copy_check_v1(p_schedule text, p_evidence uuid
 returns jsonb
 language plpgsql stable security definer set search_path to ''
 as $function$
--- CF-247 s2343: the whole comparison of a changed copy's signed rows with what is live. It writes nothing; passed is true only when no reason stands
+-- CF-247 s2346: the whole comparison of a changed copy's signed rows with what is live. It writes nothing; passed is true only when no reason stands
 declare
   t jsonb := security.fee_list_copy_trial_v1(p_schedule, p_evidence, p_sha256); r pipeline.fee_schedule_registrations; v_provider uuid; v_why text[] := '{}'; x record;
   v_max numeric := security.pipeline_num_v1('cycle.fee_change_max_percent', 25); v_share numeric := greatest(0.95, security.pipeline_num_v1('mapping.activate_min_agree', 0.95));
@@ -128,8 +128,8 @@ create function security.fee_list_copy_take_v1(p_schedule text, p_evidence uuid,
 returns jsonb
 language plpgsql security definer set search_path to ''
 as $function$
--- CF-247 s2343: the check, and, when it passes and is asked to, the switch onto the copy with its receipt
-declare c jsonb; s jsonb; p pipeline.untether_read_pointers; v_event bigint; v_by text := 'fee list copy (s2343)';
+-- CF-247 s2346: the check, and, when it passes and is asked to, the switch onto the copy with its receipt
+declare c jsonb; s jsonb; p pipeline.untether_read_pointers; v_event bigint; v_by text := 'fee list copy (s2346)';
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
   perform pg_advisory_xact_lock(hashtextextended('fee_list_copy:' || p_schedule, 0));
@@ -140,7 +140,7 @@ begin
          jsonb_build_object('operation', p.operation, 'subject_kind', p.subject_kind, 'subject_key', p.subject_key, 'route', 'core', 'copy_digest', p_sha256, 'registration', p.registration, 'rule_set_version', p.rule_set_version,
            'reader_build', p.reader_build, 'proof', jsonb_build_object('evidence_id', p_evidence, 'comparison', 'fee_list_copy_check_v1', 'request_id', p_read->>'request_id', 'before', p.copy_digest),
            'expect', jsonb_build_object('route', p.route, 'copy_digest', p.copy_digest, 'registration', p.registration, 'rule_set_version', p.rule_set_version, 'reader_build', p.reader_build)))),
-       format('A changed copy of the fee list %s passed the full comparison (s2343): %s rows, %s same, %s changed, %s missing', p_schedule, c->>'rows', c->>'same', jsonb_array_length(c->'changed'), jsonb_array_length(c->'missing')), v_by);
+       format('A changed copy of the fee list %s passed the full comparison (s2346): %s rows, %s same, %s changed, %s missing', p_schedule, c->>'rows', c->>'same', jsonb_array_length(c->'changed'), jsonb_array_length(c->'missing')), v_by);
   insert into pipeline.admin_control_events (area, action, target, detail)
   values ('fees', 'fee_list_copy_taken', p_schedule, jsonb_build_object('by', v_by, 'cutover', s->'cutover', 'before', jsonb_build_object('sha256', p.copy_digest), 'after', jsonb_build_object('sha256', p_sha256, 'evidence_id', p_evidence),
           'read', p_read, 'year_context', p_year_context, 'check', c - 'taken', 'reversible', true, 'reverse', format('select security.untether_cutover_rollback_v1(%s, <reason>, <by>)', s->>'cutover'),
@@ -156,21 +156,21 @@ as $function$ select security.fee_list_copy_take_v1(p_schedule, p_evidence, p_sh
 revoke all on function security.fee_list_copy_trial_v1(text, uuid, text), security.fee_list_copy_check_v1(text, uuid, text, jsonb, text, jsonb), security.fee_list_copy_take_v1(text, uuid, text, jsonb, text, jsonb, jsonb, boolean),
   public.svc_fee_list_copy_trial_v1(text, uuid, text), public.svc_fee_list_copy_take_v1(text, uuid, text, jsonb, text, jsonb, jsonb, boolean) from public, anon, authenticated;
 grant execute on function public.svc_fee_list_copy_trial_v1(text, uuid, text), public.svc_fee_list_copy_take_v1(text, uuid, text, jsonb, text, jsonb, jsonb, boolean) to service_role;
-comment on function security.fee_list_copy_take_v1(text, uuid, text, jsonb, text, jsonb, jsonb, boolean) is 'CF-247 s2343: a changed copy of a fee list switched to the reader container, taken only after the full comparison of its signed rows with the live fees; the switch names it with a receipt and a way back; service only.';
+comment on function security.fee_list_copy_take_v1(text, uuid, text, jsonb, text, jsonb, jsonb, boolean) is 'CF-247 s2346: a changed copy of a fee list switched to the reader container, taken only after the full comparison of its signed rows with the live fees; the switch names it with a receipt and a way back; service only.';
 
 insert into pipeline.component_register (kind, name, layer, area, purpose, status, replaces, introduced_in, note)
-values ('function', 'security.fee_list_copy_take_v1', 'L4 admit', 'Update cycle', 'Takes a changed copy of a switched fee list after the full comparison', 'active', '{}'::text[], 's2343', 'COORD-S1 release 582 section 3'),
-       ('function', 'security.fee_list_copy_check_v1', 'L4 admit', 'Update cycle', 'Compares a changed copy of a switched fee list with the live fees; writes nothing', 'active', '{}'::text[], 's2343', 'COORD-S1 release 582 section 3'),
-       ('function', 'security.fee_list_copy_trial_v1', 'L4 admit', 'Update cycle', 'Says whether a stored copy of a switched fee list may be read as a trial', 'active', '{}'::text[], 's2343', 'COORD-S1 release 582 section 3')
+values ('function', 'security.fee_list_copy_take_v1', 'L4 admit', 'Update cycle', 'Takes a changed copy of a switched fee list after the full comparison', 'active', '{}'::text[], 's2346', 'COORD-S1 release 582 section 3'),
+       ('function', 'security.fee_list_copy_check_v1', 'L4 admit', 'Update cycle', 'Compares a changed copy of a switched fee list with the live fees; writes nothing', 'active', '{}'::text[], 's2346', 'COORD-S1 release 582 section 3'),
+       ('function', 'security.fee_list_copy_trial_v1', 'L4 admit', 'Update cycle', 'Says whether a stored copy of a switched fee list may be read as a trial', 'active', '{}'::text[], 's2346', 'COORD-S1 release 582 section 3')
 on conflict do nothing;
 
 do $post$
 declare f text;
 begin
   foreach f in array string_to_array('security.fee_list_copy_trial_v1(text,uuid,text) security.fee_list_copy_check_v1(text,uuid,text,jsonb,text,jsonb) security.fee_list_copy_take_v1(text,uuid,text,jsonb,text,jsonb,jsonb,boolean) public.svc_fee_list_copy_trial_v1(text,uuid,text) public.svc_fee_list_copy_take_v1(text,uuid,text,jsonb,text,jsonb,jsonb,boolean)', ' ') loop
-    if has_function_privilege('anon', f, 'execute') or has_function_privilege('authenticated', f, 'execute') then raise exception 's2343 read-back: % is open to a caller without the service role', f; end if;
+    if has_function_privilege('anon', f, 'execute') or has_function_privilege('authenticated', f, 'execute') then raise exception 's2346 read-back: % is open to a caller without the service role', f; end if;
   end loop;
   if exists (select 1 from pipeline.untether_read_pointers x where x.route = 'core' and x.operation = 'fee_schedule_block' and security.fee_list_copy_trial_v1(x.subject_key, null, x.copy_digest)->>'reason' <> 'COPY_NOT_CHANGED') then
-    raise exception 's2343 read-back: a switched copy counts as changed'; end if;
-  if (select count(*)::text from cron.job where active) is distinct from current_setting('s2343.cron') then raise exception 's2343 read-back: the active jobs changed'; end if;
+    raise exception 's2346 read-back: a switched copy counts as changed'; end if;
+  if (select count(*)::text from cron.job where active) is distinct from current_setting('s2346.cron') then raise exception 's2346 read-back: the active jobs changed'; end if;
 end $post$;
