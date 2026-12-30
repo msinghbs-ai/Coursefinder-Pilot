@@ -104,7 +104,7 @@ begin
     v_ask := v_ask || jsonb_build_object('checks', v_tries, 'http', v_answer.status_code, 'left', v_due,
                                          'answer', case when v_body is null then to_jsonb(coalesce(v_answer.error_msg, 'NO_ANSWER')) else jsonb_strip_nulls(jsonb_build_object('error', v_body->'error', 'stored', v_body->'stored', 'refused', v_body->'refused', 'stopped', v_body->'stopped')) end);
     -- the reader stores as many as fit in one call: while the rest gets smaller, it is asked for the rest; a reader that was busy is asked again a few times
-    if not (coalesce(v_due, 0) > 0 and (v_due < (v_ask->>'due')::integer or v_answer.status_code = 409 and (v_ask->>'asks')::integer < security.pipeline_num_v1('admit_now.busy_retries', 10))) then v_need := null; end if;  -- fixed: the HTTP code of a busy reader
+    if not (coalesce(v_due, 0) > 0 and (v_due < (v_ask->>'due')::integer or coalesce(v_answer.status_code, 0) = 409 and (v_ask->>'asks')::integer < security.pipeline_num_v1('admit_now.busy_retries', 10))) then v_need := null; end if;  -- fixed: the HTTP code of a busy reader
   else
     v_need := array(select p.course_id from security.admit_now_entry_clause_proofs_v1(v_ids) p where p.reason = 'NO_SIGNED_READING' order by p.course_id);
     v_due := case when cardinality(v_need) > 0 then (public.svc_untether_op_requests_v2('entry_clause', u.provider_id, 1, v_need)->>'due')::integer end;
