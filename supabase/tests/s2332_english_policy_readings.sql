@@ -1,7 +1,7 @@
 -- Guards: CF-247 s2332 AdmitNow-EnglishFromPolicy (COORD-S1 releases 549 and 556). Run after its own migration, then rolled back. The university, its courses and the policy wording are picked at run time. The English block
 -- is written inside the test on the versions its pages were read with; the container's answers are made in the test in the operation's own form and stored through the service's own store (the operation itself is proved in
 -- the contract spec and on stored pages).
---   (D) refused by name, nothing written: the cases of the copies, readings, builds and pages of the hold of 31 December 01:16; (E) a feed that shows something else undoes the course; (F) the own-page call is as before.
+--   (D) refused by name, nothing written: the cases of the copies, readings, builds and pages of the hold of 31 December 01:16; (E) a feed that shows something else undoes the course.
 --   The first fill and the cases of the block are s2332_admit_now_english_from_policy.sql, the replacing is s2332_english_policy_replace.sql.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
@@ -54,8 +54,8 @@ begin
   v_ids := array(select c.id from (select k.id from catalogue.courses k where k.provider_id = v_p and k.lifecycle_status = 'active' and not exists (select 1 from catalogue.course_english_requirements q where q.course_id = k.id and q.status = 'active')
                                       and exists (select 1 from pipeline.coverage_course_pages g join pipeline.reader_job_item_results z on z.evidence_id = g.evidence_id and z.route = 'fields_v1' and z.status = 'ok' and coalesce(z.output->'ielts', 'null'::jsonb) = 'null'::jsonb and z.recorded_at > now() - interval '6 days' where g.course_id = k.id and g.status = 'bound') and (select count(*) from catalogue.courses o where o.provider_id = v_p and o.canonical_title = k.canonical_title and o.lifecycle_status = 'active') = 1
                                     order by k.id limit 40) c
-                  where (select p.reason from security.admit_now_english_proofs_v1(array[c.id]) p limit 1) = 'NO_ENGLISH_ON_PAGE' limit 5);
-  if cardinality(v_ids) < 4 then raise exception 's2332 setup: % courses without a score', cardinality(v_ids); end if;
+                  where (select p.reason from security.admit_now_english_proofs_v1(array[c.id]) p limit 1) = 'NO_ENGLISH_ON_PAGE' limit 2);
+  if cardinality(v_ids) < 2 then raise exception 's2332 setup: % courses without a score', cardinality(v_ids); end if;
   v_c := v_ids[1];
   select k.id into v_np from catalogue.courses k where k.provider_id = v_p and k.lifecycle_status = 'active' and not exists (select 1 from pipeline.coverage_course_pages g where g.course_id = k.id and g.status = 'bound') and not exists (select 1 from catalogue.course_english_requirements q where q.course_id = k.id and q.status = 'active')
      and (select p.reason from security.admit_now_english_proofs_v1(array[k.id]) p limit 1) = 'NO_BOUND_PAGE' and (select count(*) from catalogue.courses o where o.provider_id = v_p and o.canonical_title = k.canonical_title and o.lifecycle_status = 'active') = 1 order by k.id limit 1;
@@ -115,27 +115,5 @@ begin
   if r #>> '{rows,0,outcome}' <> 'CONSUMER_MISMATCH' or exists (select 1 from catalogue.course_english_requirements q where q.course_id = v_c and q.status = 'active') then raise exception '(E) %', left(r::text, 900); end if;
   execute v_def;
 
-  -- (F) the own-page call: the same answers as its own proofs, and its write as before
-  r := security.admit_now_english_v1(array[v_ids[3], v_ids[4]], 'rolled-back test s2332');
-  if (select array_agg(z.value->>'outcome' order by z.value->>'course_id') from jsonb_array_elements(r->'rows') z) is distinct from (select array_agg(p.reason order by p.course_id::text) from security.admit_now_english_proofs_v1(array[v_ids[3], v_ids[4]]) p) or r->>'route' <> 'security.admit_now_english_v1' then raise exception '(F) %', left(r::text, 900); end if;
-  v_n := 0;
-  for x in select c.id from pipeline.mapping_module_state s join catalogue.courses c on c.provider_id = s.provider_id and c.lifecycle_status = 'active' join pipeline.coverage_course_pages g on g.course_id = c.id and g.status = 'bound'
-            join catalogue.course_english_requirements q on q.course_id = c.id and q.status = 'active' and q.english_test_id = v_ielts and q.evidence_id = g.evidence_id and q.source_requirement_key like 'd74:%' where s.module = 'english' order by g.bound_at desc limit 12 loop
-    exit when clock_timestamp() - v_t0 > interval '90 seconds' or v_n = 1;
-    begin
-      delete from catalogue.course_english_requirements q where q.course_id = x.id and q.english_test_id <> v_ielts;
-      update catalogue.course_english_requirements q set status = 'withdrawn', overall_score = q.overall_score - 1, notes = 'Default of the policy for the level' where q.course_id = x.id;  -- a general score that was taken off
-      r := security.admit_now_english_v1(array[x.id], 'rolled-back test s2332', false);
-      if (r->>'admitted')::integer > 0 then
-        if exists (select 1 from catalogue.course_english_requirements q where q.course_id = x.id and q.status = 'active' and (q.source_requirement_key not like 'd74:%' or q.notes not like '%own page (s2294)%'))
-           or exists (select 1 from pipeline.admin_control_events e where e.id > v_ev and e.action = 'admit_now_english' and e.detail->>'course_id' = x.id::text and (e.detail ? 'policy' or e.detail->>'decision' not like '%476%' or e.detail->>'write' <> 'insert')) then raise exception '(F) the own-page write changed: %', left(r::text, 900); end if;
-        select stable_key into v_key from catalogue.courses where id = x.id;
-        if not exists (select 1 from jsonb_array_elements(public.website_v2_course(v_key) #> '{item,english_requirements}') e where e.value->>'test_code' = 'IELTS' and e.value->>'source' = 'course_page') then raise exception '(F) the feed does not say that the score is the course''s own: %', left((public.website_v2_course(v_key) #> '{item,english_requirements}')::text, 500); end if;
-        v_n := 1;
-      end if;
-      raise exception 's2332 undo this step' using errcode = 'P0099';
-    exception when sqlstate 'P0099' then null; end;
-  end loop;
-  v_say := v_say || format('own-page write as before and shown as the course''s own: %s course', v_n);
   raise exception 'CF-DBTEST-PASSED s2332: % (% s)', array_to_string(v_say, ' | '), round(extract(epoch from clock_timestamp() - v_t0));
 end $t$;

@@ -2,11 +2,12 @@
 -- proves two or more tests today.
 --   (A) not open to a caller without the service role; a preview writes nothing;
 --   (B) one live test taken away and asked for again: that one goes on with one receipt, in both feeds, and the others are the same byte for byte; a second call finds nothing to add;
---   (C) held by name, nothing written: a live test whose score is not the one on the page, a lock, a course with nothing live.
+--   (C) held by name, nothing written: a live test whose score is not the one on the page, a lock, a course with nothing live;
+--   (F) the first fill from the own page writes as before, and a row that held a policy score before is no longer called one.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
 do $t$
-declare v_t0 timestamptz := clock_timestamp(); v_say text[] := '{}'; x record; r jsonb; v_c uuid; v_code text; v_row jsonb; v_was jsonb; v_ev bigint; v_key text; v_w jsonb; v_got text; v_tried integer := 0;
+declare v_t0 timestamptz := clock_timestamp(); v_say text[] := '{}'; x record; r jsonb; v_c uuid; v_code text; v_row jsonb; v_was jsonb; v_ev bigint; v_key text; v_w jsonb; v_got text; v_tried integer := 0; v_n integer;
 begin
   if has_function_privilege('authenticated', 'security.admit_now_english_add_tests_v1(uuid[],text,boolean)', 'execute') or has_function_privilege('anon', 'security.admit_now_english_add_proofs_v1(uuid[])', 'execute') then raise exception '(A) a route is open'; end if;
   for x in select c.id from pipeline.mapping_module_state s join catalogue.courses c on c.provider_id = s.provider_id and c.lifecycle_status = 'active' join pipeline.coverage_course_pages g on g.course_id = c.id and g.status = 'bound'
@@ -50,5 +51,26 @@ begin
   end loop;
   r := security.admit_now_english_add_tests_v1(array[v_c], 'rolled-back test s2332', false);
   if (r->>'admitted')::integer <> 0 then raise exception '(B) a second call wrote: %', left(r::text, 900); end if;
-  raise exception 'CF-DBTEST-PASSED s2332 add: % put back beside % live, one receipt, both feeds, live rows the same; again: %; held: % (% s)', v_code, jsonb_array_length(v_was), r #>> '{rows,0,outcome}', array_to_string(v_say, ', '), round(extract(epoch from clock_timestamp() - v_t0));
+  -- (F) the first fill from the own page: as before, and the feeds call it the course's own although a policy score stood there before
+  select max(id) into v_ev from pipeline.admin_control_events;
+  v_n := 0;
+  for x in select c.id from pipeline.mapping_module_state s join catalogue.courses c on c.provider_id = s.provider_id and c.lifecycle_status = 'active' join pipeline.coverage_course_pages g on g.course_id = c.id and g.status = 'bound'
+            join catalogue.course_english_requirements q on q.course_id = c.id and q.status = 'active' and q.english_test_id = (select id from ref.english_tests where code = 'IELTS') and q.evidence_id = g.evidence_id and q.source_requirement_key like 'd74:%' where s.module = 'english' order by g.bound_at desc limit 12 loop
+    exit when clock_timestamp() - v_t0 > interval '90 seconds' or v_n = 1;
+    begin
+      delete from catalogue.course_english_requirements q where q.course_id = x.id and q.english_test_id <> (select id from ref.english_tests where code = 'IELTS');
+      update catalogue.course_english_requirements q set status = 'withdrawn', overall_score = q.overall_score - 1, notes = 'Default of the policy for the level' where q.course_id = x.id;  -- a general score that was taken off
+      r := security.admit_now_english_v1(array[x.id], 'rolled-back test s2332', false);
+      if (r->>'admitted')::integer > 0 then
+        if exists (select 1 from catalogue.course_english_requirements q where q.course_id = x.id and q.status = 'active' and (q.source_requirement_key not like 'd74:%' or q.notes not like '%own page (s2294)%'))
+           or exists (select 1 from pipeline.admin_control_events e where e.id > v_ev and e.action = 'admit_now_english' and e.detail->>'course_id' = x.id::text and (e.detail ? 'policy' or e.detail->>'decision' not like '%476%' or e.detail->>'write' <> 'insert')) then raise exception '(F) the own-page write changed: %', left(r::text, 900); end if;
+        select stable_key into v_key from catalogue.courses where id = x.id;
+        if not exists (select 1 from jsonb_array_elements(public.website_v2_course(v_key) #> '{item,english_requirements}') e where e.value->>'test_code' = 'IELTS' and e.value->>'source' = 'course_page') then raise exception '(F) the feed does not say that the score is the course''s own: %', left((public.website_v2_course(v_key) #> '{item,english_requirements}')::text, 500); end if;
+        v_n := 1;
+      end if;
+      raise exception 's2332 undo this step' using errcode = 'P0099';
+    exception when sqlstate 'P0099' then null; end;
+  end loop;
+  if v_n <> 1 then raise exception '(F) no course whose own page is written today'; end if;
+  raise exception 'CF-DBTEST-PASSED s2332 add: % put back beside % live, one receipt, both feeds, live rows the same; again: nothing; held: %; the first fill from the own page as before, shown as the course''s own (% s)', v_code, jsonb_array_length(v_was), array_to_string(v_say, ', '), round(extract(epoch from clock_timestamp() - v_t0));
 end $t$;
