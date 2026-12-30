@@ -3,7 +3,7 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 const DIR = 'supabase/migrations', FILE = fs.readdirSync(DIR).find((f) => f.includes('_s2320_')), M = fs.readFileSync(`${DIR}/${FILE}`, 'utf8'), code = M.replace(/^\s*--.*$/gm, '')
-const outside = code.replace(/\$(pre|post)\$[\s\S]*?\$\1\$/g, '').replace(/^comment on [^;]*;/gm, ''), NAME = 'evidence_artifacts_by_source_url_idx'
+const outside = code.replace(/\$(pre|post)\$[\s\S]*?\$\1\$/g, '').replace(/^comment on [^;]*;/gm, '').replace(/--.*$/gm, ''), NAME = 'evidence_artifacts_by_source_url_idx'
 
 test('one index is made, on the address alone; no other object, value or access changes', () => {
   expect(outside.match(/create\s+(?:unique\s+)?index[^;]*;/gi)).toEqual([`create index ${NAME} on pipeline.evidence_artifacts using btree (source_url);`])
