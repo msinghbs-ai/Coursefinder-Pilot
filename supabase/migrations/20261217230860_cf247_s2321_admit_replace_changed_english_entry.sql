@@ -9,7 +9,8 @@
 --       another value, proved on a newer copy of the page the live value was read from: old out (the existing withdrawal route) and new in, in one step, with two receipts;
 --       anything that fails, a feed that shows something else included, undoes the step: the old value stays;
 --       held by name, and the old value stays: no proof, a lock, an open Layer 4 item, a value a person decided, a value read from another document or from a copy that is not older, the same
---       copy read differently, a value taken back before, and an IELTS score that changes while another live test of the course is not proved again.
+--       copy read differently, a value taken back before, an IELTS score that changes while another live test of the course is not proved again, and an entry wording of which the page still prints a
+--       sentence outside the clause. (That last one is replaced when the caller names the old rows by id: a person decided that the clause takes their place.)
 --   (3) security.admit_now_english_put_back_v1 puts the old score back by the receipt of its replacement; that new score is then not written again. (A replaced entry wording goes back by the two
 --       existing routes: course_entry_row_withdraw_v1 for the new row, course_entry_row_restore_v1 for the old ones.)
 --   (4) the signed readings of an entry clause are asked for only where a course has no entry wording. A course that is named (public.svc_untether_op_requests_v2) is now read again as well.
@@ -17,7 +18,7 @@
 -- Consumer API: untouched (G3). Nothing dropped or deleted. No job, setting, rule row or schedule. No temporary objects. Nothing is written by this file. Spend: none.
 -- Replaces: security.untether_entry_clause_requests_v1 (md5 f891a4d5) and public.svc_untether_op_requests_v2 (a601485c), by one exact replacement each, found once in the live definition
 -- Retires: nothing
--- Guards: tests/uat/cf-247-s2321-admit-replace-changed-english-entry-contract.spec.mjs; rolled-back database test supabase/tests/s2321_admit_replace_changed_english_entry.sql
+-- Guards: tests/uat/cf-247-s2321-admit-replace-changed-english-entry-contract.spec.mjs; rolled-back database tests supabase/tests/s2321_admit_replace_changed_english.sql and s2321_admit_replace_changed_entry.sql
 set local lock_timeout = '5s';  -- fixed: lock wait for the function definitions
 
 do $pre$
@@ -173,12 +174,13 @@ end $function$;
 comment on function security.admit_now_english_replace_v1(uuid[], text, boolean) is 'CF-247 s2321: compares the live English scores of named courses with the course''s own page and replaces a changed one in one step (old out, new in, two receipts); the same score writes nothing, a failed one leaves the old; a preview unless asked to write; service only.';
 
 -- (2) entry wording
-create function security.admit_now_entry_replace_v1(p_courses uuid[], p_reason text, p_preview boolean default true)
+create function security.admit_now_entry_replace_v1(p_courses uuid[], p_reason text, p_preview boolean default true, p_take_out uuid[] default null)
 returns jsonb
 language plpgsql security definer set search_path to ''
 as $function$
 -- CF-247 s2321: the live entry wording of named courses against the clause now printed on the course's own page; outcomes as in admit_now_english_replace_v1. A course without a signed reading of
--- its clause is asked for once in a writing call (READING_ASKED); the same call later finds it
+-- its clause is asked for once in a writing call (READING_ASKED); the same call later finds it. p_take_out: live rows, by id, that a person decided the clause takes the place of although the
+-- page still prints their sentence somewhere else
 declare
   v_reason text := left(btrim(coalesce(p_reason, '')), 400); v_max integer := greatest(1, security.pipeline_num_v1('admit_now.entry_courses_per_call', 50)::integer);  -- fixed: room for the reason in the receipts
   v_secs numeric := greatest(1, security.pipeline_num_v1('admit_now.field_step_seconds', 20)); v_t0 timestamptz := clock_timestamp(); v_none boolean := true; v_aud constant text := 'international';  -- the audience the entry clause writer writes
@@ -218,13 +220,18 @@ begin
         v_clause := regexp_replace(btrim(v_new->>'clause'), '[[:space:]]+', ' ', 'g');
         select regexp_replace(r.output->>'text', '[[:space:]]+', ' ', 'g') into v_text from pipeline.reader_job_results r
          where r.evidence_id = (v_new->>'evidence_id')::uuid and r.route = 'page_text_v1' and r.status = 'ok' order by r.recorded_at desc limit 1;
-        -- a row that holds the whole clause is compared as a whole; a row an earlier reader made is unchanged while the page still prints the sentence it was read from
-        select jsonb_agg(jsonb_build_object('row_id', l.value->>'id', 'kind', l.value->>'kind', 'state', case
-                 when l.value #>> '{provenance,contract}' = 's2226' then case when regexp_replace(btrim(l.value->>'description'), '[[:space:]]+', ' ', 'g') = v_clause then 'SAME' else 'CHANGED' end
-                 when position(regexp_replace(btrim(l.value->>'quote'), '[[:space:]]+', ' ', 'g') in v_text) > 0 then 'SAME' else 'CHANGED' end,
-                 'guard', security.admit_now_replace_guard_v1((l.value->>'evidence_id')::uuid, (v_new->>'evidence_id')::uuid), 'live', l.value->>'quote') order by l.value->>'id') into v_state from jsonb_array_elements(v_live) l;
-        if not v_state @> '[{"state": "CHANGED"}]'::jsonb then v_why := 'UNCHANGED';
-        else  -- the clause takes the place of every one of them, so every one of them must be of the same page
+        -- a row that holds a whole clause is compared as a whole; a row an earlier reader made, by the sentence it was read from. SAME: the clause says it; CHANGED: the page does not print it any more;
+        -- PRINTED_ELSEWHERE: the page still prints it, outside the clause, so it is not lost unless its row is named
+        select jsonb_agg(jsonb_build_object('row_id', l.value->>'id', 'kind', l.value->>'kind', 'state', o.state, 'named', (l.value->>'id')::uuid = any (coalesce(p_take_out, '{}'::uuid[])),
+                 'guard', case when o.state <> 'SAME' then security.admit_now_replace_guard_v1((l.value->>'evidence_id')::uuid, (v_new->>'evidence_id')::uuid) end, 'live', l.value->>'quote') order by l.value->>'id')
+          into v_state from jsonb_array_elements(v_live) l
+          cross join lateral (select l.value #>> '{provenance,contract}' is not distinct from 's2226' whole) w
+          cross join lateral (select regexp_replace(btrim(case when w.whole then l.value->>'description' else l.value->>'quote' end), '[[:space:]]+', ' ', 'g') said) t
+          cross join lateral (select case when t.said = v_clause then 'SAME' when position(t.said in v_clause) > 0 then case when w.whole then 'CHANGED' else 'SAME' end
+                                          when position(t.said in v_text) > 0 then 'PRINTED_ELSEWHERE' else 'CHANGED' end state) o;
+        if not exists (select 1 from jsonb_array_elements(v_state) z where z.value->>'state' = 'CHANGED' or z.value->>'state' = 'PRINTED_ELSEWHERE' and (z.value->>'named')::boolean) then v_why := 'UNCHANGED';
+        elsif exists (select 1 from jsonb_array_elements(v_state) z where z.value->>'state' = 'PRINTED_ELSEWHERE' and not (z.value->>'named')::boolean) then v_why := 'STILL_PRINTED_OUTSIDE_CLAUSE';
+        else  -- every row that the clause does not say itself must be of the same page
           v_why := (select z.value->>'guard' from jsonb_array_elements(v_state) z where z.value->>'guard' is not null order by 1 limit 1);
           if v_why is null and exists (select 1 from catalogue.course_entry_requirements q where q.course_id = v_course and q.status = 'inactive' and regexp_replace(btrim(q.description), '[[:space:]]+', ' ', 'g') = v_clause
                and (select e.detail->>'actor' from pipeline.admin_control_events e where e.area = 'entry' and e.action = 'course_entry_row_withdraw' and e.target = q.id::text order by e.id desc limit 1) is distinct from 'admit_now_replace') then
@@ -261,7 +268,7 @@ begin
   select coalesce(jsonb_object_agg(s.o, s.n), '{}'::jsonb) into v_counts from (select z.value->>'outcome' o, count(*) n from jsonb_array_elements(v_rows) z group by 1) s;
   return jsonb_build_object('route', 'security.admit_now_entry_replace_v1', 'preview', p_preview, 'counts', v_counts, 'replaced', coalesce((v_counts->>'REPLACED')::integer, 0), 'rows', v_rows, 'asked', v_asked, 'not_reached', to_jsonb(v_left));
 end $function$;
-comment on function security.admit_now_entry_replace_v1(uuid[], text, boolean) is 'CF-247 s2321: compares the live entry wording of named courses with the clause now printed on the course''s own page and replaces a changed one in one step (old rows out, new clause in, each with its receipt); unchanged writes nothing, a failed one leaves the old; a preview unless asked to write; service only.';
+comment on function security.admit_now_entry_replace_v1(uuid[], text, boolean, uuid[]) is 'CF-247 s2321: compares the live entry wording of named courses with the clause now printed on the course''s own page and replaces a changed one in one step (old rows out, new clause in, each with its receipt); unchanged writes nothing, a failed one leaves the old; a preview unless asked to write; service only.';
 
 -- (3) the old score back
 create function security.admit_now_english_put_back_v1(p_receipt_ids bigint[], p_reason text, p_actor text)
@@ -322,7 +329,7 @@ begin
   end loop;
 end $edit$;
 
-revoke all on function security.admit_now_replace_guard_v1(uuid, uuid), security.admit_now_english_replace_v1(uuid[], text, boolean), security.admit_now_entry_replace_v1(uuid[], text, boolean), security.admit_now_english_put_back_v1(bigint[], text, text) from public, anon, authenticated;
+revoke all on function security.admit_now_replace_guard_v1(uuid, uuid), security.admit_now_english_replace_v1(uuid[], text, boolean), security.admit_now_entry_replace_v1(uuid[], text, boolean, uuid[]), security.admit_now_english_put_back_v1(bigint[], text, text) from public, anon, authenticated;
 
 insert into pipeline.component_register (kind, name, layer, area, purpose, status, replaces, introduced_in, note) values
   ('function', 'security.admit_now_replace_guard_v1', 'L4 admit', 'Admission', 'Whether a live value gives way to one read from another copy of the same page', 'active', '{}'::text[], 's2321', 'COORD-S1 release 522 section 3'),
@@ -334,7 +341,7 @@ on conflict do nothing;
 do $post$
 declare v text;
 begin
-  foreach v in array string_to_array('security.admit_now_english_replace_v1(uuid[],text,boolean) security.admit_now_entry_replace_v1(uuid[],text,boolean) security.admit_now_english_put_back_v1(bigint[],text,text)', ' ') loop
+  foreach v in array string_to_array('security.admit_now_english_replace_v1(uuid[],text,boolean) security.admit_now_entry_replace_v1(uuid[],text,boolean,uuid[]) security.admit_now_english_put_back_v1(bigint[],text,text)', ' ') loop
     if has_function_privilege('anon', v, 'execute') or has_function_privilege('authenticated', v, 'execute') then raise exception 's2321 read-back: % is open to a caller without the service role', v; end if;
   end loop;
   if (select count(*) from pg_proc p where p.oid in ('security.untether_entry_clause_requests_v1(uuid)'::regprocedure, 'public.svc_untether_op_requests_v2(text,uuid,integer,uuid[])'::regprocedure) and p.prosrc like '%cf.entry_named%') <> 2 then
