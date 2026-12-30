@@ -59,8 +59,8 @@ begin
     union all select to_jsonb(q)::text from catalogue.course_links q where q.course_id = any (v_cs) union all select to_jsonb(q)::text from catalogue.course_english_requirements q where q.course_id = any (v_cs) union all select to_jsonb(q)::text from catalogue.courses q where q.id = any (v_cs)) z;
   -- the seventh: its copy in use was made with clicks. A later plain copy is not taken (S1-Acceptance 30 Dec 2026 22:16), though the reader finds the course's own code on it; one made with the same clicks is
   select g.url, g.evidence_id into k from pipeline.coverage_course_pages g where g.course_id = v_cs[7];
-  insert into pipeline.ondemand_crawls (id, provider_id, mapping_version, include_paths, page_limit, page_url, page_read, state, reason, requested_via, page_actions)
-  select x, v_p, 0, '{}'::text[], 1, k.url, 'firecrawl', 'done', 'rolled-back test s2327', 'course_cycle', '[{"type": "click", "selector": "#s2327-test"}]'::jsonb from unnest(v_way) x;
+  insert into pipeline.ondemand_crawls (id, provider_id, mapping_version, reservation_key, include_paths, page_limit, page_url, page_read, state, reason, requested_via, page_actions)
+  select x, v_p, 0, 's2327-test:' || x, '{}'::text[], 1, k.url, 'firecrawl', 'done', 'rolled-back test s2327', 'course_cycle', '[{"type": "click", "selector": "#s2327-test"}]'::jsonb from unnest(v_way) x;
   insert into pipeline.evidence_artifacts select (jsonb_populate_record(a, jsonb_build_object('id', gen_random_uuid(), 'evidence_group_key', null, 'capture_version', null, 'metadata', a.metadata || jsonb_build_object('crawl_id', v_way[1], 'read_via', 'firecrawl_scrape')))).* from pipeline.evidence_artifacts a where a.id = k.evidence_id returning id into v_new;
   insert into pipeline.reader_job_results select (jsonb_populate_record(q, jsonb_build_object('evidence_id', v_new))).* from pipeline.reader_job_results q where q.evidence_id = k.evidence_id and q.route in ('page_text_v1', 'fields_v1');
   update pipeline.coverage_course_pages g set evidence_id = v_new where g.course_id = v_cs[7]; k.evidence_id := v_new;
@@ -160,6 +160,11 @@ begin
   else
     update pipeline.admit_now_units set state = 'done', finished_at = now() where state in ('queued', 'running');  -- test only: rolled back
     r := security.cycle_hand_over_v1(v_run);
+    -- the joint run: each line handed over has its outcome row, by the update run's id, and the units are made
+    if jsonb_array_length(coalesce(r #> '{started,units}', '[]'::jsonb)) < 1 or jsonb_array_length(coalesce(r #> '{started,refused}', '[]'::jsonb)) <> 0
+       or exists (select 1 from pipeline.cycle_due_lines t where t.run_id = v_run and t.handed_at is not null and not exists (select 1 from pipeline.cycle_outcomes o where o.run_id = t.update_run_id and o.entity_id = t.course_id and o.field = t.field and o.due_reason = t.reason)) then
+      raise exception '(E) the joint run: %', r; end if;
+    v_say := v_say || format('joint run: %s lines, %s units', r->>'handed', jsonb_array_length(r #> '{started,units}'));
   end if;
   if (r->>'handed')::integer < 1 or exists (select 1 from pipeline.cycle_due_lines t where t.run_id = v_run and t.handed_at is not null and t.look_outcome <> 'NEW_COPY') then raise exception '(E) the hand-over: %', r; end if;
   if security.cycle_hand_over_v1(v_run)->>'why' is distinct from 'NOTHING_CHANGED' then raise exception '(E) handed over twice'; end if;
