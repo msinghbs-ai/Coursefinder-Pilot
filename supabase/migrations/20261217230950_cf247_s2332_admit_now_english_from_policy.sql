@@ -409,20 +409,20 @@ begin
           if p_preview then raise exception 'apol:WOULD_REPLACE'; end if;
           v_in := security.admit_now_english_v1(array[v_course], v_reason, false);
           if exists (select 1 from jsonb_array_elements(v_live) l where not exists (select 1 from jsonb_array_elements(v_in->'rows') z where z.value->>'outcome' = 'ADMITTED' and z.value->>'test' = l.value->>'test')) then
-            raise exception 'apol:%', coalesce((select z.value->>'outcome' from jsonb_array_elements(v_in->'rows') z where z.value->>'outcome' <> 'ADMITTED' limit 1), 'NOT_WRITTEN'); end if;
+            raise exception 'apol:%', coalesce((select (z.value->>'outcome') || ': ' || coalesce(z.value->>'detail', '') from jsonb_array_elements(v_in->'rows') z where z.value->>'outcome' <> 'ADMITTED' limit 1), 'NOT_WRITTEN'); end if;
           -- both feeds once more, for the lowest part of each written score (the writer compares the overall score)
           foreach v_name in array array['website', 'zoho'] loop
             v_feed := case v_name when 'website' then public.website_v3_course(v_key) else public.zoho_v3_course(v_key) end;
             if v_feed is not null and not v_feed ? 'error' and exists (select 1 from jsonb_array_elements(v_in->'rows') z where z.value->>'outcome' = 'ADMITTED' and not exists (select 1 from jsonb_array_elements(v_feed #> '{item,english_requirements}') f
                  where f.value->>'test_code' = z.value->>'test' and (f.value->>'min_overall_score')::numeric = (z.value->>'overall')::numeric and (f.value->>'min_band_score')::numeric = (select min(k.value::numeric) from jsonb_each_text(z.value->'parts') k))) then
-              raise exception 'apol:CONSUMER_MISMATCH'; end if;
+              raise exception 'apol:CONSUMER_MISMATCH: the % feed shows %', v_name, left((v_feed #> '{item,english_requirements}')::text, 200); end if;  -- fixed: display width
           end loop;
           v_receipts := (select jsonb_agg(jsonb_build_object('test', z.value->>'test', 'row_id', z.value->>'row_id', 'new_in', z.value->'receipt_id', 'old_out', (select w.value->'receipt_id' from jsonb_array_elements(v_out->'rows') w where w.value->>'row_id' = z.value->>'row_id'), 'feeds', z.value->'feeds'))
                            from jsonb_array_elements(v_in->'rows') z where z.value->>'outcome' = 'ADMITTED');
           v_why := 'REPLACED';
         exception when others then
           get stacked diagnostics v_msg = message_text;
-          v_why := case when v_msg like 'apol:%' then split_part(v_msg, ':', 2) else 'WRITE_REFUSED' end; v_receipts := null; if v_msg like 'apol:%' then v_msg := null; end if;
+          v_why := case when v_msg like 'apol:%' then split_part(v_msg, ':', 2) else 'WRITE_REFUSED' end; v_receipts := null; if v_msg like 'apol:%' then v_msg := nullif(btrim(split_part(v_msg, ':', 3) || substr(v_msg, length(split_part(v_msg, ':', 1) || split_part(v_msg, ':', 2) || split_part(v_msg, ':', 3)) + 3)), ''); end if;
         end;
       end if;
     exception when others then
