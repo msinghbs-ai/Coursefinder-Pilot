@@ -6,12 +6,13 @@
 --       wording apart, because a course with a live value goes to the replace routes (s2321) and one without to the first-fill writers. Awards run at once: the next round, then the closed ones off
 --       (s2325). A university with an open unit answers BUSY and starts nothing.
 --   (2) when a unit ends, security.cycle_compare_v1 compares each due field with the value kept and stores one outcome: SAME, CHANGED, NEW_YEAR, FIRST, LOST, GONE or HELD, with the writer's own reason
---       and the receipts.
+--       and the receipts. A held course keeps a reason of its own: in an update cycle unit the link and start steps take one course at a time and their answer is kept for that course; a closing date's
+--       reason is the writer's own row for the course. A course with none says so; the step's totals are never given as a course's reason (COORD-S1 release 539 section 1).
 --   (3) the outcomes are rows of pipeline.cycle_outcomes, one for each due field of a run.
 --   Steps 1 to 3 (s2327, S1-Build-2) hand their changed lines to (1) by security.cycle_hand_over_v1 and keep the run id on each line (pipeline.cycle_due_lines.update_run_id).
 --   Ships off: setting cycle.update_on is 0, and only that hand-over calls (1).
 -- Consumer API: untouched (G3). Nothing dropped or deleted. No job or schedule, no rule row. No temporary objects. Nothing is written by this file but the setting's row. Spend: none.
--- Replaces: security.admit_now_field_chunk_v1 (md5 a54b2be0), security.admit_now_finish_v1 (4cfa7a36) and security.admit_now_english_step_v1 (c83a3b18), by exact replacements, each found once in the live definition
+-- Replaces: security.admit_now_field_chunk_v1 (md5 a54b2be0), security.admit_now_finish_v1 (4cfa7a36), security.admit_now_english_step_v1 (c83a3b18) and security.admit_now_chunk_v1 (c4aea01f), by exact replacements, each found once in the live definition
 -- Retires: nothing
 -- Guards: tests/uat/cf-247-s2326-cycle-read-and-compare-contract.spec.mjs; rolled-back database tests supabase/tests/s2326_cycle_read_and_compare.sql and s2326_cycle_read_and_compare_english.sql
 set local lock_timeout = '5s';  -- fixed: lock wait for the function definitions
@@ -22,7 +23,8 @@ begin
   for r in select * from (values
       ('security.admit_now_field_chunk_v1(uuid)', 'a54b2be024aea64181922e9dd01597b2'),
       ('security.admit_now_finish_v1(uuid)', '4cfa7a36bacec2a3cbfa0d187a1adbd3'),
-      ('security.admit_now_english_step_v1(uuid)', 'c83a3b182bdbd15d4b33de6901d4fc1f')) v(f, m) loop
+      ('security.admit_now_english_step_v1(uuid)', 'c83a3b182bdbd15d4b33de6901d4fc1f'),
+      ('security.admit_now_chunk_v1(uuid,integer)', 'c4aea01f067e8a4b10c24378f8d628ef')) v(f, m) loop
     if md5(pg_get_functiondef(r.f::regprocedure)) is distinct from r.m then raise exception 's2326 pre-flight: % is not the live definition this change reads', r.f; end if;
   end loop;
   if to_regprocedure('security.admit_now_entry_replace_v1(uuid[],text,boolean,uuid[])') is null or to_regprocedure('security.scholarship_next_round_v1(uuid[],text,boolean)') is null then raise exception 's2326 pre-flight: s2321 and s2325 are not live yet'; end if;
@@ -203,39 +205,62 @@ begin
 end $function$;
 comment on function security.cycle_replace_step_v1(uuid) is 'CF-247 s2326: one step of an update cycle unit whose courses have a live English score or entry wording: the replace routes of s2321, course by course, waiting for a missing reading; service only.';
 
+-- the answer of a step that ran for one course or one university, in the step's own words: what it held, or that it failed, wrote or found nothing new; null when it said nothing
+create function security.cycle_step_reason_v1(p_counts jsonb)
+returns text
+language sql immutable set search_path to ''
+as $function$
+  select nullif(concat_ws(', ', (select string_agg(h.key, ', ' order by h.key) from jsonb_each_text(case when jsonb_typeof(p_counts->'held') = 'object' then p_counts->'held' else '{}'::jsonb end) h where h.value <> '0'),
+                          case when coalesce(p_counts->>'failed', '0') <> '0' then 'STEP_FAILED' || coalesce(': ' || left(p_counts->>'error', 200), '') end,  -- fixed: display width
+                          case when coalesce(p_counts->>'filled', '0') <> '0' or coalesce(p_counts->>'replaced', '0') <> '0' then 'WRITTEN'
+                               when coalesce(p_counts->>'unchanged', '0') <> '0' and coalesce(p_counts->>'failed', '0') = '0' and coalesce(p_counts->'held', '{}'::jsonb) = '{}'::jsonb then 'UNCHANGED' end), '')
+$function$;
+comment on function security.cycle_step_reason_v1(jsonb) is 'CF-247 s2326: the answer of an Admit now step that ran for one course or one university, in the step''s own words.';
+
 -- (2)
 create function security.cycle_compare_v1(p_unit uuid)
 returns integer
 language plpgsql security definer set search_path to ''
 as $function$
 -- CF-247 s2326: one outcome for each due field of the unit, from the live value kept before, the live value now, and the writer's own reason
-declare u pipeline.admit_now_units; o pipeline.cycle_outcomes; y pipeline.mdg_cycles; v_now jsonb; v_why text; v_receipts jsonb; v_outcome text; v_n integer := 0; v_held jsonb; v_gone boolean;
+declare u pipeline.admit_now_units; o pipeline.cycle_outcomes; y pipeline.mdg_cycles; v_now jsonb; v_why text; v_receipts jsonb; v_outcome text; v_n integer := 0; v_rep text; v_gone boolean;
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
   select * into u from pipeline.admit_now_units where id = p_unit;
   if pg_input_is_valid(u.detail->>'read_cycle', 'uuid') then select * into y from pipeline.mdg_cycles where id = (u.detail->>'read_cycle')::uuid; end if;
   for o in select * from pipeline.cycle_outcomes c where c.unit_id = p_unit and c.outcome is null order by c.id loop
-    v_now := security.cycle_live_value_v1(o.entity, o.entity_id, o.field); v_why := null; v_gone := false; v_held := u.counts #> array[o.field, 'held'];
+    v_now := security.cycle_live_value_v1(o.entity, o.entity_id, o.field); v_why := null; v_rep := null; v_gone := false;
     -- the writer's own word on this course: English and entry wording and description by course, fees and starts by course from the reading cycle's report
     v_why := u.detail #>> array[o.field || '_outcomes', o.entity_id::text];
-    if v_why is null and o.field in ('fees', 'intakes') then
-      select z.value->>'key' into v_why from jsonb_array_elements(case when jsonb_typeof(y.report->o.field) = 'array' then y.report->o.field else '[]'::jsonb end) e
+    if o.field in ('fees', 'intakes') then
+      select z.value->>'key' into v_rep from jsonb_array_elements(case when jsonb_typeof(y.report->o.field) = 'array' then y.report->o.field else '[]'::jsonb end) e
         cross join lateral jsonb_array_elements(case when jsonb_typeof(e.value->'outcomes') = 'array' then e.value->'outcomes' else '[]'::jsonb end) z
        where z.value->>'course_id' = o.entity_id::text order by (z.value->>'key' = 'admitted') desc, (z.value->>'key' like 'unchanged%') desc, z.value->>'key' limit 1;
+      v_why := case when v_rep = 'admitted' or v_rep like 'unchanged%' then v_rep else nullif(concat_ws(', ', v_rep, v_why), '') end;
     end if;
     -- a course whose stored copy the cycle found unchanged is not read again (the same test as admit_now_unit_project_v1)
-    if v_why is null and o.field in ('fees', 'intakes') and pg_input_is_valid(y.bursts #>> array[o.field, 'burst_id'], 'uuid') and (
+    if v_rep is null and (v_why is null or o.before is not null) and o.field in ('fees', 'intakes') and pg_input_is_valid(y.bursts #>> array[o.field, 'burst_id'], 'uuid') and (
          select s.routed from pipeline.mdg_burst_cohort c join pipeline.source_check_outcomes s on s.entity_type = c.entity_type and s.entity_id = c.entity_id and s.domain = c.domain and s.scope_key = c.scope_key
                              and s.recorded_at >= y.started_at and s.recorded_at <= coalesce(y.admitted_at, now())
           where c.burst_id = (y.bursts #>> array[o.field, 'burst_id'])::uuid and c.entity_type = 'course' and c.entity_id = o.entity_id and c.domain = o.field order by s.id desc limit 1) = 'UNCHANGED_EVIDENCE' then v_why := 'unchanged:same_copy'; end if;
     -- links: the bound page's address is the live link
     if o.field = 'links' and v_now @> (select jsonb_build_array(btrim(coalesce(nullif(g.candidates->>'final_url', ''), g.url))) from pipeline.coverage_course_pages g where g.course_id = o.entity_id and g.status = 'bound' order by g.bound_at desc nulls last limit 1) then v_why := 'UNCHANGED'; end if;
-    -- a step that counts and names no course: its answer, when it gave the same one to all of its courses
-    if v_why is null then
-      select case when k.done = 0 and k.same = 0 and k.reasons = 1 then (select h.key from jsonb_each_text(v_held) h) when k.done = 0 and k.same > 0 and k.reasons = 0 then 'UNCHANGED' end into v_why
-        from (select coalesce((u.counts #>> array[o.field, 'filled'])::integer, 0) + coalesce((u.counts #>> array[o.field, 'replaced'])::integer, 0) + coalesce((u.counts #>> array[o.field, 'failed'])::integer, 0) done,
-                     coalesce((u.counts #>> array[o.field, 'unchanged'])::integer, 0) same, (select count(*) from jsonb_each_text(coalesce(v_held, '{}'::jsonb))) reasons) k;
+    -- a closing date: the writer's own row for this course among the jobs of this reading
+    if v_why is null and o.field = 'deadline' then
+      select case d.reason when 'FIELD_ALREADY_FILLED' then 'UNCHANGED' when 'ADMITTED' then 'admitted' else d.reason end into v_why
+        from pipeline.d74_field_batches b join pipeline.d74_row_dispositions d on d.batch_id = b.id
+       where b.field = 'deadline' and b.provider_id = u.provider_id and d.course_id = o.entity_id and b.job_id::text in (select jsonb_array_elements_text(case when jsonb_typeof(y.jobs) = 'array' then y.jobs else '[]'::jsonb end))
+       order by (d.reason = 'ADMITTED') desc, (d.reason = 'FIELD_ALREADY_FILLED') desc, b.created_at desc, d.reason limit 1;
     end if;
+    -- no word on this course: was its page read at all?
+    if v_why is null and o.field in ('fees', 'intakes', 'deadline') then
+      v_why := case when coalesce(u.detail->>'read_refused', '') <> '' then 'READ_NOT_STARTED: ' || left(u.detail->>'read_refused', 200)  -- fixed: display width
+                    when not exists (select 1 from pipeline.coverage_course_pages g join pipeline.reader_job_item_results r on r.evidence_id = g.evidence_id and r.status = 'ok'
+                                      where g.course_id = o.entity_id and g.status = 'bound' and r.job_id::text in (select jsonb_array_elements_text(case when jsonb_typeof(y.jobs) = 'array' then y.jobs else '[]'::jsonb end))) then 'NOT_READ'
+                    else 'READ_BUT_NO_ROW_FOR_THIS_COURSE' end;
+    end if;
+    -- entry marks belong to the university: the step's answer is its answer
+    if v_why is null and o.entity = 'university' then v_why := security.cycle_step_reason_v1(u.counts->o.field); end if;
     -- a page that was read well and prints nothing for the field
     v_gone := case o.field when 'english' then v_why in ('NOT_PRINTED', 'NO_ENGLISH_ON_PAGE') when 'entry_wording' then v_why in ('NO_ENTRY_CLAUSE', 'NO_START_HEADING')
                 when 'fees' then exists (select 1 from pipeline.coverage_course_pages g join pipeline.reader_job_item_results r on r.evidence_id = g.evidence_id and r.route = 'fields_v1' and r.status = 'ok'
@@ -259,7 +284,7 @@ begin
                              when 'english' then string_to_array('english', ' ') when 'entry_wording' then string_to_array('entry', ' ') when 'description' then string_to_array('description descriptions courses', ' ') else '{}'::text[] end)),
        case when o.field = 'aer' then u.detail->'aer_receipt_ids' end, '[]'::jsonb) else '[]'::jsonb end;
     update pipeline.cycle_outcomes c set after = v_now, outcome = v_outcome, decided_at = now(), receipts = v_receipts,
-           why = coalesce(v_why, case when v_outcome = 'LOST' then 'A_LIVE_VALUE_WENT_AND_NONE_CAME' when v_outcome = 'HELD' then case when coalesce(u.last_error, '') <> '' then 'STEP_FAILED: ' || left(u.last_error, 200) else 'NO_ANSWER_FOR_THIS_COURSE' || coalesce('; the step counts: ' || (select left(string_agg(k.key, ', ' order by k.key), 200) from jsonb_each_text(v_held) k), '') end end)  -- fixed: display width
+           why = coalesce(v_why, case when v_outcome = 'LOST' then 'A_LIVE_VALUE_WENT_AND_NONE_CAME' when v_outcome = 'HELD' then case when coalesce(u.last_error, '') <> '' then 'STEP_FAILED: ' || left(u.last_error, 200) else 'NO_REASON_RECORDED_FOR_THIS_COURSE' end end)  -- fixed: display width
      where c.id = o.id;
     v_n := v_n + 1;
   end loop;
@@ -281,6 +306,14 @@ begin
 $a$, $b$   where id = p_unit and state = 'running';
   -- CF-247 s2326: a unit of the update cycle: one outcome for each due field
   if exists (select 1 from pipeline.admit_now_units u where u.id = p_unit and u.detail ? 'cycle') then perform security.cycle_compare_v1(p_unit); end if;
+$b$),
+    -- an update cycle unit's link and start steps: one course at a time, each course's own answer kept
+    ('security.admit_now_chunk_v1(uuid,integer)', $a$ order by c.id limit greatest(p_batch, 1));$a$, $b$ order by c.id limit case when u.detail ? 'cycle' then 1 else greatest(p_batch, 1) end);  -- CF-247 s2326$b$),
+    ('security.admit_now_chunk_v1(uuid,integer)', $a$         last_error = coalesce(r->>'error', last_error), after_course = v_courses[cardinality(v_courses)]
+$a$, $b$         last_error = coalesce(r->>'error', last_error), after_course = v_courses[cardinality(v_courses)],
+         -- CF-247 s2326: in an update cycle unit the step's answer for this one course is that course's own reason
+         detail = case when u.detail ? 'cycle' then detail || jsonb_build_object(u.phase || '_outcomes', coalesce(detail->(u.phase || '_outcomes'), '{}'::jsonb)
+                    || jsonb_strip_nulls(jsonb_build_object(v_courses[1]::text, security.cycle_step_reason_v1(r)))) else detail end
 $b$)) v(f, a, b) loop
     d := pg_get_functiondef(r.f::regprocedure);
     if (length(d) - length(replace(d, r.a, ''))) / length(r.a) <> 1 then raise exception 's2326: the place in % is not found exactly once', r.f; end if;
@@ -288,13 +321,14 @@ $b$)) v(f, a, b) loop
   end loop;
 end $edit$;
 
-revoke all on function security.cycle_live_value_v1(text, uuid, text), security.cycle_update_start_v1(uuid, jsonb, uuid, text), security.cycle_replace_step_v1(uuid), security.cycle_compare_v1(uuid) from public, anon, authenticated;
+revoke all on function security.cycle_live_value_v1(text, uuid, text), security.cycle_update_start_v1(uuid, jsonb, uuid, text), security.cycle_replace_step_v1(uuid), security.cycle_compare_v1(uuid), security.cycle_step_reason_v1(jsonb) from public, anon, authenticated;
 
 insert into pipeline.component_register (kind, name, layer, area, purpose, status, replaces, introduced_in, note) values
   ('table', 'pipeline.cycle_outcomes', 'L4 admit', 'Update cycle', 'One outcome for each due field of an update cycle run', 'active', '{}'::text[], 's2326', 'COORD-S1 release 522 section 3'),
   ('function', 'security.cycle_live_value_v1', 'L4 admit', 'Update cycle', 'The live value of one field, for the comparison', 'active', '{}'::text[], 's2326', 'COORD-S1 release 522 section 3'),
   ('function', 'security.cycle_update_start_v1', 'L4 admit', 'Update cycle', 'Starts the read and compare of one university''s due lines through Admit now; off by cycle.update_on', 'active', '{}'::text[], 's2326', 'COORD-S1 release 522 section 3'),
   ('function', 'security.cycle_replace_step_v1', 'L4 admit', 'Update cycle', 'The step of a unit whose courses have a live English score or entry wording', 'active', '{}'::text[], 's2326', 'COORD-S1 release 522 section 3'),
+  ('function', 'security.cycle_step_reason_v1', 'L4 admit', 'Update cycle', 'The answer of a step that ran for one course, in its own words', 'active', '{}'::text[], 's2326', 'COORD-S1 release 539 section 1'),
   ('function', 'security.cycle_compare_v1', 'L4 admit', 'Update cycle', 'The outcome of each due field when a unit ends', 'active', '{}'::text[], 's2326', 'COORD-S1 release 522 section 3')
 on conflict do nothing;
 

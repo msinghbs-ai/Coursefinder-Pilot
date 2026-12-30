@@ -7,12 +7,13 @@
 --   English (D) is s2326_cycle_read_and_compare_english.sql, apart because its proofs take over a minute;
 --   (E) awards: a closed one off (line 6), an open one SAME; line 7: the same lines again write nothing;
 --   (F) fees, starts and links on a real ended reading cycle: SAME, CHANGED (line 2), FIRST and NEW_YEAR (line 3), HELD with the writer's reason; the changes are made in the test, not by the
---       writers.
+--       writers;
+--   (H) each held course keeps a reason of its own: links and starts one course at a time, closing dates from the writer's own rows.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
 do $t$
 declare
-  v_t0 timestamptz := clock_timestamp(); v_say text[] := '{}'; r jsonb; x record; f text; v_p uuid; v_ids uuid[]; v_c uuid; v_row uuid; v_copy uuid; v_doc uuid; v_run uuid; v_ev bigint; v_was jsonb; v_def text; v_none uuid; v_open uuid; v_closed uuid; u pipeline.admit_now_units; v_due jsonb; v_id bigint; v_b jsonb;
+  v_t0 timestamptz := clock_timestamp(); v_say text[] := '{}'; r jsonb; x record; f text; v_p uuid; v_ids uuid[]; v_c uuid; v_row uuid; v_copy uuid; v_doc uuid; v_run uuid; v_ev bigint; v_was jsonb; v_def text; v_none uuid; v_open uuid; v_closed uuid; u pipeline.admit_now_units; v_due jsonb; v_id bigint; v_b jsonb; v_k uuid[];
 begin
   -- (A)
   foreach f in array string_to_array('security.cycle_update_start_v1(uuid,jsonb,uuid,text) security.cycle_compare_v1(uuid) security.cycle_replace_step_v1(uuid)', ' ') loop
@@ -94,5 +95,36 @@ begin
   update pipeline.cycle_outcomes o set outcome = null where o.id = x.id; perform security.cycle_compare_v1(u.id);
   if (select o.outcome from pipeline.cycle_outcomes o where o.id = x.id) is distinct from 'NEW_YEAR' then raise exception '(F) NEW_YEAR expected: %', (select to_jsonb(o) from pipeline.cycle_outcomes o where o.id = x.id); end if;
   v_say := v_say || 'starts NEW_YEAR'::text;
+
+  -- (H) release 539: each course that the link and start steps hold keeps its own reason, the same as the step gives for that course alone
+  v_p := u.provider_id;
+  v_k := array(select c.id from catalogue.courses c where c.id = any (u.course_ids) and c.lifecycle_status = 'active' order by c.id limit 5);
+  update pipeline.admit_now_units set state = 'done', finished_at = now() where state in ('queued', 'running');  -- test only: rolled back
+  r := security.cycle_update_start_v1(v_p, (select jsonb_agg(jsonb_build_object('course', c, 'fields', jsonb_build_array('links', 'intakes'), 'reason', 'TIME_PASSED')) from unnest(v_k) c), null, 'rolled-back test s2326'); v_run := (r->>'run')::uuid;
+  update pipeline.admit_now_units set state = 'running', started_at = now(), phase = 'links', courses = cardinality(course_ids) where id = (r #>> '{units,0,unit}')::uuid;  -- the reading needs the container
+  for i in 1 .. 40 loop perform security.admit_now_chunk_v1((r #>> '{units,0,unit}')::uuid, 50); exit when (select state from pipeline.admit_now_units where id = (r #>> '{units,0,unit}')::uuid) <> 'running'; end loop;
+  select * into u from pipeline.admit_now_units where id = (r #>> '{units,0,unit}')::uuid;
+  if u.state <> 'done' or not u.detail ? 'links_outcomes' or not u.detail ? 'intakes_outcomes' then raise exception '(H) the unit: % % % %', u.state, u.counts, u.last_error, u.detail; end if;
+  -- the reasons kept by course add up to the step's own totals: no reason is lost, none is another course's
+  for x in select z.f, h.key why, h.value::integer n from (values ('links'), ('intakes')) z(f) cross join lateral jsonb_each_text(coalesce(u.counts #> array[z.f, 'held'], '{}'::jsonb)) h loop
+    if (select count(*) from jsonb_each_text(u.detail->(x.f || '_outcomes')) k where x.why = any (string_to_array(k.value, ', '))) not between 1 and x.n then raise exception '(H) % %: % in the totals, by course %', x.f, x.why, x.n, u.detail->(x.f || '_outcomes'); end if;
+  end loop;
+  if (select count(*) from pipeline.cycle_outcomes o where o.run_id = v_run and o.outcome is not null) <> 10 or exists (select 1 from pipeline.cycle_outcomes o where o.run_id = v_run and o.outcome = 'HELD' and (o.why is null or o.why like '%step counts%')) then
+    raise exception '(H) the outcomes: %', (select jsonb_agg(jsonb_build_array(o.field, o.outcome, o.why)) from pipeline.cycle_outcomes o where o.run_id = v_run); end if;
+  v_say := v_say || format('5 courses, one at a time: %s', (select jsonb_object_agg(z.k, z.n) from (select o.field || ' ' || o.outcome || ' ' || coalesce(o.why, '') k, count(*) n from pipeline.cycle_outcomes o where o.run_id = v_run group by 1) z));
+
+  -- closing dates of a real ended reading: the writer's own row for the course, or that it was not read or gave none
+  select a.* into u from pipeline.admit_now_units a where a.state = 'done' and 'deadline' = any (a.fields) and pg_input_is_valid(a.detail->>'read_cycle', 'uuid')
+     and exists (select 1 from pipeline.mdg_cycles y cross join lateral jsonb_array_elements_text(case when jsonb_typeof(y.jobs) = 'array' then y.jobs else '[]'::jsonb end) j join pipeline.d74_field_batches b on b.job_id::text = j and b.field = 'deadline' join pipeline.d74_row_dispositions d on d.batch_id = b.id and d.course_id is not null where y.id = (a.detail->>'read_cycle')::uuid) order by a.created_at desc limit 1;
+  if u.id is null then v_say := v_say || 'no ended unit with closing date rows'::text;
+  else
+    v_run := gen_random_uuid();
+    insert into pipeline.cycle_outcomes (run_id, unit_id, provider_id, entity, entity_id, field, due_reason, before)
+    select v_run, u.id, u.provider_id, 'course', c.id, 'deadline', 'TEST', security.cycle_live_value_v1('course', c.id, 'deadline') from (select c.id from catalogue.courses c where c.provider_id = u.provider_id and c.lifecycle_status = 'active' and (u.course_ids is null or c.id = any (u.course_ids))
+      order by exists (select 1 from pipeline.d74_row_dispositions d where d.course_id = c.id) desc, c.id limit 40) c;
+    perform security.cycle_compare_v1(u.id);
+    if exists (select 1 from pipeline.cycle_outcomes o where o.run_id = v_run and (o.outcome is null or o.why is null)) then raise exception '(H) a closing date without a reason: %', (select jsonb_agg(jsonb_build_array(o.outcome, o.why)) from pipeline.cycle_outcomes o where o.run_id = v_run); end if;
+    v_say := v_say || format('closing dates of an ended reading: %s', (select jsonb_object_agg(z.k, z.n) from (select o.outcome || ' ' || o.why k, count(*) n from pipeline.cycle_outcomes o where o.run_id = v_run group by 1) z));
+  end if;
   raise exception 'CF-DBTEST-PASSED s2326 main: %; % s', array_to_string(v_say, '; '), round(extract(epoch from clock_timestamp() - v_t0));
 end $t$;
