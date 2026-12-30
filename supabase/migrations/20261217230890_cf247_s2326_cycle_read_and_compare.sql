@@ -12,7 +12,7 @@
 -- Consumer API: untouched (G3). Nothing dropped or deleted. No job or schedule, no rule row. No temporary objects. Nothing is written by this file but the setting's row. Spend: none.
 -- Replaces: security.admit_now_field_chunk_v1 (md5 a54b2be0), security.admit_now_finish_v1 (4cfa7a36) and security.admit_now_english_step_v1 (c83a3b18), by exact replacements, each found once in the live definition
 -- Retires: nothing
--- Guards: tests/uat/cf-247-s2326-cycle-read-and-compare-contract.spec.mjs; rolled-back database test supabase/tests/s2326_cycle_read_and_compare.sql
+-- Guards: tests/uat/cf-247-s2326-cycle-read-and-compare-contract.spec.mjs; rolled-back database tests supabase/tests/s2326_cycle_read_and_compare.sql and s2326_cycle_read_and_compare_english.sql
 set local lock_timeout = '5s';  -- fixed: lock wait for the function definitions
 
 do $pre$

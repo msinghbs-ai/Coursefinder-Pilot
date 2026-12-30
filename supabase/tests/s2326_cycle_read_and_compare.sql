@@ -4,7 +4,7 @@
 --   (A) off: nothing starts; no caller without the service role;
 --   (B) entry wording at one university: an unchanged course SAME, a changed one CHANGED with two receipts (line 5), one line refused by name, a busy university refused; every due line one outcome;
 --   (C) line 8: a new clause that a feed does not show: HELD, and the old one live byte for byte;
---   (D) English at one university: changed (line 5), unchanged, and a course without a score through the first-fill writer;
+--   English (D) is s2326_cycle_read_and_compare_english.sql, apart because its proofs take over a minute;
 --   (E) awards: a closed one off (line 6), an open one SAME; line 7: the same lines again write nothing;
 --   (F) fees, starts and links on a real ended reading cycle: SAME, CHANGED (line 2), FIRST and NEW_YEAR (line 3), HELD with the writer's reason; the changes are made in the test, not by the
 --       writers.
@@ -56,25 +56,6 @@ begin
     raise exception '(B) the outcomes: %', (select jsonb_agg(jsonb_build_array(o.outcome, o.why, o.receipts)) from pipeline.cycle_outcomes o where o.run_id = v_run); end if;
   v_say := v_say || 'entry wording: 1 CHANGED with 2 receipts, 2 SAME, 1 line refused, busy refused; a failed one HELD with the old live'::text;
 
-  -- (D)
-  select c.provider_id, c.id, q.id row_id into x from catalogue.courses c join pipeline.coverage_course_pages g on g.course_id = c.id and g.status = 'bound' join pipeline.evidence_artifacts b on b.id = g.evidence_id
-      join catalogue.course_english_requirements q on q.course_id = c.id and q.status = 'active' and q.source_requirement_key like 'd74:%' join ref.english_tests t on t.id = q.english_test_id and t.code = 'IELTS' join pipeline.evidence_artifacts o on o.id = q.evidence_id
-      join pipeline.mapping_module_state m on m.provider_id = c.provider_id and m.module = 'english' and m.active_version is not null
-     where c.lifecycle_status = 'active' and o.content_hash <> b.content_hash and o.captured_at < b.captured_at
-       and security.admit_now_english_replace_v1(array[c.id], 'rolled-back test s2326') #>> '{rows,0,outcome}' = 'UNCHANGED' limit 1;
-  if x.id is null then raise exception 's2326 setup: no English course'; end if;
-  select c.id into v_none from catalogue.courses c join pipeline.coverage_course_pages g on g.course_id = c.id and g.status = 'bound' where c.provider_id = x.provider_id and c.lifecycle_status = 'active' and not exists (select 1 from catalogue.course_english_requirements q where q.course_id = c.id and q.status = 'active') order by c.id limit 1;
-  update catalogue.course_english_requirements q set overall_score = q.overall_score - 0.5, component_scores = (select jsonb_object_agg(b.key, to_jsonb(b.value::numeric - 0.5)) from jsonb_each_text(q.component_scores) b) where q.id = x.row_id;
-  r := security.cycle_update_start_v1(x.provider_id, jsonb_build_array(jsonb_build_object('course', x.id, 'fields', '["english"]'::jsonb)) || case when v_none is not null then jsonb_build_array(jsonb_build_object('course', v_none, 'fields', '["english"]'::jsonb)) else '[]'::jsonb end, null, 'rolled-back test s2326');
-  v_run := (r->>'run')::uuid;
-  for v_id in 0 .. jsonb_array_length(r->'units') - 1 loop
-    update pipeline.admit_now_units set state = 'running', started_at = now(), phase = null, courses = cardinality(course_ids) where id = (r #>> array['units', v_id::text, 'unit'])::uuid;
-    for i in 1 .. 4 loop perform security.admit_now_chunk_v1((r #>> array['units', v_id::text, 'unit'])::uuid, 50); exit when (select state from pipeline.admit_now_units where id = (r #>> array['units', v_id::text, 'unit'])::uuid) <> 'running'; end loop;
-  end loop;
-  if not exists (select 1 from pipeline.cycle_outcomes o where o.run_id = v_run and o.entity_id = x.id and o.outcome = 'CHANGED' and jsonb_array_length(o.receipts) = 2) or exists (select 1 from pipeline.cycle_outcomes o where o.run_id = v_run and (o.outcome is null or o.outcome = 'HELD' and o.why is null)) then
-    raise exception '(D) the outcomes: %', (select jsonb_agg(jsonb_build_array(o.outcome, o.why, o.receipts)) from pipeline.cycle_outcomes o where o.run_id = v_run); end if;
-  v_say := v_say || format('English: 1 CHANGED with 2 receipts; a course without a score: %s', coalesce((select o.outcome || ' ' || o.why from pipeline.cycle_outcomes o where o.run_id = v_run and o.entity_id = v_none), 'none at this university'));
-
   -- (E)
   select s.provider_id, s.id into x from scholarship.scholarships s where s.publication_status = 'published' and s.lifecycle_status = 'active' and security.scholarship_closed_v1(s.application_close_date, s.application_close_precision)
      and exists (select 1 from scholarship.scholarships o where o.provider_id = s.provider_id and o.publication_status = 'published' and o.lifecycle_status = 'active' and o.application_close_date > current_date + 30) and security.scholarship_close_named_v1(array[s.id], 'rolled-back test s2326') #>> '{rows,0,outcome}' = 'WOULD_CLOSE' order by s.id limit 1;
@@ -112,5 +93,5 @@ begin
   update pipeline.cycle_outcomes o set outcome = null where o.id = x.id; perform security.cycle_compare_v1(u.id);
   if (select o.outcome from pipeline.cycle_outcomes o where o.id = x.id) is distinct from 'NEW_YEAR' then raise exception '(F) NEW_YEAR expected: %', (select to_jsonb(o) from pipeline.cycle_outcomes o where o.id = x.id); end if;
   v_say := v_say || 'starts NEW_YEAR'::text;
-  raise exception 'CF-DBTEST-PASSED s2326: %; % s', array_to_string(v_say, '; '), round(extract(epoch from clock_timestamp() - v_t0));
+  raise exception 'CF-DBTEST-PASSED s2326 main: %; % s', array_to_string(v_say, '; '), round(extract(epoch from clock_timestamp() - v_t0));
 end $t$;

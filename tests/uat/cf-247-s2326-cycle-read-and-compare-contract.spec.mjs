@@ -40,5 +40,5 @@ test('one outcome for each due field, never without a reason when it is held', (
 
 test('the outcomes are closed to everyone but the service, and the proof rolls back', () => {
   expect(sql).toContain('alter table pipeline.cycle_outcomes enable row level security'); expect(sql).toContain('revoke all on pipeline.cycle_outcomes from public, anon, authenticated')
-  expect(t).toContain("raise exception 'CF-DBTEST-PASSED s2326: ")
+  expect(t).toContain("raise exception 'CF-DBTEST-PASSED s2326 main: ")
 })
