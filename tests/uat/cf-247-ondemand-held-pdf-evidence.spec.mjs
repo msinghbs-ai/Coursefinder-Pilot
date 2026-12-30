@@ -51,6 +51,7 @@ async function preview(refused) {
     createClient: () => client, Deno: { env: { get: () => 'offline' }, serve(fn) { handle = fn } },
     groupRulesFrom: () => null, operationOnly: () => false,  // s2238, s2285: this list has no group rows and states no reading of its own
     corePointerHeld: async () => false, splitBlockConfigured: () => false,  // s2335: this list has no core pointer and no stored-copy-only layout
+    changedCopyHeld: async () => null, COPY_CHANGED: 'FEE_SCHEDULE_COPY_CHANGED',  // s2344: this list is not switched to the reader container
     crypto: webcrypto, URL, Response, TextEncoder, TextDecoder, atob, AbortSignal,
     async fetch(input) {
       if (String(input) === new URL('/robots.txt', url).href) return new Response('')
