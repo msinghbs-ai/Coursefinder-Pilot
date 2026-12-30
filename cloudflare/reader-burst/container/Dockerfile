@@ -23,6 +23,8 @@ COPY cloudflare/reader-burst/container/ops/op-contract.ts cloudflare/reader-burs
 COPY cloudflare/reader-burst/container/ops/op-mark-range.ts ./reader/
 # CF-247 s2277: the register code a page labels as its own (all.own_code_labels)
 COPY cloudflare/reader-burst/container/ops/op-own-code-label.ts ./reader/
+# CF-247 s2288: the own code and the registry code a course page prints as one pair (fees.schedule_own_code_page_patterns)
+COPY cloudflare/reader-burst/container/ops/op-own-code-pair.ts ./reader/
 COPY cloudflare/reader-burst/container/server.ts ./server.ts
 # CF-247 s1999 Engine-ReaderImageBuildBinding: the image records the hash of its own reader code; /health reports it
 RUN cat server.ts reader/*.ts | sha256sum | cut -c1-16 > code.sha
