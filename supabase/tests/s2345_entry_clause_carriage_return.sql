@@ -216,9 +216,10 @@ begin
     v_a := v_a + 1;
   end loop;
   -- (B) and (C)
-  for x in select z.*, (strpos(z.txt, v_r) > 0) cr from (select c2.provider_id pid, r.output->>'text' txt, r.output->'headings' heads, row_number() over (partition by c2.provider_id, strpos(r.output->>'text', chr(13)) > 0 order by md5(g.course_id::text)) k
-              from pipeline.coverage_course_pages g join catalogue.courses c2 on c2.id = g.course_id and c2.lifecycle_status = 'active' join pipeline.reader_job_results r on r.evidence_id = g.evidence_id and r.route = 'page_text_v1' and r.status = 'ok'
-             where g.status = 'bound' and jsonb_typeof(r.output->'headings') = 'array' and jsonb_array_length(r.output->'headings') between 3 and 80) z where z.k <= 8 order by (strpos(z.txt, v_r) > 0) desc, z.k limit 900 loop
+  for x in select z.pid, r.output->>'text' txt, r.output->'headings' heads, strpos(r.output->>'text', chr(13)) > 0 cr
+             from (select c2.provider_id pid, g.evidence_id ev from pipeline.coverage_course_pages g join catalogue.courses c2 on c2.id = g.course_id and c2.lifecycle_status = 'active' where g.status = 'bound' order by md5(g.course_id::text) limit 1200) z  -- fixed: for the time limit
+             cross join lateral (select y.output from pipeline.reader_job_results y where y.evidence_id = z.ev and y.route = 'page_text_v1' and y.status = 'ok' order by y.recorded_at desc limit 1) r
+            where jsonb_typeof(r.output->'headings') = 'array' and jsonb_array_length(r.output->'headings') between 3 and 80 loop
     exit when clock_timestamp() > v_t0 + interval '70 seconds';
     v_plain := replace(x.txt, v_r || chr(10), chr(10));
     if strpos(v_plain, v_r) > 0 then v_none := v_none + 1; continue; end if;  -- a carriage return inside a line: not this form
