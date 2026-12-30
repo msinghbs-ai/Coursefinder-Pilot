@@ -78,6 +78,13 @@ export type Dispatch = { route: "old"; why: string } | { route: "core"; mapped: 
   | { route: "core"; refused: string; build?: string | null };
 // deno-lint-ignore no-explicit-any
 type Rpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: any; error: { message: string } | null }>;
+/** CF-247 s2335 FeeRun-StoredCopyOnly: true when the list has a core pointer at all (any copy). Such a list is read only from a stored copy (retained_only). */
+export async function corePointerHeld(rpc: Rpc, schedule: string): Promise<boolean> {
+  const r = await rpc("svc_untether_read_route_v1", { p_operation: FEE_OP, p_subject_kind: SUBJECT_KIND, p_subject_key: schedule, p_copy_digest: null,
+    p_registration: null, p_rule_set_version: null });
+  if (r.error) throw Error("untether read route: " + r.error.message);  // a read error is never "no pointer"
+  return r.data?.candidate === true;
+}
 /** The dispatcher for one stored-copy read of one registered list. */
 export async function feeDispatch(p: { rpc: Rpc; schedule: string; reg: Reg; providerCricos: string; providerId: string | null;
   capture: { evidence_id: string; storage_path: string; content_hash: string; kind: "pdf" | "html" | "md" }; bytes: Uint8Array;
