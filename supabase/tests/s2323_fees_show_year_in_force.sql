@@ -121,6 +121,13 @@ begin
   if (r->>'fees_superseded')::int <> 1 or (w->>'year')::int <> v_y + 1 or w->>'year_status' <> 'current' or jsonb_typeof(w->'next_year') <> 'null' then raise exception '(3) after the last start: %, %', r, w; end if;
   v_sum := v_sum || format('(3) after the last %s start: %s %s current, %s earlier fee taken off. ', v_y, w->>'year', w->>'amount', r->>'fees_superseded');
 
+  -- release 523 section 2 (a): 0 is inside the range Settings checks; it means this calendar year (so this year's target stays from 1 January); 1 again gives the target of today
+  if not exists (select 1 from pipeline.platform_toolset_settings s where s.toolset_key = 'pipeline' and s.key = 'd74.intake_reporting_year_ahead' and s.kind = 'number' and 0 >= s.min_value and 0 <= s.max_value) then raise exception '(523) 0 is outside the range'; end if;
+  update pipeline.platform_toolset_settings set value = to_jsonb(0) where toolset_key = 'pipeline' and key = 'd74.intake_reporting_year_ahead'; n := security.d74_reporting_year_v1();
+  update pipeline.platform_toolset_settings set value = to_jsonb(1) where toolset_key = 'pipeline' and key = 'd74.intake_reporting_year_ahead'; m := security.d74_reporting_year_v1();
+  if n <> extract(year from now() at time zone 'Australia/Melbourne')::int or m <> v_ry then raise exception '(523) target year % with 0, % with 1', n, m; end if;
+  v_sum := v_sum || format('(523) 0 accepted: target year %s today, with 1 %s. ', n, m);
+
   if jsonb_array_length(coalesce(security.consumer_api_check_v1()->'drift', '[]'::jsonb)) <> 0 then raise exception 's2323: the frozen consumer API moved'; end if;
   raise exception 'CF-DBTEST-PASSED s2323: % Times: %', v_sum, v_ms;
 end $t$;

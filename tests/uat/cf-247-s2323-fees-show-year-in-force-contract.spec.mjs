@@ -54,6 +54,12 @@ test('the fee year gate does not call a year still in force older than the next 
   expect(code).toContain("('security.gate_fee_year_tg()', 'bbfbb227fe2f390c6705435c04849bae')")
 })
 
+test('the target year setting may be 0; its value is not touched', () => {
+  expect(code).toContain("set min_value = 0 where toolset_key = 'pipeline' and key = 'd74.intake_reporting_year_ahead' and kind = 'number' and min_value = 1;")
+  expect(code).not.toMatch(/update pipeline\.platform_toolset_settings set value/)
+  expect(T).toContain('(523) target year % with 0, % with 1')
+})
+
 test('the database test goes through the live writer and proves the fee lines of section 7 and the turn of the year', () => {
   expect(T.match(/security\.native_fee_admit_v1\(/g).length).toBeGreaterThanOrEqual(5)
   for (const s of ['(1) website', '(1) the two feeds differ', '(1) Zoho sync', '(1) the export line', '(2) %', '(7) an unchanged reading wrote something', '(8) a refused value changed the feed', '(1b) after the turn', '(3) after the last start']) expect(T).toContain(s)

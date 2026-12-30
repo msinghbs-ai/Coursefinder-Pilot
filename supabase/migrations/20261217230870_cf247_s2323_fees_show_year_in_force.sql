@@ -10,7 +10,9 @@
 --   * security.course_previous_year_supersede_v1 (s1764) takes an earlier year's fee or start off only once the course's own year in force has reached the reporting year. Before, from 1 January the
 --     first next-year fee or start written for a course would have taken this year's off.
 --   * security.gate_fee_year_tg: once next year's fee was held, a corrected fee for this year was refused as "older than the year already held". A year still in force is no longer older.
--- The frozen v2 surface is untouched (G3); Zoho v3's search still chooses its rows with v2's filters. No value, job, screen, access or other setting changes. Nothing dropped or deleted. Spend: none.
+--   * The setting d74.intake_reporting_year_ahead may now be 0 (COORD-S1 release 523 section 2 (a)): its lowest value was 1, so nobody could keep the target year at this year's from 1 January. Only the range
+--     changes; its value stays 1 until the Platform Admin changes it on Settings just after midnight on 1 January.
+-- The frozen v2 surface is untouched (G3); Zoho v3's search still chooses its rows with v2's filters. No fee, start, job, screen, access or setting value changes. Nothing dropped or deleted. Spend: none.
 -- Replaces: in place, public.website_v3_course_item_r28, public.website_v3_course_search_core, public.zoho_v3_sync, public.zoho_v3_export_page, security.course_previous_year_supersede_v1, security.gate_fee_year_tg
 -- Retires: nothing
 -- Guards: tests/uat/cf-247-s2323-fees-show-year-in-force-contract.spec.mjs; rolled-back database test supabase/tests/s2323_fees_show_year_in_force.sql
@@ -32,6 +34,14 @@ values ('pipeline', 'fees.year_in_force_lead_days', 'Fees: days ahead for the ye
   'The website and Zoho show the fee for the year a student would start. That year comes from the course''s own next start. For a course with no start on file it is the year of today plus this many days (120: from early September the next year''s fee is the one shown).',
   'number', '120'::jsonb, 0, 365, 'days', 3342, 'CF-247 s2323 Fees-ShowYearInForce (COORD-S1 release 522)', 'Fees', 'security.course_year_in_force_v1 (Website v3, Zoho v3, when an earlier year''s fee or start is taken off, and the fee year gate)', now())
 on conflict (toolset_key, key) do nothing;
+
+do $range$
+declare n integer;
+begin
+  update pipeline.platform_toolset_settings set min_value = 0 where toolset_key = 'pipeline' and key = 'd74.intake_reporting_year_ahead' and kind = 'number' and min_value = 1;
+  get diagnostics n = row_count;
+  if n <> 1 then raise exception 's2323: the range of d74.intake_reporting_year_ahead is not the one this change widens'; end if;
+end $range$;
 
 create function security.course_year_in_force_v1(p_course uuid) returns integer
  language sql stable security definer set search_path to ''
