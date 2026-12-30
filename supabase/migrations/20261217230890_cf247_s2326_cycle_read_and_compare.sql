@@ -222,6 +222,11 @@ begin
         cross join lateral jsonb_array_elements(case when jsonb_typeof(e.value->'outcomes') = 'array' then e.value->'outcomes' else '[]'::jsonb end) z
        where z.value->>'course_id' = o.entity_id::text order by (z.value->>'key' = 'admitted') desc, (z.value->>'key' like 'unchanged%') desc, z.value->>'key' limit 1;
     end if;
+    -- a course whose stored copy the cycle found unchanged is not read again (the same test as admit_now_unit_project_v1)
+    if v_why is null and o.field in ('fees', 'intakes') and pg_input_is_valid(y.bursts #>> array[o.field, 'burst_id'], 'uuid') and (
+         select s.routed from pipeline.mdg_burst_cohort c join pipeline.source_check_outcomes s on s.entity_type = c.entity_type and s.entity_id = c.entity_id and s.domain = c.domain and s.scope_key = c.scope_key
+                             and s.recorded_at >= y.started_at and s.recorded_at <= coalesce(y.admitted_at, now())
+          where c.burst_id = (y.bursts #>> array[o.field, 'burst_id'])::uuid and c.entity_type = 'course' and c.entity_id = o.entity_id and c.domain = o.field order by s.id desc limit 1) = 'UNCHANGED_EVIDENCE' then v_why := 'unchanged:same_copy'; end if;
     -- links: the bound page's address is the live link
     if o.field = 'links' and v_now @> (select jsonb_build_array(btrim(coalesce(nullif(g.candidates->>'final_url', ''), g.url))) from pipeline.coverage_course_pages g where g.course_id = o.entity_id and g.status = 'bound' order by g.bound_at desc nulls last limit 1) then v_why := 'UNCHANGED'; end if;
     -- a step that counts and names no course: its answer, when it gave the same one to all of its courses

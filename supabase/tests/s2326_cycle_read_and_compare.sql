@@ -6,12 +6,13 @@
 --   (C) line 8: a new clause that a feed does not show: HELD, and the old one live byte for byte;
 --   (D) English at one university: changed (line 5), unchanged, and a course without a score through the first-fill writer;
 --   (E) awards: a closed one off (line 6), an open one SAME; line 7: the same lines again write nothing;
---   (F) fees, starts and links on a real ended reading cycle: SAME, NEW_YEAR (lines 1 and 3), CHANGED (line 2), FIRST, HELD with the writer's reason.
+--   (F) fees, starts and links on a real ended reading cycle: SAME, CHANGED (line 2), FIRST and NEW_YEAR (line 3), HELD with the writer's reason; the changes are made in the test, not by the
+--       writers.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
 do $t$
 declare
-  v_t0 timestamptz := clock_timestamp(); v_say text[] := '{}'; r jsonb; x record; f text; v_p uuid; v_ids uuid[]; v_c uuid; v_row uuid; v_copy uuid; v_doc uuid; v_run uuid; v_ev bigint; v_was jsonb; v_def text; v_none uuid; v_open uuid; v_closed uuid; u pipeline.admit_now_units; v_due jsonb; v_id bigint; v_b jsonb; v_n int;
+  v_t0 timestamptz := clock_timestamp(); v_say text[] := '{}'; r jsonb; x record; f text; v_p uuid; v_ids uuid[]; v_c uuid; v_row uuid; v_copy uuid; v_doc uuid; v_run uuid; v_ev bigint; v_was jsonb; v_def text; v_none uuid; v_open uuid; v_closed uuid; u pipeline.admit_now_units; v_due jsonb; v_id bigint; v_b jsonb;
 begin
   -- (A)
   foreach f in array string_to_array('security.cycle_update_start_v1(uuid,jsonb,uuid,text) security.cycle_compare_v1(uuid) security.cycle_replace_step_v1(uuid)', ' ') loop
@@ -89,25 +90,27 @@ begin
   v_say := v_say || 'awards: 1 closed and off, 1 SAME; again: 2 SAME, nothing written'::text;
 
   -- (F) a real unit of named courses whose reading cycle ended with an outcome for its courses
-  select a.* into u from pipeline.admit_now_units a where a.state = 'done' and a.fields @> array['fees'] and a.course_ids is not null and pg_input_is_valid(a.detail->>'read_cycle', 'uuid') and a.created_at > now() - interval '9 days'
+  select a.* into u from pipeline.admit_now_units a where a.state = 'done' and a.fields @> array['fees', 'intakes'] and a.course_ids is not null and exists (select 1 from catalogue.course_intakes i where i.course_id = any (a.course_ids[1:40]) and i.status = 'active') and pg_input_is_valid(a.detail->>'read_cycle', 'uuid') and a.created_at > now() - interval '9 days'
      and exists (select 1 from catalogue.course_fees z where z.course_id = any (a.course_ids) and z.status = 'active' and z.fee_type = 'provider_current_tuition' and z.fee_year is not null) order by cardinality(a.course_ids) desc, a.created_at desc limit 1;
   if u.id is null then raise exception 's2326 setup: no ended unit'; end if;
   insert into pipeline.cycle_outcomes (run_id, unit_id, provider_id, entity, entity_id, field, due_reason, before)
   select u.id, u.id, u.provider_id, 'course', c, z, 'TEST', security.cycle_live_value_v1('course', c, z) from unnest(u.course_ids[1:40]) c cross join unnest(array['links', 'fees', 'intakes']) z where z = 'links' or z = any (u.fields);
   perform security.cycle_compare_v1(u.id);
   if exists (select 1 from pipeline.cycle_outcomes o where o.run_id = u.id and (o.outcome is null or o.outcome not in ('SAME', 'HELD', 'GONE') or o.outcome = 'HELD' and o.why is null or o.receipts <> '[]'::jsonb)) then raise exception '(F) nothing changed, but: %', (select jsonb_agg(jsonb_build_array(o.field, o.outcome, o.why)) from pipeline.cycle_outcomes o where o.run_id = u.id); end if;
-  v_say := v_say || format('an ended reading cycle, nothing changed: %s', (select jsonb_object_agg(z.k, z.n) from (select o.field || ' ' || o.outcome || ' ' || coalesce(o.why, '') k, count(*) n from pipeline.cycle_outcomes o where o.run_id = u.id group by 1) z));
+  v_say := v_say || format('an ended reading cycle (%s; starts %s), nothing changed: %s', u.fields, u.counts->'intakes', (select jsonb_object_agg(z.k, z.n) from (select o.field || ' ' || o.outcome || ' ' || coalesce(o.why, '') k, count(*) n from pipeline.cycle_outcomes o where o.run_id = u.id group by 1) z));
   select o.id, o.after into v_id, v_b from pipeline.cycle_outcomes o where o.run_id = u.id and o.field = 'fees' and o.after is not null order by o.id limit 1;
-  for x in select * from (values ('NEW_YEAR', (select jsonb_agg(z.value || jsonb_build_object('year', (z.value->>'year')::int - 1)) from jsonb_array_elements(v_b) z)), ('CHANGED', (select jsonb_agg(z.value || jsonb_build_object('amount', (z.value->>'amount')::numeric - 500)) from jsonb_array_elements(v_b) z)), ('FIRST', null)) k(want, was) loop
-    if x.want = 'NEW_YEAR' then  -- this year's fee stays and next year's is added
-      update pipeline.cycle_outcomes o set outcome = null, before = v_b where o.id = v_id;
-      insert into catalogue.course_fees select (jsonb_populate_record(z, jsonb_build_object('id', gen_random_uuid(), 'fee_year', z.fee_year + 1, 'source_fee_key', z.source_fee_key || ':test', 'amount', z.amount + 900))).* from catalogue.course_fees z join pipeline.cycle_outcomes o on o.id = v_id and z.course_id = o.entity_id and z.status = 'active' and z.fee_type = 'provider_current_tuition' and z.audience = 'international' limit 1;
-      get diagnostics v_n = row_count;
-      if security.cycle_live_value_v1('course', (select entity_id from pipeline.cycle_outcomes where id = v_id), 'fees') = v_b then v_say := v_say || 'NEW_YEAR on a fee: held by the year gate today'::text; continue; end if;
-    else update pipeline.cycle_outcomes o set outcome = null, before = x.was where o.id = v_id; end if;
+  for x in select * from (values ('CHANGED', (select jsonb_agg(z.value || jsonb_build_object('amount', (z.value->>'amount')::numeric - 500)) from jsonb_array_elements(v_b) z)), ('FIRST', null)) k(want, was) loop
+    update pipeline.cycle_outcomes o set outcome = null, before = x.was where o.id = v_id;
     perform security.cycle_compare_v1(u.id);
     if (select o.outcome from pipeline.cycle_outcomes o where o.id = v_id) is distinct from x.want then raise exception '(F) % expected: %', x.want, (select to_jsonb(o) from pipeline.cycle_outcomes o where o.id = v_id); end if;
     v_say := v_say || format('fees %s', x.want);
   end loop;
+  -- next year's start beside this year's
+  select o.id, o.entity_id into x from pipeline.cycle_outcomes o where o.run_id = u.id and o.field = 'intakes' and jsonb_array_length(o.after) > 0 order by o.id limit 1;
+  insert into catalogue.course_intakes select (jsonb_populate_record(i, jsonb_build_object('id', gen_random_uuid(), 'intake_year', i.intake_year + 1, 'start_date', i.start_date + 364, 'application_deadline', null, 'source_intake_key', coalesce(i.source_intake_key, '') || ':test'))).*
+    from catalogue.course_intakes i where i.id = (select z.id from catalogue.course_intakes z where z.course_id = x.entity_id and z.status = 'active' order by z.intake_year desc, z.start_date desc limit 1);
+  update pipeline.cycle_outcomes o set outcome = null where o.id = x.id; perform security.cycle_compare_v1(u.id);
+  if (select o.outcome from pipeline.cycle_outcomes o where o.id = x.id) is distinct from 'NEW_YEAR' then raise exception '(F) NEW_YEAR expected: %', (select to_jsonb(o) from pipeline.cycle_outcomes o where o.id = x.id); end if;
+  v_say := v_say || 'starts NEW_YEAR'::text;
   raise exception 'CF-DBTEST-PASSED s2326: %; % s', array_to_string(v_say, '; '), round(extract(epoch from clock_timestamp() - v_t0));
 end $t$;
