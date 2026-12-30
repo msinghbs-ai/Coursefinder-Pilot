@@ -15,7 +15,7 @@
 --   (4) the signed readings of an entry clause are asked for only where a course has no entry wording. A course that is named (public.svc_untether_op_requests_v2) is now read again as well.
 --   Nothing calls (1), (2) or (3) by itself.
 -- Consumer API: untouched (G3). Nothing dropped or deleted. No job, setting, rule row or schedule. No temporary objects. Nothing is written by this file. Spend: none.
--- Replaces: security.untether_entry_clause_requests_v1 (md5 f891a4d5) and public.svc_untether_op_requests_v2 (s2319), by one exact replacement each, found once in the live definition
+-- Replaces: security.untether_entry_clause_requests_v1 (md5 f891a4d5) and public.svc_untether_op_requests_v2 (a601485c), by one exact replacement each, found once in the live definition
 -- Retires: nothing
 -- Guards: tests/uat/cf-247-s2321-admit-replace-changed-english-entry-contract.spec.mjs; rolled-back database test supabase/tests/s2321_admit_replace_changed_english_entry.sql
 set local lock_timeout = '5s';  -- fixed: lock wait for the function definitions
@@ -25,13 +25,14 @@ declare r record;
 begin
   for r in select * from (values
       ('security.untether_entry_clause_requests_v1(uuid)', 'f891a4d522ea86527691d4d7cb78d51d'),
+      ('public.svc_untether_op_requests_v2(text,uuid,integer,uuid[])', 'a601485c860c27cdf6f83fa61740e4f8'),
+      ('security.admit_now_entry_clause_proofs_v1(uuid[])', '578b7d1d221e071a0c77ea5916d51785'),
       ('security.admit_now_english_proofs_v1(uuid[])', '31aa6b8d5b0da5f724bbdb37f754084c'),
       ('security.course_english_row_withdraw_v1(uuid[],text,text,uuid,text)', 'b2868cbf5dd530c49d2bd939a887495b'),
       ('security.course_entry_row_withdraw_v1(uuid[],text,text,uuid,text)', 'e3638d189e1f3670dfb27b7881a5cd46'),
       ('security.admit_now_entry_clause_v1(uuid[],text)', '544a65e79b5150ea2a52fd0b93fa9ccb')) v(f, m) loop
     if md5(pg_get_functiondef(r.f::regprocedure)) is distinct from r.m then raise exception 's2321 pre-flight: % is not the live definition this change reads', r.f; end if;
   end loop;
-  if to_regprocedure('public.svc_untether_op_requests_v2(text,uuid,integer,uuid[])') is null then raise exception 's2321 pre-flight: s2319 is not live yet'; end if;
   if to_regprocedure('security.admit_now_english_replace_v1(uuid[],text,boolean)') is not null then raise exception 's2321 pre-flight: the route already exists'; end if;
   perform set_config('s2321.cron', (select count(*)::text from cron.job where active), true);
 end $pre$;

@@ -74,7 +74,7 @@ begin
         when 'SAME_COPY_READ_DIFFERENTLY' then update catalogue.course_english_requirements q set evidence_id = (select g.evidence_id from pipeline.coverage_course_pages g where g.course_id = v_c and g.status = 'bound' order by g.bound_at desc nulls last limit 1) where q.id = v_row;
         when 'LIVE_FROM_NEWER_COPY' then update pipeline.evidence_artifacts a set captured_at = now() where a.id = (select q.evidence_id from catalogue.course_english_requirements q where q.id = v_row);
         when 'LIVE_SET_BY_A_PERSON' then update catalogue.course_english_requirements q set source_requirement_key = 'l4:test' where q.id = v_row;
-        else insert into pipeline.manual_locks (entity, entity_id, field) values ('course', v_c, 'english'); end case;
+        else insert into pipeline.manual_locks (entity, entity_id, field, mode) values ('course', v_c, 'english', 'value'); end case;
       r := security.admit_now_english_replace_v1(array[v_c], 'rolled-back test s2321', false);
       if r #>> '{rows,0,outcome}' <> x.want then raise exception '(E) %: %', x.want, left(r::text, 1500); end if;
       raise exception 's2321 undo this step' using errcode = 'P0099';
