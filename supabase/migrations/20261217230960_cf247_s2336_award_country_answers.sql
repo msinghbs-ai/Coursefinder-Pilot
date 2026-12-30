@@ -12,7 +12,7 @@
 -- Consumer API: no function changed (G3). Nothing dropped or deleted by this file. No job, setting, rule row, country or award row is written by it. No temporary objects. Spend: none.
 -- Replaces: security.delegated_scholarship_decide_v1 (md5 80a2368b) and security.delegated_scholarship_reverse_v1 (md5 94dc6146), the country_limit parts; security.scholarship_nationality_read_v1 (md5 b6ca0ec5) and security.scholarship_criteria_apply_v1 (md5 85de9660), one condition each
 -- Retires: nothing
--- Guards: tests/uat/cf-247-s2336-award-country-answers-contract.spec.mjs; rolled-back database tests supabase/tests/s2336_award_country_answers.sql and s2336_award_country_terms.sql
+-- Guards: tests/uat/cf-247-s2336-award-country-answers-contract.spec.mjs; rolled-back database tests supabase/tests/s2336_award_country_answers.sql, s2336_award_country_refusals.sql and s2336_award_country_terms.sql
 set local lock_timeout = '5s';  -- fixed: lock wait for the function definitions
 
 do $pre$

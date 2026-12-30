@@ -5,7 +5,7 @@
 --   (B) no_limit: the website answers "unrestricted" with an empty list, the read criteria are set aside, and neither reader writes over it; reversed exactly;
 --   (C) not_stated without a quote: "unknown", and the receipt lists the countries the copy prints; reversed exactly;
 --   (D) round_over: the award is gone from the website and from Zoho; reversed, it shows again;
---   (E) refused by name, nothing written; a preview tells the outcome and writes nothing.
+--   The refusals are s2336_award_country_refusals.sql.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '110s';  -- fixed: below the Management API's answer limit
 
@@ -84,37 +84,5 @@ begin
   if jsonb_typeof(public.website_v3_scholarship((select s.stable_key from scholarship.scholarships s where s.id = a_few))->'item') is distinct from 'object' then raise exception 's2336 (D): the award does not show again'; end if;
   v_out := v_out || 'D round_over: gone from both feeds, back again | ';
 
-  -- (E)
-  select md5(string_agg(to_jsonb(z)::text, '|' order by z.scholarship_id)) into tx from scholarship.nationality_readings z;
-  for x in select * from (values
-      ('answer', v_item || '{"answer": "perhaps"}', 'INVALID_INPUT: answer is'),
-      ('no list', v_item - 'countries', 'INVALID_INPUT: give the list'),
-      ('list with another answer', v_item || '{"answer": "no_limit"}', 'INVALID_INPUT: the answer no_limit takes no list'),
-      ('no quote', v_item - 'quote', 'INVALID_INPUT: a country limit needs'),
-      ('a country the quote does not print', jsonb_set(v_item, '{countries}', (v_item->'countries') || '["IN"]'), 'REFUSED: QUOTE_DOES_NOT_NAME_COUNTRY IN'),
-      ('a country left out by mistake', jsonb_set(v_item, '{countries}', (v_item->'countries') - 'KE'), 'REFUSED: QUOTE_PRINTS_MORE_COUNTRIES KE'),
-      ('a quote not on the copy', v_item || jsonb_build_object('quote', (v_item->>'quote') || ' and nobody else at all'), 'REFUSED: QUOTE_NOT_ON_COPY'),
-      ('a round that is still to close', jsonb_build_object('scholarship_id', a_later, 'answer', 'round_over', 'rule', 1, 'evidence_id', (select s.evidence_id from scholarship.scholarships s where s.id = a_later),
-          'quote', (select btrim(substr(regexp_replace(z.output->>'text', '\s+', ' ', 'g'), 300, 90)) from scholarship.scholarships s join pipeline.reader_job_results z on z.evidence_id = s.evidence_id and z.route = 'page_text_v1' and z.status = 'ok' where s.id = a_later order by z.recorded_at desc limit 1)), 'REFUSED: CLOSING_DATE_AHEAD')) c(what, item, says) loop
-    r := security.delegated_scholarship_decide_v1('country_limit', jsonb_build_array(x.item), dg, dg);
-    if coalesce(r#>>'{items,0,reason}', '') not like x.says || '%' then raise exception 's2336 (E) %: %', x.what, r; end if;
-  end loop;
-  r := security.delegated_scholarship_decide_v1('country_limit', jsonb_build_array(jsonb_set(v_item, '{countries}', (v_item->'countries') - 'KE') || '{"left_out": ["KE"], "preview": true}'), dg, dg);
-  if r#>>'{items,0,outcome}' is distinct from 'would_decide' then raise exception 's2336 (E) left_out: %', r; end if;
-  -- countries the page was read as leaving out
-  update scholarship.criteria c set value_json = c.value_json || '{"excluded": ["AU"]}' where c.scholarship_id = a_free and c.status = 'active' and c.criterion_type = 'nationality';
-  select s.evidence_id into ev from scholarship.scholarships s where s.id = a_free;
-  r := security.delegated_scholarship_decide_v1('country_limit', jsonb_build_array(jsonb_build_object('scholarship_id', a_free, 'answer', 'not_stated', 'rule', 1, 'evidence_id', ev)), dg, dg);
-  if coalesce(r#>>'{items,0,reason}', '') not like 'REFUSED: EXCEPTIONS_ON_RECORD AU%' then raise exception 's2336 (E) exceptions: %', r; end if;
-  -- a newer copy with other bytes, unread
-  insert into pipeline.evidence_artifacts select (jsonb_populate_record(null::pipeline.evidence_artifacts, to_jsonb(e) || jsonb_build_object('id', gen_random_uuid(), 'content_hash', encode(sha256('s2336'::bytea), 'hex'), 'captured_at', now()))).* from pipeline.evidence_artifacts e where e.id = ev;
-  r := security.delegated_scholarship_decide_v1('country_limit', jsonb_build_array(jsonb_build_object('scholarship_id', a_free, 'answer', 'not_stated', 'rule', 1, 'evidence_id', ev)), dg, dg);
-  if coalesce(r#>>'{items,0,reason}', '') is distinct from 'REFUSED: NEWER_COPY_HELD' then raise exception 's2336 (E) newer copy: %', r; end if;
-  -- a person's value
-  insert into pipeline.manual_locks (entity, entity_id, field, mode, set_by) select 'scholarship', a_few, 'nationalities', 'value', u.id from auth.users u order by u.id limit 1;
-  select s.evidence_id into ev from scholarship.scholarships s where s.id = a_few;
-  r := security.delegated_scholarship_decide_v1('country_limit', jsonb_build_array(jsonb_build_object('scholarship_id', a_few, 'answer', 'not_stated', 'rule', 1, 'evidence_id', ev)), dg, dg);
-  if coalesce(r#>>'{items,0,reason}', '') not like 'REFUSED: MANUAL_LOCK (the countries%' then raise exception 's2336 (E) a person''s value: %', r; end if;
-  if (select md5(string_agg(to_jsonb(z)::text, '|' order by z.scholarship_id)) from scholarship.nationality_readings z) is distinct from tx then raise exception 's2336 (E): a refused item wrote'; end if;
-  raise exception 'CF-DBTEST-PASSED s2336: %E 11 refused by name, a country named in left_out goes on, nothing written (% s)', v_out, round(extract(epoch from clock_timestamp() - t0));
+  raise exception 'CF-DBTEST-PASSED s2336: % (% s)', rtrim(v_out, ' |'), round(extract(epoch from clock_timestamp() - t0));
 end $t$;

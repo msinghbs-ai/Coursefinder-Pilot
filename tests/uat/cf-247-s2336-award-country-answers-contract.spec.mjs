@@ -1,5 +1,5 @@
 // Guards: CF-247 s2336 Awards-CountryListByDecision (COORD-S1 release 559 section 2): a recorded decision on an award's countries has four answers and writes the record the website reads; country names are rows set by a call.
-// Source contract on the migration (no database). The rolled-back database proofs are supabase/tests/s2336_award_country_answers.sql and s2336_award_country_terms.sql.
+// Source contract on the migration (no database). The rolled-back database proofs are supabase/tests/s2336_award_country_answers.sql, s2336_award_country_refusals.sql and s2336_award_country_terms.sql.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
