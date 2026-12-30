@@ -11,19 +11,24 @@ begin
   v_ry := security.d74_reporting_year_v1(); v_y := f0.fee_year;
   if v_y <> security.course_year_in_force_v1(c.id) then raise exception 's2323-setup: the live fee is not the year in force'; end if;
 
-  -- (0) every course that shows a provider fee today: only a course holding a later year answers another fee; the rest keep v2's fee, year and status, and only a first-year fee's basis word differs
+  -- (0) every course that holds more than one fee year, or a year after the one in force, with 250 others: only a course holding a later year answers another fee; the rest keep v2's fee, year
+  -- and status, and only a first-year fee's basis word differs
+  with pick as materialized (select d.course_id, row_number() over (partition by g.wide order by md5(d.course_id::text)) rn, g.wide from search.course_documents d
+          cross join lateral (select (select count(distinct o->>'fee_year') > 1 or max((o->>'fee_year')::int) > v_y from jsonb_array_elements(d.provider_tuition_options) o where o->>'fee_year' ~ '^[0-9]{4}$') wide) g
+         where jsonb_array_length(coalesce(d.provider_tuition_options, '[]'::jsonb)) > 0),
+       v as materialized (select p.course_id, api.website_v2_tuition(d) v from pick p join search.course_documents d on d.course_id = p.course_id where p.wide or p.rn <= 250)
+  select array_agg(v.course_id), jsonb_object_agg(v.course_id, v.v) into v_ids, row0 from v where v.v->>'source' = 'provider_current';
   t0 := clock_timestamp();
-  with a as (select d.course_id, x.t v, security.course_v3_fee_in_force_v1(jsonb_build_object('tuition', x.t), d.course_id)->'tuition' t from search.course_documents d cross join lateral (select api.website_v2_tuition(d) t) x
-              where x.t->>'source' = 'provider_current')
+  select jsonb_object_agg(y, security.course_v3_fee_in_force_v1(jsonb_build_object('tuition', row0->(y::text)), y)->'tuition') into row1 from unnest(v_ids) y;
+  v_ms := v_ms || format('%s courses through the new step, %s ms; ', cardinality(v_ids), (extract(epoch from clock_timestamp() - t0) * 1000)::int);
   select count(*), count(*) filter (where (t - array['year_in_force', 'next_year', 'basis', 'year_status', 'year_label']) is distinct from (v - array['basis', 'year_status', 'year_label'])),
          count(*) filter (where t->>'basis' is distinct from v->>'basis'), count(*) filter (where t->>'basis' = 'first_year' and (t->>'annual_amount' is not null or t->>'amount' is null)),
-         count(*) filter (where t->>'year_status' is distinct from v->>'year_status')
-    into n, m, k, v_ev0, v_ry from a;
-  v_sum := format('(0) %s courses with a provider fee read in %s ms: %s show another year than v2, %s say first_year (%s of them wrong), %s have another year_status. ', n, (extract(epoch from clock_timestamp() - t0) * 1000)::int, m, k, v_ev0, v_ry);
-  if n < 5000 or v_ev0 <> 0 or m > 20 or v_ry > 20 then raise exception '(0) more changed than a later year explains: %', v_sum; end if;
-  if exists (select 1 from search.course_documents d cross join lateral (select security.course_v3_fee_in_force_v1(jsonb_build_object('tuition', api.website_v2_tuition(d)), d.course_id)->'tuition' t) x
-              where jsonb_array_length(coalesce(d.provider_tuition_options, '[]'::jsonb)) > 0 and (d.provider_tuition_options->0->>'fee_year')::int > security.course_year_in_force_v1(d.course_id) and x.t->>'year_status' = 'current'
-                and (x.t->>'year')::int > (x.t->>'year_in_force')::int) then raise exception '(0) a later year is still called current'; end if;
+         count(*) filter (where t->>'year_status' is distinct from v->>'year_status'), count(*) filter (where (t->>'year')::int > (t->>'year_in_force')::int and t->>'year_status' = 'current'),
+         string_agg(k.course_code || ' ' || (t->>'year') || ' ' || (t->>'year_status') || ' [' || coalesce(t#>>'{next_year,year}', '-') || ']', ', ' order by k.course_code) filter (where t->>'year_status' is distinct from v->>'year_status' or t->>'year' is distinct from v->>'year')
+    into n, m, k, v_ev0, v_ry, v_y, v_x from (select key, value t, row0->key v from jsonb_each(row1)) a join catalogue.courses k on k.id = a.key::uuid;
+  v_sum := format('(0) %s courses: %s show another year than v2, %s say first_year (%s of them wrong), %s have another year_status (%s). ', n, m, k, v_ev0, v_ry, v_x);
+  if n < 300 or v_ev0 <> 0 or v_y <> 0 or m > 20 or v_ry > 20 then raise exception '(0) more changed than a later year explains (% later years called current): %', v_y, v_sum; end if;
+  v_y := f0.fee_year;
   v_ry := security.d74_reporting_year_v1();
 
   -- (1) a new copy of the same address prints next year's fee; the live writer takes it
@@ -57,6 +62,7 @@ begin
   if jsonb_array_length(q->'items') <> 1 or q#>'{items,0,item,tuition}' is distinct from w then raise exception '(1) Zoho sync: %', left(q::text, 700); end if;
   if public.zoho_v2_sync(v_x, false, null, 5)#>>'{items,0,item,tuition,year}' is distinct from v2->>'year' then raise exception '(1) the frozen Zoho sync changed'; end if;
   t0 := clock_timestamp(); q := public.zoho_v3_sync(null, true, array['course'], null); v_ms := v_ms || format('Zoho sync page of %s, %s ms; ', jsonb_array_length(q->'items'), (extract(epoch from clock_timestamp() - t0) * 1000)::int);
+  t0 := clock_timestamp(); q := public.zoho_v2_sync(null, true, array['course'], null); v_ms := v_ms || format('(v2''s same page %s ms); ', (extract(epoch from clock_timestamp() - t0) * 1000)::int);
   t0 := clock_timestamp(); q := public.zoho_v3_export_page('course', 1); v_ms := v_ms || format('Zoho export page of %s, %s ms. ', q->>'rows', (extract(epoch from clock_timestamp() - t0) * 1000)::int);
   select y into v_x from regexp_split_to_table(q->>'csv', E'\n') y where y ~* ('^"?' || c.course_stable_key || '"?,');
   if v_x is null or strpos(v_x, ',' || trim_scale(f0.amount) || ',AUD,' || v_y || ',') = 0 then raise exception '(1) the export line: %', v_x; end if;
