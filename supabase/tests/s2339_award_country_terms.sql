@@ -1,4 +1,4 @@
--- Guards: CF-247 s2336 Awards-CountryListByDecision, the country names (COORD-S1 release 559 section 2). Rolled back. The rows are the 71 missing countries of the admin record of 30 December 2026 with the three held names
+-- Guards: CF-247 s2339 Awards-CountryListByDecision, the country names (COORD-S1 release 559 section 2). Rolled back. The rows are the 71 missing countries of the admin record of 30 December 2026 with the three held names
 -- that need a guard beside them; they are set by the call that S1-Build runs after the merge, not by the migration.
 --   (A) a preview writes nothing; a new name that also stands inside another country's name is refused, in both directions, and nothing of the call is written;
 --   (B) all rows written with one receipt; the same call again changes nothing;
@@ -9,7 +9,7 @@ set local statement_timeout = '110s';  -- fixed: below the Management API's answ
 
 do $t$
 declare
-  dg constant text := 's2336 rolled-back test'; t0 timestamptz := clock_timestamp(); r jsonb; m text; rec bigint; x record; v text;
+  dg constant text := 's2339 rolled-back test'; t0 timestamptz := clock_timestamp(); r jsonb; m text; rec bigint; x record; v text;
   rows constant jsonb := $j$[
     {"code": "AD", "names": ["Andorra"]},
     {"code": "AL", "names": ["Albania"]},
@@ -89,19 +89,19 @@ begin
   select md5(string_agg(t::text, '|' order by t.code)) into m from ref.nationality_terms t;
   -- (A)
   r := security.nationality_terms_set_v1(rows, dg, dg);
-  if (r->>'would_write')::int <> jsonb_array_length(rows) or jsonb_array_length(r->'refused') > 0 or (r->>'written')::int <> 0 then raise exception 's2336 terms (A) preview: %', r - 'rows'; end if;
+  if (r->>'would_write')::int <> jsonb_array_length(rows) or jsonb_array_length(r->'refused') > 0 or (r->>'written')::int <> 0 then raise exception 's2339 terms (A) preview: %', r - 'rows'; end if;
   for x in select * from (values
       ('[{"code": "CG", "names": ["Republic of the Congo"]}]'::jsonb, 'CG', 'CD'), ('[{"code": "CG", "names": ["Congo"]}]', 'CG', 'CD'),
       ('[{"code": "AS", "names": ["American Samoa"]}]', 'WS', 'AS'), ('[{"code": "SS", "names": ["South Sudan"]}, {"code": "SD", "names": ["Sudan"]}]', 'SD', 'SS')) c(j, code, other) loop
     r := security.nationality_terms_set_v1(x.j, dg, dg, false);
-    if not (r->'refused' @> jsonb_build_array(jsonb_build_object('code', x.code, 'other', x.other, 'why', 'STANDS_IN_ANOTHER_NAME'))) or (r->>'written')::int <> 0 then raise exception 's2336 terms (A) %: %', x.code, r; end if;
+    if not (r->'refused' @> jsonb_build_array(jsonb_build_object('code', x.code, 'other', x.other, 'why', 'STANDS_IN_ANOTHER_NAME'))) or (r->>'written')::int <> 0 then raise exception 's2339 terms (A) %: %', x.code, r; end if;
   end loop;
-  if (select md5(string_agg(t::text, '|' order by t.code)) from ref.nationality_terms t) is distinct from m then raise exception 's2336 terms (A): a preview or a refused call wrote'; end if;
+  if (select md5(string_agg(t::text, '|' order by t.code)) from ref.nationality_terms t) is distinct from m then raise exception 's2339 terms (A): a preview or a refused call wrote'; end if;
   -- (B)
   r := security.nationality_terms_set_v1(rows, dg, dg, false); rec := (r->>'receipt')::bigint;
-  if rec is null or (r->>'written')::int <> jsonb_array_length(rows) then raise exception 's2336 terms (B): %', r - 'rows'; end if;
+  if rec is null or (r->>'written')::int <> jsonb_array_length(rows) then raise exception 's2339 terms (B): %', r - 'rows'; end if;
   r := security.nationality_terms_set_v1(rows, dg, dg, false);
-  if (r->>'written')::int <> 0 or r->>'receipt' is not null then raise exception 's2336 terms (B) again: %', r - 'rows'; end if;
+  if (r->>'written')::int <> 0 or r->>'receipt' is not null then raise exception 's2339 terms (B) again: %', r - 'rows'; end if;
   -- (C)
   for x in select * from (values
       ('Democratic Republic of the Congo', 'CD'), ('students from the Republic of the Congo', 'CG'), ('Democratic Republic of the Congo, Republic of the Congo', 'CD CG'),
@@ -109,17 +109,17 @@ begin
       ('Democratic People’s Republic of Korea', 'KP'), ('Republic of Korea', 'KR'), ('North Korea or South Korea', 'KP KR'), ('Niger', 'NE'), ('Nigeria', 'NG'), ('Dominican Republic', 'DO'), ('Côte d’Ivoire', 'CI'),
       ('São Tomé and Príncipe', 'ST'), ('Indiana', ''), ('our scholarship page', '')) c(txt, codes) loop
     select coalesce(string_agg(z.code, ' ' order by z.code), '') into v from security.country_mentions_v1(x.txt) z where not z.region;
-    if v is distinct from x.codes then raise exception 's2336 terms (C): "%" reads as "%", not "%"', x.txt, v, x.codes; end if;
+    if v is distinct from x.codes then raise exception 's2339 terms (C): "%" reads as "%", not "%"', x.txt, v, x.codes; end if;
   end loop;
   -- (D)
   for x in select * from (values
       ('[{"code": "XK", "names": ["Kosovo"]}]'::jsonb, 'CODE_NOT_IN_REGISTER'), ('[{"code": "R-NEW", "names": ["New Region"]}]', 'CODE_NOT_A_COUNTRY'), ('[{"code": "AD", "names": []}]', 'NO_NAMES'),
       ('[{"code": "AD", "names": ["Andorra|Spain"]}]', 'NAME_FORM'), ('[{"code": "AD", "names": ["(a+)+"]}]', 'NAME_FORM'), ('[{"code": "AD", "names": ["Andorra"]}, {"code": "ad", "names": ["Andorra"]}]', 'CODE_GIVEN_TWICE')) c(j, why) loop
     r := security.nationality_terms_set_v1(x.j, dg, dg, false);
-    if r#>>'{refused,0,why}' is distinct from x.why or (r->>'written')::int <> 0 then raise exception 's2336 terms (D) %: %', x.why, r; end if;
+    if r#>>'{refused,0,why}' is distinct from x.why or (r->>'written')::int <> 0 then raise exception 's2339 terms (D) %: %', x.why, r; end if;
   end loop;
   -- (E)
   r := security.nationality_terms_put_back_v1(rec, dg, dg);
-  if (select md5(string_agg(t::text, '|' order by t.code)) from ref.nationality_terms t) is distinct from m then raise exception 's2336 terms (E): the names are not back as they were: %', r; end if;
-  raise exception 'CF-DBTEST-PASSED s2336 terms: % rows set with one receipt, 4 look-alike names refused without a guard, 19 texts read right, 6 forms refused, all put back (% s)', jsonb_array_length(rows), round(extract(epoch from clock_timestamp() - t0));
+  if (select md5(string_agg(t::text, '|' order by t.code)) from ref.nationality_terms t) is distinct from m then raise exception 's2339 terms (E): the names are not back as they were: %', r; end if;
+  raise exception 'CF-DBTEST-PASSED s2339 terms: % rows set with one receipt, 4 look-alike names refused without a guard, 19 texts read right, 6 forms refused, all put back (% s)', jsonb_array_length(rows), round(extract(epoch from clock_timestamp() - t0));
 end $t$;

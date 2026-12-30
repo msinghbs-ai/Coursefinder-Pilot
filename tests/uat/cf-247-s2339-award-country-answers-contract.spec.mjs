@@ -1,9 +1,9 @@
-// Guards: CF-247 s2336 Awards-CountryListByDecision (COORD-S1 release 559 section 2): a recorded decision on an award's countries has four answers and writes the record the website reads; country names are rows set by a call.
-// Source contract on the migration (no database). The rolled-back database proofs are supabase/tests/s2336_award_country_answers.sql, s2336_award_country_refusals.sql and s2336_award_country_terms.sql.
+// Guards: CF-247 s2339 Awards-CountryListByDecision (COORD-S1 release 559 section 2): a recorded decision on an award's countries has four answers and writes the record the website reads; country names are rows set by a call.
+// Source contract on the migration (no database). The rolled-back database proofs are supabase/tests/s2339_award_country_answers.sql, s2339_award_country_refusals.sql and s2339_award_country_terms.sql.
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 
-const sql = fs.readFileSync('supabase/migrations/20261217230960_cf247_s2336_award_country_answers.sql', 'utf8')
+const sql = fs.readFileSync('supabase/migrations/20261217230960_cf247_s2339_award_country_answers.sql', 'utf8')
 const body = sql.replace(/^\s*--.*$/gm, '')
 const fn = (name) => { const i = body.indexOf(`create function ${name}(`); expect(i, name).toBeGreaterThan(-1); return body.slice(i, body.indexOf('$function$;', i)) }
 const decide = fn('security.award_country_decide_v1'), shown = fn('security.award_country_shown_v1'), back = fn('security.award_country_put_back_v1'), set = fn('security.nationality_terms_set_v1')

@@ -1,4 +1,4 @@
--- CF-247 s2336 Awards-CountryListByDecision (approved by name by the Platform Admin, 31 December 2026 02:19; COORD-S1 release 559 section 2; author lane S1-Build-3; S1-Build numbers, merges and
+-- CF-247 s2339 Awards-CountryListByDecision (approved by name by the Platform Admin, 31 December 2026 02:19; COORD-S1 release 559 section 2; author lane S1-Build-3; S1-Build numbers, merges and
 -- deploys). Database only. Generic engine: no university, award, country, phrase or date is written here.
 --   A recorded decision on an award's countries (kind country_limit) set one column that the website does not read, so the website went on showing the old list. It also knew one answer only, a list.
 --   (1) The decision now has four answers, given in the item as "answer": list (as before, and the answer when none is given), no_limit, not_stated, round_over. It writes the record the website
@@ -12,20 +12,20 @@
 -- Consumer API: no function changed (G3). Nothing dropped or deleted by this file. No job, setting, rule row, country or award row is written by it. No temporary objects. Spend: none.
 -- Replaces: security.delegated_scholarship_decide_v1 (md5 80a2368b) and security.delegated_scholarship_reverse_v1 (md5 94dc6146), the country_limit parts; security.scholarship_nationality_read_v1 (md5 b6ca0ec5) and security.scholarship_criteria_apply_v1 (md5 85de9660), one condition each
 -- Retires: nothing
--- Guards: tests/uat/cf-247-s2336-award-country-answers-contract.spec.mjs; rolled-back database tests supabase/tests/s2336_award_country_answers.sql, s2336_award_country_refusals.sql and s2336_award_country_terms.sql
+-- Guards: tests/uat/cf-247-s2339-award-country-answers-contract.spec.mjs; rolled-back database tests supabase/tests/s2339_award_country_answers.sql, s2339_award_country_refusals.sql and s2339_award_country_terms.sql
 set local lock_timeout = '5s';  -- fixed: lock wait for the function definitions
 
 do $pre$
 begin
   if md5(pg_get_functiondef('security.delegated_scholarship_decide_v1(text,jsonb,text,text)'::regprocedure)) is distinct from '80a2368b8be97227ce3146b69a122d64'
      or md5(pg_get_functiondef('security.delegated_scholarship_reverse_v1(bigint,text,text)'::regprocedure)) is distinct from '94dc61461ce8e9748c0b5912b3f7a855' then
-    raise exception 's2336 pre-flight: the decision route is not the live definition this change reads'; end if;
+    raise exception 's2339 pre-flight: the decision route is not the live definition this change reads'; end if;
   if md5(pg_get_functiondef('security.scholarship_nationality_read_v1()'::regprocedure)) is distinct from 'b6ca0ec53e461132e32388481028203c'
      or md5(pg_get_functiondef('security.scholarship_criteria_apply_v1(uuid)'::regprocedure)) is distinct from '85de9660a1ebf6a89bd02860e07dc9cf' then
-    raise exception 's2336 pre-flight: a reader is not the live definition this change reads'; end if;
-  if to_regprocedure('security.country_mentions_v1(text)') is not null then raise exception 's2336 pre-flight: the functions already exist'; end if;
-  perform set_config('s2336.cron', (select count(*)::text from cron.job where active), true);
-  perform set_config('s2336.terms', (select md5(string_agg(t::text, '|' order by t.code)) from ref.nationality_terms t), true);
+    raise exception 's2339 pre-flight: a reader is not the live definition this change reads'; end if;
+  if to_regprocedure('security.country_mentions_v1(text)') is not null then raise exception 's2339 pre-flight: the functions already exist'; end if;
+  perform set_config('s2339.cron', (select count(*)::text from cron.job where active), true);
+  perform set_config('s2339.terms', (select md5(string_agg(t::text, '|' order by t.code)) from ref.nationality_terms t), true);
 end $pre$;
 
 -- (4) the pattern of one held name: a name with a guard, "(?<!before )name(?! after)", is used as it is; any other name is taken letter by letter
@@ -35,13 +35,13 @@ language sql immutable set search_path to ''
 as $function$
   select '(?<![[:alnum:]])(?:' || case when p_term like '%(?%' then replace(p_term, U&'\2019', '''') else regexp_replace(replace(p_term, U&'\2019', ''''), '([.^$*+?()\[\]{}|\\-])', '\\\1', 'g') end || ')(?![[:alnum:]])'
 $function$;
-comment on function security.country_term_pattern_v1(text) is 'CF-247 s2336: the whole-word pattern of one held country name or demonym; a guarded name keeps its guard.';
+comment on function security.country_term_pattern_v1(text) is 'CF-247 s2339: the whole-word pattern of one held country name or demonym; a guarded name keeps its guard.';
 
 create function security.country_mentions_v1(p_text text)
 returns table (code text, region boolean, printed text, at integer)
 language sql stable security definer set search_path to ''
 as $function$
-  -- CF-247 s2336: every country and region the text prints, by the held names; a country without a held name counts by its plain register name, so that it is never taken for another one
+  -- CF-247 s2339: every country and region the text prints, by the held names; a country without a held name counts by its plain register name, so that it is never taken for another one
   with t as (select replace(regexp_replace(coalesce(p_text, ''), '[[:space:]]+', ' ', 'g'), U&'\2019', '''') x),
   n as (select z.code, z.region, security.country_term_pattern_v1(btrim(y)) p from ref.nationality_terms z cross join lateral regexp_split_to_table(z.names || '|' || coalesce(z.demonyms, ''), '\|') y where btrim(y) <> ''
         union select btrim(c.iso_alpha2::text), false, security.country_term_pattern_v1(btrim(c.name)) from ref.countries c
@@ -51,7 +51,7 @@ as $function$
    where not exists (select 1 from h o where o.code <> h.code and o.a <= h.a and o.b >= h.b and o.b - o.a > h.b - h.a)
    order by h.code, h.a
 $function$;
-comment on function security.country_mentions_v1(text) is 'CF-247 s2336: the countries and regions a text prints, each once, with the words printed; a name inside a longer name of another country does not count for the shorter one.';
+comment on function security.country_mentions_v1(text) is 'CF-247 s2339: the countries and regions a text prints, each once, with the words printed; a name inside a longer name of another country does not count for the shorter one.';
 
 -- the copy a decision rests on: the newest one stored of its address, its text read by a confirmed reader
 create function security.award_copy_problem_v1(p_evidence uuid)
@@ -67,7 +67,7 @@ as $function$
                         and exists (select 1 from pipeline.reader_build_confirmations b where b.build = r.reader_build)) then 'COPY_NOT_READ' end
     from pipeline.evidence_artifacts e where e.id = p_evidence
 $function$;
-comment on function security.award_copy_problem_v1(uuid) is 'CF-247 s2336: why a stored copy cannot carry a decision on an award: a newer copy with other bytes is held, or no confirmed reader has read it; null when it can.';
+comment on function security.award_copy_problem_v1(uuid) is 'CF-247 s2339: why a stored copy cannot carry a decision on an award: a newer copy with other bytes is held, or no confirmed reader has read it; null when it can.';
 
 -- (1) the decision on one award; called by security.delegated_scholarship_decide_v1 inside its own step for the item
 create function security.award_country_decide_v1(p_award uuid, p_item jsonb, p_evidence uuid, p_quote text)
@@ -120,7 +120,7 @@ begin
     if v_bad is not null then raise exception 'REFUSED: %', v_bad using errcode = '22023'; end if;
     update scholarship.scholarships x set publication_status = 'withdrawn', updated_at = now() where x.id = p_award returning x.publication_status into v_status;
     if v_status is distinct from 'withdrawn' then raise exception 'REFUSED: WRITE_FENCED (another owner holds the scholarship now)' using errcode = '22023'; end if;
-    insert into pipeline.scholarship_publication_batches (kind, approval_ref, scholarship_ids) values ('withdraw', 'round over by its page (s2336)', array[p_award]);
+    insert into pipeline.scholarship_publication_batches (kind, approval_ref, scholarship_ids) values ('withdraw', 'round over by its page (s2339)', array[p_award]);
     return jsonb_build_object('before', jsonb_build_object('answer_v', 1, 'publication_status', s.publication_status),
                               'after', jsonb_build_object('answer', v_answer, 'publication_status', 'withdrawn', 'printed', v_printed));
   end if;
@@ -151,7 +151,7 @@ begin
   return jsonb_build_object('before', v_before, 'after', jsonb_build_object('answer', v_answer, 'nationalities', to_jsonb(v_codes), 'printed', v_printed, 'left_out', to_jsonb(v_left), 'criteria_set_aside', jsonb_array_length(v_criteria),
     'copy_is_the_awards_page', (select lower(e.source_url) = lower(s.source_url) from pipeline.evidence_artifacts e where e.id = p_evidence)));
 end $function$;
-comment on function security.award_country_decide_v1(uuid, jsonb, uuid, text) is 'CF-247 s2336: one recorded decision on an award''s countries (list, no_limit, not_stated) or its round (round_over), on the words of a stored copy; writes what the website reads; called by security.delegated_scholarship_decide_v1; service only.';
+comment on function security.award_country_decide_v1(uuid, jsonb, uuid, text) is 'CF-247 s2339: one recorded decision on an award''s countries (list, no_limit, not_stated) or its round (round_over), on the words of a stored copy; writes what the website reads; called by security.delegated_scholarship_decide_v1; service only.';
 
 -- the website's own answer after the write; anything else raises, which undoes the award
 create function security.award_country_shown_v1(p_award uuid, p_answer text)
@@ -175,7 +175,7 @@ begin
     raise exception 'REFUSED: CONSUMER_MISMATCH (the website answers % with %)', coalesce(v_status, 'nothing'), coalesce(v_codes::text, 'no list') using errcode = '22023'; end if;
   return jsonb_build_object('website', v_status, 'countries', jsonb_array_length(v_codes));
 end $function$;
-comment on function security.award_country_shown_v1(uuid, text) is 'CF-247 s2336: what the website (and for a closed round Zoho) shows of an award after a decision; raises when it is not the decision; service only.';
+comment on function security.award_country_shown_v1(uuid, text) is 'CF-247 s2339: what the website (and for a closed round Zoho) shows of an award after a decision; raises when it is not the decision; service only.';
 
 -- (2) one decision back, by its receipt; called by security.delegated_scholarship_reverse_v1
 create function security.award_country_put_back_v1(p_award uuid, p_detail jsonb)
@@ -190,7 +190,7 @@ begin
     if s.publication_status is distinct from a->>'publication_status' then raise exception 'REFUSED: CHANGED_SINCE (the award''s publication was changed after the decision)' using errcode = '22023'; end if;
     update scholarship.scholarships x set publication_status = b->>'publication_status', updated_at = now() where x.id = p_award returning x.publication_status into v_status;
     if v_status is distinct from b->>'publication_status' then raise exception 'REFUSED: WRITE_FENCED (another owner holds the scholarship now)' using errcode = '22023'; end if;
-    insert into pipeline.scholarship_publication_batches (kind, approval_ref, scholarship_ids) values ('publish', 'round over taken back (s2336)', array[p_award]);
+    insert into pipeline.scholarship_publication_batches (kind, approval_ref, scholarship_ids) values ('publish', 'round over taken back (s2339)', array[p_award]);
     return jsonb_build_object('publication_status', v_status);
   end if;
   perform set_config('cf.manual_edit', 'on', true);
@@ -210,7 +210,7 @@ begin
   end if;
   return jsonb_build_object('nationalities', (select to_jsonb(x.nationalities) from scholarship.scholarships x where x.id = p_award));
 end $function$;
-comment on function security.award_country_put_back_v1(uuid, jsonb) is 'CF-247 s2336: puts an award''s countries, reading, criteria and lock, or its publication, back as the receipt holds them; called by security.delegated_scholarship_reverse_v1; service only.';
+comment on function security.award_country_put_back_v1(uuid, jsonb) is 'CF-247 s2339: puts an award''s countries, reading, criteria and lock, or its publication, back as the receipt holds them; called by security.delegated_scholarship_reverse_v1; service only.';
 
 do $edit$
 declare d text; i integer; j integer; x record;
@@ -218,8 +218,8 @@ begin
   -- the decision route: the country_limit part now stands in its own function
   d := pg_get_functiondef('security.delegated_scholarship_decide_v1(text,jsonb,text,text)'::regprocedure);
   i := position('      elsif p_kind = ''country_limit'' then' in d); j := position('      elsif p_kind = ''award_text'' then' in d);
-  if i = 0 or j <= i or position('elsif p_kind = ''country_limit'' then' in substr(d, i + 20)) > 0 then raise exception 's2336: the country part of the decision route is not found once'; end if;
-  d := left(d, i - 1) || $x$      elsif p_kind = 'country_limit' then  -- CF-247 s2336: four answers, and the record the website reads
+  if i = 0 or j <= i or position('elsif p_kind = ''country_limit'' then' in substr(d, i + 20)) > 0 then raise exception 's2339: the country part of the decision route is not found once'; end if;
+  d := left(d, i - 1) || $x$      elsif p_kind = 'country_limit' then  -- CF-247 s2339: four answers, and the record the website reads
         v_res := security.award_country_decide_v1(s.id, it, v_ev, v_quote);
         v_before := v_res->'before'; v_after := v_res->'after';
         -- the award's countries show on every course it is linked to
@@ -229,16 +229,16 @@ $x$ || substr(d, j);
   for x in select * from (values
     ($a$      v_after := v_after || jsonb_build_object('published', v_pub);
 $a$, $b$      v_after := v_after || jsonb_build_object('published', v_pub);
-      if p_kind = 'country_limit' then v_after := v_after || jsonb_build_object('shown', security.award_country_shown_v1(s.id, v_after->>'answer')); end if;  -- CF-247 s2336
-      if lower(coalesce(it->>'preview', '')) = 'true' then raise exception 'PREVIEW' using errcode = '22023'; end if;  -- CF-247 s2336: everything above is undone, the outcome is told
+      if p_kind = 'country_limit' then v_after := v_after || jsonb_build_object('shown', security.award_country_shown_v1(s.id, v_after->>'answer')); end if;  -- CF-247 s2339
+      if lower(coalesce(it->>'preview', '')) = 'true' then raise exception 'PREVIEW' using errcode = '22023'; end if;  -- CF-247 s2339: everything above is undone, the outcome is told
 $b$),
     ($a$      v_out := v_out || jsonb_build_object('scholarship_id', it->>'scholarship_id', 'outcome', 'refused', 'reason', sqlerrm);
-      v_refused := v_refused + 1;$a$, $b$      if sqlerrm = 'PREVIEW' then v_out := v_out || jsonb_build_object('scholarship_id', it->>'scholarship_id', 'outcome', 'would_decide', 'after', v_after);  -- CF-247 s2336
+      v_refused := v_refused + 1;$a$, $b$      if sqlerrm = 'PREVIEW' then v_out := v_out || jsonb_build_object('scholarship_id', it->>'scholarship_id', 'outcome', 'would_decide', 'after', v_after);  -- CF-247 s2339
       else
       v_out := v_out || jsonb_build_object('scholarship_id', it->>'scholarship_id', 'outcome', 'refused', 'reason', sqlerrm);
       v_refused := v_refused + 1;
       end if;$b$)) e(a, b) loop
-    if (length(d) - length(replace(d, x.a, ''))) / length(x.a) <> 1 then raise exception 's2336: a place in the decision route is not found once: %', left(x.a, 80); end if;
+    if (length(d) - length(replace(d, x.a, ''))) / length(x.a) <> 1 then raise exception 's2339: a place in the decision route is not found once: %', left(x.a, 80); end if;
     d := replace(d, x.a, x.b);
   end loop;
   execute d;
@@ -246,21 +246,21 @@ $b$),
   -- the reverse
   d := pg_get_functiondef('security.delegated_scholarship_reverse_v1(bigint,text,text)'::regprocedure);
   i := position('  elsif v_kind = ''country_limit'' then' in d); j := position('  elsif v_kind = ''award_text'' then' in d);
-  if i = 0 or j <= i then raise exception 's2336: the country part of the reverse is not found'; end if;
+  if i = 0 or j <= i then raise exception 's2339: the country part of the reverse is not found'; end if;
   d := left(d, i - 1) || $x$  elsif v_kind = 'country_limit' then
-    v_res := security.award_country_put_back_v1(v_s, d);  -- CF-247 s2336
+    v_res := security.award_country_put_back_v1(v_s, d);  -- CF-247 s2339
 $x$ || substr(d, j);
   execute d;
 
   -- (3) a decided award is not read over
   d := pg_get_functiondef('security.scholarship_nationality_read_v1()'::regprocedure);
-  if (length(d) - length(replace(d, '     where s.lifecycle_status = ''active''' || chr(10), ''))) / length('     where s.lifecycle_status = ''active''' || chr(10)) <> 1 then raise exception 's2336: the nationality reader''s choice of awards is not found once'; end if;
+  if (length(d) - length(replace(d, '     where s.lifecycle_status = ''active''' || chr(10), ''))) / length('     where s.lifecycle_status = ''active''' || chr(10)) <> 1 then raise exception 's2339: the nationality reader''s choice of awards is not found once'; end if;
   execute replace(d, '     where s.lifecycle_status = ''active''' || chr(10), '     where s.lifecycle_status = ''active''' || chr(10) ||
-    '       and not exists (select 1 from pipeline.manual_locks k where k.entity = ''scholarship'' and k.entity_id = s.id and k.field = ''nationalities'')  -- CF-247 s2336: countries that are decided stay' || chr(10));
+    '       and not exists (select 1 from pipeline.manual_locks k where k.entity = ''scholarship'' and k.entity_id = s.id and k.field = ''nationalities'')  -- CF-247 s2339: countries that are decided stay' || chr(10));
   d := pg_get_functiondef('security.scholarship_criteria_apply_v1(uuid)'::regprocedure);
-  if (length(d) - length(replace(d, '''nationality'',''application_method'')', ''))) / length('''nationality'',''application_method'')') <> 2 then raise exception 's2336: the page reader''s criteria are not found twice'; end if;
+  if (length(d) - length(replace(d, '''nationality'',''application_method'')', ''))) / length('''nationality'',''application_method'')') <> 2 then raise exception 's2339: the page reader''s criteria are not found twice'; end if;
   execute replace(d, '''nationality'',''application_method'')', '''nationality'',''application_method'')
-             and (c->>''type'' <> ''nationality'' or not exists (select 1 from pipeline.manual_locks k where k.entity = ''scholarship'' and k.entity_id = s.id and k.field = ''nationalities'')) /* CF-247 s2336 */');
+             and (c->>''type'' <> ''nationality'' or not exists (select 1 from pipeline.manual_locks k where k.entity = ''scholarship'' and k.entity_id = s.id and k.field = ''nationalities'')) /* CF-247 s2339 */');
 end $edit$;
 
 -- (5) country names as rows
@@ -268,7 +268,7 @@ create function security.nationality_terms_set_v1(p_rows jsonb, p_reason text, p
 returns jsonb
 language plpgsql security definer set search_path to ''
 as $function$
--- CF-247 s2336: adds or changes the names of the countries given; all rows or none, one receipt
+-- CF-247 s2339: adds or changes the names of the countries given; all rows or none, one receipt
 declare
   r record; v_names text; v_dem text; v_before jsonb; v_rows jsonb := '[]'::jsonb; v_bad jsonb := '[]'::jsonb; v_codes text[]; v_id bigint; v_why text; v_n integer := 0;
 begin
@@ -307,14 +307,14 @@ begin
     if v_n > 0 then
       insert into pipeline.admin_control_events (area, action, target, detail)
       values ('scholarships', 'nationality_terms_set', 'ref.nationality_terms', jsonb_build_object('actor', 'COORD-S1 (delegated)', 'delegation', left(btrim(p_delegation), 500), 'reason', left(btrim(p_reason), 1000), 'rows', v_rows,
-                'by', 'CF-247 s2336 Awards-CountryListByDecision', 'reverse', 'security.nationality_terms_put_back_v1(<this receipt>, reason, delegation)')) returning id into v_id;
+                'by', 'CF-247 s2339 Awards-CountryListByDecision', 'reverse', 'security.nationality_terms_put_back_v1(<this receipt>, reason, delegation)')) returning id into v_id;
     end if;
   exception when sqlstate '22023' then
     if sqlerrm <> 'UNDO' then raise; end if;
   end;
   return jsonb_build_object('preview', p_preview, 'written', case when jsonb_array_length(v_bad) > 0 or p_preview then 0 else v_n end, 'would_write', case when jsonb_array_length(v_bad) > 0 then 0 else v_n end, 'refused', v_bad, 'receipt', v_id, 'rows', v_rows);
 end $function$;
-comment on function security.nationality_terms_set_v1(jsonb, text, text, boolean) is 'CF-247 s2336: adds or changes country names (ref.nationality_terms), all rows or none, with one receipt; refuses a name that also stands inside another country''s name without a guard; a preview unless asked to write; service only.';
+comment on function security.nationality_terms_set_v1(jsonb, text, text, boolean) is 'CF-247 s2339: adds or changes country names (ref.nationality_terms), all rows or none, with one receipt; refuses a name that also stands inside another country''s name without a guard; a preview unless asked to write; service only.';
 
 create function security.nationality_terms_put_back_v1(p_receipt bigint, p_reason text, p_delegation text)
 returns jsonb
@@ -337,31 +337,31 @@ begin
   values ('scholarships', 'nationality_terms_put_back', 'ref.nationality_terms', jsonb_build_object('reverses', p_receipt::text, 'rows', v_n, 'actor', 'COORD-S1 (delegated)', 'delegation', left(btrim(p_delegation), 500), 'reason', left(btrim(p_reason), 1000))) returning id into v_id;
   return jsonb_build_object('put_back', v_n, 'receipt', v_id);
 end $function$;
-comment on function security.nationality_terms_put_back_v1(bigint, text, text) is 'CF-247 s2336: puts the country names of one receipt back as they were; refuses when one changed since or a decision lists it; service only.';
+comment on function security.nationality_terms_put_back_v1(bigint, text, text) is 'CF-247 s2339: puts the country names of one receipt back as they were; refuses when one changed since or a decision lists it; service only.';
 
 revoke all on function security.country_term_pattern_v1(text), security.country_mentions_v1(text), security.award_copy_problem_v1(uuid), security.award_country_decide_v1(uuid, jsonb, uuid, text), security.award_country_shown_v1(uuid, text),
   security.award_country_put_back_v1(uuid, jsonb), security.nationality_terms_set_v1(jsonb, text, text, boolean), security.nationality_terms_put_back_v1(bigint, text, text) from public, anon, authenticated;
 grant execute on function security.nationality_terms_set_v1(jsonb, text, text, boolean), security.nationality_terms_put_back_v1(bigint, text, text), security.country_mentions_v1(text) to service_role;
 
 insert into pipeline.component_register (kind, name, layer, area, purpose, status, replaces, introduced_in, note) values
-  ('function', 'security.country_mentions_v1', 'L4 admit', 'Scholarships', 'The countries and regions a text prints, by the held names', 'active', '{}'::text[], 's2336', 'COORD-S1 release 559'),
-  ('function', 'security.award_copy_problem_v1', 'L4 admit', 'Scholarships', 'Why a stored copy cannot carry a decision on an award', 'active', '{}'::text[], 's2336', 'COORD-S1 release 559'),
-  ('function', 'security.award_country_decide_v1', 'L4 admit', 'Scholarships', 'One recorded decision on an award''s countries or its round, written where the website reads it', 'active', '{}'::text[], 's2336', 'COORD-S1 release 559'),
-  ('function', 'security.award_country_shown_v1', 'L4 admit', 'Scholarships', 'What the website shows of an award after the decision', 'active', '{}'::text[], 's2336', 'COORD-S1 release 559'),
-  ('function', 'security.award_country_put_back_v1', 'L4 admit', 'Scholarships', 'An award''s countries or publication back as the receipt holds them', 'active', '{}'::text[], 's2336', 'COORD-S1 release 559'),
-  ('function', 'security.nationality_terms_set_v1', 'L4 admit', 'Scholarships', 'Country names as rows, with a receipt', 'active', '{}'::text[], 's2336', 'COORD-S1 release 559'),
-  ('function', 'security.nationality_terms_put_back_v1', 'L4 admit', 'Scholarships', 'The country names of one receipt back as they were', 'active', '{}'::text[], 's2336', 'COORD-S1 release 559')
+  ('function', 'security.country_mentions_v1', 'L4 admit', 'Scholarships', 'The countries and regions a text prints, by the held names', 'active', '{}'::text[], 's2339', 'COORD-S1 release 559'),
+  ('function', 'security.award_copy_problem_v1', 'L4 admit', 'Scholarships', 'Why a stored copy cannot carry a decision on an award', 'active', '{}'::text[], 's2339', 'COORD-S1 release 559'),
+  ('function', 'security.award_country_decide_v1', 'L4 admit', 'Scholarships', 'One recorded decision on an award''s countries or its round, written where the website reads it', 'active', '{}'::text[], 's2339', 'COORD-S1 release 559'),
+  ('function', 'security.award_country_shown_v1', 'L4 admit', 'Scholarships', 'What the website shows of an award after the decision', 'active', '{}'::text[], 's2339', 'COORD-S1 release 559'),
+  ('function', 'security.award_country_put_back_v1', 'L4 admit', 'Scholarships', 'An award''s countries or publication back as the receipt holds them', 'active', '{}'::text[], 's2339', 'COORD-S1 release 559'),
+  ('function', 'security.nationality_terms_set_v1', 'L4 admit', 'Scholarships', 'Country names as rows, with a receipt', 'active', '{}'::text[], 's2339', 'COORD-S1 release 559'),
+  ('function', 'security.nationality_terms_put_back_v1', 'L4 admit', 'Scholarships', 'The country names of one receipt back as they were', 'active', '{}'::text[], 's2339', 'COORD-S1 release 559')
 on conflict do nothing;
 
 do $post$
 declare r record;
 begin
   for r in select p.oid::regprocedure::text f from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'security' and (p.proname ~ '^(award_c|country_(term|mention)|nationality_terms_)' or p.proname ~ '^delegated_scholarship_') loop
-    if has_function_privilege('anon', r.f, 'execute') or has_function_privilege('authenticated', r.f, 'execute') then raise exception 's2336 read-back: % is open to a caller without the service role', r.f; end if;
+    if has_function_privilege('anon', r.f, 'execute') or has_function_privilege('authenticated', r.f, 'execute') then raise exception 's2339 read-back: % is open to a caller without the service role', r.f; end if;
   end loop;
   if (select count(*) from pg_proc p where p.oid = 'security.delegated_scholarship_decide_v1(text,jsonb,text,text)'::regprocedure and p.prosrc like '%award_country_decide_v1(s.id, it, v_ev, v_quote)%' and p.prosrc like '%award_country_shown_v1(%' and p.prosrc like '%would_decide%') <> 1
-     or (select count(*) from pg_proc p where p.oid = 'security.delegated_scholarship_reverse_v1(bigint,text,text)'::regprocedure and p.prosrc like '%award_country_put_back_v1(v_s, d)%') <> 1 then raise exception 's2336 read-back: the decision route does not hold the new parts'; end if;
-  if (select count(*) from pg_proc p where p.oid in ('security.scholarship_nationality_read_v1()'::regprocedure, 'security.scholarship_criteria_apply_v1(uuid)'::regprocedure) and p.prosrc like '%CF-247 s2336%') <> 2 then raise exception 's2336 read-back: a reader does not leave decided awards alone'; end if;
-  if (select md5(string_agg(t::text, '|' order by t.code)) from ref.nationality_terms t) is distinct from current_setting('s2336.terms') then raise exception 's2336 read-back: the country names changed'; end if;
-  if (select count(*)::text from cron.job where active) is distinct from current_setting('s2336.cron') then raise exception 's2336 read-back: the active jobs changed'; end if;
+     or (select count(*) from pg_proc p where p.oid = 'security.delegated_scholarship_reverse_v1(bigint,text,text)'::regprocedure and p.prosrc like '%award_country_put_back_v1(v_s, d)%') <> 1 then raise exception 's2339 read-back: the decision route does not hold the new parts'; end if;
+  if (select count(*) from pg_proc p where p.oid in ('security.scholarship_nationality_read_v1()'::regprocedure, 'security.scholarship_criteria_apply_v1(uuid)'::regprocedure) and p.prosrc like '%CF-247 s2339%') <> 2 then raise exception 's2339 read-back: a reader does not leave decided awards alone'; end if;
+  if (select md5(string_agg(t::text, '|' order by t.code)) from ref.nationality_terms t) is distinct from current_setting('s2339.terms') then raise exception 's2339 read-back: the country names changed'; end if;
+  if (select count(*)::text from cron.job where active) is distinct from current_setting('s2339.cron') then raise exception 's2339 read-back: the active jobs changed'; end if;
 end $post$;
