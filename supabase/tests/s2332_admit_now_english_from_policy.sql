@@ -10,7 +10,7 @@
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
 do $t$
 declare
-  v_t0 timestamptz := clock_timestamp(); v_say text[] := '{}'; r jsonb; x record; f text; v_p uuid; v_ver integer; v_ids uuid[]; v_c uuid; v_doc uuid; v_txt text; m text[]; b0 jsonb; b jsonb; v_t text; v_ev bigint; v_n integer; v_row uuid; v_rec jsonb;
+  v_t0 timestamptz := clock_timestamp(); v_say text[] := '{}'; r jsonb; x record; f text; v_p uuid; v_ver integer; v_vers integer[]; v_ids uuid[]; v_c uuid; v_doc uuid; v_txt text; m text[]; b0 jsonb; b jsonb; v_t text; v_ev bigint; v_n integer; v_row uuid; v_rec jsonb;
   v_ielts uuid := (select id from ref.english_tests where code = 'IELTS'); v_key text; v_w jsonb; v_def text; v_got text; v_all jsonb; v_other uuid; v_seen text[] := '{}'; v_own uuid;
 begin
   -- (A)
@@ -27,6 +27,8 @@ begin
     if m is not null then v_p := x.provider_id; v_ver := x.active_version; v_doc := x.doc; exit; end if;
   end loop;
   if v_p is null then raise exception 's2332 setup: no such policy copy today'; end if;
+  -- the versions the pages were read with hold the same block as the active one: they hold the same test block too
+  v_vers := array(select v.version from pipeline.uni_adapter_mapping_versions v where v.provider_id = v_p and security.mapping_module_digest_v1(v_p, v.version, 'english') = security.mapping_module_digest_v1(v_p, v_ver, 'english'));
   v_ids := array(select c.id from (select k.id from catalogue.courses k where k.provider_id = v_p and k.lifecycle_status = 'active' and not exists (select 1 from catalogue.course_english_requirements q where q.course_id = k.id and q.status = 'active')
                                       and exists (select 1 from pipeline.coverage_course_pages g where g.course_id = k.id and g.status = 'bound') and (select count(*) from catalogue.courses o where o.provider_id = v_p and o.canonical_title = k.canonical_title and o.lifecycle_status = 'active') = 1
                                     order by k.id limit 25) c
@@ -36,7 +38,7 @@ begin
     'rules', jsonb_build_array(jsonb_build_object('rule_id', 'T1', 'precedence', 1, 'level', 'A', 'match', jsonb_build_object('exact_titles', (select jsonb_agg(c.canonical_title) from catalogue.courses c where c.id = any (v_ids))))),
     'levels', jsonb_build_object('A', jsonb_build_object('IELTS', jsonb_build_object('overall', m[3]::numeric, 'min_each', m[4]::numeric, 'quote', jsonb_build_array(m[1], m[2])),
                                                           'PTE', jsonb_build_object('overall', 50, 'min_each', 50), 'CAE', jsonb_build_object('overall', 170, 'bands', jsonb_build_object('speaking', 170, 'writing', 170), 'quote', m[2]))));
-  update pipeline.uni_adapter_mapping_versions v set mapping = jsonb_set(v.mapping, '{english}', b0) where v.provider_id = v_p and v.version = v_ver;
+  update pipeline.uni_adapter_mapping_versions v set mapping = jsonb_set(v.mapping, '{english}', b0) where v.provider_id = v_p and v.version = any (v_vers);
 
   -- (A) preview, (B) write
   select max(id) into v_ev from pipeline.admin_control_events;
@@ -83,7 +85,7 @@ begin
       ('NO_POLICY_BLOCK', '{contract}', '"other"'), ('TITLE_NOT_UNIQUE', null, null), ('POLICY_NEWER_COPY_DIFFERS', null, null), ('NOT_OFFERED', null, null), ('MANUAL_LOCK', null, null), ('LAYER4_PENDING', null, null), ('OWN_PAGE_PRINTS_A_SCORE', null, null)) z(want, path, val) loop
     begin
       b := case when x.path is null then b0 else jsonb_set(b0, x.path::text[], x.val, true) end;
-      update pipeline.uni_adapter_mapping_versions v set mapping = jsonb_set(v.mapping, '{english}', b) where v.provider_id = v_p and v.version = v_ver;
+      update pipeline.uni_adapter_mapping_versions v set mapping = jsonb_set(v.mapping, '{english}', b) where v.provider_id = v_p and v.version = any (v_vers);
       case x.want
         when 'TITLE_NOT_UNIQUE' then update catalogue.courses k set canonical_title = (select c.canonical_title from catalogue.courses c where c.id = v_c) where k.id = v_ids[2];
         when 'POLICY_NEWER_COPY_DIFFERS' then update pipeline.evidence_artifacts a set source_url = (select o.source_url from pipeline.evidence_artifacts o where o.id = v_doc), captured_at = now() where a.id = v_other;
