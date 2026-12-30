@@ -1,6 +1,7 @@
 -- Guards: CF-247 s2317 FeeSchedule-RegisterOnCoreRead (COORD-S1 release 514 section 4). Rolled back. The two lists that had no fee source row, on their live settings, pointer and real reader run,
 -- carried through the database calls the worker makes, in its order and with its arguments: the read pointer, the tie, svc_fee_schedule_source_register_v1 with the signed rows without their quotes,
--- then svc_fee_schedule_apply_verified_v1 in pieces of the live row setting. Each call is timed against the worker's own limit (authenticator statement_timeout). Nothing is supplied that the live
+-- then svc_fee_schedule_apply_verified_v1 in the pieces the apply requests make: the list of registry codes in pieces of the live row setting; the own-code list, whose write checks each course's own
+-- page again (about a second a course, 30 Dec 2026), in requests of three named codes, only the codes S1-Acceptance passed. The number written is stated. Each call is timed against the worker's own limit (authenticator statement_timeout). Nothing is supplied that the live
 -- run would not have: no ledger row, no source row, no qualification. Ends with CF-DBTEST-PASSED; everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
 do $t$
@@ -11,7 +12,7 @@ begin
   select extract(epoch from (split_part(c, '=', 2))::interval)::int * 1000 into v_limit from pg_roles r cross join unnest(r.rolconfig) c where r.rolname = 'authenticator' and c like 'statement_timeout=%';
   v_step := floor((public.svc_worker_settings_v1()->>'reading.fee_schedule_apply_rows')::numeric)::int;
   if v_limit is null or v_step is null then raise exception 's2317: the limit or the row setting is not readable'; end if;
-  for l in select * from (values ('cqu', 1), ('010', 2)) v(k, o) order by o loop
+  for l in select * from (values ('cqu', 1, 3, 38, array['084198G', '095945J', '0101470']), ('010', 2, v_step, 46, '{}'::text[])) v(k, o, piece, due, left_out) order by o loop
     -- the list, its copy and its run are found from the live pointer, not written here
     select p.subject_key skey, p.copy_digest, p.reader_build, p.rule_set_version, p.registration, (p.proof->>'evidence_id')::uuid ev, r.provider_cricos cricos, r.fee_year, r.url into strict v_run
       from pipeline.untether_read_pointers p join pipeline.fee_schedule_registrations r on r.schedule_key = p.subject_key
@@ -38,10 +39,11 @@ begin
     -- the apply: the real reader run on the ledger (the dry run's), nothing inserted
     select k.result->>'request_id' into strict v_req from pipeline.cloudflare_reader_runs k where k.evidence_id = v_run.ev and k.status = 'done' and k.result->>'route' = 'fee_schedule_block'
        and k.result->>'verdict' = 'ok' and k.result->>'build' = v_run.reader_build order by k.finished_at desc limit 1;
+    select jsonb_agg(q.x order by q.o) into v_rows from jsonb_array_elements(v_rows) with ordinality q(x, o) where not (q.x->>'course_cricos' = any (l.left_out)); n := jsonb_array_length(v_rows);
     v_dig := security.fee_schedule_rules_digest_v1(v_pid); v_done := 0; t_app := 0; v_receipts := '[]'::jsonb; v_part := 0;
     for v_in in select jsonb_agg(z.x || jsonb_build_object('rules_digest', v_dig, 'amount_header', d->l.k->>'hdr', 'read_route', jsonb_build_object('route', 'core', 'operation', 'fee_schedule_block', 'op_version', 1,
            'build', v_run.reader_build, 'rule_digest', v_run.rule_set_version, 'request_id', v_req, 'evidence_id', v_run.ev, 'sha256', v_sha)) order by z.o)
-         from (select x, o from jsonb_array_elements(v_rows) with ordinality q(x, o)) z group by (z.o - 1) / v_step order by (z.o - 1) / v_step loop
+         from (select x, o from jsonb_array_elements(v_rows) with ordinality q(x, o)) z group by (z.o - 1) / l.piece order by (z.o - 1) / l.piece loop
       t0 := clock_timestamp(); v_part := v_part + 1;
       v_app := public.svc_fee_schedule_apply_verified_v1(v_run.cricos, v_run.fee_year, v_run.skey, v_run.ev, v_sha, d->l.k->>'ctx', v_in);
       t_app := greatest(t_app, (extract(epoch from clock_timestamp() - t0) * 1000)::int);
@@ -52,6 +54,7 @@ begin
     select count(*) into m from pipeline.admin_control_events e join catalogue.courses c on c.id = (e.detail->>'course_id')::uuid join jsonb_array_elements(v_rows) x on x->>'course_cricos' = c.course_code
       join catalogue.course_fees f on f.id = (e.detail->>'row_id')::uuid and f.status = 'active' and f.source_id = (v_src->>'source_id')::uuid
      where e.id in (select y::bigint from jsonb_array_elements_text(v_receipts) y) and f.amount = (x->>'amount')::numeric and f.fee_year = v_run.fee_year;
+    if v_done <> l.due then raise exception 's2317 (%): % written, % expected', l.k, v_done, l.due; end if;
     if m = 0 or m <> v_done then raise exception 's2317 (%): % of % receipts stand on a live fee of this source with the amount read', l.k, m, v_done; end if;
     select jsonb_agg(concat_ws(' ', x->>'own_code', x->>'course_cricos', x->>'amount')) into v_left from jsonb_array_elements(v_rows) x
      where not exists (select 1 from pipeline.admin_control_events e join catalogue.courses c on c.id = (e.detail->>'course_id')::uuid where e.id in (select y::bigint from jsonb_array_elements_text(v_receipts) y) and c.course_code = x->>'course_cricos');
