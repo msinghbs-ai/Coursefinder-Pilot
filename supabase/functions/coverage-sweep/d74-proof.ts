@@ -360,6 +360,51 @@ export function overallScores(statement: string | null | undefined): number[] {
 }
 export const ambiguousOverall = (statement: string | null | undefined) => overallScores(statement).length > 1
 
+// CF-247 s2343 English-ScoreOnNextLine (COORD-S1 release 582 section 7): the scores printed one below the other under a test's name; text begins at the name. Null: not this form.
+// Twin of security.english_stacked_scores_v1, statement for statement. Structure only: no value, no list of a university's words
+const STACK_TAIL = "(?:\\s+(?:band|score|requirement|required|minimum))*\\s*:?"
+export function stackedScores(text: string, score: string, next: string | null, nextInsensitive: boolean, needsOverall: boolean, alias: Record<string, string> | null):
+  { complete: boolean; overall: number | null; vals: Record<string, number>; quote: string } | null {
+  const own = text.slice(0, 500).split("\n")  // fixed: the words that follow the name (one block)
+  if (test("[0-9]|\\m(?:overall|listening|reading|writing|speaking)\\M", own[0], true)) return null
+  const lines = alias == null ? own : bandAliases(text.slice(0, 500), alias).split("\n"), trim = (x: string) => x.replace(pgRegex("^\\s+|\\s+$", false, true)!, "")
+  let i = 1, last = -1, pend: string | null = null, overall: number | null = null, twice = false, broken = false, skilled = false
+  const vals: Record<string, number> = {}, empty = () => Object.keys(vals).length === 0
+  while (i < lines.length) {
+    const x = trim(lines[i]); let what: string | null = null, m: string[] | null
+    if (x === "") { i++; continue }
+    if (pend !== null) {
+      m = match(x, "^" + score + "$", false)
+      if (!m) { broken = true; break }
+      what = pend; pend = null
+    } else {
+      m = match(x, "^(?:minimum\\s+)?(?:(overall)|" + COMP + ")" + STACK_TAIL + "$", true)
+      if (m) { pend = (m[1] ?? m[2]).toLowerCase(); skilled = skilled || pend !== "overall"; i++; continue }
+      m = match(x, "^(?:minimum\\s+)?(?:(overall)|" + COMP + ")" + STACK_TAIL + "\\s*" + score + "$", true)
+      if (m) { what = (m[1] ?? m[2]).toLowerCase(); m = ["", m[3]] }
+      else if (overall === null && empty()) { m = match(x, "^" + score + "$", false); if (m) what = "overall" }
+      else if (overall !== null && empty() && test("^(?:with\\s+)?(?:" + COMP + "\\s*:?\\s*" + score + "\\s*(?:[;,]\\s*(?:and\\s+)?|\\mand\\s+|$)){4}$", x, true)) {
+        for (const y of matchAll(x, COMP + "\\s*:?\\s*" + score, true)) {
+          if (y[1].toLowerCase() in vals) twice = true
+          vals[y[1].toLowerCase()] = num(y[2])
+        }
+        last = i; i++; continue
+      }
+      if (what === null) break
+    }
+    if (what === "overall") { if (overall !== null) twice = true; else overall = num(m![1]) }
+    else { if (what! in vals) twice = true; vals[what!] = num(m![1]) }
+    last = i; i++
+  }
+  if ((!skilled && empty()) || last < 0) return null
+  // the same test named with a score again before the next test's name (a second scale, a second audience): held
+  let after = lines.slice(last + 1).join("\n")
+  const cut = next == null ? null : match(after, next, nextInsensitive)
+  if (cut && after.includes(cut[1] ?? cut[0])) after = after.slice(0, after.indexOf(cut[1] ?? cut[0]))
+  if (test("\\n\\s*(?:minimum\\s+)?(?:overall|" + COMP + ")" + STACK_TAIL + "\\s*(?:" + score + ")?\\s*\\n", "\n" + after + "\n", true)) twice = true
+  return { complete: !twice && !broken && pend === null && (overall !== null || !needsOverall) && Object.keys(vals).length === 4, overall, vals,
+    quote: own.slice(0, last + 1).join("\n").replace(pgRegex("\\s+$", false, true)!, "") }
+}
 export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapshot): Record<string, unknown> | null {
   const g = s.ielts_block || {}, groups = g.groups || [], conn = g.conn ?? null, skip = g.skip_rx ?? null, endRx = g.end_rx ?? null
   const lead = g.lead ?? null, owner = g.owner_rx ?? null  // universal English reader: english.score_lead_patterns, english.score_lead_owner_patterns
@@ -372,6 +417,13 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     let win = rest.substr(j, 400)
     const full = win
     if (skip != null && test("^IELTS[- ]?" + skip, win, true)) continue
+    // CF-247 s2343 English-ScoreOnNextLine: the scores printed one below the other under the name; a block of this form is taken whole or holds the page's reading
+    const st = stackedScores(rest.slice(j), B, endRx, false, true, alias)
+    if (st) {
+      const low = Math.min(...Object.values(st.vals)), o = st.overall, quote = showSpeakers(st.quote)
+      if (st.complete && o !== null && o >= 4 && o <= 9 && low >= 4 && low <= o) return { complete: true, overall: o, lowest: low, quote, ...st.vals }
+      return { complete: false, reason: "IELTS_BLOCK_INCOMPLETE", overall: o, quote, named: st.vals }
+    }
     const lines = win.split("\n"); win = lines[0]
     // CF-247 s2336 English-ScoreForms: a table row of five scores under a line that names the overall score and each of the four skills once, in the header's own order. Structure only
     const row = match(lines[0], "^IELTS[^0-9]{0,60}" + B + "\\s+" + B + "\\s+" + B + "\\s+" + B + "\\s+" + B + "\\s*$", false)
