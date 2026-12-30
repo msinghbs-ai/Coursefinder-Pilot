@@ -125,11 +125,10 @@ insert into pipeline.component_register (kind, name, layer, area, purpose, statu
 on conflict do nothing;
 
 do $post$
-declare f text; r text;
+declare f text;
 begin
   foreach f in array array['security.fee_page_source_approve_v1(uuid,text,text,text,text,uuid[],boolean)', 'security.fee_page_source_approval_reverse_v1(bigint,text,text)'] loop
-    foreach r in array array['anon', 'authenticated', 'service_role'] loop
-      if has_function_privilege(r, f, 'execute') then raise exception 's2341 read-back: % may run %', r, f; end if;
-    end loop;
+    if has_function_privilege('anon', f, 'execute') or has_function_privilege('authenticated', f, 'execute') or has_function_privilege('service_role', f, 'execute') then
+      raise exception 's2341 read-back: % is open to a role', f; end if;
   end loop;
 end $post$;
