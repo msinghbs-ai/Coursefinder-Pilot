@@ -90,7 +90,7 @@ export async function corePointerHeld(rpc: Rpc, schedule: string): Promise<boole
 export const COPY_CHANGED = "FEE_SCHEDULE_COPY_CHANGED";
 export async function changedCopyHeld(rpc: Rpc, schedule: string, copy: string): Promise<{ switched_copy: string | null } | null> {
   const digest = String(copy || "").toLowerCase();
-  if (!/^[0-9a-f]{64}$/.test(digest)) throw Error("untether read route: the copy has no SHA-256");
+  if (!/^[0-9a-f]{64}$/.test(digest)) throw Error("untether read route: the copy has no SHA-256");  // fixed: the form of a SHA-256
   const r = await rpc("svc_untether_read_route_v1", { p_operation: FEE_OP, p_subject_kind: SUBJECT_KIND, p_subject_key: schedule, p_copy_digest: digest,
     p_registration: null, p_rule_set_version: null });
   if (r.error) throw Error("untether read route: " + r.error.message);
