@@ -47,6 +47,7 @@ test('one exact rule of the block; a study level alone never admits', () => {
 test('the score stands in a quote that names its one test, with every number accounted for', () => {
   for (const w of ['QUOTE_NOT_GIVEN', 'QUOTE_NOT_ON_COPY', 'QUOTE_PIECE_NOT_UNIQUE', 'QUOTE_SCORE_NOT_AFTER_LABEL', 'QUOTE_NAMES_NO_TEST', 'QUOTE_NAMES_ANOTHER_TEST', 'QUOTE_SCORE_NOT_READ', 'QUOTE_DISAGREES']) expect(quote).toContain(`'${w}'`)
   expect(quote).toContain("'english', 'observation_minimum_patterns'")  // the wording for "in each band" is a reader rule
+  expect(bodyOf('english_test_name_words_v1')).toContain("'english', 'test_name_words', '[]'::jsonb")
   for (const w of ['FOUR_PARTS_NOT_GIVEN', 'SCORE_WITHDRAWN_BEFORE', 'POLICY_COPY_OTHER_BYTES', 'POLICY_COPY_NOT_OWN_HOST', 'POLICY_NEWER_COPY_DIFFERS', 'IELTS_NOT_PROVED']) expect(proofs).toContain(`'${w}'`)
 })
 

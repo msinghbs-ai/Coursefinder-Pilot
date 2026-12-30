@@ -108,6 +108,17 @@ begin
   v_say := v_say || format('refused by name: %s', array_to_string(v_seen, ', '));
   if exists (select 1 from catalogue.course_english_requirements q where q.course_id = v_c and q.status = 'active') then raise exception '(D) a refused course was written'; end if;
 
+  -- a test under another name counts only where the reader rule says so
+  begin
+    r := security.english_policy_quote_proof_v1(v_p, 'Zorblax: 50 overall, no band below 50', '"Zorblax: 50 overall, no band below 50"', 'PTE', '{"overall":50,"bands":{"listening":50,"reading":50,"speaking":50,"writing":50}}');
+    if r->>'reason' <> 'QUOTE_NAMES_NO_TEST' then raise exception '(D) an unknown name: %', r; end if;
+    update pipeline.uni_adapter_mapping_versions v set mapping = jsonb_set(v.mapping, '{rules}', coalesce(v.mapping->'rules', '{}'::jsonb) || jsonb_build_object('english', coalesce(v.mapping #> '{rules,english}', '{}'::jsonb) || '{"test_name_words":["PTE=Zorblax"]}'::jsonb)) where v.provider_id = v_p and v.version = v_ver;
+    r := security.english_policy_quote_proof_v1(v_p, 'Zorblax: 50 overall, no band below 50', '"Zorblax: 50 overall, no band below 50"', 'PTE', '{"overall":50,"bands":{"listening":50,"reading":50,"speaking":50,"writing":50}}');
+    if r->>'ok' <> 'true' then raise exception '(D) a name of the reader rule: %', r; end if;
+    v_say := v_say || 'another name for a test: by the reader rule only'::text;
+    raise exception 's2332 undo this step' using errcode = 'P0099';
+  exception when sqlstate 'P0099' then null; end;
+
   -- (E)
   v_def := pg_get_functiondef('public.website_v3_course(text)'::regprocedure);
   execute regexp_replace(v_def, 'AS \$function\$.*\$function\$', $z$AS $function$ begin return '{"item":{"english_requirements":[{"test_code":"IELTS","min_overall_score":1}]}}'::jsonb; end $function$$z$);

@@ -13,7 +13,8 @@
 --       the copy is one the block names: same bytes, own host, open; a newer signed copy of the same address must prove the same score;
 --       held by name: a lock, a Layer 4 item, a not-offered item or hold, a score taken back before, a test without a quote or without its four parts, another test when IELTS is not proved.
 --   What a block gives for a test: {"overall", "min_each" or "bands", "quote", "evidence_id"}. "quote" is a text, or a list of pieces in page order whose last piece holds the score alone and follows the piece
---   before it directly. IELTS may use the quote of its rule or level. evidence_id may be left out: the copies of the block are tried in order.
+--   before it directly. IELTS may use the quote of its rule or level. Words for "in each band" are the reader rule english.observation_minimum_patterns, other words for a test english.test_name_words; both may
+--   stand in the block's own rules. evidence_id may be left out: the copies of the block are tried in order.
 --   Nothing calls this by itself.
 -- Consumer API: untouched (G3). Nothing dropped or deleted. No job, setting, rule row or schedule. No temporary objects. Nothing is written by this file. Spend: none.
 -- Replaces: security.admit_now_english_v1 (md5 2c4debd1), by exact replacements, each found once in the live definition; without the new caller it reads and writes as before
@@ -43,6 +44,16 @@ as $function$
    where r.evidence_id = p_evidence and r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 = p_sha and coalesce(r.output->>'text', '') <> ''
      and exists (select 1 from pipeline.reader_job_items i where i.evidence_id = r.evidence_id and i.route = r.route and i.result_reader_version = r.reader_version and i.fenced)
    order by r.recorded_at desc, r.reader_version desc limit 1
+$function$;
+
+-- other words a page uses for a test: the reader rule english.test_name_words, entries "<test code>=<words>" (the block's own rules, the country's or the global row; not set: none)
+create function security.english_test_name_words_v1(p_provider uuid)
+ returns table(code text, words text)
+ language sql stable security definer set search_path to ''
+as $function$
+  select split_part(x, '=', 1), btrim(regexp_replace(lower(substr(x, strpos(x, '=') + 1)), '[^[:alnum:]]+', ' ', 'g'))
+    from (select security.reader_rule_v1(p_provider, 'english', 'test_name_words', '[]'::jsonb) v) r cross join lateral jsonb_array_elements_text(case when jsonb_typeof(r.v) = 'array' then r.v else '[]'::jsonb end) x
+   where strpos(x, '=') > 1 and regexp_replace(substr(x, strpos(x, '=') + 1), '[^[:alnum:]]+', '', 'g') <> ''
 $function$;
 
 -- (1) one score, from the block's own quote
@@ -80,11 +91,12 @@ begin
   v_pass := substr(v_page, v_start, v_from - v_start); v_q := v_p[v_n];
   if length(v_pass) > v_max then return jsonb_build_object('ok', false, 'reason', 'QUOTE_TOO_LONG', 'chars', length(v_pass)); end if;
 
-  -- the one test the whole passage names: by code, by the first part of a code that no other test starts with, or by name
+  -- the one test the whole passage names: by code, by the first part of a code that no other test starts with, by name, or by the words of the reader rule english.test_name_words
   v_words := ' ' || regexp_replace(v_pass, '[^[:alnum:]]+', ' ', 'g') || ' ';
   select coalesce(array_agg(t.code order by t.code), '{}') into v_names from ref.english_tests t
    where t.status = 'active' and (strpos(v_words, ' ' || lower(replace(t.code, '_', ' ')) || ' ') > 0 or strpos(v_words, ' ' || lower(t.name) || ' ') > 0
-      or (strpos(v_words, ' ' || lower(split_part(t.code, '_', 1)) || ' ') > 0 and not exists (select 1 from ref.english_tests o where o.code <> t.code and split_part(o.code, '_', 1) = split_part(t.code, '_', 1))));
+      or (strpos(v_words, ' ' || lower(split_part(t.code, '_', 1)) || ' ') > 0 and not exists (select 1 from ref.english_tests o where o.code <> t.code and split_part(o.code, '_', 1) = split_part(t.code, '_', 1)))
+      or exists (select 1 from security.english_test_name_words_v1(p_provider) y where y.code = t.code and strpos(v_words, ' ' || y.words || ' ') > 0));
   if v_names = '{}' then return jsonb_build_object('ok', false, 'reason', 'QUOTE_NAMES_NO_TEST'); end if;
   if v_names <> array[p_test] then return jsonb_build_object('ok', false, 'reason', 'QUOTE_NAMES_ANOTHER_TEST', 'tests', to_jsonb(v_names)); end if;
 
@@ -137,7 +149,7 @@ as $function$
 -- CF-247 s2332: the same columns as admit_now_english_proofs_v1, for the same writer; evidence_id, url, sha256 and job_id are those of the policy copy, detail names the rule, the level and the own page
 declare
   c record; o record; r record; t record; e record; n record; w record; b jsonb; v_lvl jsonb; v_rule jsonb; v_why text; v_say jsonb; v_own uuid; v_hits integer; v_top integer; v_scope jsonb; v_q jsonb; v_a jsonb; v_a2 jsonb; v_s jsonb;
-  v_reason text; v_hold text; v_names text; v_by_title boolean; v_any integer; v_newer jsonb; v_part constant text := '^[0-9]+([.][0-9]+)?$';
+  v_reason text; v_hold text; v_names text; v_all text; v_by_title boolean; v_any integer; v_newer jsonb; v_part constant text := '^[0-9]+([.][0-9]+)?$';
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
   select string_agg(distinct regexp_replace(x, '([^a-z0-9 ])', '\\\1', 'g'), '|') into v_names
@@ -152,7 +164,8 @@ begin
     end if;
     select k.course_code, k.canonical_title, l.code lv into r from catalogue.courses k left join ref.study_levels l on l.id = k.study_level_id where k.id = c.id;
     select * into w from security.signed_page_text_v1(o.evidence_id, o.sha256);
-    v_say := to_jsonb(regexp_match(regexp_replace(coalesce(w.txt, ''), '[[:space:]]+', ' ', 'g'), '((?:\m[0-9]+[.][0-9]+\M[^0-9]{0,40})\m(?:' || v_names || ')\M|\m(?:' || v_names || ')\M[^0-9]{0,80}[0-9]+(?:[.][0-9]+)?)', 'i'));  -- fixed: a score beside a test's name
+    v_all := concat_ws('|', v_names, (select string_agg(distinct y.words, '|') from security.english_test_name_words_v1(o.provider_id) y));
+    v_say := to_jsonb(regexp_match(regexp_replace(coalesce(w.txt, ''), '[[:space:]]+', ' ', 'g'), '((?:\m[0-9]+[.][0-9]+\M[^0-9]{0,40})\m(?:' || v_all || ')\M|\m(?:' || v_all || ')\M[^0-9]{0,80}[0-9]+(?:[.][0-9]+)?)', 'i'));  -- fixed: a score beside a test's name
     b := security.d74_active_mapping_v1(o.provider_id, 'english')->'english';
     v_why := case
       when w.txt is null then 'PAGE_TEXT_NOT_READ'
@@ -290,10 +303,11 @@ begin
 end $function$;
 comment on function security.admit_now_english_from_policy_v1(uuid[], text, boolean) is 'CF-247 s2332: named courses whose own page prints no English score get it from the policy copy the switched-on English block names, matched by the block''s exact rule and proved by a quote for each test. A preview unless asked to write.';
 
-revoke all on function security.signed_page_text_v1(uuid, text), security.english_policy_quote_proof_v1(uuid, text, jsonb, text, jsonb), security.admit_now_english_policy_proofs_v1(uuid[]), security.admit_now_english_from_policy_v1(uuid[], text, boolean) from public, anon, authenticated;
+revoke all on function security.signed_page_text_v1(uuid, text), security.english_test_name_words_v1(uuid), security.english_policy_quote_proof_v1(uuid, text, jsonb, text, jsonb), security.admit_now_english_policy_proofs_v1(uuid[]), security.admit_now_english_from_policy_v1(uuid[], text, boolean) from public, anon, authenticated;
 
 insert into pipeline.component_register (kind, name, layer, area, purpose, status, replaces, introduced_in, note) values
   ('function', 'security.signed_page_text_v1', 'L2 read', 'Admission', 'The newest signed page text of exactly the given bytes', 'active', '{}'::text[], 's2332', 'COORD-S1 release 549'),
+  ('function', 'security.english_test_name_words_v1', 'L2 read', 'Admission', 'Other words a page uses for an English test, from the reader rule english.test_name_words', 'active', '{}'::text[], 's2332', 'COORD-S1 release 549'),
   ('function', 'security.english_policy_quote_proof_v1', 'L4 admit', 'Admission', 'One English score proved by the block''s own quote on a policy copy', 'active', '{}'::text[], 's2332', 'COORD-S1 release 549'),
   ('function', 'security.admit_now_english_policy_proofs_v1', 'L4 admit', 'Admission', 'Named courses: the English score of the policy, or the reason why not', 'active', '{}'::text[], 's2332', 'COORD-S1 release 549'),
   ('function', 'security.admit_now_english_from_policy_v1', 'L4 admit', 'Admission', 'Named courses: English from the policy copy the switched-on block names', 'active', '{}'::text[], 's2332', 'COORD-S1 release 549')
@@ -302,7 +316,7 @@ on conflict do nothing;
 do $post$
 declare v text;
 begin
-  foreach v in array string_to_array('security.signed_page_text_v1(uuid,text) security.english_policy_quote_proof_v1(uuid,text,jsonb,text,jsonb) security.admit_now_english_policy_proofs_v1(uuid[]) security.admit_now_english_from_policy_v1(uuid[],text,boolean)', ' ') loop
+  foreach v in array string_to_array('security.signed_page_text_v1(uuid,text) security.english_test_name_words_v1(uuid) security.english_policy_quote_proof_v1(uuid,text,jsonb,text,jsonb) security.admit_now_english_policy_proofs_v1(uuid[]) security.admit_now_english_from_policy_v1(uuid[],text,boolean)', ' ') loop
     if has_function_privilege('anon', v, 'execute') or has_function_privilege('authenticated', v, 'execute') then raise exception 's2332 read-back: % is open to a caller without the service role', v; end if;
   end loop;
   if (select (length(p.prosrc) - length(replace(p.prosrc, 'v_policy', ''))) / length('v_policy') from pg_proc p where p.oid = 'security.admit_now_english_v1(uuid[],text,boolean)'::regprocedure) <> 9 then
