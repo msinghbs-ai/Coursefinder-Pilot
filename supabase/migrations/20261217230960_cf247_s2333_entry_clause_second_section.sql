@@ -171,9 +171,12 @@ declare r record; d text;
 begin
   for r in select * from (values
     -- the reader is asked for the second sections of every copy it is asked for the entry text of
-    (1, 'security.untether_entry_clause_requests_v1(uuid)', $a$  select z.evidence_id, c.id, z.printed, k.keys, z.input, z.ref, null::jsonb$a$, $b$  select z.evidence_id, c.id, q.printed, q.keys, z.input, q.ref, null::jsonb$b$),
-    (2, 'security.untether_entry_clause_requests_v1(uuid)', $a$    cross join lateral security.entry_clause_copies_v1(p_provider, c.id, k.keys) z  -- CF-247 s2291
-$a$, $b$    cross join lateral security.entry_clause_copies_v1(p_provider, c.id, k.keys) z  -- CF-247 s2291
+    (1, 'security.untether_entry_clause_requests_v1(uuid)', $a$  select z.evidence_id, c.id, z.printed, k.keys, z.input, z.ref, null::jsonb
+    from k join catalogue.courses c on k.keys is not null and c.provider_id = p_provider and c.lifecycle_status = 'active'
+    cross join lateral security.entry_clause_copies_v1(p_provider, c.id, k.keys) z  -- CF-247 s2291
+$a$, $b$  select z.evidence_id, c.id, q.printed, q.keys, z.input, q.ref, null::jsonb
+    from k join catalogue.courses c on k.keys is not null and c.provider_id = p_provider and c.lifecycle_status = 'active'
+    cross join lateral security.entry_clause_copies_v1(p_provider, c.id, k.keys) z  -- CF-247 s2291
     cross join lateral (select z.printed, k.keys, z.ref union all select s.printed, s.keys, s.ref from security.entry_second_questions_v1(p_provider, k.keys, z.printed, z.input) s where s.state = 'cut') q  -- CF-247 s2333
 $b$),
     -- the proofs: a proved text whose second condition is not settled is held
