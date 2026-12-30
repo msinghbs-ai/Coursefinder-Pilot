@@ -9,7 +9,9 @@ const CODE = MIG.replace(/^--.*$/gm, '')
 test('one step is added before the course override, and only accepted decisions for the asked country count', () => {
   expect(CODE).toContain("i.status = 'accepted'")
   expect(CODE).toContain("s.scope = 'country' and n.iso_alpha2 = v_cc")
-  expect(CODE).toContain("'outcome', 'not_available', 'rows', '[]'::jsonb, 'note', s.words")
+  expect(CODE).toContain("'outcome', 'not_available', 'rows', '[]'::jsonb")
+  expect(CODE).toContain("coalesce(cardinality(s.level_codes), 0) = 0 or upper(l.short_code) = any (s.level_codes)")  // words for some levels never close every level
+  expect(CODE).toContain("s.quote), '| '), s.words)")  // the whole row, else the statement alone
   expect(CODE.indexOf('if v_closed is not null then return v_closed; end if;')).toBeLessThan(CODE.lastIndexOf('-- 1 an explicit course override'))
   // website_v3_course keeps v2's answer where both carry step 5
   expect(CODE).toContain("'step', 1, 'rule', 'country_not_available'")
