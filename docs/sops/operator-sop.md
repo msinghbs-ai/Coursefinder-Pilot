@@ -1,4 +1,4 @@
-<!-- sop-export: id=operator-sop; version=2.41; reviewed-release=2.17.0; source-commit=a9427cdd1812+local; content-sha256=769d94699bb7b95213b964043d96e6f88d28e78b02ef2c1b08bb18c53b51173e -->
+<!-- sop-export: id=operator-sop; version=2.41; reviewed-release=2.17.0; source-commit=123d077fc0d1+local; content-sha256=72f991618b4d1c5e6c688ccaf68c920981574ab7c2ea3371092f8ec0f1499764 -->
 # StudySearch – Operator SOP
 
 **Version:** 2.41 (reviewed for platform release v2.17.0)  
@@ -81,7 +81,7 @@ How operators keep the data flowing and decide what automation cannot: the revie
 ## 6. Weekly
 
 - **Pipeline Operator:** 10-minute field check. Admission › Data delivery › Fill the gaps and stalled fields: Fill now on each Not moving row whose cause is "Pages not read for it yet"; note the universities listed for "Pages read do not state it" for the PIM Admin (Builder) and the Platform Admin (Release holds and fill). _(Data delivery)_
-- **Pipeline Operator:** 10-minute field check. Coverage & completeness (Course coverage): a field low across a country's universities, and Why missing for how much of it is not fetched yet; Fill the gaps (Scheduled jobs › Task manager): a run in the last 6 hours and values filled in 7 days; Platform health: no stalled-field warning older than a week. _(Coverage & completeness)_
+- **Pipeline Operator:** 10-minute field check. Coverage & completeness (Course coverage): a field low across a country's universities, and Why missing for how much of it is not found yet; Fill the gaps (Scheduled jobs › Task manager): a run in the last 6 hours and values filled in 7 days; Platform health: no stalled-field warning older than a week. _(Coverage & completeness)_
 - **Pipeline Operator:** Field fill plan (its tasks show in Scheduled jobs › Task manager): for a university that needs attention, read each plan's steps and estimate; to run it now, use Run now on the new Admin's Autonomy › University funnel (v7.2: no Run now on the plan). Follow the run on the plan. Plans that need a person lists finished plans with a step that did not get through, and what to do. _(Scheduled jobs › Task manager)_
 - **Curator:** Rankings & statistics: ranked universities not linked in a country we hold; link from the suggestions or mark "Not this one". _(Rankings & statistics)_
 - **PIM Admin:** Reader workbench › Universities › Builder: for universities needing a person, test the reader on sample pages and mark values, so the Platform Admin can admit. _(Reader workbench › Reader workbench)_
@@ -128,7 +128,7 @@ How operators keep the data flowing and decide what automation cannot: the revie
 | Version | Date | Release | Change |
 |---|---|---|---|
 | 2.41 | 30 Dec 2026 | vUI-UniversityClaims | Coverage & completeness shows, under each university's name, the lane working it now, the field and since when, or Nobody. Check it before two people start on the same university. |
-| 2.40 | 30 Dec 2026 | vUI-CompletenessReasons | Coverage & completeness › Why missing shows every missing value as not published, not fetched yet, held for a check, or wrong and withdrawn. The 10-minute field check uses it before a page is read again. |
+| 2.40 | 30 Dec 2026 | vUI-CompletenessReasons | Coverage & completeness › Why missing shows every missing value as not published, not found yet, held for a check, or wrong and withdrawn. The 10-minute field check uses it before a page is read again. |
 | 2.39 | 20 Dec 2026 | vUI-CoverageCompletenessSimplification | Coverage & completeness is Course coverage only (no Attributes tab, no sections below the dashboard). The 10-minute field check reads Course coverage for the low fields, then Fill the gaps on Admission › Data delivery. |
 | 2.38 | 22 Nov 2026 | v2.16.84 | Rankings: how each ranking arrives (THE and ARWU read by Layer 1 readers; QS by annual file upload), how to prepare and upload a file, and linking universities that did not match, so the next edition matches by itself. |
 | 2.37 | 20 Nov 2026 | v2.16.71 | Layer 4 Review: work Human Action Required; leave System Queues (Auto-Recovering) to the platform unless a card offers Re-read from stored copy ($0). Every card: the Main hold reason in plain English and one action bar. Preview & Settle Batch on a rule group settles it with one decision, one reason and the typed confirmation. |

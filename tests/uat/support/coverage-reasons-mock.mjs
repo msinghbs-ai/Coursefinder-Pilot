@@ -17,8 +17,8 @@ export function coverageRows(section) {
       core: [p.filled[1], p.filled[2], p.filled[3]], core_last: [0, 0, 0], matrix_signal: 0, matrix_last: 0, regions: k ? null : REGIONS }
   })
 }
-// description, academic entry and scholarships: no reader records "not published" for them
-export const RECORDED = [false, true, true, true, false, true, false]
+// official link and scholarships: nothing records "not published" for them (as the live read answers, 30 Dec 2026)
+export const RECORDED = [true, false, true, true, true, true, false]
 // Each missing value under one reason: a quarter not published, some held, some withdrawn (start dates only), the rest not fetched yet.
 export function reasonRows() {
   return coverageRows('coverage').map((r) => {
