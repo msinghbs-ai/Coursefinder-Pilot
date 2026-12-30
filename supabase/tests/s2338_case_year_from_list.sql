@@ -128,7 +128,7 @@ begin
                       and exists (select 1 from pipeline.mapping_qualify_cases c cross join lateral security.course_identity_v2(pv, c.evidence_id) ci
                                    where c.provider_id = pv and c.version = ver and c.module = 'fees' and not c.must_be_empty and ci.course_id = g.course_id));
   if cardinality(v_scope) = 0 then raise exception 'test setup: no bound page of a case course for the writer'; end if;
-  v_out := security.reader_job_admit_fees_v1(jb, jsonb_build_object('scope_courses', to_jsonb(v_scope)));
+  v_out := security.reader_job_admit_fees_governed_v2(jb, 's2338-test', v_scope);  -- the governed writer: it claims the courses it writes
   select count(*) into v_written from pipeline.fee_page_year_proofs p join catalogue.course_fees f on f.id = p.fee_id and f.status = 'active' where p.course_id = any (v_scope) and p.job_id = jb;
   if v_written <> cardinality(v_scope) then raise exception '(4) % of % courses written: %', v_written, cardinality(v_scope), left(v_out::text, 1500); end if;
   n := 0;
