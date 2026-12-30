@@ -10,7 +10,7 @@
 --   (3) the outcomes are rows of pipeline.cycle_outcomes, one for each due field of a run.
 --   Ships off: setting cycle.update_on is 0, and nothing calls (1).
 -- Consumer API: untouched (G3). Nothing dropped or deleted. No job or schedule, no rule row. No temporary objects. Nothing is written by this file but the setting's row. Spend: none.
--- Replaces: security.admit_now_field_chunk_v1 (md5 a54b2be0, two places), security.admit_now_finish_v1 (4cfa7a36) and security.admit_now_english_step_v1 (c83a3b18), by exact replacements, each found once in the live definition
+-- Replaces: security.admit_now_field_chunk_v1 (md5 a54b2be0), security.admit_now_finish_v1 (4cfa7a36) and security.admit_now_english_step_v1 (c83a3b18), by exact replacements, each found once in the live definition
 -- Retires: nothing
 -- Guards: tests/uat/cf-247-s2326-cycle-read-and-compare-contract.spec.mjs; rolled-back database test supabase/tests/s2326_cycle_read_and_compare.sql
 set local lock_timeout = '5s';  -- fixed: lock wait for the function definitions
@@ -263,9 +263,8 @@ do $edit$
 declare r record; d text;
 begin
   for r in select * from (values
-    ('security.admit_now_field_chunk_v1(uuid)', $a$    r := case u.field_step when 'deadline' then$a$, $b$    r := case when u.detail #>> '{cycle,replace}' = 'true' then security.cycle_replace_step_v1(u.id) else case u.field_step when 'deadline' then$b$),
-    ('security.admit_now_field_chunk_v1(uuid)', $a$ security.admit_now_named_step_v1(u.id, 'description', null) end;$a$, $b$ security.admit_now_named_step_v1(u.id, 'description', null) end end;  -- CF-247 s2326: an update cycle unit of live values goes to the replace routes
-                           $b$),
+    ('security.admit_now_field_chunk_v1(uuid)', $a$    r := case u.field_step when 'deadline' then$a$, $b$    r := case case when u.detail #>> '{cycle,replace}' = 'true' then 'cycle' else u.field_step end when 'cycle' then security.cycle_replace_step_v1(u.id)  -- CF-247 s2326: update cycle courses with a live value: the replace routes
+                            when 'deadline' then$b$),
     ('security.admit_now_english_step_v1(uuid)', $a$'detail', jsonb_build_object('english_at', v_at + cardinality(v_ids)));$a$, $b$'detail', jsonb_build_object('english_at', v_at + cardinality(v_ids),
                               -- CF-247 s2326: each course's own outcome, as the entry_wording step keeps it
                               'english_outcomes', coalesce(u.detail->'english_outcomes', '{}'::jsonb) || coalesce((select jsonb_object_agg(k.id, k.why) from (select z.value->>'course_id' id, case when bool_or(z.value->>'outcome' = 'ADMITTED') then 'ADMITTED'
