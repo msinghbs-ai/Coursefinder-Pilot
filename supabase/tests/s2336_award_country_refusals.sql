@@ -43,7 +43,7 @@ begin
   r := security.delegated_scholarship_decide_v1('country_limit', jsonb_build_array(jsonb_build_object('scholarship_id', a_free, 'answer', 'not_stated', 'rule', 1, 'evidence_id', ev)), dg, dg);
   if coalesce(r#>>'{items,0,reason}', '') not like 'REFUSED: EXCEPTIONS_ON_RECORD AU%' then raise exception 's2336 refusals exceptions: %', r; end if;
   -- a newer copy with other bytes, unread
-  insert into pipeline.evidence_artifacts select (jsonb_populate_record(null::pipeline.evidence_artifacts, to_jsonb(e) || jsonb_build_object('id', gen_random_uuid(), 'content_hash', encode(sha256('s2336'::bytea), 'hex'), 'captured_at', now()))).* from pipeline.evidence_artifacts e where e.id = ev;
+  insert into pipeline.evidence_artifacts select (jsonb_populate_record(null::pipeline.evidence_artifacts, to_jsonb(e) || jsonb_build_object('id', gen_random_uuid(), 'evidence_group_key', 's2336 test', 'content_hash', encode(sha256('s2336'::bytea), 'hex'), 'captured_at', now()))).* from pipeline.evidence_artifacts e where e.id = ev;
   r := security.delegated_scholarship_decide_v1('country_limit', jsonb_build_array(jsonb_build_object('scholarship_id', a_free, 'answer', 'not_stated', 'rule', 1, 'evidence_id', ev)), dg, dg);
   if coalesce(r#>>'{items,0,reason}', '') is distinct from 'REFUSED: NEWER_COPY_HELD' then raise exception 's2336 refusals newer copy: %', r; end if;
   -- a person's value
