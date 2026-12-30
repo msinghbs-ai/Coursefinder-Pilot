@@ -17,11 +17,15 @@ begin
       update scholarship.application_windows a set closes_at = now() - interval '1 day' where a.scholarship_id = x.id and a.closes_at >= now();
       update pipeline.scholarship_pages sp set facts = jsonb_set(sp.facts, '{dates,close}', jsonb_build_object('date', current_date - 1, 'text', 'simulated', 'precision', 'day')) where sp.scholarship_id = x.id and jsonb_typeof(sp.facts->'dates') = 'object';
       r := security.scholarship_close_named_v1(array[x.id], 'simulation 117557B, rolled back', false);
+      w := (position(x.stable_key in public.website_v3_course(c.stable_key)::text) > 0)::int;
+      v_out := v_out || format(' | mapped courses %s, waiting for the queue: %s', (select count(*) from scholarship.course_mappings m where m.scholarship_id = x.id and m.mapping_state = 'mapped'), w = 1);
+      perform security.gdam_publish_v1(array[c.id], 'courses', 'scholarships');  -- what the every-minute queue does for an award with more courses than one call takes
       w := (position(x.stable_key in public.website_v3_course(c.stable_key)::text) > 0)::int; z := (position(x.stable_key in public.zoho_v3_course(c.stable_key)::text) > 0)::int;
       v_out := v_out || format(' | "%s": closed %s, on the course page website %s zoho %s', x.name, r #>> '{rows,0,outcome}', w, z);
       -- 6, second half: its own page prints the next round
       update pipeline.scholarship_pages sp set facts = jsonb_set(jsonb_set(sp.facts, '{dates,close}', jsonb_build_object('date', v_later, 'text', 'simulated next round', 'precision', 'day')), '{dates,open}', jsonb_build_object('date', current_date - 1, 'text', 'simulated next round', 'precision', 'day')) where sp.scholarship_id = x.id;
       r := security.scholarship_next_round_v1(array[x.id], 'simulation 117557B, rolled back', false);
+      perform security.gdam_publish_v1(array[c.id], 'courses', 'scholarships');
       v_out := v_out || format('; next round %s (%s), website %s zoho %s', r #>> '{rows,0,outcome}', left(coalesce(r #>> '{rows,0,detail}', ''), 90),
         (select coalesce(string_agg(a->>'application_deadline', ','), 'none') from jsonb_array_elements(public.website_v3_course(c.stable_key) #> '{item,scholarships}') a where a->>'scholarship_id' = x.stable_key),
         (position(x.stable_key in public.zoho_v3_course(c.stable_key)::text) > 0 and position(v_later::text in public.zoho_v3_course(c.stable_key)::text) > 0));
