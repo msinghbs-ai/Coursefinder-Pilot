@@ -32,6 +32,7 @@ async function run(requests, { bend = (a) => a, build = BUILD, body = {} } = {})
     if (fn === 'svc_untether_op_requests_v1') return { data: { build: BUILD, due: requests.length, requests }, error: null }
     if (fn === 'svc_untether_op_answer_store_v1') { stored.push(a); return { data: { stored: true }, error: null } }
     if (a.p_action === 'record') records.push(a.p_args)
+    if (a.p_action === 'evidence_check') return { data: { ok: true, passed: a.p_args.evidence_ids, refused: {} }, error: null }  // s2328: every copy passes the gate's test here
     return { data: { ok: true, slot: 'reader-01', run_id: 'run' }, error: null }
   }
   const fetcher = async (_u, i) => { sent.push(JSON.parse(i.body)); const a = bend(await O.contract.sign(await O.ops.runOp(JSON.parse(i.body), { build, maxBytes: 1 << 20, maxPages: 1 }), KEY)); return { status: a.ok ? 200 : 422, json: async () => a } }

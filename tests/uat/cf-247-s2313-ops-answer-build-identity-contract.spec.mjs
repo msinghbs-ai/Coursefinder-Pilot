@@ -35,7 +35,7 @@ test('the stored-reading caller: with the recorded code the answers of the real 
   const run = async (image_code, signs = CODE) => {
     const stored = []
     const rpc = async (fn, a) => { if (fn === 'svc_untether_op_requests_v1') return { data: { build: BUILD, image_code, due: 1, requests: [due] }, error: null }
-      if (fn === 'svc_untether_op_answer_store_v1') { stored.push(a); return { data: { stored: true }, error: null } } return { data: { ok: true, slot: 'reader-01', run_id: 'r' }, error: null } }
+      if (fn === 'svc_untether_op_answer_store_v1') { stored.push(a); return { data: { stored: true }, error: null } } return a.p_action === 'evidence_check' ? { data: { ok: true, passed: a.p_args.evidence_ids, refused: {} }, error: null } : { data: { ok: true, slot: 'reader-01', run_id: 'r' }, error: null } }
     const fetcher = async (_u, i) => { const a = await O.contract.sign(await O.ops.runOp(JSON.parse(i.body), { build: signs, maxBytes: 1 << 20, maxPages: 1 }), KEY); return { status: a.ok ? 200 : 422, json: async () => a } }
     return { ...(await opsRead({ rpc, body: { action: 'ops_read', operation: 'term_row_deadline', provider_id: EV }, env, fetcher })), stored }
   }
