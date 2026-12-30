@@ -242,8 +242,8 @@ $x$, $x$  v_own := reg.row_code = 'own_code';
 ') l(x) where l.x ~ '[0-9]{1,3}(,[0-9]{3})+';
     for v_x in select x from jsonb_array_elements(p_rows) x loop
       v_chk := to_jsonb(security.fee_schedule_title_row_check_v1(v_list_text, reg.amount_header_quote, p_fee_year, v_x->>'title', (v_x->>'amount')::numeric, v_x->>'quote'));
-      -- a name printed on two rows of the list is no row's name, whichever of them is handed on
-      if v_chk is null and cardinality(array_positions(v_names, lower(regexp_replace(security.identity_title_strip_v1(v_x->>'title', v_ignore), '[^[:alnum:]]', '', 'g')))) <> 1 then v_chk := to_jsonb('NAME_ON_TWO_ROWS'::text); end if;
+      -- a name printed on two rows of the list is no row's name, whichever of them is handed on; a list whose printed names cannot be counted is held whole
+      if v_chk is null and coalesce(cardinality(array_positions(v_names, lower(regexp_replace(security.identity_title_strip_v1(v_x->>'title', v_ignore), '[^[:alnum:]]', '', 'g')))), 0) <> 1 then v_chk := to_jsonb('NAME_ON_TWO_ROWS'::text); end if;
       if v_chk is not null then v_title_held := v_title_held || jsonb_build_array(jsonb_build_object('title', v_x->>'title', 'reason', v_chk #>> '{}')); continue; end if;
       v_title_rows := v_title_rows || jsonb_build_array(v_x);
     end loop;
@@ -310,7 +310,7 @@ begin
       ('public.svc_fee_schedule_registrations_v2(boolean)', '6143d77cd34155351652e9c155f8bc16'),
       ('security.fee_schedule_bind_v1(uuid,text,text)', '43716e05475a38ea5fe8564bb51c2881'),
       ('security.fee_schedule_source_register_v1(text,jsonb,uuid,text,jsonb)', '10b4237b57437a646a230d3ce9638752'),
-      ('public.svc_fee_schedule_apply_verified_v1(text,integer,text,uuid,text,text,jsonb)', 'd25813798991eda57f02bfd90c34f3d1'),
+      ('public.svc_fee_schedule_apply_verified_v1(text,integer,text,uuid,text,text,jsonb)', 'be6e0448c71556551139af5c5823f0ac'),
       ('public.svc_fee_schedule_apply(text,integer,text,text,text,text,jsonb)', 'd840b97dd0d23a640e3c7e569b24cc1f'),
       ('public.svc_coursefacts_apply_record(uuid,uuid,text,text,text,text,text,jsonb,boolean)', 'ef16bbb36c6528ecbdfac6150b84ec14')) v(sig, want) loop
     if (select md5(prosrc) from pg_proc where oid = f.sig::regprocedure) is distinct from f.want then raise exception 's2342 read-back: % is not the definition of this change', f.sig; end if;
