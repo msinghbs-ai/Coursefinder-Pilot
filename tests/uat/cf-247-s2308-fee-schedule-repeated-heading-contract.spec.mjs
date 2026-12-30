@@ -80,6 +80,18 @@ test('headings printed on their side: the lines beside each other are one headin
   expect(p.pages.map((x) => x.rows)).toEqual(q.pages.map((x) => x.rows)); expect(p.pages[0].cells[1][1]).toEqual({ x: 200, w: 6, turn: 1 })
 })
 
+test('a heading whose bottom line prints only the fee cells, its other words and a raised one above: read by place, over several tables, for own codes too; a dash or sign in the named column is refused', async () => {
+  const top = [['st', 423, 4], ['st', 523, 4]], mid = [['Course', 40, 30], ['Code', 200, 20], ['Years', 250, 25], ['1', 420, 3], ['term', 429, 15], ['1', 520, 3], ['year', 529, 15]], fee = [['fee (Q)', 420, 30], ['fee (Q)', 520, 30]]
+  const line = (t, c, a, b) => [[t, 40, 140], [c, 200, 20], ['3', 250, 5], [a, 420, 24], [b, 520, 24]]
+  const doc = pdf([[['International courses and fees 2027', 40, 200]], [['ARTS', 40, 30]], top, mid, fee, [['Crafts', 40, 40]], line('Bachelor of One', 'QA01', '17 000', '34 000'), line('Bachelor of Two', 'QB02', '15 300', '32 000'), [['TRADES', 40, 40]], top, mid, fee,
+    line('Bachelor of Three', 'QC03', '14 000', '28 000'), line('Certificate of Four', 'QD04', '15 500', '~')])
+  const extra = { 'fees.schedule_own_code_cell_patterns': ['^Q[A-Z][0-9]{2}$'], 'fees.schedule_amount_cell_patterns': ['^[0-9]{1,3}(?: [0-9]{3})+$'], 'fees.schedule_document_audience_patterns': ['International courses'], 'fees.schedule_period_heading_patterns': ['year=courses and fees'] }
+  const sc = (h) => ({ fee_year: 2027, fee_period: 'year', row_code: 'own_code', amount_header: h, amount_by_header: true })
+  const a = await run(doc, sc('1 year fee (Q)'), extra)
+  expect([read(a), why(a), a.result.rows.map((r) => r.own_code_prints)]).toEqual([[['QA01', 34000], ['QB02', 32000], ['QC03', 28000]], [['QD04', 'AMOUNTS_DIFFER_FROM_HEADINGS']], [1, 1, 1]])
+  expect(read(await run(doc, sc('1 term fee (Q)'), extra)).slice(0, 3)).toEqual([['QA01', 17000], ['QB02', 15300], ['QC03', 14000]])
+})
+
 test('a row that prints two codes gives its fee to neither; a course with its own row keeps its own fee', async () => {
   const a = await run(pdf(page('Undergraduate degrees', row('Bachelor of One', '000001A', '$30,000', '$24,000'), row('Bachelor of One / Bachelor of Two', '000001A / 000002B', '$39,000', '$31,200')), page('Postgraduate degrees', row('Master of Three', '000003C', '$34,000', '$27,200'))))
   expect(read(a)).toEqual([['000001A', 30000], ['000003C', 34000]])

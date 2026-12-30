@@ -738,14 +738,14 @@ export function placedHeading(R: FeeRules, rows: string[], cells: PlacedCell[][]
   // a heading word stands over a column when it touches that column only and at least half of the word is over it: a title above the table is no column's word
   const ownColumn = (w: PlacedCell | undefined, base: PlacedCell[]) => { const on = w ? base.map((b, j) => (over(w, b) ? j : -1)).filter((j) => j >= 0) : []; return on.length === 1 && shared(w!, base[on[0]]) * 2 >= w!.w ? on[0] : -1; };
   for (let i = row - 1; i >= 0 && page(i) === page(row); i--) {
-    if (isRow(R, rows[i]) || text(i).length < 3 || text(i).length !== cells[i].length) continue;
+    if (isRow(R, rows[i]) || text(i).length < 2 || text(i).length !== cells[i].length) continue;
     const cols: PlacedCell[] = [], base: string[][] = [];
     text(i).forEach((t, c) => {
       const cell = cells[i][c], last = cols[cols.length - 1];
       if (last && cell.turn && cell.turn === last.turn && cell.x - (last.x + last.w) < cell.w) { base[base.length - 1][cell.turn > 0 ? "push" : "unshift"](t); cols[cols.length - 1] = { x: last.x, w: cell.x + cell.w - last.x, turn: cell.turn }; }
       else { cols.push(cell); base.push([t]); }
     });
-    if (cols.length < 3) continue;
+    if (cols.length < 3 && !base.every((w) => R.headFee.some((p) => p.test(flat(w.join(" ")))))) continue;  // fixed: a table's heading; or its bottom line alone, printing nothing but fee cells (two or more) under the other words
     for (let k = i - 1; k >= 0 && k >= i - HEADING_LINES_ABOVE && page(k) === page(row) && !isRow(R, rows[k]); k--) {
       const add = base.map(() => [] as string[]);
       text(k).forEach((t, c) => { const j = ownColumn(cells[k][c], cols); if (j >= 0) add[j].push(t); });
