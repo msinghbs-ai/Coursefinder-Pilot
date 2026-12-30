@@ -12,11 +12,15 @@ begin
   update pipeline.admit_now_units set state = 'done', finished_at = now() where state in ('queued', 'running');  -- test only: rolled back
 
   -- (D)
-  select c.provider_id, c.id, q.id row_id into x from catalogue.courses c join pipeline.coverage_course_pages g on g.course_id = c.id and g.status = 'bound' join pipeline.evidence_artifacts b on b.id = g.evidence_id
+  -- the course with the most live tests first: each look at one takes seconds
+  for x in select c.provider_id, c.id, q.id row_id from catalogue.courses c join pipeline.coverage_course_pages g on g.course_id = c.id and g.status = 'bound' join pipeline.evidence_artifacts b on b.id = g.evidence_id
       join catalogue.course_english_requirements q on q.course_id = c.id and q.status = 'active' and q.source_requirement_key like 'd74:%' join ref.english_tests t on t.id = q.english_test_id and t.code = 'IELTS' join pipeline.evidence_artifacts o on o.id = q.evidence_id
       join pipeline.mapping_module_state m on m.provider_id = c.provider_id and m.module = 'english' and m.active_version is not null
      where c.lifecycle_status = 'active' and o.content_hash <> b.content_hash and o.captured_at < b.captured_at
-       and security.admit_now_english_replace_v1(array[c.id], 'rolled-back test s2326') #>> '{rows,0,outcome}' = 'UNCHANGED' limit 1;
+     order by (select count(*) from catalogue.course_english_requirements z where z.course_id = c.id and z.status = 'active') desc, c.id limit 4 loop
+    exit when security.admit_now_english_replace_v1(array[x.id], 'rolled-back test s2326') #>> '{rows,0,outcome}' = 'UNCHANGED';
+    x := null;
+  end loop;
   if x.id is null then raise exception 's2326 setup: no English course'; end if;
   select c.id into v_none from catalogue.courses c join pipeline.coverage_course_pages g on g.course_id = c.id and g.status = 'bound' where c.provider_id = x.provider_id and c.lifecycle_status = 'active' and not exists (select 1 from catalogue.course_english_requirements q where q.course_id = c.id and q.status = 'active') order by c.id limit 1;
   update catalogue.course_english_requirements q set overall_score = q.overall_score - 0.5, component_scores = (select jsonb_object_agg(b.key, to_jsonb(b.value::numeric - 0.5)) from jsonb_each_text(q.component_scores) b) where q.id = x.row_id;
