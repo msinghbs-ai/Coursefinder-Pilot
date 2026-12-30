@@ -6,7 +6,7 @@ import { test, expect } from '@playwright/test'
 
 const MIG = fs.readFileSync('supabase/migrations/20261217230980_cf247_s2340_fee_page_by_exact_title.sql', 'utf8')
 const code = MIG.replace(/^\s*--.*$/gm, '')
-const DBT = fs.readFileSync('supabase/tests/s2340_fee_page_by_exact_title.sql', 'utf8')
+const DBT = ['by_exact_title', 'write', 'repeat'].map((f) => fs.readFileSync(`supabase/tests/s2340_fee_page_${f}.sql`, 'utf8')).join('\n')
 const part = (from, to) => { const i = code.indexOf(from); const j = code.indexOf(to, i); expect(i).toBeGreaterThan(-1); expect(j).toBeGreaterThan(i); return code.slice(i, j) }
 const named = part('create function security.fee_view_named_course_v1', '$function$;')
 const view = part('CREATE OR REPLACE FUNCTION security.field_view_bound_course_v1', '$function$;')
@@ -59,5 +59,5 @@ test('housekeeping: pre-flight on each definition read, read-back, no catalogue 
 
 test('the rolled-back test covers the naming, each refusal by plant, the unapproved source, the write and its repeat', () => {
   for (const k of ["'code read', 'code list', 'own code read', 'not international', 'no fee', 'another job', 'text list', 'text word', 'text word far', 'own word', 'no text', 'two courses', 'another course'",
-    "if n_ref <> 39 then", 'held:source_not_approved', "h->>'reason' = 'FEE_LEVEL_BAND_MISSING'", "jsonb_build_object('unchanged', cardinality(v_five))", 'CF-DBTEST-PASSED s2340']) expect(DBT).toContain(k)
+    "if n_ref <> 39 then", 'held:source_not_approved', "h->>'reason' = 'FEE_LEVEL_BAND_MISSING'", "jsonb_build_object('unchanged', 5)", 'CF-DBTEST-PASSED s2340']) expect(DBT).toContain(k)
 })

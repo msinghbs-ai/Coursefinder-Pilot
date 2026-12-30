@@ -1,18 +1,17 @@
 -- CF-247 s2340 AdmitNow-FeePageByExactTitle (COORD-S1 release 569 section 2), rolled back, on the signed fields job release 569 names (by id prefix 95347f3a), read with the fees version that declares the
--- course's second page. The version is set active for fees inside this transaction only.
+-- course's second page. The version is set active for fees inside this transaction only. Three tests, because each fits the Management API's 100-second answer limit only alone:
+--   s2340_fee_page_by_exact_title.sql (this file), s2340_fee_page_write.sql (every fee written), s2340_fee_page_repeat.sql (the same job again).
 --   (1) every reading with a fee whose page names one course is named for exactly that course, and it is the course of the bound page its address belongs to; the others are counted;
 --   (2) refusals, each planted in a sub-block that is undone, on three pages: another course's code read, in the code list, in the text's code list, in the text with no label (of this and of another
 --       university); no signed text; the address on two courses' bound pages; the address on another course's bound page; a read that is not the international view; no fee; another job. Two that stay
 --       named: the course's own code read (the old way), and its own code in the text with no label;
 --   (3) the governed writer with the source not approved writes nothing: five fees asked for are held source_not_approved (undone);
---   (4) with the source's tuition approval set inside this transaction, the governed writer writes every yearly and study-period fee and holds every whole-course price FEE_LEVEL_BAND_MISSING; each written
---       row carries the amount, year and period its page prints, the page's copy as evidence and the note; the same job again, for the same five, writes nothing new;
 --   (5) the newest fee readings of every other university whose fees version declares a view: how many are named by name or own code now, each for the course of its bound page.
--- The list of written fees is printed as one count and md5, to be compared with a separate read of the job. A missing prerequisite fails the test (test setup). Ends with CF-DBTEST-PASSED. All rolled back.
+-- A missing prerequisite fails the test (test setup). Ends with CF-DBTEST-PASSED. All rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
 declare jb uuid; pv uuid; ver int; x record; y record; r jsonb; n int; n_named int := 0; n_not int := 0; n_ref int := 0; n_total int := 0; n_part int := 0; v_five uuid[] := '{}'; v_course uuid; v_other uuid; v_code text; v_own text; v_far text;
-        v_src uuid; v_md5 text; v_admit jsonb; v_held jsonb; n5 int := 0; n5all int := 0; t0 timestamptz := clock_timestamp(); v_t text := ''; k text; v_null boolean;
+        v_src uuid; n5 int := 0; n5all int := 0; t0 timestamptz := clock_timestamp(); v_t text := ''; k text; v_null boolean;
 begin
   select j.id, (m->>'provider_id')::uuid, (m->>'mapping_version')::int into jb, pv, ver
     from pipeline.reader_jobs j join pipeline.reader_job_manifests mf on mf.job_id = j.id cross join lateral jsonb_array_elements(mf.mappings) m
@@ -93,25 +92,6 @@ begin
   end;
   v_t := v_t || format('(3) %s of %s held source_not_approved, %s s; ', cardinality(v_five), cardinality(v_five), round(extract(epoch from clock_timestamp() - t0)::numeric, 1));
 
-  -- (4) the approval is set for this transaction only
-  insert into search.enrichment_source_gates (projection_code, domain_code, source_id, gate_status, approval_ref, approved_at, created_at, updated_at)
-  values ('courses', 'provider_current_tuition', v_src, 'approved', 's2340 rolled-back test', now(), now(), now()) on conflict do nothing;
-  r := security.reader_job_admit_fees_governed_v2(jb, 's2340-test', null);
-  v_admit := r->'admit'; v_held := v_admit->'page_fee_year_held';
-  select count(*) into n from jsonb_array_elements(v_held) h where h->>'reason' = 'FEE_LEVEL_BAND_MISSING';
-  if n <> n_total or jsonb_array_length(v_held) <> n_total then raise exception '(4) held % of % whole-course prices: %', n, n_total, left(v_held::text, 900); end if;
-  if coalesce((v_admit #>> '{counts,admitted}')::int, 0) <> n_part or jsonb_array_length(v_admit->'rows') <> n_part then raise exception '(4) % fees expected, counts %', n_part, left((v_admit->'counts')::text, 600); end if;
-  select count(*), md5(string_agg(concat_ws(' ', c.course_code, f.amount::numeric(12, 2), f.basis, f.fee_year, left(f.evidence_id::text, 8)), '|' order by c.course_code)) into n, v_md5
-    from jsonb_array_elements(v_admit->'rows') w join catalogue.course_fees f on f.id = (w->>'fee_id')::uuid join catalogue.courses c on c.id = f.course_id
-    join pipeline.reader_job_item_results i on i.job_id = jb and i.evidence_id = f.evidence_id
-   where f.status = 'active' and f.audience = 'international' and f.amount = (i.output #>> '{fee,amount}')::numeric and f.fee_year = (i.output #>> '{fee,year}')::int
-     and security.fee_basis_family_v1(f.basis) is not distinct from security.fee_basis_family_v1(i.output->>'fee_period')
-     and f.notes like 'declared fees view of the bound page %' and f.notes like '%the fee page prints no register code; its own course code or exact name names the course%';
-  if n <> n_part then raise exception '(4) % of % written fees carry what their page prints', n, n_part; end if;
-  v_t := v_t || format('(4) %s written, %s whole-course held, list md5 %s, read-back %s, %s s; ', n, n_total, v_md5, v_admit #> '{readback,by_class}', round(extract(epoch from clock_timestamp() - t0)::numeric, 1));
-  r := security.reader_job_admit_fees_governed_v2(jb, 's2340-test-again', v_five);
-  if r #>> '{admit,counts}' is distinct from jsonb_build_object('unchanged', cardinality(v_five))::text then raise exception '(4) the same job again answered: %', left((r #> '{admit,counts}')::text, 400); end if;
-
   -- (5)
   for y in select distinct on (i.evidence_id) s.provider_id, i.job_id, i.evidence_id, i.output from pipeline.mapping_module_state s
              join pipeline.uni_adapter_mapping_versions v on v.provider_id = s.provider_id and v.version = s.active_version and v.mapping #>> '{page_view,type}' in ('data_path', 'query')
@@ -127,5 +107,5 @@ begin
       if v_course is distinct from (select o.course_id from security.course_identity_outcome_v2(y.provider_id, y.evidence_id) o) then raise exception '(5) a page of another university was named for a course it does not name'; end if;
     end if;
   end loop;
-  raise exception 'CF-DBTEST-PASSED s2340: %the same job again: % unchanged; (5) other universities: % fee readings with no code, % named; % s', v_t, cardinality(v_five), n5all, n5, round(extract(epoch from clock_timestamp() - t0)::numeric, 1);
+  raise exception 'CF-DBTEST-PASSED s2340: %(5) other universities: % fee readings with no code, % named; % s', v_t, n5all, n5, round(extract(epoch from clock_timestamp() - t0)::numeric, 1);
 end $t$;
