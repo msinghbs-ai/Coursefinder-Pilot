@@ -7,11 +7,13 @@
 //   - One gate run (slot, budget) for one call; its readings go one after another on that slot, inside the time limit; the rest stay due.
 //   - s2253: an operation that reads the stored copy's own bytes names the stored file (copy_file) in place of a text. The file is read from the evidence
 //     store by the reader this function is handed, its SHA-256 must be the copy the reading is proved on, and it goes to the container as it is stored.
+//   - s2319: a caller that names its subjects (the list's own column: the course of an entry clause) is handed the due readings of those alone.
 //   - The answer of this action holds counts and fixed reason codes only: never the key, a signature, page text or a value.
 import { answerOfBuild, hmacHex, ruleDigest, sha256Hex, verifyAnswer, type ProbeRequest } from "../fee-schedule-etl/ops-verify.ts";
 
 const CALL_TIMEOUT_MS = 30000;   // fixed: API time-out of one /ops-v1 read of a stored text
 const RUN_LIMIT_MS = 90000;      // fixed: this call stops asking for more after this time, below the one-time caller's 120 s
+const SUBJECTS_MAX = 200;        // fixed: one call's ceiling of named subjects
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;  // format check
 const NAME = /^[a-z][a-z0-9_]{2,60}$/;                                              // format check (the database decides which operations exist)
 // a refusal that every other reading of this university would meet too: stop, so the cause is fixed once
@@ -40,13 +42,16 @@ export async function opRequest(operation: string, d: Due, rid: string, bytes?: 
 
 export async function opsRead(p: { rpc: Rpc; body: Record<string, unknown>; env: (k: string) => string | undefined; readCopy?: ReadCopy; fetcher?: typeof fetch; now?: () => number }): Promise<{ status: number; body: OpsReadResult }> {
   const now = p.now ?? (() => Date.now()), t0 = now();
-  const { action: _action, operation: op, provider_id, limit: lim, ...unknown } = p.body;
+  const { action: _action, operation: op, provider_id, limit: lim, subjects: named, ...unknown } = p.body;
   const operation = String(op ?? ""), provider = String(provider_id ?? ""), limit = Number(lim ?? 40);
   if (Object.keys(unknown).length) return { status: 400, body: { ok: false, error: "UNKNOWN_FIELD" } };
   if (!NAME.test(operation) || !UUID.test(provider) || !Number.isInteger(limit) || limit < 1) return { status: 400, body: { ok: false, error: "BAD_REQUEST" } };
+  const subjects = Array.isArray(named) ? named.map(String) : [];
+  if (named !== undefined && (!subjects.length || subjects.length > SUBJECTS_MAX || subjects.some((s) => !UUID.test(s)))) return { status: 400, body: { ok: false, error: "BAD_SUBJECTS" } };
   const base = p.env("READER_BURST_URL") || "", key = p.env("READER_BURST_SIGNING_KEY") || "";
   if (!/^https:\/\//.test(base) || key.length < 32) return { status: 503, body: { ok: false, error: "NOT_CONFIGURED" } };
-  const got = await p.rpc("svc_untether_op_requests_v1", { p_operation: operation, p_provider: provider, p_limit: limit });
+  const got = subjects.length ? await p.rpc("svc_untether_op_requests_v2", { p_operation: operation, p_provider: provider, p_limit: limit, p_subjects: subjects })
+    : await p.rpc("svc_untether_op_requests_v1", { p_operation: operation, p_provider: provider, p_limit: limit });
   if (got.error) return { status: 500, body: { ok: false, error: "REQUESTS_NOT_READ" } };
   if (got.data?.held) return { status: 409, body: { ok: false, error: String(got.data.held) } };
   const build = String(got.data?.build ?? ""), due: Due[] = Array.isArray(got.data?.requests) ? got.data.requests : [];
