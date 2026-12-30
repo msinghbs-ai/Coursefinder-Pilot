@@ -28,7 +28,10 @@ begin
                             and exists (select 1 from pipeline.reader_job_results q where q.evidence_id = e.id and q.route = 'page_text_v1' and q.status = 'ok' and q.evidence_sha256 = e.content_hash)
                             and exists (select 1 from pipeline.reader_job_results q where q.evidence_id = e.id and q.route = 'fields_v1' and q.status = 'ok' and q.evidence_sha256 = e.content_hash)),
   o as (select g.* from g where (select count(*) from pipeline.coverage_course_pages z where z.url = g.url and z.status = 'bound') = 1)
-  select o.provider_id, (array_agg(o.course_id order by o.course_id))[1:60] into v_p, v_cs from o join catalogue.providers p on p.id = o.provider_id and p.lifecycle_status = 'active' group by 1 order by count(*) desc limit 1;
+  select o.provider_id, (array_agg(o.course_id order by o.course_id))[1:200] into v_p, v_cs from o join catalogue.providers p on p.id = o.provider_id and p.lifecycle_status = 'active' group by 1 order by count(*) desc limit 1;
+  -- of those, the pages without a later stored copy (live, many have one: they are looked at from the stored copy, which (B) and page 7 of (C) prove)
+  v_cs := array(select g.course_id from pipeline.coverage_course_pages g join pipeline.evidence_artifacts e on e.id = g.evidence_id where g.course_id = any (v_cs)
+                  and not exists (select 1 from pipeline.evidence_artifacts x where lower(x.source_url) = lower(g.url) and x.source_url = g.url and x.captured_at > e.captured_at and x.storage_path is not null) order by g.course_id);
   if coalesce(cardinality(v_cs), 0) < 7 then raise exception 's2327 setup: % pages', cardinality(v_cs); end if;
   v_say := v_say || format('setup %s ms', round(extract(epoch from clock_timestamp() - v_t0) * 1000));
 
