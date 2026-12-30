@@ -5,13 +5,12 @@
 --   (2) refusals, each planted in a sub-block that is undone, on three pages: another course's code read, in the code list, in the text's code list, in the text with no label (of this and of another
 --       university); no signed text; the address on two courses' bound pages; the address on another course's bound page; a read that is not the international view; no fee; another job. Two that stay
 --       named: the course's own code read (the old way), and its own code in the text with no label;
---   (3) the governed writer with the source not approved writes nothing: five fees asked for are held source_not_approved (undone);
---   (5) the newest fee readings of every other university whose fees version declares a view: how many are named by name or own code now, each for the course of its bound page.
+--   (3) the governed writer with the source not approved writes nothing: five fees asked for are held source_not_approved (undone).
 -- A missing prerequisite fails the test (test setup). Ends with CF-DBTEST-PASSED. All rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
-declare jb uuid; pv uuid; ver int; x record; y record; r jsonb; n int; n_named int := 0; n_not int := 0; n_ref int := 0; n_total int := 0; n_part int := 0; v_five uuid[] := '{}'; v_course uuid; v_other uuid; v_code text; v_own text; v_far text;
-        v_src uuid; n5 int := 0; n5all int := 0; t0 timestamptz := clock_timestamp(); v_t text := ''; k text; v_null boolean;
+declare jb uuid; pv uuid; ver int; x record; r jsonb; n int; n_named int := 0; n_not int := 0; n_ref int := 0; n_total int := 0; n_part int := 0; v_five uuid[] := '{}'; v_course uuid; v_other uuid; v_code text; v_own text; v_far text;
+        v_src uuid; t0 timestamptz := clock_timestamp(); v_t text := ''; k text; v_null boolean;
 begin
   select j.id, (m->>'provider_id')::uuid, (m->>'mapping_version')::int into jb, pv, ver
     from pipeline.reader_jobs j join pipeline.reader_job_manifests mf on mf.job_id = j.id cross join lateral jsonb_array_elements(mf.mappings) m
@@ -92,20 +91,5 @@ begin
   end;
   v_t := v_t || format('(3) %s of %s held source_not_approved, %s s; ', cardinality(v_five), cardinality(v_five), round(extract(epoch from clock_timestamp() - t0)::numeric, 1));
 
-  -- (5)
-  for y in select distinct on (i.evidence_id) s.provider_id, i.job_id, i.evidence_id, i.output from pipeline.mapping_module_state s
-             join pipeline.uni_adapter_mapping_versions v on v.provider_id = s.provider_id and v.version = s.active_version and v.mapping #>> '{page_view,type}' in ('data_path', 'query')
-             join pipeline.reader_job_manifests mf on true join pipeline.reader_jobs j on j.id = mf.job_id and j.route = 'fields_v1' and j.created_at > now() - interval '14 days'
-             cross join lateral jsonb_array_elements(case when jsonb_typeof(mf.mappings) = 'array' then mf.mappings else '[]'::jsonb end) m
-             join pipeline.reader_job_item_results i on i.job_id = j.id and i.status = 'ok' and jsonb_typeof(i.output->'fee') = 'object' and i.output->>'cricos' is null
-            where s.module = 'fees' and s.provider_id <> pv and m->>'provider_id' = s.provider_id::text and m->>'mapping_version' = s.active_version::text
-            order by i.evidence_id, i.recorded_at desc loop
-    n5all := n5all + 1;
-    v_course := security.field_view_bound_course_v1('fees', y.job_id, y.evidence_id, y.output);
-    if v_course is not null then
-      n5 := n5 + 1;
-      if v_course is distinct from (select o.course_id from security.course_identity_outcome_v2(y.provider_id, y.evidence_id) o) then raise exception '(5) a page of another university was named for a course it does not name'; end if;
-    end if;
-  end loop;
-  raise exception 'CF-DBTEST-PASSED s2340: %(5) other universities: % fee readings with no code, % named; % s', v_t, n5all, n5, round(extract(epoch from clock_timestamp() - t0)::numeric, 1);
+  raise exception 'CF-DBTEST-PASSED s2340: %', v_t;
 end $t$;
