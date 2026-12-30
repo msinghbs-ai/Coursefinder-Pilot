@@ -54,7 +54,7 @@ begin
     begin perform public.admin_coverage_reasons_v1(); raise exception '(D) below rank 3: the reasons answered'; exception when insufficient_privilege then null; end;
     begin perform public.admin_university_claims_v1(); raise exception '(D) below rank 3: the claims answered'; exception when insufficient_privilege then null; end;
   end if;
-  if (select min(x) from unnest(v_ms) x) > 6000 then raise exception '(C) the read takes % ms; the caller''s limit is 8000', v_ms; end if;
+  if (select max(x) from unnest(v_ms) x) > 6000 then raise exception '(C) the read takes % ms; the caller''s limit is 8000', v_ms; end if;
   raise exception 'CF-DBTEST-PASSED s2321: % rows equal the section, all add up; % ms (two reads); a person below rank 3 %; international courses: %', jsonb_array_length(v_why), v_ms,
     case when v_low is null then 'not found, so not tried' else 'refused' end, v_sum;
 end $t$;
