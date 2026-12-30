@@ -772,6 +772,13 @@ export function placedAmount(R: FeeRules, r: Row, rows: string[], P: Placed, amo
   const under = amounts.map((j) => fees.filter((f) => over(at[j], cols[f])));
   if (amounts.length !== fees.length || under.some((u) => u.length !== 1) || new Set(under.flat()).size !== fees.length) return { reason: "AMOUNTS_DIFFER_FROM_HEADINGS" };
   const col = amounts[under.findIndex((u) => u[0] === h.named[0])], cell = col === undefined ? "" : text[col].trim(), codeAt = r.codeCol ?? -1;
+  // the named column holds this amount and nothing else: no loose digit or mark beside it, and no further amount below it before the next course (one fee for each of several groups is no single fee)
+  const column = cols[h.named[0]], isAmount = (c: string) => R.cells.some((p) => p.test(c.trim()));
+  if (col !== undefined && text.some((_, j) => j !== col && over(at[j], column))) return { reason: "AMOUNT_MARKED" };
+  for (let l = r.line + 1; col !== undefined && l < rows.length && P.page(l) === P.page(r.line) && !codesIn(R, rows[l]).length; l++) {
+    const more = rows[l].split(" | "), place = P.cells[l] ?? [];
+    if (more.some((c, j) => isAmount(c) && place[j] && over(place[j], column))) return { reason: "SEVERAL_AMOUNTS_FOR_CODE" };
+  }
   if (col === undefined || col <= codeAt || text.slice(codeAt + 1, col).some((c) => cellCodes(R, c.trim()).codes.length)) return { reason: "AMOUNT_COLUMN_OUTSIDE_ROW" };
   const amount = Number(cell.replace(/\/.*$/, "").replace(/[^0-9.]/g, ""));  // read exactly as parseRows reads an amount cell
   if (!cell || !(amount >= R.range[0] && amount <= R.range[1])) return { reason: "AMOUNT_UNDER_HEADING_NOT_READ" };

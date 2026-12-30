@@ -150,7 +150,7 @@ export async function feeReadContext(req: OpRequest, bytes: Uint8Array, ctx: OpC
   } else if (type === "application/pdf") {
     if (!ctx.pdf) return { ok: false, out: { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED" } };
     if (!(ctx.maxPages >= 1)) return { ok: false, out: { ok: false, refusal: "TRUNCATED", detail: "no page allowance" } };
-    const d = await pdfRows(await ctx.pdf(bytes), ctx.maxPages);
+    const d = await pdfRows(await ctx.pdf(bytes), ctx.maxPages, sc.amount_by_header === true);  // s2308
     // no silent page cap (PC 06:16): a document longer than the allowance is a typed hold, never a signed partial read
     if (d.numPages > ctx.maxPages) return { ok: false, out: { ok: false, refusal: "TRUNCATED", detail: `pages ${d.numPages}, allowance ${ctx.maxPages}` } };
     rows = d.pages.flatMap((p) => p.rows); headings = rows; place = (l) => l; header = (l) => fee.headerAbove(R, rows, l);

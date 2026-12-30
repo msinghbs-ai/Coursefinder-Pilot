@@ -92,6 +92,24 @@ test('a heading whose bottom line prints only the fee cells, its other words and
   expect(read(await run(doc, sc('1 term fee (Q)'), extra)).slice(0, 3)).toEqual([['QA01', 17000], ['QB02', 15300], ['QC03', 14000]])
 })
 
+test('a course that prints a fee for each of several groups has no single fee: refused; the next course is read', async () => {
+  const more = (a, b) => [[a, 420, 34], [b, 520, 34]]
+  const a = await run(pdf(page('Research degrees', row('Doctor of One', '000001A', '$17,000', '$34,000'), more('$19,000', '$39,000'), row('Doctor of Two', '000002B', '$20,000', '$15,000')), page('Other degrees', row('Master of Three', '000003C', '$34,000', '$27,200'))))
+  expect([read(a), why(a)]).toEqual([[['000002B', 20000], ['000003C', 34000]], [['000001A', 'SEVERAL_AMOUNTS_FOR_CODE']]])
+})
+
+test('one word printed as touching pieces is one cell, for a list that names its amount column only; pieces a space apart stay two', async () => {
+  const cell = (y, ...c) => c.map(([str, x, w]) => ({ str, width: w, transform: [8, 0, 0, 8, x, y] }))
+  const items = [...cell(700, ['International courses and fees 2027', 40, 200]), ...cell(660, ['Course', 40, 30], ['Code', 200, 20], ['Years', 250, 25], ['1 term', 420, 24], ['1 year', 520, 24]), ...cell(650, ['fee (Q)', 420, 30], ['fee (Q)', 520, 30]),
+    ...cell(630, ['Bachelor of One', 40, 90], ['Q', 200, 4], ['A', 204, 4], ['01', 208, 8], ['3', 250, 5], ['20 210', 420, 24], ['4', 520, 4], ['1 820', 524.1, 20]), ...cell(610, ['Bachelor of Two', 40, 90], ['QB02', 200, 20], ['3', 250, 5], ['15 000', 420, 24], ['3', 520, 4], ['1 000', 526, 20])]
+  const doc = { numPages: 1, getPage: async () => ({ getTextContent: async () => ({ items }) }) }
+  const extra = { 'fees.schedule_own_code_cell_patterns': ['^Q[A-Z][0-9]{2}$'], 'fees.schedule_amount_cell_patterns': ['^[0-9]{1,3}(?: [0-9]{3})+$'], 'fees.schedule_document_audience_patterns': ['International courses'], 'fees.schedule_period_heading_patterns': ['year=courses and fees'] }
+  const a = await run(doc, { fee_year: 2027, fee_period: 'year', row_code: 'own_code', amount_header: '1 year fee (Q)', amount_by_header: true }, extra)
+  expect([read(a), a.unbacked_values]).toEqual([[['QA01', 41820]], []])
+  expect(why(a)).toEqual([['QB02', 'AMOUNT_MARKED']])  // a gap of a quarter letter height: not one number, so the digit beside the amount refuses the row
+  expect((await O.rows.pdfRows(doc, 5)).pages[0].rows[3]).toBe('Bachelor of One | Q | A | 01 | 3 | 20 210 | 4 | 1 820')  // every other list: the cells as before
+})
+
 test('a row that prints two codes gives its fee to neither; a course with its own row keeps its own fee', async () => {
   const a = await run(pdf(page('Undergraduate degrees', row('Bachelor of One', '000001A', '$30,000', '$24,000'), row('Bachelor of One / Bachelor of Two', '000001A / 000002B', '$39,000', '$31,200')), page('Postgraduate degrees', row('Master of Three', '000003C', '$34,000', '$27,200'))))
   expect(read(a)).toEqual([['000001A', 30000], ['000003C', 34000]])
