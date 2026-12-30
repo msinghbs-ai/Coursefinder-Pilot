@@ -48,6 +48,9 @@ test('it writes the record the website reads, sets the read criteria aside and r
 test('a closed round: only an award that is shown, not rolling, with no open round and no closing date ahead', () => {
   for (const w of ['NOT_SHOWN', 'CLOSING_DATE_AHEAD', 'ROLLING', 'OPEN_ROUND_ON_RECORD']) expect(decide).toContain(`'${w}`)
   expect(decide).toContain('security.scholarship_closed_v1(')
+  // the platform's own hold keeps it off (S1-Acceptance, 31 December 05:18); the reverse releases it, and never over another hold
+  expect(decide).toContain('insert into pipeline.scholarship_publication_holds (scholarship_id, reason, held_by)'); expect(decide).toContain("'hold', v_hold")
+  expect(back).toContain("h.held_by <> 'delegated-decision'"); expect(back).toContain('update pipeline.scholarship_publication_holds')
 })
 
 test('a person\'s value stays; the readers leave a decided award alone; a preview is undone inside its item', () => {

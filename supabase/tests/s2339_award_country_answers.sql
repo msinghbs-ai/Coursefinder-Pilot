@@ -4,7 +4,7 @@
 --       the earlier receipt (of before this change) is then reversed as it always was;
 --   (B) no_limit: the website answers "unrestricted" with an empty list, the read criteria are set aside, and neither reader writes over it; reversed exactly;
 --   (C) not_stated without a quote: "unknown", and the receipt lists the countries the copy prints; reversed exactly;
---   (D) round_over: the award is gone from the website and from Zoho; reversed, it shows again;
+--   (D) round_over: the award is gone from the website and from Zoho and no longer passes the publishing checks; not taken back over somebody else's hold; reversed, it shows again and the hold is released;
 --   The refusals are s2339_award_country_refusals.sql.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '110s';  -- fixed: below the Management API's answer limit
@@ -75,14 +75,26 @@ begin
   v_out := v_out || 'C not_stated: unknown | ';
 
   -- (D)
+  -- the gap the hold closes: an award that is only withdrawn still passes the publishing checks
+  if not (select z.publishable from security.scholarship_publishability_for_v1(array[a_few]) z) then raise exception 's2339 fixture: the award does not pass the publishing checks today'; end if;
+  select to_jsonb(h) into snap from pipeline.scholarship_publication_holds h where h.scholarship_id = a_few;
   select s.evidence_id, btrim(substr(regexp_replace(z.output->>'text', '\s+', ' ', 'g'), 300, 90)) into ev, q from scholarship.scholarships s join pipeline.reader_job_results z on z.evidence_id = s.evidence_id and z.route = 'page_text_v1' and z.status = 'ok' where s.id = a_few order by z.recorded_at desc limit 1;
   r := security.delegated_scholarship_decide_v1('country_limit', jsonb_build_array(jsonb_build_object('scholarship_id', a_few, 'answer', 'round_over', 'rule', 1, 'evidence_id', ev, 'quote', q)), dg, dg);
   rec := (r#>>'{items,0,receipt}')::bigint; if rec is null or r#>'{items,0,after,shown}' is distinct from '{"zoho": "gone", "website": "gone"}'::jsonb then raise exception 's2339 (D): %', r; end if;
+  -- the automatic publishing takes what this check passes; the step itself is not run, because it also closes every other award by date (nobody runs that, release 520 section 5)
+  if (select z.publishable from security.scholarship_publishability_for_v1(array[a_few]) z) or not exists (select 1 from pipeline.scholarship_publication_holds h where h.scholarship_id = a_few and h.released_at is null and h.held_by = 'delegated-decision' and position(left(q, 40) in h.reason) > 0) then
+    raise exception 's2339 (D): the award would be published again'; end if;
+  begin
+    update pipeline.scholarship_publication_holds h set held_by = 'admin' where h.scholarship_id = a_few;
+    perform security.delegated_scholarship_reverse_v1(rec, dg, dg); raise exception 'taken back over another hold' using errcode = 'P0099';
+  exception when sqlstate '22023' then if sqlerrm not like 'REFUSED: CHANGED_SINCE%' then raise; end if; end;
   r := security.delegated_scholarship_decide_v1('country_limit', jsonb_build_array(jsonb_build_object('scholarship_id', a_few, 'answer', 'round_over', 'rule', 1, 'evidence_id', ev, 'quote', q)), dg, dg);
   if r#>>'{items,0,reason}' is distinct from 'REFUSED: NOT_SHOWN' then raise exception 's2339 (D) again: %', r; end if;
   perform security.delegated_scholarship_reverse_v1(rec, dg, dg);
   if jsonb_typeof(public.website_v3_scholarship((select s.stable_key from scholarship.scholarships s where s.id = a_few))->'item') is distinct from 'object' then raise exception 's2339 (D): the award does not show again'; end if;
-  v_out := v_out || 'D round_over: gone from both feeds, back again | ';
+  if not (select z.publishable from security.scholarship_publishability_for_v1(array[a_few]) z) or exists (select 1 from pipeline.scholarship_publication_holds h where h.scholarship_id = a_few and h.released_at is null)
+     or (snap is not null and (select to_jsonb(h) from pipeline.scholarship_publication_holds h where h.scholarship_id = a_few) is distinct from snap) then raise exception 's2339 (D): the hold is not taken back'; end if;
+  v_out := v_out || 'D round_over: gone from both feeds, held against automatic publishing, back again | ';
 
   raise exception 'CF-DBTEST-PASSED s2339: % (% s)', rtrim(v_out, ' |'), round(extract(epoch from clock_timestamp() - t0));
 end $t$;

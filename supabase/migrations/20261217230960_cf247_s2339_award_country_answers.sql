@@ -2,7 +2,8 @@
 -- deploys). Database only. Generic engine: no university, award, country, phrase or date is written here.
 --   A recorded decision on an award's countries (kind country_limit) set one column that the website does not read, so the website went on showing the old list. It also knew one answer only, a list.
 --   (1) The decision now has four answers, given in the item as "answer": list (as before, and the answer when none is given), no_limit, not_stated, round_over. It writes the record the website
---       reads (scholarship.nationality_readings) with the column, and sets aside the read criteria the decision replaces. round_over takes the award off with the page's own words.
+--       reads (scholarship.nationality_readings) with the column, and sets aside the read criteria the decision replaces. round_over takes the award off with the page's own words, and
+--       puts the platform's own publication hold on it, so that no automatic publishing brings it back.
 --       The quote must stand on the newest stored copy, read by a confirmed reader; it must print every country listed, and every other country it prints must be named as left out.
 --       After the write the website's answer is read back; anything else undoes that award. "preview": true in an item works everything out and writes nothing.
 --   (2) The reverse, by the receipt, puts all of it back as it was. A receipt of before this change is reversed as before.
@@ -76,7 +77,7 @@ language plpgsql security definer set search_path to ''
 as $function$
 declare
   s scholarship.scholarships; v_answer text := coalesce(nullif(btrim(p_item->>'answer'), ''), 'list'); v_codes text[]; v_left text[]; v_home text; v_problem text; v_bad text;
-  v_lock pipeline.manual_locks; v_reading scholarship.nationality_readings; v_before jsonb; v_criteria jsonb; v_printed jsonb; v_phrases jsonb := '{}'::jsonb; v_text text; v_n integer; v_status text;
+  v_lock pipeline.manual_locks; v_reading scholarship.nationality_readings; v_before jsonb; v_criteria jsonb; v_printed jsonb; v_phrases jsonb := '{}'::jsonb; v_text text; v_n integer; v_status text; v_hold jsonb;
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
   select * into strict s from scholarship.scholarships x where x.id = p_award for update;
@@ -121,7 +122,11 @@ begin
     update scholarship.scholarships x set publication_status = 'withdrawn', updated_at = now() where x.id = p_award returning x.publication_status into v_status;
     if v_status is distinct from 'withdrawn' then raise exception 'REFUSED: WRITE_FENCED (another owner holds the scholarship now)' using errcode = '22023'; end if;
     insert into pipeline.scholarship_publication_batches (kind, approval_ref, scholarship_ids) values ('withdraw', 'round over by its page (s2339)', array[p_award]);
-    return jsonb_build_object('before', jsonb_build_object('answer_v', 1, 'publication_status', s.publication_status),
+    -- the platform's own hold, or the next automatic publishing would put the award back: an award without a closing date still passes the checks
+    select to_jsonb(h) into v_hold from pipeline.scholarship_publication_holds h where h.scholarship_id = p_award;
+    insert into pipeline.scholarship_publication_holds (scholarship_id, reason, held_by) values (p_award, left('Round over, by its page: ' || p_quote, 500), 'delegated-decision')  -- fixed: display width of a reason
+    on conflict (scholarship_id) do update set reason = excluded.reason, held_by = excluded.held_by, held_at = now(), released_at = null, release_note = null;
+    return jsonb_build_object('before', jsonb_build_object('answer_v', 1, 'publication_status', s.publication_status, 'hold', v_hold),
                               'after', jsonb_build_object('answer', v_answer, 'publication_status', 'withdrawn', 'printed', v_printed));
   end if;
 
@@ -188,6 +193,11 @@ begin
   select * into strict s from scholarship.scholarships x where x.id = p_award for update;
   if a->>'answer' = 'round_over' then
     if s.publication_status is distinct from a->>'publication_status' then raise exception 'REFUSED: CHANGED_SINCE (the award''s publication was changed after the decision)' using errcode = '22023'; end if;
+    -- its own hold goes; a hold somebody else set since stays, and so does the award
+    if exists (select 1 from pipeline.scholarship_publication_holds h where h.scholarship_id = p_award and h.released_at is null and h.held_by <> 'delegated-decision') then raise exception 'REFUSED: CHANGED_SINCE (the award is held by another decision)' using errcode = '22023'; end if;
+    update pipeline.scholarship_publication_holds h set (reason, held_by, held_at, released_at, release_note) = (select coalesce(o.reason, h.reason), coalesce(o.held_by, h.held_by), coalesce(o.held_at, h.held_at),
+             case when o.scholarship_id is null then now() else o.released_at end, case when o.scholarship_id is null then 'the decision was reversed (s2339)' else o.release_note end
+        from (select 1) one left join jsonb_populate_record(null::pipeline.scholarship_publication_holds, case when jsonb_typeof(b->'hold') = 'object' then b->'hold' end) o on true) where h.scholarship_id = p_award;
     update scholarship.scholarships x set publication_status = b->>'publication_status', updated_at = now() where x.id = p_award returning x.publication_status into v_status;
     if v_status is distinct from b->>'publication_status' then raise exception 'REFUSED: WRITE_FENCED (another owner holds the scholarship now)' using errcode = '22023'; end if;
     insert into pipeline.scholarship_publication_batches (kind, approval_ref, scholarship_ids) values ('publish', 'round over taken back (s2339)', array[p_award]);

@@ -1,5 +1,5 @@
--- Guards: CF-247 s2339 Awards-CountryListByDecision, the country names (COORD-S1 release 559 section 2). Rolled back. The rows are the 71 missing countries of the admin record of 30 December 2026 with the three held names
--- that need a guard beside them; they are set by the call that S1-Build runs after the merge, not by the migration.
+-- Guards: CF-247 s2339 Awards-CountryListByDecision, the country names (COORD-S1 release 559 section 2). Rolled back. The rows are the 71 missing countries of the admin record of 30 December 2026 with the held names
+-- that need a guard or a second form beside them; they are set by the call that S1-Build runs after the merge, not by the migration.
 --   (A) a preview writes nothing; a new name that also stands inside another country's name is refused, in both directions, and nothing of the call is written;
 --   (B) all rows written with one receipt; the same call again changes nothing;
 --   (C) security.country_mentions_v1 tells the look-alike countries apart;
@@ -23,11 +23,11 @@ declare
     {"code": "BS", "names": ["Bahamas"]},
     {"code": "BY", "names": ["Belarus"]},
     {"code": "CF", "names": ["Central African Republic"]},
-    {"code": "CG", "names": ["(?<!Democratic )Republic of the Congo"]},
+    {"code": "CG", "names": ["(?<!Democratic )Republic of the Congo", "(?<!Democratic )Republic of Congo"]},
     {"code": "CH", "names": ["Switzerland"]},
     {"code": "CR", "names": ["Costa Rica"]},
     {"code": "CU", "names": ["Cuba"]},
-    {"code": "CV", "names": ["Cabo Verde"]},
+    {"code": "CV", "names": ["Cabo Verde", "Cape Verde"]},
     {"code": "DJ", "names": ["Djibouti"]},
     {"code": "DO", "names": ["Dominican Republic"]},
     {"code": "ER", "names": ["Eritrea"]},
@@ -83,7 +83,8 @@ declare
     {"code": "VA", "names": ["Vatican City"]},
     {"code": "XK", "names": ["Kosovo"], "outside_register": "The country register holds no code for it; XK is the code in common use"},
     {"code": "WS", "names": ["(?<!American )Samoa"], "demonyms": ["Samoan"]},
-    {"code": "KR", "names": ["South Korea", "(?<!North )(?<!People's Republic of )(?<!People’s Republic of )Korea"], "demonyms": ["Korean"]}
+    {"code": "KR", "names": ["South Korea", "(?<!North )(?<!People's Republic of )(?<!People’s Republic of )Korea"], "demonyms": ["Korean"]},
+    {"code": "CD", "names": ["Democratic Republic of the Congo", "Democratic Republic of Congo", "DR Congo", "DRC"], "demonyms": ["Congolese"]}
   ]$j$;
 begin
   select md5(string_agg(t::text, '|' order by t.code)) into m from ref.nationality_terms t;
@@ -107,7 +108,7 @@ begin
       ('Democratic Republic of the Congo', 'CD'), ('students from the Republic of the Congo', 'CG'), ('Democratic Republic of the Congo, Republic of the Congo', 'CD CG'),
       ('American Samoa', 'AS'), ('Samoa and American Samoa', 'AS WS'), ('South Sudan', 'SS'), ('Sudan, South Sudan', 'SD SS'), ('Papua New Guinea; Guinea-Bissau; Equatorial Guinea', 'GQ GW PG'), ('Guinea', 'GN'),
       ('Democratic People’s Republic of Korea', 'KP'), ('Republic of Korea', 'KR'), ('North Korea or South Korea', 'KP KR'), ('Niger', 'NE'), ('Nigeria', 'NG'), ('Dominican Republic', 'DO'), ('Côte d’Ivoire', 'CI'),
-      ('São Tomé and Príncipe', 'ST'), ('Indiana', ''), ('our scholarship page', '')) c(txt, codes) loop
+      ('São Tomé and Príncipe', 'ST'), ('Cape Verde and Cabo Verde', 'CV'), ('Republic of Congo', 'CG'), ('Democratic Republic of Congo', 'CD'), ('Indiana', ''), ('our scholarship page', '')) c(txt, codes) loop
     select coalesce(string_agg(z.code, ' ' order by z.code), '') into v from security.country_mentions_v1(x.txt) z where not z.region;
     if v is distinct from x.codes then raise exception 's2339 terms (C): "%" reads as "%", not "%"', x.txt, v, x.codes; end if;
   end loop;
@@ -121,5 +122,5 @@ begin
   -- (E)
   r := security.nationality_terms_put_back_v1(rec, dg, dg);
   if (select md5(string_agg(t::text, '|' order by t.code)) from ref.nationality_terms t) is distinct from m then raise exception 's2339 terms (E): the names are not back as they were: %', r; end if;
-  raise exception 'CF-DBTEST-PASSED s2339 terms: % rows set with one receipt, 4 look-alike names refused without a guard, 19 texts read right, 6 forms refused, all put back (% s)', jsonb_array_length(rows), round(extract(epoch from clock_timestamp() - t0));
+  raise exception 'CF-DBTEST-PASSED s2339 terms: % rows set with one receipt, 4 look-alike names refused without a guard, 22 texts read right, 6 forms refused, all put back (% s)', jsonb_array_length(rows), round(extract(epoch from clock_timestamp() - t0));
 end $t$;
