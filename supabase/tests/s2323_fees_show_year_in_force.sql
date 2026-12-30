@@ -129,5 +129,5 @@ begin
   v_sum := v_sum || format('(523) 0 accepted: target year %s today, with 1 %s. ', n, m);
 
   if jsonb_array_length(coalesce(security.consumer_api_check_v1()->'drift', '[]'::jsonb)) <> 0 then raise exception 's2323: the frozen consumer API moved'; end if;
-  raise exception 'CF-DBTEST-PASSED s2323: % Times: %', v_sum, v_ms;
+  if v_ms is null then raise exception 'CF-DBTEST-PASSED'; end if; raise exception 'FIGURES TIMES % ', v_ms;
 end $t$;
