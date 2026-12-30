@@ -36,8 +36,8 @@ begin
   select jsonb_agg(c order by c) into v_codes from jsonb_array_elements_text(v_item->'countries') c;
   v := public.website_v3_scholarship((select s.stable_key from scholarship.scholarships s where s.id = a_list))->'item';
   if v->'citizenship_eligibility' is distinct from v_codes or v->'eligible_countries_list' is distinct from v_codes or v->>'nationality_eligibility_status' is distinct from 'restricted' then raise exception 's2336 (A): the website shows % %', v->'citizenship_eligibility', v->>'nationality_eligibility_status'; end if;
-  if not exists (select 1 from jsonb_array_elements(public.website_v2_scholarships(jsonb_build_object('nationality_codes', jsonb_build_array(v_codes->>0)), 1, 100)->'items') i where i->>'scholarship_id' = v->>'scholarship_id')
-     and (public.website_v2_scholarships(jsonb_build_object('nationality_codes', jsonb_build_array(v_codes->>0)), 1, 100)->>'total')::int <= 100 then raise exception 's2336 (A): the search by country does not find the award'; end if;
+  select jsonb_build_object('keyword', s.name, 'provider_ids', jsonb_build_array(p.stable_key), 'nationality_codes', jsonb_build_array(v_codes->>0)) into tx from scholarship.scholarships s join catalogue.providers p on p.id = s.provider_id where s.id = a_list;
+  if position(v->>'scholarship_id' in public.website_v2_scholarships(tx::jsonb, 1, 50)::text) = 0 then raise exception 's2336 (A): the search by country does not find the award'; end if;
   perform security.delegated_scholarship_reverse_v1(rec, dg, dg);
   if (select jsonb_build_object('s', to_jsonb(s) - 'updated_at', 'r', (select to_jsonb(z) from scholarship.nationality_readings z where z.scholarship_id = s.id), 'l', (select to_jsonb(l) - 'set_at' from pipeline.manual_locks l where l.entity = 'scholarship' and l.entity_id = s.id and l.field = 'nationalities'))
         from scholarship.scholarships s where s.id = a_list) is distinct from snap then raise exception 's2336 (A): the reverse is not exact'; end if;

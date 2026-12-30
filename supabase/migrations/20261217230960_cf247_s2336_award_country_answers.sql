@@ -169,6 +169,7 @@ begin
                 where z.top @> jsonb_build_array(jsonb_build_object('scholarship_id', s.stable_key))) then raise exception 'REFUSED: CONSUMER_MISMATCH (zoho still shows the award)' using errcode = '22023'; end if;
     return jsonb_build_object('website', 'gone', 'zoho', 'gone');
   end if;
+  if jsonb_typeof(v) is distinct from 'object' and exists (select 1 from security.layer4_search_blocked_scholarships b where b.scholarship_id = p_award) then return jsonb_build_object('website', 'award not shown'); end if;  -- held back by another open question
   v_want := case when p_answer = 'list' or v->>'student_type' is not distinct from 'domestic' then 'restricted' when p_answer = 'no_limit' then 'unrestricted' else 'unknown' end;
   if jsonb_typeof(v) is distinct from 'object' or v_codes is distinct from to_jsonb(s.nationalities) or (v_status is distinct from 'under_review' and v_status is distinct from v_want) then
     raise exception 'REFUSED: CONSUMER_MISMATCH (the website answers % with %)', coalesce(v_status, 'nothing'), coalesce(v_codes::text, 'no list') using errcode = '22023'; end if;
@@ -287,9 +288,9 @@ begin
         end;
       if v_why is not null then v_bad := v_bad || jsonb_build_object('code', r.code, 'why', v_why); continue; end if;
       select string_agg(btrim(y), '|' order by o) into v_names from jsonb_array_elements_text(r.j->'names') with ordinality z(y, o);
-      select string_agg(btrim(y), '|' order by o) into v_dem from jsonb_array_elements_text(coalesce(r.j->'demonyms', '[]'::jsonb)) with ordinality z(y, o);
+      select coalesce(string_agg(btrim(y), '|' order by o), '') into v_dem from jsonb_array_elements_text(coalesce(r.j->'demonyms', '[]'::jsonb)) with ordinality z(y, o);
       select to_jsonb(t) into v_before from ref.nationality_terms t where t.code = r.code;
-      if v_before is not null and v_before->>'names' = v_names and coalesce(v_before->>'demonyms', '') = coalesce(v_dem, '') then
+      if v_before is not null and v_before->>'names' = v_names and v_before->>'demonyms' = v_dem then
         v_rows := v_rows || jsonb_build_object('code', r.code, 'outcome', 'unchanged'); continue; end if;
       insert into ref.nationality_terms (code, names, demonyms, region) values (r.code, v_names, v_dem, false)
       on conflict (code) do update set names = excluded.names, demonyms = excluded.demonyms;
