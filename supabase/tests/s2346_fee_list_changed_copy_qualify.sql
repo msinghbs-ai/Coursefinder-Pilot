@@ -2,7 +2,7 @@
 -- run time; the changed copy is a clone of the switched one with other bytes, and its rows are the live fees as the list prints them. The container is not called: its run is a row of its ledger.
 --   (A) the trial: refused by name for a list that is not switched, the switched copy itself, an older copy, a copy that is no longer the newest, a copy of another address, a build that is not
 --       the confirmed one; allowed for the newest changed copy, under the switch's own registration, rules and build;
---   (B) the comparison: all equal passes; one amount moved a little passes and is named; one moved too far, too many courses missing, a code twice, a row whose quote does not hold its amount, a
+--   (B) the comparison: all equal passes; one amount moved a little passes and is named; one moved too far, more than half moved a little, too many courses missing, a code twice, a row whose quote does not hold its amount, a
 --       code of no digits, no "international", another registration, and a read that is not on the ledger hold the whole copy, each by its name; nothing is written by any of them;
 --   (C) taken: the switch names the new copy, the old copy is now the changed one, one receipt with both copies, no fee moves; the way back restores the switch as it was, and the copy is not taken again.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
@@ -60,11 +60,14 @@ begin
       'result', jsonb_build_object('route', 'fee_schedule_block', 'verdict', 'ok', 'build', p.reader_build, 'request_id', v_req, 'rows', v_n)))).* from pipeline.cloudflare_reader_runs k0 where k0.id = (select y.id from pipeline.cloudflare_reader_runs y order by y.started_at desc limit 1);
   r := public.svc_fee_list_copy_take_v1(p.subject_key, v_new, v_sha, rd, v_ctx, v_rows);
   if r->>'passed' <> 'true' or r->>'taken' <> 'false' or (r->>'live')::int < v_n or (r->>'same')::int <> v_n or r->'moved_too_far' <> '[]'::jsonb then raise exception '(B) all equal: %', left(r::text, 1500); end if;
-  for k in select * from (values ('a little', true, null), ('too far', false, 'AMOUNT_MOVED_TOO_FAR'), ('missing', false, 'COURSES_MISSING_FROM_COPY'), ('twice', false, 'ROW_NOT_BOUND_BY_CODE'), ('quote', false, 'ROW_NOT_BOUND_BY_CODE'), ('no code', false, 'ROW_NOT_BOUND_BY_CODE'),
+  for k in select * from (values ('a little', true, null), ('half', true, null), ('most', false, 'MOST_AMOUNTS_CHANGED'), ('too far', false, 'AMOUNT_MOVED_TOO_FAR'), ('missing', false, 'COURSES_MISSING_FROM_COPY'), ('twice', false, 'ROW_NOT_BOUND_BY_CODE'), ('quote', false, 'ROW_NOT_BOUND_BY_CODE'), ('no code', false, 'ROW_NOT_BOUND_BY_CODE'),
                                  ('audience', false, 'YEAR_FEE_OR_AUDIENCE_NOT_PRINTED'), ('year', false, 'YEAR_FEE_OR_AUDIENCE_NOT_PRINTED'), ('registration', false, 'READ_UNDER_ANOTHER_PROOF'), ('more rows', false, 'READ_NOT_ON_LEDGER'), ('unknown code', true, null)) z(what, pass, why) loop
     v_in := v_rows; v_rd := rd; v_c := v_ctx;
     case k.what
       when 'a little' then v_in := jsonb_set(v_in, '{0}', (v_in->0) || jsonb_build_object('amount', (v_in #>> '{0,amount}')::numeric + 100, 'quote', (v_in #>> '{0,course_cricos}') || ' | $' || to_char((v_in #>> '{0,amount}')::numeric + 100, 'FM999,999')));
+      when 'half', 'most' then  -- every fee of the first half (and one more) moved by four per cent, as when the reading slips to another year's column
+        select jsonb_agg(case when z.n <= v_n / 2 + (k.what = 'most')::int then z.value || jsonb_build_object('amount', ceil((z.value->>'amount')::numeric * 1.04), 'quote', (z.value->>'course_cricos') || ' | $' || to_char(ceil((z.value->>'amount')::numeric * 1.04), 'FM999,999')) else z.value end order by z.n)
+          into v_in from jsonb_array_elements(v_rows) with ordinality z(value, n);
       when 'too far' then v_in := jsonb_set(v_in, '{0}', (v_in->0) || jsonb_build_object('amount', floor((v_in #>> '{0,amount}')::numeric / 2), 'quote', (v_in #>> '{0,course_cricos}') || ' | $' || to_char(floor((v_in #>> '{0,amount}')::numeric / 2), 'FM999,999')));
       when 'missing' then select jsonb_agg(z.value) into v_in from jsonb_array_elements(v_rows) with ordinality z(value, n) where z.n > ceil(v_n * 0.1);
       when 'twice' then v_in := jsonb_set(v_in, '{1}', v_in->0);
@@ -77,12 +80,13 @@ begin
       else v_in := jsonb_set(v_in, '{0}', '{"course_cricos": "999999Z", "title": "", "amount": 20000, "quote": "999999Z | $20,000"}'::jsonb); end case;
     r := public.svc_fee_list_copy_take_v1(p.subject_key, v_new, v_sha, v_rd, v_c, v_in, null, not k.pass);  -- asked to take it wherever it must be held
     if (r->>'passed')::boolean is distinct from k.pass or r->>'taken' <> 'false' or (k.why is not null and not r->'why' ? k.why) then raise exception '(B) %: %', k.what, left(r::text, 1500); end if;
+    if k.what = 'most' and (r->'why' <> '["MOST_AMOUNTS_CHANGED"]'::jsonb or r->'moved_too_far' <> '[]'::jsonb) then raise exception '(B) most amounts, each a little: %', left(r::text, 1500); end if;
     if k.what = 'a little' and (jsonb_array_length(r->'changed') <> 1 or (r->>'same')::int <> v_n - 1) then raise exception '(B) the small change is not named: %', left(r::text, 1500); end if;
     if k.what = 'unknown code' and (r->'no_course' <> '["999999Z"]'::jsonb or jsonb_array_length(r->'missing') < 1) then raise exception '(B) a code with no course is not named: %', left(r::text, 1500); end if;
   end loop;
   select to_jsonb(x) into v_ptr from pipeline.untether_read_pointers x where x.operation = p.operation and x.subject_kind = p.subject_kind and x.subject_key = p.subject_key;
   if v_ptr is distinct from to_jsonb(p) or exists (select 1 from pipeline.admin_control_events e where e.id > v_ev and e.action = 'fee_list_copy_taken') then raise exception '(B) a held copy moved the switch or left a receipt'; end if;
-  v_say := v_say || format('(B) %s rows: equal, one small change and one unknown code pass; 9 faults and a read without its run hold the copy by name; the switch did not move', v_n);
+  v_say := v_say || format('(B) %s rows: equal, one small change, half the amounts by 4 per cent and one unknown code pass; more than half by 4 per cent, 9 other faults and a read without its run hold the copy by name; the switch did not move', v_n);
 
   -- (C)
   r := public.svc_fee_list_copy_take_v1(p.subject_key, v_new, v_sha, rd, v_ctx, v_rows, '{"ranges": []}'::jsonb, true);

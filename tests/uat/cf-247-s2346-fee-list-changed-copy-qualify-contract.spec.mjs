@@ -10,7 +10,7 @@ import crypto from 'node:crypto'
 import { build, buildSync } from 'esbuild'
 
 const F = 'supabase/functions/fee-schedule-etl/index.ts', DISPATCH = 'supabase/functions/fee-schedule-etl/ops-dispatch.ts', W = fs.readFileSync(F, 'utf8')
-const MIG = fs.readFileSync('supabase/migrations/20261217231000_cf247_s2346_fee_list_changed_copy_qualify.sql', 'utf8')
+const MIG = fs.readFileSync('supabase/migrations/20261217230883_cf247_s2346_fee_list_changed_copy_qualify.sql', 'utf8')
 const BUILD = 'aaaabbbbcccc', CODE = '0123456789abcdef', KEY = 'a-test-signing-key-of-forty-characters-0', OWN = 'b'.repeat(64), EV = '11111111-1111-4111-8111-111111111111', PATHN = 'layer2/x/list.pdf'
 const BYTES = Buffer.from('%PDF-1.4 the changed list'), SHA = crypto.createHash('sha256').update(BYTES).digest('hex')
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 's2346-'))
@@ -106,10 +106,11 @@ test('refused by name, nothing taken: the database allows no trial; another regi
 })
 
 test('the migration: every check has its name, the switch goes through the one governed route, no fee is written and nothing is open', () => {
-  for (const why of ['READ_UNDER_ANOTHER_PROOF', 'READ_NOT_ON_LEDGER', 'YEAR_FEE_OR_AUDIENCE_NOT_PRINTED', 'ROW_NOT_BOUND_BY_CODE', 'COURSES_MISSING_FROM_COPY', 'AMOUNT_MOVED_TOO_FAR', 'NOTHING_LIVE_TO_COMPARE', 'COPY_TAKEN_BACK_BEFORE', 'A_NEWER_COPY_IS_STORED']) expect(MIG).toContain(`'${why}'`)
+  for (const why of ['READ_UNDER_ANOTHER_PROOF', 'READ_NOT_ON_LEDGER', 'YEAR_FEE_OR_AUDIENCE_NOT_PRINTED', 'ROW_NOT_BOUND_BY_CODE', 'COURSES_MISSING_FROM_COPY', 'AMOUNT_MOVED_TOO_FAR', 'MOST_AMOUNTS_CHANGED', 'NOTHING_LIVE_TO_COMPARE', 'COPY_TAKEN_BACK_BEFORE', 'A_NEWER_COPY_IS_STORED']) expect(MIG).toContain(`'${why}'`)
   const body = MIG.replace(/--.*$/gm, '')
-  expect(body).not.toMatch(/\b(drop|delete|truncate)\b/i); expect(body).not.toMatch(/(update|insert into)\s+(catalogue|pipeline\.untether_read_pointers|pipeline\.platform_toolset_settings|cron)/i); expect(MIG).not.toMatch(/https?:\/\//)
-  expect(body.match(/insert into [a-z_.]+/g)).toEqual(['insert into pipeline.admin_control_events', 'insert into pipeline.component_register']); expect(body.match(/untether_cutover_switch_v1\(jsonb_build_object/g)).toHaveLength(1)
+  expect(body).not.toMatch(/\b(drop|delete|truncate)\b/i); expect(body).not.toMatch(/(update|insert into)\s+(catalogue|pipeline\.untether_read_pointers|cron)/i); expect(MIG).not.toMatch(/https?:\/\//)
+  expect(body.match(/insert into [a-z_.]+/g)).toEqual(['insert into pipeline.platform_toolset_settings', 'insert into pipeline.admin_control_events', 'insert into pipeline.component_register']); expect(body.match(/untether_cutover_switch_v1\(jsonb_build_object/g)).toHaveLength(1)
   expect(MIG).toContain("security.pipeline_num_v1('cycle.fee_change_max_percent', 25)"); expect(MIG).toContain("greatest(0.95, security.pipeline_num_v1('mapping.activate_min_agree', 0.95))")
+  expect(MIG).toContain("security.pipeline_num_v1('cycle.fee_changed_max_share', 0.5)"); expect(MIG).toMatch(/'cycle\.fee_changed_max_share', '[^']+',[\s\S]*?'number', '0\.5'::jsonb, 0, 1, 'share'/)
   expect(MIG.match(/from public, anon, authenticated;/g)).toHaveLength(1); expect(Number(W.match(/const VERSION = "fee-schedule-etl-v0\.9\.(\d+)"/)?.[1])).toBeGreaterThanOrEqual(46)
 })

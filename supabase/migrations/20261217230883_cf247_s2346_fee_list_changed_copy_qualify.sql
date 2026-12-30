@@ -7,13 +7,15 @@
 --       (a) the read is on the reader's own ledger, answered ok by that build, of these bytes and with that many rows; (b) the list prints its year, its fee word and "international";
 --       (c) every row carries one code, printed in its own quote beside its amount, no code twice, and no code that names two courses or another course than its title;
 --       (d) the courses whose live fee of that year rests on this list are still printed: at least the share of mapping.activate_min_agree (0.95 or more); each missing one is named;
---       (e) no live amount moves further than cycle.fee_change_max_percent (25 when not set); one that does holds the whole copy: a list whose columns moved must not rewrite a university's fees.
+--       (e) no live amount moves further than cycle.fee_change_max_percent (25 when not set); one that does holds the whole copy: a list whose columns moved must not rewrite a university's fees;
+--       (f) not most of the live amounts changed: a share above cycle.fee_changed_max_share (0.5 when not set) holds the copy for a person, because a reading that slipped to another year's column
+--       moves every fee a little and passes (e). Asked by S1-Acceptance 31 Dec 2026 07:45, ordered by COORD-S1 release 598 section 1.
 --   (3) a copy that passes is taken only when asked: then the switch names it through security.untether_cutover_switch_v1 (same registration, rules and build, the state before it compared and
 --       recorded), and one receipt names both copies, every changed amount, every missing and every new code. The way back is security.untether_cutover_rollback_v1; a copy taken back is not
 --       taken again.
 --   No fee is written here. The amounts go the way they went before: registration, apply and read-back, each with its own checks.
 --   When it runs: by name (worker mode qualify_copy, with take true or false), and in the dry run that meets a changed copy only while cycle.update_on is 1. That setting is 0 today.
--- Consumer API: untouched (G3). Nothing dropped or deleted. No job, setting, rule row or schedule. No temporary objects. Nothing is admitted by this file. Spend: none.
+-- Consumer API: untouched (G3). Nothing dropped or deleted. One setting (cycle.fee_changed_max_share). No job, rule row or schedule. No temporary objects. Nothing is admitted by this file. Spend: none.
 -- Replaces: nothing (additive; the worker's hold of s2344 stays the answer wherever a copy is not taken)
 -- Retires: nothing
 -- Guards: tests/uat/cf-247-s2346-fee-list-changed-copy-qualify-contract.spec.mjs; rolled-back database test supabase/tests/s2346_fee_list_changed_copy_qualify.sql
@@ -26,6 +28,12 @@ begin
   if to_regprocedure('security.fee_list_copy_check_v1(text,uuid,text,jsonb,text,jsonb)') is not null then raise exception 's2346 pre-flight: already applied'; end if;
   perform set_config('s2346.cron', (select count(*)::text from cron.job where active), true);
 end $pre$;
+
+insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, kind, value, min_value, max_value, unit, sort, reason, section, used_by, updated_at)
+values ('pipeline', 'cycle.fee_changed_max_share', 'Fee lists: most amounts that may change in a new copy',
+  'A new copy of a fee list for the same year is taken only when at most this share of the live amounts changed (0.5 is half). Above it the copy waits for a person: a reading that slipped to another year''s column changes nearly every fee by a few per cent.',
+  'number', '0.5'::jsonb, 0, 1, 'share', 3344, 'CF-247 s2346 FeeList-ChangedCopyQualify (COORD-S1 release 598 section 1)', 'Fees', 'security.fee_list_copy_check_v1 (s2346)', now())
+on conflict (toolset_key, key) do nothing;
 
 create function security.fee_list_copy_trial_v1(p_schedule text, p_evidence uuid, p_sha256 text)
 returns jsonb
@@ -73,7 +81,7 @@ declare
   t jsonb := security.fee_list_copy_trial_v1(p_schedule, p_evidence, p_sha256); r pipeline.fee_schedule_registrations; v_provider uuid; v_why text[] := '{}'; x record;
   v_max numeric := security.pipeline_num_v1('cycle.fee_change_max_percent', 25); v_share numeric := greatest(0.95, security.pipeline_num_v1('mapping.activate_min_agree', 0.95));
   v_bound jsonb := '{}'::jsonb; v_none jsonb := '[]'::jsonb; v_bad jsonb := '[]'::jsonb; v_same int := 0; v_live int := 0; v_changed jsonb := '[]'::jsonb; v_far jsonb := '[]'::jsonb; v_missing jsonb := '[]'::jsonb;
-  v_new jsonb := '[]'::jsonb; v_cids uuid[]; v_family text; v_rows int;
+  v_new jsonb := '[]'::jsonb; v_cids uuid[]; v_family text; v_rows int; v_most numeric := security.pipeline_num_v1('cycle.fee_changed_max_share', 0.5); v_moved int;
 begin
   if t->>'ok' <> 'true' then return jsonb_build_object('passed', false, 'why', jsonb_build_array(t->>'reason')); end if;
   if jsonb_typeof(p_rows) is distinct from 'array' or jsonb_array_length(p_rows) = 0 then return jsonb_build_object('passed', false, 'why', jsonb_build_array('NO_ROW_READ')); end if;
@@ -120,8 +128,11 @@ begin
    where not exists (select 1 from catalogue.course_fees f where f.course_id = b.key::uuid and f.status = 'active' and f.fee_type = 'provider_current_tuition' and f.audience = 'international' and f.fee_year = r.fee_year);
   if v_live = 0 then v_why := v_why || 'NOTHING_LIVE_TO_COMPARE'::text; elsif (v_live - jsonb_array_length(v_missing))::numeric / v_live < v_share then v_why := v_why || 'COURSES_MISSING_FROM_COPY'::text; end if;
   if jsonb_array_length(v_far) > 0 then v_why := v_why || 'AMOUNT_MOVED_TOO_FAR'::text; end if;
+  -- (f) of the live amounts the copy still prints, how many moved at all
+  v_moved := jsonb_array_length(v_changed) + jsonb_array_length(v_far);
+  if v_moved > v_most * (v_moved + v_same) then v_why := v_why || 'MOST_AMOUNTS_CHANGED'::text; end if;
   return jsonb_build_object('passed', cardinality(v_why) = 0, 'why', to_jsonb(v_why), 'schedule', p_schedule, 'fee_year', r.fee_year, 'rows', v_rows, 'bound', (select count(*) from jsonb_object_keys(v_bound)), 'live', v_live, 'same', v_same,
-    'changed', v_changed, 'moved_too_far', v_far, 'missing', v_missing, 'new', v_new, 'no_course', v_none, 'not_bound', v_bad, 'limits', jsonb_build_object('fee_change_max_percent', v_max, 'min_share_printed', v_share), 'switched_copy', t->>'switched_copy');
+    'changed', v_changed, 'moved_too_far', v_far, 'missing', v_missing, 'new', v_new, 'no_course', v_none, 'not_bound', v_bad, 'limits', jsonb_build_object('fee_change_max_percent', v_max, 'min_share_printed', v_share, 'fee_changed_max_share', v_most), 'switched_copy', t->>'switched_copy');
 end $function$;
 
 create function security.fee_list_copy_take_v1(p_schedule text, p_evidence uuid, p_sha256 text, p_read jsonb, p_year_context text, p_rows jsonb, p_not_read jsonb default null, p_take boolean default false)
@@ -173,4 +184,5 @@ begin
   if exists (select 1 from pipeline.untether_read_pointers x where x.route = 'core' and x.operation = 'fee_schedule_block' and security.fee_list_copy_trial_v1(x.subject_key, null, x.copy_digest)->>'reason' <> 'COPY_NOT_CHANGED') then
     raise exception 's2346 read-back: a switched copy counts as changed'; end if;
   if (select count(*)::text from cron.job where active) is distinct from current_setting('s2346.cron') then raise exception 's2346 read-back: the active jobs changed'; end if;
+  if (select count(*) from pipeline.platform_toolset_settings s where s.toolset_key = 'pipeline' and s.key = 'cycle.fee_changed_max_share' and s.min_value = 0 and s.max_value = 1 and s.used_by is not null) <> 1 then raise exception 's2346 read-back: the setting is not there'; end if;
 end $post$;
