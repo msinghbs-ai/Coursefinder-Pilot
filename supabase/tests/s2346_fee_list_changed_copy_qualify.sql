@@ -14,8 +14,13 @@ declare
 begin
   select x.* into p from pipeline.untether_read_pointers x join pipeline.fee_schedule_registrations f on f.schedule_key = x.subject_key and f.state = 'active' and f.row_code = 'registry' and not coalesce(f.authorised_scope_required, false)
     join lateral (select count(*) n from catalogue.course_fees c join pipeline.evidence_artifacts e on e.id = c.evidence_id and e.source_url = f.url where c.status = 'active' and c.fee_year = f.fee_year and c.audience = 'international' and c.fee_type = 'provider_current_tuition') l on l.n >= 25
-   where x.route = 'core' and x.operation = 'fee_schedule_block' and x.reader_build = security.reader_build_intended_v1()->>'build' order by l.n desc, x.subject_key limit 1;
-  if p.subject_key is null then raise exception 's2346 setup: no switched list with 25 live fees on the confirmed build'; end if;
+   where x.route = 'core' and x.operation = 'fee_schedule_block' order by x.reader_build = security.reader_build_intended_v1()->>'build' desc, l.n desc, x.subject_key limit 1;
+  if p.subject_key is null then raise exception 's2346 setup: no switched list with 25 live fees'; end if;
+  if p.reader_build is distinct from security.reader_build_intended_v1()->>'build' then  -- after a new reader build the lists are switched again one by one: here, for this test only
+    update pipeline.untether_read_pointers x set reader_build = security.reader_build_intended_v1()->>'build' where x.operation = p.operation and x.subject_kind = p.subject_kind and x.subject_key = p.subject_key;
+    select x.* into strict p from pipeline.untether_read_pointers x where x.operation = p.operation and x.subject_kind = p.subject_kind and x.subject_key = p.subject_key;
+    v_say := v_say || 'setup: no list is switched on the confirmed build today, one was set to it'::text;
+  end if;
   select * into strict reg from pipeline.fee_schedule_registrations f where f.schedule_key = p.subject_key;
   select pr.provider_id into strict v_owner from catalogue.provider_registrations pr where pr.status = 'active' and lower(pr.registration_scheme) = 'cricos' and upper(btrim(pr.registration_code)) = upper(btrim(reg.provider_cricos)) limit 1;
   select e.* into strict ev from pipeline.evidence_artifacts e where e.source_url = reg.url and e.content_hash = p.copy_digest and e.storage_path is not null order by e.captured_at desc limit 1;
