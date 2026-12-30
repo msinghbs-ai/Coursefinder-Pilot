@@ -38,3 +38,8 @@ test('no year, amount, list or university is written in the engine', () => {
   expect(code.replace(/s2338|[0-9a-f]{32}/g, '')).not.toMatch(/\b20[2-9][0-9]\b|https?:|\.edu\b/)
   expect(sql).toContain('from public, anon, authenticated')
 })
+
+test('the two whole-course range rows ship empty', () => {
+  expect(sql).toContain("'number', 'null'::jsonb, s.min_value, s.max_value, s.unit")
+  expect(sql).toContain('not there, or not empty')
+})

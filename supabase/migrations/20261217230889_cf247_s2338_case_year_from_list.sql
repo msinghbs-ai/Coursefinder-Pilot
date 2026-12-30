@@ -9,8 +9,10 @@
 --       A fee that was written from the page by this very proof goes on proving its case: the recorded proof (pipeline.fee_page_year_proofs), its live fee, the list named by the rule, the same newest
 --       list copy and the amount in it must all stand. Otherwise a version could never be qualified again once its fees are live. A course with its own row in the list is refused, as by the writer.
 --   (2) security.mapping_case_verdict_v1: where the list proves the year, the year check counts as held; every other check of the page proof is asked as before. The answer names the list copy (year_proof).
+--   (3) Two setting rows, both empty: the range of a whole-course fee of a graduate certificate (COORD-S1 release 536 section 4). The level check asks for them (security.d74_fee_level_reason_v2) and
+--       holds such a fee FEE_LEVEL_BAND_MISSING; without a row nobody can set them on Settings. Empty means the same answer as today. The values are the Platform Admin's.
 --   No verdict that matches today changes, except a fee_schedule reading, which now always needs the list. The switch-on asks the same verdict again (security.mapping_case_switch_v1), so it follows.
--- Consumer API: untouched (G3). Nothing dropped or deleted. No job, no setting, no rule row, no temporary objects. Nothing is qualified, switched on or written by this file. Spend: none.
+-- Consumer API: untouched (G3). Nothing dropped or deleted. No job, no setting value, no rule row, no temporary objects. Nothing is qualified, switched on or written by this file. Spend: none.
 -- Replaces: security.mapping_case_verdict_v1 (md5 8f871098), by four exact replacements, each found once in the live definition
 -- Retires: nothing
 -- Guards: tests/uat/cf-247-s2338-case-year-from-list-contract.spec.mjs; rolled-back database test supabase/tests/s2338_case_year_from_list.sql
@@ -135,6 +137,14 @@ begin
   execute d;
 end $edit$;
 
+-- (3) the two rows, empty, with the range, unit and place of the same level's other fee ranges
+insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, kind, value, min_value, max_value, unit, sort, reason, section, used_by, control_class, home, home_group, updated_at)
+select s.toolset_key, replace(s.key, '.semester.', '.total.'), 'Graduate Certificate fee for the whole course (' || split_part(s.key, '.', 5) || ')',
+       'Plausible range of a whole-course fee printed for this study level (kept as printed, never converted). A fee outside it is held for a person. While either end is empty, every such fee is held.',
+       'number', 'null'::jsonb, s.min_value, s.max_value, s.unit, s.sort, 'CF-247 s2338: added empty (COORD-S1 release 536); the Platform Admin sets it', s.section, 'security.d74_fee_level_reason_v2', s.control_class, s.home, s.home_group, now()
+  from pipeline.platform_toolset_settings s
+ where s.toolset_key = 'pipeline' and s.key in ('d74.fee_level.graduate_certificate.semester.min', 'd74.fee_level.graduate_certificate.semester.max');
+
 insert into pipeline.component_register (kind, name, layer, area, purpose, status, replaces, introduced_in, note) values
   ('function', 'security.case_fee_year_from_list_v1', 'Pipeline', 'Mapping qualification', 'Whether the university''s registered fee list proves the year of a test case''s fee reading that prints no year', 'active', '{}'::text[], 's2338', 'COORD-S1 release 566')
 on conflict do nothing;
@@ -146,4 +156,8 @@ begin
      or has_function_privilege('anon', 'security.case_fee_year_from_list_v1(uuid,jsonb,uuid,jsonb,jsonb,jsonb)', 'execute') then raise exception 's2338 read-back: the function is open'; end if;
   if d not like '%security.case_fee_year_from_list_v1(p_provider, v.mapping, c.evidence_id, o, pr, c.expected)%' or d not like '%the year is not proved by the university''''s fee list%' then
     raise exception 's2338 read-back: the verdict does not ask the list'; end if;
+  if (select count(*) from pipeline.platform_toolset_settings s where s.toolset_key = 'pipeline' and s.key in ('d74.fee_level.graduate_certificate.total.min', 'd74.fee_level.graduate_certificate.total.max')
+        and s.value = 'null'::jsonb and s.min_value is not null and s.max_value is not null and s.unit is not null) <> 2
+     or security.pipeline_num_v1('d74.fee_level.graduate_certificate.total.min', null) is not null or security.pipeline_num_v1('d74.fee_level.graduate_certificate.total.max', null) is not null then
+    raise exception 's2338 read-back: the two whole-course range rows are not there, or not empty'; end if;
 end $post$;

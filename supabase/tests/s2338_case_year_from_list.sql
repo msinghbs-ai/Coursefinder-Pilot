@@ -7,6 +7,7 @@
 --   (4) after the switch-on the writer writes the courses of the bound pages; their cases still match by the recorded proof and the switch check still holds; a recorded proof with another amount, another
 --       list copy or another fee, or a rule that no longer names the list, refuses;
 --   (5) the verdicts of every other saved case are printed as one count and md5, to be compared with the same read on the live database before the change.
+--   (6) the two whole-course range rows of a graduate certificate: empty, or with one end only, such a fee is held FEE_LEVEL_BAND_MISSING as before; with both ends set the level check answers by the range.
 -- A missing prerequisite fails the test (test setup). Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
@@ -156,6 +157,14 @@ begin
     end;
   end loop;
 
-  raise exception 'CF-DBTEST-PASSED s2338: % positives and % empty cases match, qualified as v% and switched on; 12 refusals, 28 check changes, % courses written and their cases still proved, 4 later refusals; other cases % md5 %; % s',
+  -- (6) the two empty rows
+  select c.id into ev from catalogue.courses c join ref.study_levels l on l.id = c.study_level_id where l.code = 'graduate_certificate' and c.lifecycle_status = 'active' order by c.id limit 1;
+  if security.d74_fee_level_reason_v2(ev, 100, 'total') is distinct from 'FEE_LEVEL_BAND_MISSING' then raise exception '(6) empty rows answer %', security.d74_fee_level_reason_v2(ev, 100, 'total'); end if;
+  update pipeline.platform_toolset_settings set value = to_jsonb(50) where toolset_key = 'pipeline' and key = 'd74.fee_level.graduate_certificate.total.min';
+  if security.d74_fee_level_reason_v2(ev, 100, 'total') is distinct from 'FEE_LEVEL_BAND_MISSING' then raise exception '(6) one end answers %', security.d74_fee_level_reason_v2(ev, 100, 'total'); end if;
+  update pipeline.platform_toolset_settings set value = to_jsonb(150) where toolset_key = 'pipeline' and key = 'd74.fee_level.graduate_certificate.total.max';
+  if security.d74_fee_level_reason_v2(ev, 100, 'total') is distinct from 'OK' or security.d74_fee_level_reason_v2(ev, 151, 'total') is distinct from 'FEE_OUTSIDE_LEVEL_BAND' then raise exception '(6) both ends do not decide'; end if;
+
+  raise exception 'CF-DBTEST-PASSED s2338: % positives and % empty cases match, qualified as v% and switched on; 12 refusals, 28 check changes, % courses written and their cases still proved, 4 later refusals; other cases % md5 %; the two empty range rows hold; % s',
     n_pos, n_neg, new_ver, v_written, n_other, md_other, round(extract(epoch from clock_timestamp() - t0)::numeric, 1);
 end $t$;
