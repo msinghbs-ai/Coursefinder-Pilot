@@ -18,6 +18,7 @@ import { readPageText } from "./reader/page-text.ts";
 // PR J (APPROVED BY NAME, Platform Admin 10 Dec 2026 15:33 AEDT): the page-local D74 checks at read time, from the job's proof snapshot
 import { d74Proof } from "./reader/d74-proof.ts";
 import { ownCodeLabels } from "./reader/op-own-code-label.ts";  // s2277: the register code the page labels as its own
+import { ownCodePairs } from "./reader/op-own-code-pair.ts";  // s2288: the own code and the registry code the page prints as one pair
 import { typedCandidates } from "./reader/typed-candidates.ts";  // Engine-V74-ReaderNormalisation: typed-candidate-v1
 // s1590 (AER and scholarship pilot, Platform Admin PC-20261203-PILOT-CONTAINER-FIRST): the AER table readers, copied byte for byte (route entry_tables_v1)
 import { entryMatrixParsed, type EntryLineSet } from "./reader/entry.ts";
@@ -115,7 +116,8 @@ Deno.serve({ port: 8080 }, async (req) => {
         { ...(j.typed.context || {}), url: j.url || null, source_sha256: want, evidence_id: rid || undefined, target_year: year }, j.typed.rules || {}, { text, raw: page }) : undefined
       // s2277: the university's own rule, read on the same prepared text; with none, or for a PDF copy, the answer is exactly as before
       const own = prepared && !isPdf ? ownCodeLabels(prepared.text, j.own_code_labels) : null
-      return out(200, { ok: true, request_id: rid, ...fields, ...(proof ? { d74_proof: proof } : {}), ...(typed ? { typed_candidates: typed } : {}), ...(j.prepared === true && prepared && !isPdf ? { prepared_page: { ...prepared, ...pageSourceNote(ps) } } : {}), ...pageSourceNote(ps), ...(own ? { own_label: own } : {}) });
+      const pair = prepared && !isPdf ? ownCodePairs(prepared.text, j.own_code_pairs) : null  // s2288: the same way
+      return out(200, { ok: true, request_id: rid, ...fields, ...(proof ? { d74_proof: proof } : {}), ...(typed ? { typed_candidates: typed } : {}), ...(j.prepared === true && prepared && !isPdf ? { prepared_page: { ...prepared, ...pageSourceNote(ps) } } : {}), ...pageSourceNote(ps), ...(own ? { own_label: own } : {}), ...(pair ? { own_pair: pair } : {}) });
     } catch (e) {
       return out(422, { ok: false, error: String((e as Error).message || "READ_FAILED").slice(0, 120), request_id: rid });
     }
@@ -241,7 +243,7 @@ Deno.serve({ port: 8080 }, async (req) => {
         const m = aerPdfRowsRead(t.text, t.forms, j.mapping, refs, quals, aliases0);
         if (!m.answer.rows.length) return gridTry(`pdf_rows: ${m.reason}`) ?? out(200, { ok: true, request_id: rid, proven: false, reader: AER_TABLE_MAP_READER, reason: m.reason, ...(t.reason ? { pdf_note: t.reason } : {}), outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
         // s1779: the job's international qualifications reach the parser, so a mapped row of a recognised qualification with no country is kept as a qualification row
-        const p = entryMatrixParsed(m.answer, m.text, Object.assign([], { forms: [] }) as EntryLineSet, { ...(quals.length ? { qualifications: quals } : {}), ...(opts0.parse || {}) });
+        const p = entryMatrixParsed(m.answer, m.text, Object.assign([], { forms: [] }) as EntryLineSet, { ...(quals.length ? { qualifications: quals } : {}), ...(opts0.parse || {}), rowNotes: j.mapping?.notes != null });  // s2278
         const result = { rows: p.rows, ...(p.qualification_rows?.length ? { qualification_rows: p.qualification_rows } : {}), dropped: [...p.dropped, ...m.dropped],
                          edition: p.edition ?? null, intake_year: p.intake_year ?? null, slices: 0, worker: "reader-container", reader: AER_TABLE_MAP_READER, page_basis: PDF_METHOD,
                          completeness: aerTableMapCompleteness(m), ...(j.mapping_version ? { mapping_version: j.mapping_version } : {}) };

@@ -166,7 +166,7 @@ test('placement: a row sits after its own <thead>, or after its first row when t
 
 test('source: generic markup only; PDF and Markdown keep their own placement and no header blocks; the harness proof walks the same blocks', () => {
   expect(IDX_SRC).toContain('rows = h.rows; headings = htmlTextLines(text); place = (l) => h.at[l]; header = (l) => h.header[l] ?? null; tableHeads = [...h.blocks, ...h.others];')
-  expect(IDX_SRC).toContain('const binding = fee.bindRows(R, read.rows, { rows, headings, place, header, tableHeads }, sc, proof);')
+  expect(IDX_SRC).toContain('const binding = fee.bindRows(R, read.rows, { rows, headings, place, header, tableHeads, ...(cells ? { placed: { cells, page } } : {}) }, sc, proof);')
   expect(IDX_SRC).toContain('rows = d.pages.flatMap((p) => p.rows); headings = rows; place = (l) => l; header = (l) => fee.headerAbove(R, rows, l);')
   expect(FEE_SRC).toContain('const windows = provenWindows(R, P.headings, sc, P.tableHeads);')
   expect(HARNESS).toContain('const windows = fee.provenWindows(R, headings, sc, tableHeads);')

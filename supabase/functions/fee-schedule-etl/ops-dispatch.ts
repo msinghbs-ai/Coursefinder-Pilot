@@ -14,12 +14,13 @@ export const FEE_FIELD = "fees";
 export const SUBJECT_KIND = "fee_schedule_registration";  // one pointer row per registered list (321 §2: per list and copy, never per university)
 const GATEWAY_TIMEOUT_MS = 110000;  // fixed: API time-out of one /ops-v1 read, below the edge function's own limit
 /** The rule keys fee_schedule_block reads (op-fee-schedule-block.ts KEYS, names only; the spec holds the two lists equal). */
-export const FEE_OP_KEYS = ["all.cricos_code_patterns", "fees.schedule_amount_cell_patterns", "fees.schedule_amount_range", "fees.schedule_range_patterns",
+const STEP_KEYS = ["all.cricos_code_patterns", "fees.schedule_amount_cell_patterns", "fees.schedule_amount_range", "fees.schedule_range_patterns",
   "fees.schedule_amount_marker_patterns", "fees.schedule_heading_fee_patterns", "fees.schedule_heading_audience_patterns", "fees.schedule_period_heading_patterns",
   "fees.schedule_table_end_patterns", "fees.schedule_exclude_title_patterns", "fees.schedule_document_audience_patterns", "fees.schedule_other_audience_patterns",
   "fees.period_patterns", "fees.schedule_block_year_patterns", "fees.schedule_block_fee_patterns", "fees.schedule_block_heading_patterns", "fees.schedule_block_end_patterns",
   "fees.schedule_inline_amount_patterns", "fees.schedule_amount_footnote_patterns", "fees.schedule_bare_amount_patterns", "fees.schedule_bare_amount_prefix",
   "fees.schedule_amount_unit_patterns", "fees.schedule_not_fee_year_patterns"];
+export const FEE_OP_KEYS = [...STEP_KEYS, "fees.schedule_own_code_cell_patterns"];  // s2225: read only for a registration whose rows are keyed by the own code
 
 // deno-lint-ignore no-explicit-any
 type Reg = Record<string, any>;
@@ -27,8 +28,13 @@ type Reg = Record<string, any>;
 export function opSchedule(reg: Reg) {
   return { fee_year: Number(reg.fee_year), ...(reg.fee_period ? { fee_period: String(reg.fee_period) } : {}), ...(Array.isArray(reg.codes) ? { codes: reg.codes.map(String) } : {}),
     ...(typeof reg.amountHeader === "string" && reg.amountHeader.trim() ? { amount_header: String(reg.amountHeader) } : {}), ...(reg.header ? { header: String(reg.header) } : {}),
-    ...(reg.bareAmounts ? { bare_amounts: true } : {}) };
+    ...(reg.bareAmounts ? { bare_amounts: true } : {}),
+    // the registration's own reading statements (s2225, s2234, s2285), handed on only when it states them: every other list's request is unchanged
+    ...(reg.rowCode ? { row_code: String(reg.rowCode) } : {}), ...(reg.amountByHeader === true ? { amount_by_header: true } : {}),
+    ...(reg.tableHeading ? { table_heading: String(reg.tableHeading) } : {}) };
 }
+/** A list whose registration states a reading only the container operation has: today's parser would read it by another rule, so it never may. */
+export const operationOnly = (reg: Reg | undefined) => !!reg && (!!reg.rowCode || reg.amountByHeader === true || !!reg.tableHeading);
 /** The registration's pinned period proof, exactly as the container's request builder (op-request.ts feeScheduleInput, periodProofDigest). */
 export async function feeOpInput(identity: string, schedule: ReturnType<typeof opSchedule>) {
   if (!identity || !identity.trim()) throw Error("REQUEST_IDENTITY_MISSING: registration identity");
@@ -41,7 +47,7 @@ export async function feeOpInput(identity: string, schedule: ReturnType<typeof o
 export const registrationDigest = (reg: Reg) => sha256Hex(canonicalJson(reg));
 export const ruleDigestOf = (keys: Record<string, unknown>) => sha256Hex(canonicalJson({ field: FEE_FIELD, keys }));
 
-export type MappedRow = { course_cricos: string; title: string; amount: number; raw: string; block?: unknown; period_source?: string };
+export type MappedRow = { course_cricos: string; title: string; amount: number; raw: string; block?: unknown; period_source?: string; own_code_prints?: number };
 /** The operation's rows, one to one, each with its quote re-sliced from the answer's own spans (code span, then the amount span when it is apart).
  *  A row whose spans are missing, or whose code or amount is not in them, refuses the whole answer (null and the reason). */
 // deno-lint-ignore no-explicit-any
@@ -56,9 +62,11 @@ export function mapAnswer(a: any): { ok: true; rows: MappedRow[]; rejected: stri
     const code = String(r.code ?? ""), amount = Number(r.amount);
     if (!cs || !as || typeof cs.text !== "string" || typeof as.text !== "string" || !code || !Number.isFinite(amount)) return { ok: false, reason: "FEE_OPERATION_SPAN_MISSING" };
     const numbers = (as.text.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => Number(n.replace(/,/g, "")));
+    if (as.kind === "cell") numbers.push(Number([...as.text].filter((ch) => ch === "." || (ch >= "0" && ch <= "9")).join("")));  // s2285: one amount cell printed with spaces between its thousands
     if (!cs.text.includes(code) || !numbers.includes(amount)) return { ok: false, reason: "FEE_OPERATION_SPAN_DIFFERS" };
     const raw = cs === as ? cs.text : cs.row === as.row && cs.kind === "cell" ? `${cs.text} | ${as.text}` : `${cs.text}\n${as.text}`;
-    rows.push({ course_cricos: code, title: String(r.title ?? ""), amount, raw, ...(r.period_source ? { period_source: String(r.period_source) } : {}) });
+    rows.push({ course_cricos: code, title: String(r.title ?? ""), amount, raw, ...(r.period_source ? { period_source: String(r.period_source) } : {}),
+      ...(Number.isInteger(r.own_code_prints) ? { own_code_prints: Number(r.own_code_prints) } : {}) });  // s2288: how often the list prints this own code, as the signed answer counts it
   }
   const res = a.result;
   return { ok: true, rows, rejected: (Array.isArray(res.rejected) ? res.rejected : []).map((x: { text?: string }) => String(x?.text ?? "")),
