@@ -75,6 +75,7 @@ begin
       when not security.reader_evidence_public_v1(g.id) then 'NOT_PUBLIC_STORED_EVIDENCE'
       when security.provider_page_host_v1(c.pid, g.source_url) is distinct from 'own' then 'LINK_NOT_OWN_HOST'
       when security.d74_domestic_course_url_v2(c.pid, g.source_url) then 'DOMESTIC_VIEW_SELECTED'
+      when v_out is null then 'DELIVERY_NOT_READ'  -- before the identity: a page nobody has read proves no course yet, and is asked for
     end;
     if v_why is null then
       select jsonb_build_object('n', count(*), 'this', bool_and(i.course_id = c.id)) into v_ident from security.course_identity_v2(c.pid, g.id) i;
@@ -86,7 +87,6 @@ begin
     end if;
     if v_why is null then
       v_why := case
-        when v_out is null then 'DELIVERY_NOT_READ'
         when v_row is null then 'DELIVERY_NOT_PRINTED'
         when (v_row->>'portable')::boolean is distinct from true then 'DELIVERY_RULE_NOT_PORTABLE'
         when (v_row->'checks'->>'domestic_view')::boolean then 'DOMESTIC_VIEW_SELECTED'

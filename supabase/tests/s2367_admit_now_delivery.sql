@@ -51,7 +51,9 @@ begin
     perform security.reader_rule_apply_v1('provider', y.provider_id, 'all', 'delivery_patterns', to_jsonb(array[replace(c_rx, '[[:space:]]', '\s')]), 'rolled-back test s2367', null);
     perform security.reader_rule_apply_v1('provider', y.provider_id, 'all', 'delivery_mode_words', '["in person=on_campus", "on campus=on_campus", "on-campus=on_campus", "internal=on_campus", "face to face=on_campus", "hybrid=blended", "online=online"]', 'rolled-back test s2367', null);
     v_sha := security.d74_proof_snapshot_v1(y.provider_id, v_year, null)->'field_shas'->>'delivery';
-    v_ids := array(select n.course_id from security.admit_now_field_unread_v1('delivery', y.ids) n order by n.course_id limit 5);
+    if (select count(*) from security.admit_now_field_unread_v1('delivery', y.ids)) <> (select count(*) from security.admit_now_delivery_proofs_v1(y.ids) p where p.reason not in ('NOT_PUBLIC_STORED_EVIDENCE', 'LINK_NOT_OWN_HOST', 'DOMESTIC_VIEW_SELECTED')) then
+      raise exception '(B) an unread page is not asked for: %', (select jsonb_object_agg(w, n) from (select p.reason w, count(*) n from security.admit_now_delivery_proofs_v1(y.ids) p group by 1) q); end if;
+    v_ids := array(select n.course_id from security.admit_now_field_unread_v1('delivery', y.ids) n where (select count(*) = 1 and bool_and(v.course_id = n.course_id) from security.course_identity_v2(y.provider_id, n.evidence_id) v) order by n.course_id limit 5);
     if cardinality(v_ids) < 4 then raise exception 's2367 setup: % courses to read at the university of %: %', cardinality(v_ids), x.cc, (select jsonb_object_agg(w, n) from (select p.reason w, count(*) n from security.admit_now_delivery_proofs_v1(y.ids) p group by 1) q); end if;
     v_ok := v_ids[1]; v_words := v_ids[2]; v_two := v_ids[3]; v_silent := v_ids[4];
 
