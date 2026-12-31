@@ -135,7 +135,7 @@ $x$),
     v_words := coalesce(security.page_offer_words_v1(c.provider_id, e.id), security.page_offer_words_v1(c.provider_id, v_bound_ev)); v_intl := v_words is not null;
   end if;
 $x$,
-      $x$  -- (CF-247 s2337: or the page says so in the university's own words); CF-247 s2355: one test, which a waiting item is asked too
+      $x$  -- (CF-247 s2337: or the page says so in the university's own words); CF-247 s2355: the test stands in one place now
   v_offer := security.entry_offering_proved_v1(c.provider_id, e.id, v_bound_ev); v_intl := v_offer is not null; v_words := v_offer->>'words';
 $x$),
     ('security.course_entry_clause_submit_v1(uuid,uuid,integer,integer,text,text,boolean)', $x$              and q.description = v_clause) then
@@ -172,7 +172,7 @@ do $post$
 declare f record;
 begin
   for f in select * from (values
-      ('security.course_entry_clause_submit_v1(uuid,uuid,integer,integer,text,text,boolean)', '3dc871871d9eeb3c8221c910fefdee1f'),
+      ('security.course_entry_clause_submit_v1(uuid,uuid,integer,integer,text,text,boolean)', '702bfd8593f642ecf7a474dd79f19fd0'),
       ('security.admit_now_entry_clause_proofs_v1(uuid[])', '14ed69fcd24aba730f33549d710b829a'),
       ('security.admit_now_entry_clause_v1(uuid[],text)', 'd2e12d5f70d162f6bc52b4e2e97fd169'),
       ('security.mapping_names_view_v1(jsonb)', 'b552fe8cf09d6a8b5d5aabea36d5d3c6'),
