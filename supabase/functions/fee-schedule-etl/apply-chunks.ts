@@ -9,11 +9,12 @@ type Row = { course_cricos: string };
 
 // rows grouped by course code (codes in ascending order, each code's rows in the order given), packed into chunks of at most `size` rows;
 // a code with more rows than `size` is a chunk of its own
-export function applyChunks<T extends Row>(rows: T[], size: number): T[][] {
+// key: another key than the code, for a list whose rows carry none (CF-247 s2349)
+export function applyChunks<T extends Row>(rows: T[], size: number, key?: (r: T) => string): T[][] {
   if (!Number.isInteger(size) || size < 1) throw Error("the chunk size must be a whole number of rows of at least 1");
   const byCode = new Map<string, T[]>();
   for (const r of rows) {
-    const k = String(r.course_cricos ?? "").toUpperCase();
+    const k = key ? key(r) : String(r.course_cricos ?? "").toUpperCase();
     const g = byCode.get(k);
     if (g) g.push(r); else byCode.set(k, [r]);
   }

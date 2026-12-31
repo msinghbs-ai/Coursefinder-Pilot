@@ -71,7 +71,7 @@ test('the legacy capture follows a direct refusal and the retained-only route ch
 })
 
 test('apply records the capture itself as the evidence (no copy), keeps the per-code limit, and labels Markdown as Markdown', () => {
-  expect(E).toContain('const path = capture ? capture.storage_path : `layer2/AU/fee-schedules/')
+  expect(E).toContain('const path = capture ? capture.storage_path : `layer2/${sc.country ?? "AU"}/fee-schedules/')  // s2349: the country of the list's register
   expect(E).toContain('if (!capture) {')
   expect(E).toContain('p_sha256: capture ? capture.content_hash : sha')
   expect(E).toContain('if (parsed.rows.length < (only ? 1 : 10)) throw Error("too few rows parsed; apply refused")')
