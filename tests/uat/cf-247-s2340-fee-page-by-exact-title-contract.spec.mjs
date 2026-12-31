@@ -4,7 +4,7 @@
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const MIG = fs.readFileSync('supabase/migrations/20261217230980_cf247_s2340_fee_page_by_exact_title.sql', 'utf8')
+const MIG = fs.readFileSync('supabase/migrations/20261217231002_cf247_s2340_fee_page_by_exact_title.sql', 'utf8')
 const code = MIG.replace(/^\s*--.*$/gm, '')
 const DBT = ['by_exact_title', 'write', 'repeat'].map((f) => fs.readFileSync(`supabase/tests/s2340_fee_page_${f}.sql`, 'utf8')).join('\n')
 const part = (from, to) => { const i = code.indexOf(from); const j = code.indexOf(to, i); expect(i).toBeGreaterThan(-1); expect(j).toBeGreaterThan(i); return code.slice(i, j) }
