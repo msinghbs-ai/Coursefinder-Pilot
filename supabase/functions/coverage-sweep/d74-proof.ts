@@ -289,6 +289,8 @@ export function feeChecks(fields: any, printed: string | null, url: string | nul
 // ---- English: security.ielts_named_block_v1 and security.d74_english_proofs_v2, page-local checks -----------------------------------------
 // D74 fixes (11 Dec 2026, approved by name 07:10): a band score may end a sentence ("no band less than 6.0."), as security.ielts_named_block_v2
 const B = "([4-9](?:[.][05])?)(?!\\.?[0-9])", COMP = "(listening|reading|writing|speaking)", CNC = "(?:listening|reading|writing|speaking)"
+const SKILLS = CNC.slice(3, -1).split("|")
+const SKILL_TALK = "\\m(listening|reading|writing|speaking|band|component|section|sub-?test|skill)s?\\M"  // words about the skills in a statement
 // Engine-EnglishBandPhrases: a value followed by "in <band>" belongs to the bands named there, never to every band
 const NOT_SUBSET = "(?!\\s+(?:in|for)\\s+(?:the\\s+)?" + CNC + ")"
 const num = (x: string) => Number(x)
@@ -521,13 +523,13 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     if (stop != null) {  // CF-247 s2354 English-OverallWithStatedParts
       const own = bandAliases(windowRest, alias), next = endRx == null ? null : match(own, endRx, false)
       const more = said || test(bandWord, tail, true) || test(bandWord, cont, true) || test(bandWord, after, true) || laterBandHolds(next ? own.slice(0, own.indexOf(next[1])) : own, endRx, "IELTS")
-      seen.push({ overall, vals: { ...vals }, quote: showSpeakers((leadTxt ?? "") + shown), words: test("\\m(listening|reading|writing|speaking|band|component|section|sub-?test|skill)s?\\M", win, true) === true,
+      seen.push({ overall, vals: { ...vals }, quote: showSpeakers((leadTxt ?? "") + shown), words: test(SKILL_TALK, win, true) === true,
         ok: statedPartsOk((leadTxt ?? "") + win, overall, vals, stop, more === true) })
     }
     if (Object.keys(vals).length === 4) {
       const lowest = Math.min(...Object.values(vals))
       if (overall >= 4 && overall <= 9 && lowest >= 4 && lowest <= overall) return { complete: true, overall, lowest, quote: showSpeakers((leadTxt ?? "") + shown), ...vals }
-    } else if (partial === null && test("\\m(listening|reading|writing|speaking|band|component|section|sub-?test|skill)s?\\M", win, true)) {
+    } else if (partial === null && test(SKILL_TALK, win, true)) {
       partial = { complete: false, reason: "IELTS_BLOCK_INCOMPLETE", overall, quote: showSpeakers((leadTxt ?? "") + shown), named: vals }
     }
   }
@@ -557,7 +559,7 @@ export function englishChecks(fields: any, printed: string | null, url: string |
       : ambiguous && block?.reason !== "AMBIGUOUS_OVERALL" ? (ie?.quote ?? null) : (block?.quote ?? ie?.quote ?? null)
     const overall = source === "block" ? Number(block.overall) : source === "reader" ? Number(ie.overall) : null
     const minimum = source === "block" ? Number(block.lowest) : source === "reader" ? Number(ie.lowest_band) : null
-    const components = source === "block" ? Object.fromEntries(["listening", "reading", "writing", "speaking"].filter((k) => block[k] != null).map((k) => [k, block[k]]))  // CF-247 s2354: a skill the page does not state is no key
+    const components = source === "block" ? Object.fromEntries(SKILLS.filter((k) => block[k] != null).map((k) => [k, block[k]]))  // CF-247 s2354: a skill the page does not state is no key
       : source === "reader" ? { listening: minimum!, reading: minimum!, writing: minimum!, speaking: minimum! } : null
     const notRequired = (e.year_sources || []).includes("not_required")
     const ys = notRequired ? null : yearSource(s, e.year_sources, year, quote, url, printed, false)
