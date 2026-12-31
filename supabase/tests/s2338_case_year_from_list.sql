@@ -167,6 +167,6 @@ begin
   update pipeline.platform_toolset_settings set value = to_jsonb(150) where toolset_key = 'pipeline' and key = 'd74.fee_level.graduate_certificate.total.max';
   if security.d74_fee_level_reason_v2(ev, 100, 'total') is distinct from 'OK' or security.d74_fee_level_reason_v2(ev, 151, 'total') is distinct from 'FEE_OUTSIDE_LEVEL_BAND' then raise exception '(6) both ends do not decide'; end if;
 
-  raise exception 'CF-DBTEST-PASSED s2338: % positives and % empty cases match, qualified as v% and switched on; % refusals, no page in this reading for: %; 28 check changes, % courses written (% of them after the case's copy was set as the page of record here) and their cases still proved, 4 later refusals; other cases % md5 %; the two empty range rows hold; % s',
+  raise exception 'CF-DBTEST-PASSED s2338: % positives and % empty cases match, qualified as v% and switched on; % refusals, no page in this reading for: %; 28 check changes, % courses written (% of them after its copy was set as the page of record here) and their cases still proved, 4 later refusals; other cases % md5 %; the two empty range rows hold; % s',
     n_pos, n_neg, new_ver, n_ref, coalesce(nullif(array_to_string(v_skip, ', '), ''), 'none'), v_written, n_bound, n_other, md_other, round(extract(epoch from clock_timestamp() - t0)::numeric, 1);
 end $t$;
