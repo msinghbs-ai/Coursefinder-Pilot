@@ -5,6 +5,7 @@
 --   (C) one real course picked at run time, whose own page states an overall score and one skill for a test besides IELTS and which shows another score today: with the rule the proofs give exactly the stated
 --       ones, the replace route puts them in, both v3 feeds show them with the other skills empty, the write gate lets nothing else through, and the way back is exact;
 --   (D) the write gate holds a row with one more skill, another score, or a copy of another course;
+--   (F) the same form for IELTS on every bound page of the university, picked at run time, that prints it most: how many pages give exactly the skills the block named before, and that every quote is printed;
 --   (E) no one but the owner may call the new functions.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '105s';  -- fixed: below the Management API's answer limit
@@ -140,6 +141,38 @@ begin
   r := security.admit_now_english_put_back_v1(array(select e.id from pipeline.admin_control_events e where e.area = 'english' and e.action = 'admit_now_english_replace' and e.detail->>'course_id' = v_course::text and e.detail->>'reason' = 'rolled-back test s2354'), 'rolled-back test s2354', 'test');
   select to_jsonb(q) into v_row from catalogue.course_english_requirements q where q.id = (v_back->>'id')::uuid;
   if v_row->'overall_score' <> v_back->'overall_score' or v_row->'component_scores' <> v_back->'component_scores' then raise exception '(C) the way back leaves %: %', v_row, r; end if;
+
+  -- (F)
+  v_prov := null; v_n := 0; v_seen := 0; v_status := null;
+  select w.pid into v_prov from (
+    select c1.provider_id pid, security.ielts_named_block_v2(z.txt, security.ielts_block_rules_v2(c1.provider_id)) b
+      from (select c0.id, c0.provider_id, row_number() over (partition by c0.provider_id order by md5(c0.id::text)) n from catalogue.courses c0 join catalogue.providers p0 on p0.id = c0.provider_id and p0.lifecycle_status = 'active'
+              where c0.lifecycle_status = 'active' and exists (select 1 from pipeline.uni_adapter_mapping_versions q where q.provider_id = c0.provider_id and q.state = 'active')) c1
+      cross join lateral (select gg.evidence_id from pipeline.coverage_course_pages gg where gg.course_id = c1.id and gg.status = 'bound' order by gg.bound_at desc nulls last limit 1) g
+      join pipeline.evidence_artifacts a on a.id = g.evidence_id
+      cross join lateral (select rr.output->>'text' txt from pipeline.reader_job_results rr where rr.evidence_id = a.id and rr.evidence_sha256 = a.content_hash and rr.route = 'page_text_v1' and rr.status = 'ok' order by rr.recorded_at desc limit 1) z
+     where c1.n <= 4 and strpos(z.txt, 'IELTS') > 0) w
+   where w.b->>'complete' = 'false' and (select count(*) from jsonb_object_keys(coalesce(w.b->'named', '{}'::jsonb))) between 1 and 3 group by w.pid order by count(*) desc, w.pid limit 1;  -- fixed: four pages of each university
+  if v_prov is not null then
+    insert into pipeline.reader_rules (scope, provider_id, field, rule_key, value, state, reason) select 'provider', v_prov, 'english', 'stated_part_stop_words', '["others?", "remaining", "bands?", "each", "all"]', 'active', 'rolled-back test s2354'
+     where not exists (select 1 from pipeline.reader_rules q where q.provider_id = v_prov and q.rule_key = 'stated_part_stop_words');
+    s := security.ielts_block_rules_v2(v_prov); s2 := s - 'stated_stop';
+    for x in select z.txt from catalogue.courses c1 cross join lateral (select gg.evidence_id from pipeline.coverage_course_pages gg where gg.course_id = c1.id and gg.status = 'bound' order by gg.bound_at desc nulls last limit 1) g
+                    join pipeline.evidence_artifacts a on a.id = g.evidence_id
+                    cross join lateral (select rr.output->>'text' txt from pipeline.reader_job_results rr where rr.evidence_id = a.id and rr.evidence_sha256 = a.content_hash and rr.route = 'page_text_v1' and rr.status = 'ok' order by rr.recorded_at desc limit 1) z
+              where c1.provider_id = v_prov and c1.lifecycle_status = 'active' loop
+      exit when clock_timestamp() > v_t0 + interval '85 seconds';
+      b := security.ielts_named_block_v2(x.txt, s2); r := security.ielts_named_block_v2(x.txt, s);
+      if b->>'complete' = 'true' and r is distinct from b then raise exception '(F) a page with four skills reads % and with the rule %', b, r; end if;
+      continue when b is null or b->>'complete' = 'true';
+      v_seen := v_seen + 1;
+      if r->'stated_only' = 'true'::jsonb then
+        v_n := v_n + 1;
+        if not security.gdam_printed_v1(x.txt, r->>'quote') then raise exception '(F) a quote is not on its page: %', r; end if;
+      elsif v_status is null then v_status := left(b->>'quote', 160); end if;
+    end loop;
+    v_say := v_say || format('(F) IELTS at one university: %s pages held before, %s give the stated skills now, first one still held: %s', v_seen, v_n, coalesce(v_status, 'none'));
+  end if;
 
   -- (E)
   foreach k in array array['security.english_stated_parts_ok_v1(text,numeric,jsonb,text,boolean)', 'security.english_stated_parts_pick_v1(jsonb)', 'security.english_stated_parts_proved_v1(uuid,uuid,text,numeric,jsonb)'] loop
