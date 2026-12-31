@@ -1,8 +1,8 @@
-// Guards: CF-247 s2371 AdmitNow-WholeUniversity (S2-BUILD-FINISH-V743 §8c item 5): one Admit now call for a whole university with every field, through the existing route, one report at the end
+// Guards: CF-247 s2379 AdmitNow-WholeUniversity (S2-BUILD-FINISH-V743 §8c item 5): one Admit now call for a whole university with every field, through the existing route, one report at the end
 import { test, expect } from '@playwright/test'
 import { readFileSync, readdirSync } from 'node:fs'
 
-const file = readdirSync('supabase/migrations').find((f) => f.endsWith('_cf247_s2371_admit_now_whole_university.sql'))
+const file = readdirSync('supabase/migrations').find((f) => f.endsWith('_cf247_s2379_admit_now_whole_university.sql'))
 const sql = readFileSync(`supabase/migrations/${file}`, 'utf8')
 const code = sql.replace(/^\s*--.*$/gm, '')
 const call = sql.slice(sql.indexOf('create or replace function public.svc_admit_now_university_v1'), sql.indexOf('end $function$;', sql.indexOf('create or replace function public.svc_admit_now_university_v1')))

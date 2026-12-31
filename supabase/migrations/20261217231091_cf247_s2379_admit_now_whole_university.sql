@@ -1,4 +1,4 @@
--- CF-247 s2371 AdmitNow-WholeUniversity (S2-BUILD-FINISH-V743 §8c item 5; release 658; Platform Admin 31 Dec 2026 20:33: "completes the ondemand uniadmit
+-- CF-247 s2379 AdmitNow-WholeUniversity (S2-BUILD-FINISH-V743 §8c item 5; release 658; Platform Admin 31 Dec 2026 20:33: "completes the ondemand uniadmit
 -- complete data fields admittance features"). One call for a whole university with every field: all steps in one request, one report at the end.
 --   * Gap: Admit now takes one scope per request. The university-wide fields (link, fees, starts, closing date, entry marks) take a university; English,
 --     entry text and description take named courses only. A lane therefore makes two or more calls and adds the counts up by hand.
@@ -14,7 +14,7 @@
 -- G3 untouched. Nothing dropped or deleted. No catalogue value: field names are the engine's own vocabulary, held in two settings.
 -- Replaces: nothing (svc_basic_admit_now_v1 stays the one way in; this calls it)
 -- Retires: nothing
--- Guards: tests/uat/cf-247-s2371-admit-now-whole-university-contract.spec.mjs; rolled-back database test supabase/tests/s2371_admit_now_whole_university.sql.
+-- Guards: tests/uat/cf-247-s2379-admit-now-whole-university-contract.spec.mjs; rolled-back database test supabase/tests/s2379_admit_now_whole_university.sql.
 
 set local lock_timeout = '10s';  -- fixed: lock wait for the new objects
 
@@ -22,11 +22,11 @@ insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, k
 values
   ('pipeline', 'admit_now.university_fields', 'Admit now, one call: fields asked for the whole university',
    'The Admit now fields that one call for a whole university asks with the university as scope. Each must be a field Admit now accepts for a university.',
-   'list', jsonb_build_array('links', 'fees', 'intakes', 'deadline', 'aer'), 'fields', 900, 'CF-247 s2371, S2-BUILD-FINISH-V743 §8c item 5', 'Admit now',
+   'list', jsonb_build_array('links', 'fees', 'intakes', 'deadline', 'aer'), 'fields', 900, 'CF-247 s2379, S2-BUILD-FINISH-V743 §8c item 5', 'Admit now',
    'public.svc_admit_now_university_v1'),
   ('pipeline', 'admit_now.named_course_fields', 'Admit now, one call: fields asked course by course',
    'The Admit now fields that one call for a whole university asks for its active courses by name, because Admit now takes them for named courses only.',
-   'list', jsonb_build_array('english', 'entry_wording', 'description'), 'fields', 901, 'CF-247 s2371, S2-BUILD-FINISH-V743 §8c item 5', 'Admit now',
+   'list', jsonb_build_array('english', 'entry_wording', 'description'), 'fields', 901, 'CF-247 s2379, S2-BUILD-FINISH-V743 §8c item 5', 'Admit now',
    'public.svc_admit_now_university_v1')
 on conflict do nothing;
 
@@ -39,7 +39,7 @@ create table pipeline.admit_now_bundles (
   skipped jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now()
 );
-comment on table pipeline.admit_now_bundles is 'CF-247 s2371 AdmitNow-WholeUniversity: one call for a whole university with every field. Which Admit now requests (pipeline.admit_now_requests) belong to the one call, the fields asked and the fields skipped by name; read by public.admit_now_university_status_v1. Not a queue: the requests run through the existing Admit now units.';
+comment on table pipeline.admit_now_bundles is 'CF-247 s2379 AdmitNow-WholeUniversity: one call for a whole university with every field. Which Admit now requests (pipeline.admit_now_requests) belong to the one call, the fields asked and the fields skipped by name; read by public.admit_now_university_status_v1. Not a queue: the requests run through the existing Admit now units.';
 create index admit_now_bundles_provider_idx on pipeline.admit_now_bundles (provider_id, created_at desc);
 alter table pipeline.admit_now_bundles enable row level security;
 revoke all on pipeline.admit_now_bundles from public, anon, authenticated;
@@ -50,7 +50,7 @@ language plpgsql
 security definer
 set search_path to ''
 as $function$
--- CF-247 s2371: one call for a whole university with every field, through the existing Admit now route under the lane's own key
+-- CF-247 s2379: one call for a whole university with every field, through the existing Admit now route under the lane's own key
 declare v_uni text[]; v_named text[]; v_ask_uni text[] := '{}'; v_ask_named text[] := '{}'; v_skipped jsonb := '[]'::jsonb; f text; v_courses jsonb;
         v_r jsonb; v_reqs uuid[] := '{}'; v_bundle uuid; v_out jsonb := '[]'::jsonb;
 begin
@@ -94,7 +94,7 @@ begin
 end $function$;
 revoke all on function public.svc_admit_now_university_v1(text, uuid, boolean) from public, anon, authenticated;
 comment on function public.svc_admit_now_university_v1(text, uuid, boolean) is
-  'CF-247 s2371: one Admit now call for a whole university with every field (settings admit_now.university_fields and admit_now.named_course_fields), through svc_basic_admit_now_v1 under the lane key; fields whose module is off are skipped by name; preview by default.';
+  'CF-247 s2379: one Admit now call for a whole university with every field (settings admit_now.university_fields and admit_now.named_course_fields), through svc_basic_admit_now_v1 under the lane key; fields whose module is off are skipped by name; preview by default.';
 
 create or replace function public.admit_now_university_status_v1(p_bundle uuid)
 returns jsonb
@@ -103,7 +103,7 @@ stable
 security definer
 set search_path to ''
 as $function$
--- CF-247 s2371: one report for one call: per field filled, replaced, unchanged, failed, held by reason, not on this page
+-- CF-247 s2379: one report for one call: per field filled, replaced, unchanged, failed, held by reason, not on this page
 declare b pipeline.admit_now_bundles; v_fields jsonb; v_running int; v_states jsonb;
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' and coalesce(security.current_role_rank(), 0) < 3 then
@@ -135,14 +135,14 @@ begin
 end $function$;
 revoke all on function public.admit_now_university_status_v1(uuid) from public, anon;
 comment on function public.admit_now_university_status_v1(uuid) is
-  'CF-247 s2371: the one report of one whole-university Admit now call: per field read, filled, replaced, unchanged, failed, held by reason and not on this page (pipeline.course_field_absence since the call); settled when every request is.';
+  'CF-247 s2379: the one report of one whole-university Admit now call: per field read, filled, replaced, unchanged, failed, held by reason and not on this page (pipeline.course_field_absence since the call); settled when every request is.';
 
 -- read-back
 do $rb$
 begin
   if security.pipeline_list_v1('admit_now.university_fields', '[]'::jsonb) = '{}' or security.pipeline_list_v1('admit_now.named_course_fields', '[]'::jsonb) = '{}' then
-    raise exception 's2371 read-back: the two settings are empty'; end if;
+    raise exception 's2379 read-back: the two settings are empty'; end if;
   if has_function_privilege('authenticated', 'public.svc_admit_now_university_v1(text,uuid,boolean)', 'execute')
      or has_function_privilege('anon', 'public.admit_now_university_status_v1(uuid)', 'execute') then
-    raise exception 's2371 read-back: a function is open to a caller it should not be'; end if;
+    raise exception 's2379 read-back: a function is open to a caller it should not be'; end if;
 end $rb$;
