@@ -179,7 +179,7 @@
   "security.field_closure_held_v1": "52d2f0c3a9374b5d5e166ecd223d3788",
   "security.field_effective_config_v1": "e0ebda23db2d6ce0fb3d7263a9c7e9dc",
   "security.field_partition_mapping_v1": "a3894f31038617799189040d4aecd3a0",
-  "security.fee_view_named_course_v1": "new in 20261217231070 (s2340)",
+  "security.fee_view_named_course_v1": "new in 20261217231084 (s2340)",
   "security.field_view_bound_course_v1": "2946c85769cfa556ec7d9620f4eb9903",
   "security.gap_controller_tick_v2": "2c46a5117b829f1bd6392a20297da847",
   "security.gap_decide_v1": "45636c30e937153fc1aceb48c45a4299",
