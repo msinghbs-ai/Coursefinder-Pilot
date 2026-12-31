@@ -113,7 +113,7 @@ begin
     if (r->>'min_overall_score')::numeric is distinct from (b->>'overall')::numeric or exists (select 1 from unnest(array['listening', 'reading', 'writing', 'speaking']) f where (r #>> array['subtest_scores', f])::numeric is distinct from (b->>f)::numeric) then
       raise exception '(C) the % feed shows %', k, r; end if;
   end loop;
-  v_say := v_say || format('(C) one course of %s pages: overall %s with %s, before %s %s', v_seen, b->>'overall', v_row->'component_scores', v_back->>'overall_score', v_back->'component_scores');
+  v_say := v_say || format('(C) one course of %s pages: overall %s with %s, before %s %s; answers on the way:%s', v_seen, b->>'overall', v_row->'component_scores', v_back->>'overall_score', v_back->'component_scores', left(v_why, 1500));
 
   -- (D) the write gate: only what the copy states
   for x in select * from (values
@@ -123,6 +123,11 @@ begin
       ('no copy', (v_row->>'overall_score')::numeric, v_row->'component_scores', null::uuid),
       ('as stated', (v_row->>'overall_score')::numeric, v_row->'component_scores', v_ev)) q(n, ov, parts, ev) loop
     begin
+      if not exists (select 1 from catalogue.course_english_requirements q join ref.english_tests t on t.id = q.english_test_id and t.code = 'IELTS' where q.course_id = v_course and q.status = 'active') then  -- the gate asks only beside a live IELTS score
+        insert into catalogue.course_english_requirements (course_id, english_test_id, overall_score, component_scores, source_id, evidence_id, confidence, source_requirement_key, status)
+        select q.course_id, t.id, 6.5, '{"listening": 6, "reading": 6, "writing": 6, "speaking": 6}'::jsonb, q.source_id, q.evidence_id, q.confidence, 'test-s2354', 'active' from catalogue.course_english_requirements q, ref.english_tests t where q.id = (v_row->>'id')::uuid and t.code = 'IELTS'
+        on conflict (course_id, english_test_id) do update set status = 'active';
+      end if;
       update catalogue.course_english_requirements q set status = 'withdrawn' where q.id = (v_row->>'id')::uuid;
       update catalogue.course_english_requirements q set overall_score = x.ov, component_scores = x.parts, evidence_id = x.ev, status = 'active' where q.id = (v_row->>'id')::uuid returning q.status into v_status;
       raise exception 's2354:undo';
