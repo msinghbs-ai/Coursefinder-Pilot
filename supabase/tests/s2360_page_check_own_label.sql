@@ -44,7 +44,8 @@ begin
         when 'another heading' then update pipeline.reader_job_results q set output = jsonb_set(q.output, '{headings}', '[{"text": "All awards of this school", "level": 1}]'::jsonb) where q.evidence_id = any (v_evs) and q.route = 'page_text_v1' and q.status = 'ok';
         else update pipeline.reader_rules u set state = 'retired', retired_at = now() where u.field = 'all' and u.rule_key = 'own_code_labels' and u.state = 'active' and u.provider_id = v_p;
       end case;
-      r := security.course_page_check_v1(v_c, v_url, null, 'cricos_code'); v_got := r->>'verdict';
+      r := security.course_page_check_v1(v_c, v_url, null, 'cricos_code'); -- without the rule the change is not reached; what the older rule for sister providers (s2290) then says is its own matter
+      v_got := case when x.note = 'the rule taken off' then case when r #>> '{checks,shared_own_code}' = 'false' then 'refuse' else 'the new proof still counts' end else r->>'verdict' end;
       raise exception 's2360 undo this step' using errcode = 'P0099';
     exception when sqlstate 'P0099' then null;
       when others then v_got := 'set-up refused: ' || left(sqlerrm, 200);
