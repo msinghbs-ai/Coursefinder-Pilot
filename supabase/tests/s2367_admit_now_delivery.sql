@@ -27,13 +27,16 @@ begin
 
   for x in select * from (values (1, array['AU']), (2, array['NZ', 'CA'])) k(n, cc) loop
     -- the university with the most stored pages that print a label, among a sample
-    select z.provider_id, (array_agg(z.id order by z.id))[1:40] ids into y from (
+    select w.provider_id, w.ids into y from (select z.provider_id, count(*) n, (array_agg(z.id order by z.id))[1:40] ids from (
       select c.id, c.provider_id, (select t.output->>'text' from pipeline.reader_job_results t where t.evidence_id = e.id and t.route = 'page_text_v1' and t.status = 'ok' and t.evidence_sha256 = e.content_hash order by t.recorded_at desc limit 1) txt
         from catalogue.courses c join catalogue.providers p on p.id = c.provider_id and p.lifecycle_status = 'active' and p.publication_status = 'published' join ref.countries k on k.id = p.country_id and k.iso_alpha2 = any (x.cc)
         join pipeline.coverage_course_pages g on g.course_id = c.id and g.status = 'bound' join pipeline.evidence_artifacts e on e.id = g.evidence_id
        where c.lifecycle_status = 'active' and not exists (select 1 from pipeline.manual_locks l where l.entity = 'course' and l.entity_id = c.id)
        order by md5(c.id::text) limit 1200) z  -- fixed: the time limit
-     where z.txt ~* c_rx group by z.provider_id order by count(*) desc, z.provider_id limit 1;
+     where z.txt ~* c_rx group by z.provider_id order by count(*) desc, z.provider_id limit 6) w  -- fixed: the time limit
+     where (select count(*) from unnest(w.ids) i(id) join pipeline.coverage_course_pages g on g.course_id = i.id and g.status = 'bound'
+             where (select count(*) = 1 and bool_and(v.course_id = i.id) from security.course_identity_v2(w.provider_id, g.evidence_id) v)) >= 4  -- its pages prove their own course
+     order by w.n desc, w.provider_id limit 1;
     if y.provider_id is null then raise exception 's2367 setup: no page prints a delivery label in %', x.cc; end if;
     update catalogue.courses c set delivery_mode = null where c.id = any (y.ids);  -- test only: rolled back
     update catalogue.course_campuses cc set delivery_mode = 'on_campus' where cc.course_id = any (y.ids) and cc.delivery_mode <> 'on_campus' and not exists (select 1 from catalogue.course_campuses o where o.course_id = cc.course_id and o.campus_id = cc.campus_id and o.delivery_mode = 'on_campus');  -- test only
