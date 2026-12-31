@@ -70,7 +70,7 @@ begin
   for q in select * from (values
       (a, pit, jsonb_build_array(adr, intl, 'row=(Mar|July)[,\s]*{code}'), 'START_LIST_NOT_WHOLE'),
       (a, pit, jsonb_build_array(adr, intl, 'row=(Mar)[,\s]*July\s*{code}'), 'START_LIST_NOT_WHOLE'),
-      (a, nur, jsonb_build_array(adr, intl, 'row=012006F.{0,1600}(Mar,\s+July)[*]\s[0-9]+\s{code}'), 'ROW_HOLDS_ANOTHER_CODE'),
+      (a, nur, jsonb_build_array(adr, intl, 'row=012006F.*(Mar,\s+July)[*]\s[0-9]+\s{code}'), 'ROW_HOLDS_ANOTHER_CODE'),
       (a, pit, jsonb_build_array(adr, intl, 'row=(Information\s+Technology\s+PM Mar, July )(?={code})'), 'START_WORDS_NOT_READ'),
       (a, pit, jsonb_build_array(adr, 'international=For students from abroad only', row1, row2), 'INTERNATIONAL_NOT_PRINTED'),
       (a, pit, jsonb_build_array('address=/no-such-guide\.pdf$', intl, row1), 'GUIDE_NOT_STORED'),
