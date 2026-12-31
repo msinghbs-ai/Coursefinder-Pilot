@@ -21,6 +21,16 @@ begin
                   where s.provider_id = pv and s.module = 'fees' and mf.job_id = jb and m->>'provider_id' = pv::text and m->>'mapping_sha256' = encode(sha256(convert_to(v.mapping::text, 'UTF8')), 'hex')) then
     raise exception 'test setup: the job was not read with the settings of the fees version that is switched on'; end if;
 
+  -- The university's label rule (all.own_code_labels) was switched on after this job was read, and the identity check holds a reading made without it (s2277). The answer that the reader gives today
+  -- for a page that does not print the label (the live rule, no code) is set on these readings, inside this transaction only; a page that does print the label fails the setup.
+  if security.reader_rule_v1(pv, 'all', 'own_code_labels', null) is not null then
+    if exists (select 1 from pipeline.reader_job_items i join pipeline.reader_job_results t on t.evidence_id = i.evidence_id and t.route = 'page_text_v1' and t.status = 'ok'
+                cross join lateral jsonb_array_elements_text(security.reader_rule_v1(pv, 'all', 'own_code_labels', null)) p where i.job_id = jb and t.output->>'text' ~ p) then
+      raise exception 'test setup: a page of the job prints the label'; end if;
+    update pipeline.reader_job_results t set output = t.output || jsonb_build_object('own_label', jsonb_build_object('rule', security.reader_rule_v1(pv, 'all', 'own_code_labels', null), 'codes', '[]'::jsonb))
+     where t.route = 'fields_v1' and t.status = 'ok' and t.evidence_id in (select i.evidence_id from pipeline.reader_job_items i where i.job_id = jb);
+  end if;
+
   -- (1)
   for x in select i.evidence_id, i.output, o.outcome, o.course_id, o.step, a.source_url from pipeline.reader_job_item_results i join pipeline.evidence_artifacts a on a.id = i.evidence_id
              cross join lateral security.course_identity_outcome_v2(pv, i.evidence_id) o
