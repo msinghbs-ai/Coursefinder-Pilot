@@ -1,7 +1,9 @@
 {
  "head": "20261217223000",
- "patched": {"security.entry_resolve_v1": {"by": "s2255", "md5": "8567d354e9d1d78034fe1ad021abff42"}, "security.entry_resolve_v3": {"by": "s2314", "md5": "917ebf1ae3128de84e2b25e0535eee1e"}, "public.website_v3_course_item_r28": {"by": "s2323", "md5": "80ab5994c2781bd13a8b2354bc4ca566"}, "public.website_v3_course_search_core": {"by": "s2323", "md5": "6b7929fc9bd60dc55ff9676826ab7259"}, "security.course_previous_year_supersede_v1": {"by": "s2323", "md5": "59a3f559337984c8c775c52b672b30b7"}, "security.gate_fee_year_tg": {"by": "s2323", "md5": "e084dde72ef461fc852df6acee4ea278"}, "security.course_v3_fields_v1": {"by": "s2330", "md5": "e1ebe77eff21c2fc86723d116a6135c8"}, "security.d74_current_shas_v1": {"by": "s2310", "md5": "2b63ff86071624e4374426e4284c1b32"}, "security.d74_field_shas_v1": {"by": "s2310", "md5": "449d77dc63db11d05b1100073741b971"}, "security.d74_proof_snapshot_v1": {"by": "s2310", "md5": "32ffecd058045c036e8185673e805ee5"}},
+ "patched": {"security.entry_resolve_v1": {"by": "s2255", "md5": "8567d354e9d1d78034fe1ad021abff42"}, "security.entry_resolve_v3": {"by": "s2334", "md5": "0281321445cd22bd11d33de525ed7025"}, "public.website_v3_course_item_r28": {"by": "s2323", "md5": "80ab5994c2781bd13a8b2354bc4ca566"}, "public.website_v3_course_search_core": {"by": "s2323", "md5": "6b7929fc9bd60dc55ff9676826ab7259"}, "security.course_previous_year_supersede_v1": {"by": "s2323", "md5": "59a3f559337984c8c775c52b672b30b7"}, "security.gate_fee_year_tg": {"by": "s2323", "md5": "e084dde72ef461fc852df6acee4ea278"}, "security.course_v3_fields_v1": {"by": "s2330", "md5": "e1ebe77eff21c2fc86723d116a6135c8"}, "security.d74_proof_snapshot_v1": {"by": "s2310", "md5": "32ffecd058045c036e8185673e805ee5"}, "security.d74_current_shas_v1": {"by": "s2310", "md5": "2b63ff86071624e4374426e4284c1b32"}, "security.d74_field_shas_v1": {"by": "s2310", "md5": "449d77dc63db11d05b1100073741b971"}},
  "functions": {
+  "security.entry_level_equivalent_applies_v1": "new in 20261217230894 (s2334)",
+  "security.portal_duration_months_v1": "9fe478f83caea74e62378dff32ab3f7c",
   "security.d74_english_tests_snapshot_v1": "2330453ccd1527fb4bff1a30402aae6d",
   "security.english_block_forms_v1": "a184c80abb85054c1e088158511c14f0",
   "security.reader_rule_in_mapping_v1": "b0f70919f1780a053b1aa73494108e22",
@@ -749,7 +751,7 @@
    "security.refresh_revision_hold_stale_v1",
    "security.fee_headline_current_v1"
   ],
-  "fee": [
+  "fee": ["security.portal_duration_months_v1", "security.entry_level_equivalent_applies_v1", 
    "api.website_v2_annual",
    "api.website_v2_course_item",
    "api.website_v2_fee_basis",
@@ -937,7 +939,7 @@
    "security.zoho_v2_course_extra_v1",
    "security.zoho_v2_provider_cricos_v1"
   ],
-  "entry": [
+  "entry": ["security.portal_duration_months_v1", "security.entry_level_equivalent_applies_v1", 
    "api.website_v2_annual",
    "api.website_v2_course_item",
    "api.website_v2_fee_basis",
@@ -1142,7 +1144,7 @@
    "security.zoho_v2_course_extra_v1",
    "security.zoho_v2_provider_cricos_v1"
   ],
-  "fields": [
+  "fields": ["security.portal_duration_months_v1", "security.entry_level_equivalent_applies_v1", 
    "api.website_v2_annual",
    "api.website_v2_course_item",
    "api.website_v2_fee_basis",
@@ -1353,7 +1355,7 @@
    "security.zoho_v2_course_extra_v1",
    "security.zoho_v2_provider_cricos_v1"
   ],
-  "undo": [
+  "undo": ["security.portal_duration_months_v1", "security.entry_level_equivalent_applies_v1", 
    "api.website_v2_annual",
    "api.website_v2_course_item",
    "api.website_v2_fee_basis",
@@ -1544,7 +1546,7 @@
    "security.zoho_v2_course_extra_v1",
    "security.zoho_v2_provider_cricos_v1"
   ],
-  "locks": [
+  "locks": ["security.portal_duration_months_v1", "security.entry_level_equivalent_applies_v1", 
    "api.website_v2_annual",
    "api.website_v2_course_item",
    "api.website_v2_fee_basis",
@@ -1765,7 +1767,7 @@
    "security.zoho_v2_course_extra_v1",
    "security.zoho_v2_provider_cricos_v1"
   ],
-  "dates": [
+  "dates": ["security.portal_duration_months_v1", "security.entry_level_equivalent_applies_v1", 
    "api.website_v2_annual",
    "api.website_v2_course_item",
    "api.website_v2_fee_basis",
@@ -1977,7 +1979,7 @@
    "security.zoho_v2_course_extra_v1",
    "security.zoho_v2_provider_cricos_v1"
   ],
-  "publish": [
+  "publish": ["security.portal_duration_months_v1", "security.entry_level_equivalent_applies_v1", 
    "api.website_v2_annual",
    "api.website_v2_course_item",
    "api.website_v2_fee_basis",
@@ -2170,7 +2172,7 @@
    "security.refresh_revision_readback_v1",
    "security.refresh_revision_hold_stale_v1"
   ],
-  "card": [
+  "card": ["security.portal_duration_months_v1", "security.entry_level_equivalent_applies_v1", 
    "api.website_text_array",
    "api.website_v2_annual",
    "api.website_v2_course_item",
@@ -2365,7 +2367,7 @@
    "security.zoho_v2_course_extra_v1",
    "security.zoho_v2_provider_cricos_v1"
   ],
-  "absence": [
+  "absence": ["security.portal_duration_months_v1", "security.entry_level_equivalent_applies_v1", 
    "api.website_v2_annual",
    "api.website_v2_course_item",
    "api.website_v2_fee_basis",
@@ -2599,7 +2601,7 @@
    "security.zoho_v2_course_extra_v1",
    "security.zoho_v2_provider_cricos_v1"
   ],
-  "country": [
+  "country": ["security.portal_duration_months_v1", "security.entry_level_equivalent_applies_v1", 
    "api.website_v2_annual",
    "api.website_v2_course_item",
    "api.website_v2_fee_basis",

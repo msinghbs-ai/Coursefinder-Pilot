@@ -40,7 +40,8 @@ test('s980: a probe runs through EXECUTE in its own block and prints PROBE-ERROR
 });
 
 test('s980: the pre-flight checks order, Decision 260 lines and transaction safety; the hook runs it', () => {
-  for (const s of ['is not above the head', 'Replaces:', 'opens or ends its own transaction', 'CONCURRENTLY', "--live-head"]) expect(pre).toContain(s);
+  for (const s of ['is not above the head', 'Replaces:', 'opens or ends its own transaction', 'CONCURRENTLY', "--live-head", "sql.includes('$mig$')"]) expect(pre).toContain(s);
+  expect(fs.readFileSync('scripts/ci/apply-migration.sh', 'utf8')).toContain("grep -q '\\$mig\\$'");  // release 638 §2: the marker the pre-flight stops is the one the deploy refuses
   expect(hook).toContain('node scripts/ci/migration-preflight.mjs --base origin/main');
   const out = execFileSync('node', ['scripts/ci/migration-preflight.mjs', '--base', 'HEAD'], { encoding: 'utf8' });
   expect(out).toContain('no new migrations');
