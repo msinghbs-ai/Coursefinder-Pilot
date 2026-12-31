@@ -1,5 +1,5 @@
 -- Guards: CF-247 s2370 FeeReadback-FirstYearBasis (COORD-S1 release 659). Run after its own migration, then rolled back. Reads live rows and both v3 feeds; the changed rows of (C) are undone.
---   (A) live fees whose basis the v2 wording does not know are read back as showing, at two universities or more;
+--   (A) live fees of the year most live fees carry (so the test says the same on either side of New Year) whose basis the v2 wording does not know are read back as showing, at two universities or more;
 --   (B) a sample of every other basis is read back as before the change (the old comparison is written out here);
 --   (C) a headline with another amount, year, currency or basis, and a fee that was changed behind the feed's back, are still refused.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
@@ -9,7 +9,7 @@ declare x record; r jsonb; h jsonb; v_n int := 0; v_ok int := 0; v_p uuid[] := '
 begin
   for x in select * from (select f.id, f.course_id, c.provider_id, p.canonical_name, c.course_code, row_number() over (partition by c.provider_id order by md5(f.id::text)) rn
               from catalogue.course_fees f join catalogue.courses c on c.id = f.course_id and c.lifecycle_status = 'active' and c.course_code is not null join catalogue.providers p on p.id = c.provider_id and p.publication_status = 'published' and p.lifecycle_status = 'active'
-             where f.status = 'active' and f.fee_type = 'provider_current_tuition' and f.audience in ('international', 'all') and f.fee_year = extract(year from (now() at time zone 'Australia/Melbourne'))::int + 1
+             where f.status = 'active' and f.fee_type = 'provider_current_tuition' and f.audience in ('international', 'all') and f.fee_year = (select mode() within group (order by q.fee_year) from catalogue.course_fees q where q.status = 'active' and q.fee_type = 'provider_current_tuition')
                and api.website_v2_fee_basis(f.basis) = 'unspecified' and f.basis <> 'unspecified') z where rn <= 8 loop
     r := security.fee_readback_v2(x.id); v_n := v_n + 1;
     if r->>'class' = 'showing' then v_ok := v_ok + 1; if not x.provider_id = any (v_p) then v_p := v_p || x.provider_id; end if;
