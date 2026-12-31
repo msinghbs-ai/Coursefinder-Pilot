@@ -29,7 +29,7 @@ begin
 end $m$;
 
 do $t$
-declare x record; v_p uuid; v_ver integer; v_vers integer[]; v_ids uuid[]; v_doc uuid; v_txt text; m text[]; b0 jsonb; v_year integer; r jsonb; q record; v_say text[] := '{}'; v_sha text; v_got text; v_n integer; v_row uuid; v_keys jsonb;
+declare x record; v_p uuid; v_ver integer; v_vers integer[]; v_ids uuid[]; v_doc uuid; v_txt text; m text[]; b0 jsonb; v_year integer; r jsonb; qq record; v_say text[] := '{}'; v_sha text; v_got text; v_n integer; v_row uuid; v_keys jsonb;
 begin
   if has_function_privilege('authenticated', 'security.untether_english_policy_table_requests_v1(uuid)', 'execute') or has_function_privilege('service_role', 'security.untether_english_policy_table_requests_v1(uuid)', 'execute') then raise exception '(A) the new list is open'; end if;
   -- a university with a switched-on English block, a policy copy that states an IELTS minimum in two sentences, and courses without a score on their own page
@@ -61,8 +61,8 @@ begin
   update pipeline.uni_adapter_mapping_versions v set mapping = jsonb_set(v.mapping, '{english}', b0) where v.provider_id = v_p and v.version = any (v_vers);
 
   -- (A)
-  select count(*) into v_n from security.untether_op_cases_v1('english_policy_table', v_p); select * into q from security.untether_op_cases_v1('english_policy_table', v_p) limit 1;
-  if v_n <> 1 or q.evidence_id <> v_doc or q.ref->>'copy' is distinct from v_sha or q.ref->>'kind' <> 'english_policy_table' or q.input->'table' is distinct from '{"heading": "A heading", "row": "A row"}'::jsonb or q.input ? 'quote' or q.printed is not null then raise exception '(A) the list: % %', v_n, to_jsonb(q); end if;
+  select count(*) into v_n from security.untether_op_cases_v1('english_policy_table', v_p); select * into qq from security.untether_op_cases_v1('english_policy_table', v_p) limit 1;
+  if v_n <> 1 or qq.evidence_id <> v_doc or qq.ref->>'copy' is distinct from v_sha or qq.ref->>'kind' <> 'english_policy_table' or qq.input->'table' is distinct from '{"heading": "A heading", "row": "A row"}'::jsonb or qq.input ? 'quote' or qq.printed is not null then raise exception '(A) the list: % %', v_n, to_jsonb(qq); end if;
   if exists (select 1 from security.untether_op_cases_v1('english_policy', v_p) z where z.input->>'ask' = 'score') then raise exception '(A) a column is asked of the quote operation too'; end if;
   r := public.svc_untether_op_requests_v1('english_policy_table', v_p, 5);
   if (r->>'due')::int <> 1 or r #>> '{requests,0,copy_file,path}' is distinct from (select storage_path from pipeline.evidence_artifacts where id = v_doc) or r #>> '{requests,0,field}' <> 'english' or (r #>> '{requests,0,op_version}')::int <> 1 then raise exception '(A) the request: %', r; end if;
@@ -94,10 +94,10 @@ begin
   update pipeline.uni_adapter_mapping_versions v set mapping = jsonb_set(v.mapping, '{english,levels,A,IELTS,quote}', jsonb_build_array(m[1], m[2])) where v.provider_id = v_p and v.version = any (v_vers);
   if exists (select 1 from security.untether_op_cases_v1('english_policy_table', v_p)) then raise exception '(D) a quote is asked of the column operation'; end if;
   v_n := 0; v_keys := security.untether_english_policy_keys_v1(v_p);
-  for q in select * from security.untether_op_cases_v1('english_policy', v_p) loop
-    v_n := v_n + (q.input->>'ask' = 'score')::int;
-    if q.ref is distinct from jsonb_build_object('kind', 'english_policy', 'copy', encode(sha256(convert_to(q.printed, 'UTF8')), 'hex'), 'key', encode(sha256(convert_to(concat_ws('|', q.input->>'ask', q.input->>'test'), 'UTF8')), 'hex'), 'registration', encode(sha256(convert_to(q.input::text, 'UTF8')), 'hex'),
-         'rules', encode(sha256(convert_to(v_keys::text, 'UTF8')), 'hex')) or q.input ? 'table' then raise exception '(D) the digests of a quote moved: %', q.ref; end if;
+  for qq in select * from security.untether_op_cases_v1('english_policy', v_p) loop
+    v_n := v_n + (qq.input->>'ask' = 'score')::int;
+    if qq.ref is distinct from jsonb_build_object('kind', 'english_policy', 'copy', encode(sha256(convert_to(qq.printed, 'UTF8')), 'hex'), 'key', encode(sha256(convert_to(concat_ws('|', qq.input->>'ask', qq.input->>'test'), 'UTF8')), 'hex'), 'registration', encode(sha256(convert_to(qq.input::text, 'UTF8')), 'hex'),
+         'rules', encode(sha256(convert_to(v_keys::text, 'UTF8')), 'hex')) or qq.input ? 'table' then raise exception '(D) the digests of a quote moved: %', qq.ref; end if;
   end loop;
   if v_n <> 1 then raise exception '(D) % score readings of a quote', v_n; end if;
   v_say := v_say || '(D) a quote is asked as before'::text;
