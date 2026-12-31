@@ -4,7 +4,8 @@
 --   Now such an item no longer stops the course: the proofs go on, and in the step in which the writer puts the text live, the item is closed as superseded, with a receipt in pipeline.layer4_supersessions.
 --   The way back is the route that exists: security.layer4_supersession_reverse_v1. If the text is not written, the item stays as it is.
 --   Never: an item with any other reason (online only, another live text, the page not proved); an item a person holds, has claimed or has decided anything on; an offering that is online only.
---   The test of the offering is the writer's own. It moves, unchanged, into security.entry_offering_proved_v1, so that the writer and the waiting item cannot disagree.
+--   What proves the offering for a waiting item: the page's own words, or a fields reading made with a mapping version that names the international view. A version that names none makes the reader say yes for
+--   every page, so such a reading closes nothing (S1-Acceptance, 31 Dec 2026 17:00). The writer's own test is wider; it moves, unchanged, into security.entry_offering_proved_v1.
 -- G3 untouched. No setting, job, cron or rule value. Nothing dropped or deleted. No temporary objects. No item is closed by this file. Spend: none.
 -- Replaces: three functions in place, named in the pre-flight below
 -- Retires: nothing
@@ -23,10 +24,34 @@ begin
   end loop;
 end $pre$;
 
+create function security.mapping_names_view_v1(p_mapping jsonb)
+ returns boolean language sql stable security definer set search_path to ''
+as $function$
+  -- CF-247 s2355: does a mapping say how its international view is told apart, so that a reading's international_view means something? As the reader decides it (internationalView in ondemand.ts): a data address; an
+  -- address suffix; or, for any other named view, a marker of its own. Without one the reader answers yes for every page that prints the general word (setting uniscout.default_marker)
+  select coalesce(case lower(coalesce(v.pv->>'type', ''))
+           when '' then false when 'none' then false when 'not_found' then false
+           when 'data_path' then nullif(btrim(v.pv->>'template'), '') is not null
+           when 'intl_url' then nullif(btrim(v.pv->>'suffix'), '') is not null
+           else nullif(btrim(v.pv->>'marker'), '') is not null and lower(btrim(v.pv->>'marker')) is distinct from lower(btrim(security.toolset_setting('pipeline', 'uniscout.default_marker') #>> '{}')) end, false)
+    from (select case when jsonb_typeof(p_mapping->'page_view') = 'object' then p_mapping->'page_view' else '{}'::jsonb end pv) v
+$function$;
+
+create function security.entry_offering_view_proved_v1(p_provider uuid, p_evidence uuid)
+ returns boolean language sql stable security definer set search_path to ''
+as $function$
+  -- CF-247 s2355: a fields reading on this copy's own bytes proves the international view, and it was read with a saved mapping version that names the view. A reading whose version is not known proves nothing here
+  select exists (select 1 from pipeline.reader_job_results r join pipeline.evidence_artifacts a on a.id = r.evidence_id join pipeline.reader_job_manifests f on f.job_id = r.job_id
+    cross join lateral jsonb_array_elements(case when jsonb_typeof(f.mappings) = 'array' then f.mappings else '[]'::jsonb end) m(v)
+    join pipeline.uni_adapter_mapping_versions g on g.provider_id = p_provider and g.version::text = m.v->>'mapping_version'
+   where r.evidence_id = p_evidence and r.route = 'fields_v1' and r.status = 'ok' and r.evidence_sha256 is not distinct from a.content_hash and m.v->>'provider_id' = p_provider::text
+     and jsonb_path_exists(r.output, '$.d74_proof.rows[*].checks ? (@.international_view == true)') and security.mapping_names_view_v1(g.mapping))
+$function$;
+
 create function security.entry_offering_proved_v1(p_provider uuid, p_evidence uuid, p_bound uuid)
  returns jsonb language plpgsql stable security definer set search_path to ''
 as $function$
--- CF-247 s2355: is a course offered to international students, by the entry clause writer's own test (moved here from security.course_entry_clause_submit_v1, unchanged, so that a waiting item is asked the very same)?
+-- CF-247 s2355: is a course offered to international students, by the entry clause writer's own test (moved here from security.course_entry_clause_submit_v1, unchanged, so that it stands in one place)?
 -- A fields reading on the copy's own bytes, or on the course's bound copy; or the page's own words (s2337). Null: not proved
 declare v_words text;
 begin
@@ -41,7 +66,8 @@ end $function$;
 create function security.entry_clause_item_settled_v1(p_item uuid)
  returns boolean language plpgsql stable security definer set search_path to ''
 as $function$
--- CF-247 s2355 EntryClause-ItemClosesWhenProven: did this waiting entry clause item wait only for the proof of the offering, and does the course's own page prove it now? Never an item with another reason, one a
+-- CF-247 s2355 EntryClause-ItemClosesWhenProven: did this waiting entry clause item wait only for the proof of the offering, and does the course's own page prove it now? Proved here is stricter than the writer's own
+-- test: the page's own words, or a reading whose mapping version names the international view; a reading under a version that names none says yes for every page. Never an item with another reason, one a
 -- person holds or has claimed or decided anything on, one whose text a person changed, or an offering that is online only
 declare i record; v_provider uuid; v_bound uuid;
 begin
@@ -53,7 +79,7 @@ begin
   select c.provider_id into v_provider from catalogue.courses c where c.id = i.entity_id and c.lifecycle_status = 'active';
   if v_provider is null then return false; end if;
   select g.evidence_id into v_bound from pipeline.coverage_course_pages g where g.course_id = i.entity_id and g.status = 'bound' order by g.bound_at desc nulls last limit 1;
-  return v_bound is not null and security.entry_offering_proved_v1(v_provider, v_bound, v_bound) is not null and not security.course_online_only_v1(i.entity_id, array[v_bound]);
+  return v_bound is not null and (security.page_offer_words_v1(v_provider, v_bound) is not null or security.entry_offering_view_proved_v1(v_provider, v_bound)) and not security.course_online_only_v1(i.entity_id, array[v_bound]);
 end $function$;
 
 create function security.entry_clause_item_close_v1(p_course uuid, p_row uuid, p_reason text)
@@ -87,7 +113,7 @@ end $function$;
 do $grants$
 declare f text;
 begin
-  for f in select v.sig from (values ('security.entry_offering_proved_v1(uuid,uuid,uuid)'), ('security.entry_clause_item_settled_v1(uuid)'), ('security.entry_clause_item_close_v1(uuid,uuid,text)')) v(sig) loop
+  for f in select v.sig from (values ('security.mapping_names_view_v1(jsonb)'), ('security.entry_offering_view_proved_v1(uuid,uuid)'), ('security.entry_offering_proved_v1(uuid,uuid,uuid)'), ('security.entry_clause_item_settled_v1(uuid)'), ('security.entry_clause_item_close_v1(uuid,uuid,text)')) v(sig) loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', f);
   end loop;
 end $grants$;
@@ -149,8 +175,10 @@ begin
       ('security.course_entry_clause_submit_v1(uuid,uuid,integer,integer,text,text,boolean)', '3dc871871d9eeb3c8221c910fefdee1f'),
       ('security.admit_now_entry_clause_proofs_v1(uuid[])', '14ed69fcd24aba730f33549d710b829a'),
       ('security.admit_now_entry_clause_v1(uuid[],text)', 'd2e12d5f70d162f6bc52b4e2e97fd169'),
-      ('security.entry_offering_proved_v1(uuid,uuid,uuid)', 'e26c1058ebd5736529647a8a54f39ec3'),
-      ('security.entry_clause_item_settled_v1(uuid)', '1e539c1403c190f9af42bd66fe96a315'),
+      ('security.mapping_names_view_v1(jsonb)', 'b552fe8cf09d6a8b5d5aabea36d5d3c6'),
+      ('security.entry_offering_view_proved_v1(uuid,uuid)', 'f1689d5d4c9462954ec1bd782e1e9129'),
+      ('security.entry_offering_proved_v1(uuid,uuid,uuid)', '787a2b04aeec20626332f7aae815b7b9'),
+      ('security.entry_clause_item_settled_v1(uuid)', '38478b081cea21f1b166dccee4d4e8a0'),
       ('security.entry_clause_item_close_v1(uuid,uuid,text)', '687edb31acd7a83c91c94ab221731d84')) v(sig, want) loop
     if (select md5(prosrc) from pg_proc where oid = f.sig::regprocedure) is distinct from f.want then raise exception 's2355 read-back: % is not the definition of this change', f.sig; end if;
     if has_function_privilege('anon', f.sig, 'execute') or has_function_privilege('authenticated', f.sig, 'execute') then raise exception 's2355 read-back: % is open to callers', f.sig; end if;

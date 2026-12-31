@@ -9,7 +9,7 @@ const edit = MIG.slice(MIG.indexOf('do $edit$'), MIG.indexOf('end $edit$'))
 
 test('the migration checks each function before and after', () => {
   const sigs = (a) => [...MIG.slice(MIG.indexOf(`do $${a}$`), MIG.indexOf(`end $${a}$`)).matchAll(/\('(security\.[a-z0-9_]+\([^']*\))', '([0-9a-f]{32})'\)/g)].map((m) => [m[1], m[2]])
-  expect(sigs('pre').length).toBe(3); expect(sigs('post').length).toBe(6)
+  expect(sigs('pre').length).toBe(3); expect(sigs('post').length).toBe(8)
   for (const [i, x] of sigs('pre').entries()) { expect(sigs('post')[i][0]).toBe(x[0]); expect(sigs('post')[i][1]).not.toBe(x[1]); expect(edit).toContain(`('${x[0]}'`) }
   expect(edit).toContain('is not found exactly once')
 })
@@ -19,6 +19,14 @@ test('only an item that waited for the offering, that nobody holds and nobody de
   for (const x of ["i.status <> 'pending'", "i.field_code <> 'course_entry_clause'", 'i.assigned_to is not null', 'i.claimed_at is not null', 'i.decided_at is not null', 'INTERNATIONAL_OFFERING_NOT_PROVEN;',
     'pipeline.layer4_decisions d where d.review_item_id = i.id', "'security.course_entry_clause_submit_v1'", 'not security.course_online_only_v1(']) expect(f).toContain(x)
   expect(f).toContain('stable security definer')
+})
+
+test('a reading proves the offering for an item only when its saved mapping version names the view', () => {
+  const f = fn('entry_clause_item_settled_v1'), v = fn('entry_offering_view_proved_v1'), m = fn('mapping_names_view_v1')
+  expect(f).toContain('(security.page_offer_words_v1(v_provider, v_bound) is not null or security.entry_offering_view_proved_v1(v_provider, v_bound))')
+  expect(f).not.toContain('entry_offering_proved_v1(v_provider')
+  expect(v).toContain("g.version::text = m.v->>'mapping_version'"); expect(v).toContain('security.mapping_names_view_v1(g.mapping)')
+  expect(m).toContain("when 'none' then false")
 })
 
 test('it closes only beside a live text, as superseded, with a receipt', () => {

@@ -1,5 +1,6 @@
 -- Guards: CF-247 s2355 EntryClause-ItemClosesWhenProven (COORD-S1 release 634). Run after its own migration, then rolled back.
 --   (A) the writer's test of the offering is the one it had: on courses picked at run time the moved function answers as the statement it replaces;
+--   (F) a reading proves the offering for an item only when its mapping version names the view: invented mappings, and every waiting item that rests on another reading stays open;
 --   (B) an item that waited only for the offering stops the course while its page does not prove it; with the university's own offering words set, the same course goes on, its text goes live and the item is
 --       closed as superseded in the same step, with a receipt; both v3 feeds show the text; the way back puts the item back to waiting;
 --   (C) never closed: an item with another reason, one a person holds or has claimed, one that another route made, and one that has already been decided; such a course stays LAYER4_PENDING;
@@ -24,6 +25,32 @@ begin
   end loop;
   if v_n < 20 then raise exception 's2355 setup: % courses', v_n; end if;
   v_say := v_say || format('(A) %s courses, %s offered', v_n, v_yes);
+
+  -- (F)
+  for x in select * from (values ('no view', '{}'::jsonb, false), ('none', '{"page_view": {"type": "none"}}', false), ('none with a marker, which the reader does not ask', '{"page_view": {"type": "none", "marker": "For AAA students"}}', false),
+      ('not found', '{"page_view": {"type": "not_found"}}', false), ('an address part without its value', '{"page_view": {"type": "intl_url"}}', false), ('an address part', '{"page_view": {"type": "intl_url", "suffix": "/int/"}}', true),
+      ('a click without a marker', '{"page_view": {"type": "click", "selector": "#a"}}', false), ('a click with the general word', jsonb_build_object('page_view', jsonb_build_object('type', 'click', 'marker', security.toolset_setting('pipeline', 'uniscout.default_marker') #>> '{}')), false),
+      ('a query with its own marker', '{"page_view": {"type": "query", "query": "a=b", "marker": "AAA fee"}}', true), ('a data address', '{"page_view": {"type": "data_path", "template": "/a/{slug}"}}', true)) q(n, v, want) loop
+    if security.mapping_names_view_v1(x.v) is distinct from x.want then raise exception '(F) %: %', x.n, security.mapping_names_view_v1(x.v); end if;
+  end loop;
+  v_n := 0; v_yes := 0; v_seen := 0;
+  for x in select i.id, c.id course, c.provider_id pid, g.evidence_id ev, security.entry_offering_proved_v1(c.provider_id, g.evidence_id, g.evidence_id) writer, security.page_offer_words_v1(c.provider_id, g.evidence_id) words, security.entry_offering_view_proved_v1(c.provider_id, g.evidence_id) named,
+                  security.entry_clause_item_settled_v1(i.id) settled
+             from pipeline.layer4_review_items i join catalogue.courses c on c.id = i.entity_id and c.lifecycle_status = 'active' cross join lateral (select gg.evidence_id from pipeline.coverage_course_pages gg where gg.course_id = c.id and gg.status = 'bound' order by gg.bound_at desc nulls last limit 1) g
+            where i.field_code = 'course_entry_clause' and i.status = 'pending' and i.escalation_reason ~ 'INTERNATIONAL_OFFERING_NOT_PROVEN' loop
+    if x.settled and x.words is null and not x.named then raise exception '(F) % is settled on a reading that names no view', x.id; end if;
+    if x.named and x.writer is null then raise exception '(F) % is proved for the item and not for the writer', x.id; end if;
+    v_yes := v_yes + (x.words is not null)::int; v_seen := v_seen + (x.words is null and x.settled)::int;
+    if x.writer is not null and x.words is null and not x.named then
+      v_n := v_n + 1;
+      if v_n <= 3 then
+        select p.reason into k from security.admit_now_entry_clause_proofs_v1(array[x.course]) p;
+        if k <> 'LAYER4_PENDING' then raise exception '(F) a course that rests on such a reading answers %', k; end if;
+      end if;
+    end if;
+  end loop;
+  v_say := v_say || format('(F) 10 mappings; waiting items: %s by the page''s own words, %s by a reading that names the view, %s on another reading stay open', v_yes, v_seen, v_n);
+  v_seen := 0;
 
   -- (B) a waiting item whose course's page does not prove the offering; its own words, invented as a rule here, prove it
   for x in select i.id item, c.id course, c.provider_id pid, c.stable_key from pipeline.layer4_review_items i join catalogue.courses c on c.id = i.entity_id and c.lifecycle_status = 'active'
@@ -92,7 +119,7 @@ begin
   v_say := v_say || format('(B) one of %s waiting items: text live, item closed, receipt %s', v_seen, v_rcpt);
 
   -- (E)
-  foreach k in array array['security.entry_offering_proved_v1(uuid,uuid,uuid)', 'security.entry_clause_item_settled_v1(uuid)', 'security.entry_clause_item_close_v1(uuid,uuid,text)'] loop
+  foreach k in array array['security.mapping_names_view_v1(jsonb)', 'security.entry_offering_view_proved_v1(uuid,uuid)', 'security.entry_offering_proved_v1(uuid,uuid,uuid)', 'security.entry_clause_item_settled_v1(uuid)', 'security.entry_clause_item_close_v1(uuid,uuid,text)'] loop
     if has_function_privilege('anon', k, 'execute') or has_function_privilege('authenticated', k, 'execute') or has_function_privilege('service_role', k, 'execute') then raise exception '(E) % may be called by others', k; end if;
   end loop;
   raise exception 'CF-DBTEST-PASSED s2355 in % s: %', round(extract(epoch from clock_timestamp() - v_t0)::numeric, 1), array_to_string(v_say, '; ');
