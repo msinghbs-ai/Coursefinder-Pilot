@@ -35,7 +35,7 @@ begin
     v_got := null;
     begin
       case x.note
-        when 'another course''s own code' then update pipeline.reader_job_results q set output = q.output || jsonb_build_object('cricos', q.output->'cricos_label_list'->1, 'cricos_codes', jsonb_build_array(q.output->'cricos_label_list'->1)) where q.evidence_id = v_ev and q.route = 'fields_v1' and q.status = 'ok';
+        when 'another course''s own code' then update pipeline.reader_job_results q set output = q.output || (select jsonb_build_object('cricos', w, 'cricos_codes', jsonb_build_array(w)) from jsonb_array_elements(q.output->'cricos_label_list') w where w <> q.output->'cricos' limit 1) where q.evidence_id = v_ev and q.route = 'fields_v1' and q.status = 'ok' and jsonb_array_length(q.output->'cricos_label_list') > 1;
         when 'two own codes' then update pipeline.reader_job_results q set output = q.output || jsonb_build_object('cricos_codes', q.output->'cricos_label_list') where q.evidence_id = v_ev and q.route = 'fields_v1' and q.status = 'ok';
         when 'no own code' then update pipeline.reader_job_results q set output = q.output || '{"cricos": null, "cricos_codes": []}'::jsonb where q.evidence_id = v_ev and q.route = 'fields_v1' and q.status = 'ok';
         when 'the own code not among the labelled ones' then update pipeline.reader_job_results q set output = jsonb_set(q.output, '{cricos_label_list}', (q.output->'cricos_label_list') - (q.output->>'cricos')) where q.evidence_id = v_ev and q.route = 'fields_v1' and q.status = 'ok' and jsonb_array_length(q.output->'cricos_label_list') > 1;
