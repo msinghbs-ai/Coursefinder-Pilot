@@ -25,7 +25,7 @@ declare f record;
 begin
   for f in select * from (values
       ('security.ielts_block_rules_v2(uuid)', '908bfa52b355a08bb2436242990ec61f'),
-      ('security.ielts_named_block_v2(text,jsonb)', 'f40db45e127932fbb32d68648348b34e'),
+      ('security.ielts_named_block_v2(text,jsonb)', 'cb411f3239d2740813d7524f94e634ba'),
       ('security.d74_proof_snapshot_v1(uuid,integer,jsonb)', 'abf432cb443318e30d10e3395f480057'),
       ('security.d74_proof_snapshot_v2(uuid,integer,jsonb,jsonb)', '410dc0acd5934491811a95f3af2d18b5'),
       ('security.d74_field_shas_v1(jsonb)', '661c716f70fbe06b4a291c014fb7c319'),
@@ -355,7 +355,7 @@ declare f record;
 begin
   for f in select * from (values
       ('security.ielts_block_rules_v2(uuid)', 'b0dfa45be243ee4ed913f7c4552e43c5'),
-      ('security.ielts_named_block_v2(text,jsonb)', '5a052735d0183f55ae06f17045ec979e'),
+      ('security.ielts_named_block_v2(text,jsonb)', 'a63208fce8c3ceb7976d609b18c3f7f6'),
       ('security.d74_proof_snapshot_v1(uuid,integer,jsonb)', 'f5d5814932e1dc787e886a07099ceedd'),
       ('security.d74_proof_snapshot_v2(uuid,integer,jsonb,jsonb)', 'fcdb2a188349bb77a772e85c4703992d'),
       ('security.d74_field_shas_v1(jsonb)', 'd0533e61b15b320af164bd403c44d884'),
