@@ -16,15 +16,17 @@ declare v_job uuid; v_ev uuid; v_course uuid; v_prov uuid; v_sha text; v_ver tex
         v_marker text; v_out jsonb;
 begin
   -- one signed fields_v1 reading of a bound, proved copy that also has a whole signed page-text reading on the same bytes
+  with j as materialized (select j.id, j.finished_at from pipeline.reader_jobs j
+                           where j.route = 'fields_v1' and j.state = 'done' and j.finished_at > now() - interval '7 days'  -- fixed: test search window
+                           order by j.finished_at desc limit 200)
   select x.job_id, x.evidence_id, g.course_id, g.provider_id, x.evidence_sha256, x.reader_version into v_job, v_ev, v_course, v_prov, v_sha, v_ver
-    from pipeline.reader_job_item_results x
-    join pipeline.reader_jobs j on j.id = x.job_id and j.route = 'fields_v1' and j.state = 'done'
-    join pipeline.reader_job_items i on i.job_id = x.job_id and i.evidence_id = x.evidence_id and i.status = 'ok'
+    from j
+    join pipeline.reader_job_items i on i.job_id = j.id and i.status = 'ok'
+    join pipeline.reader_job_item_results x on x.job_id = i.job_id and x.evidence_id = i.evidence_id and x.status = 'ok'
     join pipeline.coverage_course_pages g on g.evidence_id = x.evidence_id and g.status = 'bound' and g.identity_basis is not null
     join pipeline.evidence_artifacts e on e.id = x.evidence_id and e.content_hash = x.evidence_sha256
     join pipeline.reader_job_manifests m on m.job_id = x.job_id and 'fees' = any (m.domains) and 'english' = any (m.domains)
-   where x.status = 'ok'
-     and exists (select 1 from pipeline.reader_job_results t where t.evidence_id = x.evidence_id and t.route = 'page_text_v1' and t.status = 'ok'
+   where exists (select 1 from pipeline.reader_job_results t where t.evidence_id = x.evidence_id and t.route = 'page_text_v1' and t.status = 'ok'
                     and t.evidence_sha256 = x.evidence_sha256 and coalesce((t.output ->> 'text_truncated')::boolean, true) = false)
    order by j.finished_at desc limit 1;
   if v_job is null then raise exception 's2364 setup: no signed reading with a whole page text'; end if;
