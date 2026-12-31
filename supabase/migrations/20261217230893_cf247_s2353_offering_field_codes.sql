@@ -5,7 +5,8 @@
 --   called absent whose code stands on the page. The container's other reading of the same page, the field reading, looks in the printed text and has the code.
 --   (1) The route takes the codes of both signed readings of the same stored bytes. More codes can only mean fewer absent courses, never more.
 --   (2) A page without a field reading is not read yet: the reading is incomplete, says so, names the pages, and opens no item, as it does for a page without a text reading.
---   (3) Each copy's record keeps the codes of the field reading beside those of the text reading, so a reviewer sees where a code came from.
+--   (3) An address has one newest copy, and that one can be the domestic view, which prints no code. The copy that a course is bound to at the same address is read beside it; again this can only add codes.
+--   (4) Each copy's record keeps the codes of the field reading beside those of the text reading, so a reviewer sees where a code came from.
 --   No page is read again for this, and the identity of a course page is untouched: the codes of the page text reading stay what they are.
 -- Consumer API: untouched (G3). Nothing dropped or deleted. No job, no rule row, no setting. No temporary objects. Nothing is written by this file. Spend: none.
 -- Replaces: security.course_offering_read_v1 (md5 of its body c8ea3984, s2178 and later), by exact replacements, each found once in the live definition
@@ -45,12 +46,24 @@ $b$),
         -- release 175 §1$b$),
     (5, $a$          v_codes := v_codes || coalesce(ix.codes, '{}');$a$, $b$          v_codes := v_codes || coalesce(ix.codes, '{}') || cp.field_codes;  -- CF-247 s2353: both readings$b$),
     (6, $a$'codes', coalesce(to_jsonb(ix.codes), '[]'::jsonb)));$a$, $b$'codes', coalesce(to_jsonb(ix.codes), '[]'::jsonb), 'field_codes', coalesce(to_jsonb(cp.field_codes), '[]'::jsonb)));$b$),
-    (7, $a$'unread_copies', to_jsonb(v_unread), $a$, $b$'unread_copies', to_jsonb(v_unread), 'copies_without_field_reading', to_jsonb(v_no_fields), $b$)) t(n, a, b) order by n
+    (7, $a$'unread_copies', to_jsonb(v_unread), $a$, $b$'unread_copies', to_jsonb(v_unread), 'copies_without_field_reading', to_jsonb(v_no_fields), $b$),
+    (8, $a$    v_sources := v_sources || jsonb_build_array(jsonb_build_object('address', a, 'copies', coalesce(cardinality(v_copy_ids), 0),
+$a$, $b$    -- CF-247 s2353: the newest copy of an address can be its domestic view, or half loaded, and print no code: the copy a course is bound to at the same address is read as well
+    v_copy_ids := v_copy_ids || array(
+      select distinct e.id from pipeline.coverage_course_pages b
+        join catalogue.courses c on c.id = b.course_id and c.provider_id = p_provider_id and c.lifecycle_status = 'active'
+        join pipeline.evidence_artifacts e on e.id = b.evidence_id and e.valid_to is null
+       where b.status = 'bound' and not (e.id = any (v_copy_ids))
+         and case when v_prefix then lower(e.source_url) like replace(replace(replace(lower(v_addr), '\', '\\'), '%', '\%'), '_', '\_') || '%' else lower(e.source_url) = lower(v_addr) end
+         and lower(substring(e.source_url from '^https?://(?:www[.])?([^/?#:]+)')) = v_host
+       order by e.id);
+    v_sources := v_sources || jsonb_build_array(jsonb_build_object('address', a, 'copies', coalesce(cardinality(v_copy_ids), 0),
+$b$)) t(n, a, b) order by n
   loop
     if (length(d) - length(replace(d, r.a, ''))) / length(r.a) <> 1 then raise exception 's2353: place % is not found exactly once in the live definition', r.n; end if;
     d := replace(d, r.a, r.b);
   end loop;
   execute d;
-  if (select md5(p.prosrc) from pg_proc p where p.oid = f) is distinct from '8a8dea552907b1962e4ddb23e9213f81' then raise exception 's2353 read-back: security.course_offering_read_v1 is not the definition of this change'; end if;
+  if (select md5(p.prosrc) from pg_proc p where p.oid = f) is distinct from '7eea93aa3d5664dc8bb35f4585e2d82f' then raise exception 's2353 read-back: security.course_offering_read_v1 is not the definition of this change'; end if;
   if has_function_privilege('anon', f, 'execute') or has_function_privilege('authenticated', f, 'execute') then raise exception 's2353 read-back: open to callers'; end if;
 end $mig$;

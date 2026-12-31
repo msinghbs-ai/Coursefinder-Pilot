@@ -20,6 +20,12 @@ test('a page without a field reading holds the reading and is named', () => {
   expect(code).toContain("'copies_without_field_reading', to_jsonb(v_no_fields)")
 })
 
+test('an address is read in its newest copy and in the copy a course is bound to there, no other', () => {
+  expect(code).toContain('v_copy_ids := v_copy_ids || array(')
+  expect(code).toContain("where b.status = 'bound' and not (e.id = any (v_copy_ids))")
+  expect(code).toContain("e.id = b.evidence_id and e.valid_to is null")
+})
+
 test('one function, edited in place and checked before and after; nothing is dropped, granted, scheduled or written', () => {
   expect(code).toContain('is not found exactly once in the live definition')
   expect(sql.match(/raise exception 's2353 (pre-flight|read-back)/g)?.length).toBe(3)

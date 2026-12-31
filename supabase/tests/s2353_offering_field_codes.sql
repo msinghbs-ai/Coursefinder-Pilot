@@ -5,6 +5,7 @@
 --   Fixture on the first university: one clone of one of its copies, whose text reading has every code but those of four courses without a value of the year:
 --   (a) without a field reading, and with one of other bytes or a failed one: incomplete, the copy is named, no item;
 --   (b) with a field reading that has the codes of three of the four, one each in its codes, its label list and its single code, one of them with a small letter: complete, exactly the fourth course gets an item;
+--   (d) the fourth course is bound to an older copy of the same address, whose readings have its code: no course is absent, its item is superseded;
 --   (c) a code of a course with a value of the year that only the field reading has: still complete; without it: incomplete, as before.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
@@ -12,7 +13,7 @@ do $t$
 declare
   v_yr int := security.d74_reporting_year_v1(); v_t0 timestamptz := clock_timestamp(); v_say text := '';
   pv uuid[]; pfx text[]; p uuid; i int; r jsonb; src pipeline.evidence_artifacts; rj pipeline.reader_job_results; fx uuid; fx_url text; rd pipeline.course_offering_readings;
-  adm text[]; keep text[]; drop4 uuid[]; dcodes text[]; three text[]; v_adm1 text; v_old int; v_new int; v_nof int; v_dif int;
+  adm text[]; keep text[]; drop4 uuid[]; dcodes text[]; three text[]; v_adm1 text; v_old int; v_new int; v_nof int; v_dif int; v_old_copy uuid;
 begin
   -- pick
   with c as materialized (
@@ -115,5 +116,19 @@ begin
     r := security.course_offering_read_v1(p);
     if r ->> 'state' <> 'complete' or (r ->> 'items_opened')::int <> 0 then raise exception '(c) a course with a value that only the field reading has: %', r; end if;
   end if;
-  raise exception 'CF-DBTEST-PASSED s2353: %; without a field reading of the same bytes nothing is opened; three codes that only the field reading has open no item, the fourth course gets one; a value of the year is not contradicted; % s', v_say, round(extract(epoch from clock_timestamp() - v_t0));
+
+  -- (d)
+  insert into pipeline.evidence_artifacts (entity_id, source_id, evidence_type, source_url, storage_path, content_hash, mime_type, captured_at, created_at, metadata)
+  values (src.entity_id, src.source_id, src.evidence_type, fx_url, src.storage_path, src.content_hash, src.mime_type, now() - interval '9 days', now() - interval '9 days', '{"s2353_fixture": true}') returning id into v_old_copy;
+  insert into pipeline.reader_job_results (evidence_id, route, reader_version, job_id, status, output, evidence_sha256)
+  values (v_old_copy, 'page_text_v1', rj.reader_version, rj.job_id, 'ok', '{"ok": true, "codes_status": "no_code", "text_truncated": false, "codes": []}'::jsonb, src.content_hash),
+         (v_old_copy, 'fields_v1', 's2353-test', rj.job_id, 'ok', jsonb_build_object('ok', true, 'cricos_codes', (select jsonb_agg(distinct upper(btrim(g.registration_code))) from catalogue.course_registrations g where g.course_id = drop4[4] and g.status = 'active' and lower(g.scheme) = 'cricos')), src.content_hash);
+  r := security.course_offering_read_v1(p);
+  if (r ->> 'courses_absent')::int <> 1 or (r ->> 'copies')::int <> 1 then raise exception '(d) an older copy that no course is bound to counts: %', r; end if;
+  insert into pipeline.coverage_course_pages as b (course_id, provider_id, evidence_id, url, status) values (drop4[4], p, v_old_copy, fx_url, 'bound')
+    on conflict (course_id) do update set evidence_id = excluded.evidence_id, url = excluded.url, status = excluded.status;
+  if not exists (select 1 from pipeline.coverage_course_pages b where b.course_id = drop4[4] and b.status = 'bound' and b.evidence_id = v_old_copy) then raise exception 's2353 setup: the older copy is not bound'; end if;
+  r := security.course_offering_read_v1(p);
+  if r ->> 'state' <> 'complete' or (r ->> 'courses_absent')::int <> 0 or (r ->> 'copies')::int <> 2 or (r ->> 'items_opened')::int <> 0 or exists (select 1 from pipeline.course_offering_items oi where oi.course_id = drop4[4] and oi.status = 'open') then raise exception '(d) the copy a course is bound to: %', r; end if;
+  raise exception 'CF-DBTEST-PASSED s2353: %; without a field reading of the same bytes nothing is opened; three codes that only the field reading has open no item, the fourth course gets one; a value of the year is not contradicted; the copy a course is bound to at the same address counts, any other older copy does not; % s', v_say, round(extract(epoch from clock_timestamp() - v_t0));
 end $t$;
