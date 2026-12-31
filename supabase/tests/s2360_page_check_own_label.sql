@@ -1,6 +1,6 @@
 -- Guards: CF-247 s2360 CoursePageCheck-OwnCodeFromSignedReading (COORD-S1 release 648). Run after its own migration, then rolled back. The courses are picked at run time: at a university that states how a page labels its
 -- own code, a course whose own page, at an address of a list form, prints its own code beside another one.
---   (A) such pages pass, by the name printed_own_code, and the same page is refused for another course of the university; (B) each change of the signed read that takes the proof away refuses the page again;
+--   (A) such pages pass, by the name shared_address_own_code, and the same page is refused for another course of the university; (B) each change of the signed read that takes the proof away refuses the page again;
 --   (C) no page of any other university answers otherwise; (D) the page can be linked by today's own route.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
@@ -19,7 +19,7 @@ begin
               and not exists (select 1 from pipeline.evidence_artifacts n where n.source_url = e.source_url and n.captured_at > e.captured_at and n.storage_path is not null)
             order by c.id limit 12 loop
     v_all := v_all + 1; r := security.course_page_check_v1(x.id, x.url, null, 'cricos_code');
-    if r->>'verdict' = 'pass' and r->>'rule' = 'printed_own_code' and (r #>> '{checks,shared_own_code}') = 'true' then
+    if r->>'verdict' = 'pass' and r->>'rule' = 'shared_address_own_code' and (r #>> '{checks,shared_own_code}') = 'true' then
       v_n := v_n + 1; v_list := v_list || ' ' || x.code;
       if v_c is null then v_c := x.id; v_p := x.pid; v_url := x.url; v_ev := x.ev; end if;
     else v_say := v_say || format('%s: %s', x.code, r->>'rule'); end if;
