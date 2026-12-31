@@ -68,6 +68,12 @@ const namedAt = (f: { s: string; at: number[]; chars: string[] }, n: Name): { fr
   return own === own.toUpperCase();
 }).map((m) => ({ from: m.index!, to: m.index! + m[0].length }));
 
+/** The codes of the tests that a text names, by the same rules as a quote (op english_policy_table asks this of a heading cell; s2373). */
+export function testsNamed(x: string, tests: Test[], keys: Record<string, unknown>): string[] {
+  const f = flat(x);
+  return [...namesOf(tests, ((keys["english.test_name_words"] as string[] | undefined) ?? []).filter((e) => e.indexOf("=") > 0))].filter(([, n]) => namedAt(f, n).length > 0).map(([c]) => c).sort();
+}
+
 type Num = { v: number; at: number; end: number };
 /** The overall score and the four parts of one score text; null when a number or a part is left over. */
 export function scoreOf(q: string, minimum: RegExp[]): { overall: Num; parts: Record<string, Num> } | null {
