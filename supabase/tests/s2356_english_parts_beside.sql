@@ -20,13 +20,15 @@ begin
   v_say := v_say || '(A) 8 rows'::text;
 
   -- (B) live IELTS from the page, four skills, alone or beside other tests; a PTE row that the page does not print is set beside it here when there is none
-  for x in select c.id, c.stable_key, q.id qid from catalogue.course_english_requirements q join ref.english_tests t on t.id = q.english_test_id and t.code = 'IELTS' join catalogue.courses c on c.id = q.course_id and c.lifecycle_status = 'active'
+  for x in select w.*, (select o.id from pipeline.evidence_artifacts o where o.source_url = w.source_url and o.captured_at < w.captured_at and o.content_hash is not null and o.storage_path is not null order by o.captured_at desc limit 1) older from (
+             select c.id, c.stable_key, q.id qid, e.source_url, e.captured_at from catalogue.course_english_requirements q join ref.english_tests t on t.id = q.english_test_id and t.code = 'IELTS' join catalogue.courses c on c.id = q.course_id and c.lifecycle_status = 'active' join pipeline.evidence_artifacts e on e.id = q.evidence_id
              join pipeline.mapping_module_state m on m.provider_id = c.provider_id and m.module = 'english' and m.active_version is not null
             where q.status = 'active' and q.source_requirement_key like 'd74:%' and (select count(*) from jsonb_object_keys(q.component_scores)) = 4
               and not exists (select 1 from catalogue.course_english_requirements o where o.course_id = c.id and o.status = 'active' and o.id <> q.id)
               and exists (select 1 from pipeline.coverage_course_pages g where g.course_id = c.id and g.status = 'bound' and g.evidence_id = q.evidence_id)
-            order by q.last_verified_at desc nulls last, c.id limit 60 loop
+            order by q.last_verified_at desc nulls last, c.id limit 80) w loop
     exit when clock_timestamp() > v_t0 + interval '55 seconds';
+    continue when x.older is null;
     v_n := v_n + 1;
     select id into v_other from ref.english_tests where code = 'PTE';
     begin
@@ -34,7 +36,7 @@ begin
       select q.course_id, v_other, 58, '{"listening": 50, "reading": 50, "writing": 50, "speaking": 50}'::jsonb, q.source_id, null, q.confidence, 'test-s2356', 'active' from catalogue.course_english_requirements q where q.id = x.qid;
       -- the live row as an older source left it: the overall score, no skills, another and older copy
       update catalogue.course_english_requirements q set status = 'withdrawn' where q.id = x.qid;
-      update catalogue.course_english_requirements q set component_scores = '{}'::jsonb, evidence_id = null, source_requirement_key = 'test-s2356-old', status = 'active' where q.id = x.qid;
+      update catalogue.course_english_requirements q set component_scores = '{}'::jsonb, evidence_id = x.older, source_requirement_key = 'test-s2356-old', status = 'active' where q.id = x.qid;
       select to_jsonb(q) into v_i from catalogue.course_english_requirements q where q.id = x.qid;
       select to_jsonb(q) into v_pte from catalogue.course_english_requirements q where q.course_id = x.id and q.english_test_id = v_other;
       r := security.admit_now_english_replace_v1(array[x.id], v_same, true);
