@@ -120,12 +120,12 @@ end $f$;
 
 select pg_temp.cf_edit_def('public.svc_reader_job_finish_v1(uuid,boolean,bigint,boolean)'::regprocedure, '4018dde0abdbc560a46a0cbb48d3c7c4',
   array[
-$o1$declare j pipeline.reader_jobs%rowtype; r jsonb; v_rows int; v_failed int; v_missing int;$o1$,
-$o2$  return jsonb_build_object('ok', true, 'settle', r, 'items', j.items_total, 'results', v_rows - v_missing, 'failed', v_failed, 'missing', v_missing,
-                            'unaccounted', greatest(j.items_total - v_rows, 0), 'complete', v_rows = j.items_total);$o2$],
+$olda$declare j pipeline.reader_jobs%rowtype; r jsonb; v_rows int; v_failed int; v_missing int;$olda$,
+$oldb$  return jsonb_build_object('ok', true, 'settle', r, 'items', j.items_total, 'results', v_rows - v_missing, 'failed', v_failed, 'missing', v_missing,
+                            'unaccounted', greatest(j.items_total - v_rows, 0), 'complete', v_rows = j.items_total);$oldb$],
   array[
-$n1$declare j pipeline.reader_jobs%rowtype; r jsonb; v_rows int; v_failed int; v_missing int; v_outcomes jsonb;$n1$,
-$n2$  -- CF-247 s2364 (release 650): a fields_v1 job records one outcome per course and field it read; a fault here never fails the finish
+$newa$declare j pipeline.reader_jobs%rowtype; r jsonb; v_rows int; v_failed int; v_missing int; v_outcomes jsonb;$newa$,
+$newb$  -- CF-247 s2364 (release 650): a fields_v1 job records one outcome per course and field it read; a fault here never fails the finish
   if j.route = 'fields_v1' then
     begin
       v_outcomes := security.reader_job_outcomes_record_v1(p_job);
@@ -134,7 +134,7 @@ $n2$  -- CF-247 s2364 (release 650): a fields_v1 job records one outcome per cou
     end;
   end if;
   return jsonb_build_object('ok', true, 'settle', r, 'items', j.items_total, 'results', v_rows - v_missing, 'failed', v_failed, 'missing', v_missing,
-                            'unaccounted', greatest(j.items_total - v_rows, 0), 'complete', v_rows = j.items_total, 'outcomes', v_outcomes);$n2$]);
+                            'unaccounted', greatest(j.items_total - v_rows, 0), 'complete', v_rows = j.items_total, 'outcomes', v_outcomes);$newb$]);
 
 -- read-back
 do $rb$
