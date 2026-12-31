@@ -1,4 +1,4 @@
--- Guards: CF-247 s2365 UpdateCycle-DailyStart (UPDATE-CYCLE-V743.md section 7, line 9). Run after s2327, s2326 and its own migration, then rolled back. The university is picked at run time.
+-- Guards: CF-247 s2366 UpdateCycle-DailyStart (UPDATE-CYCLE-V743.md section 7, line 9). Run after s2327, s2326 and its own migration, then rolled back. The university is picked at run time.
 -- No site and no container is called: a request leaves the database only on commit; each answer is made inside the test.
 --   (A) off unless both switches are on, nothing before its hour, no caller without the service role; (B) one start a day by itself, then steps, never a second start the same day; an entry that is no university is
 --   recorded once and stops nobody; (C) the ended look's changed lines are handed over; a busy university keeps its lines for the next tick; (D) the report: open lines by name, then every course answered;
@@ -14,7 +14,7 @@ begin
   select g.provider_id into v_p from pipeline.coverage_course_pages g join catalogue.courses c on c.id = g.course_id and c.lifecycle_status = 'active' and c.open_to_international join catalogue.providers p on p.id = g.provider_id and p.lifecycle_status = 'active'
     join pipeline.evidence_artifacts e on e.id = g.evidence_id and e.captured_at < now() - interval '3 days' and e.storage_path is not null
    where g.status = 'bound' and g.url is not null and not exists (select 1 from pipeline.admit_now_units u where u.provider_id = g.provider_id and u.state in ('queued', 'running')) group by 1 having count(*) between 6 and 60 order by count(*), 1 limit 1;
-  if v_p is null then raise exception 's2365 setup: no university with a few bound pages'; end if;
+  if v_p is null then raise exception 's2366 setup: no university with a few bound pages'; end if;
   update pipeline.platform_toolset_settings s set value = v.v from (values ('cycle.daily_universities', jsonb_build_array(v_p, 'not a university')), ('cycle.daily_hour', '0'::jsonb), ('cycle.pages_per_run', '5'::jsonb), ('cycle.daily_on', '1'::jsonb)) v(k, v) where s.toolset_key = 'pipeline' and s.key = v.k;
   update pipeline.platform_toolset_settings set value = '1' where toolset_key = 'pipeline' and key like 'cycle.days.%';
   if security.cycle_daily_tick_v1() <> '{"on": false}' then raise exception '(A) it runs while the update cycle is off'; end if;
@@ -65,5 +65,5 @@ begin
   update pipeline.cycle_look_runs set created_at = created_at - interval '1 day' where id = v_run;
   j := security.cycle_daily_tick_v1();
   if (select count(*) from pipeline.cycle_look_runs where provider_id = v_p and reason = (select reason from pipeline.cycle_look_runs where id = v_run)) <> 2 then raise exception '(E) no second start: %', j; end if;
-  raise exception 'CF-DBTEST-PASSED s2365: off by either switch and before its hour; two starts by itself on two days; %; a wrong entry recorded once; a busy university keeps its line (% s)', v_say, round(extract(epoch from clock_timestamp() - v_t0));
+  raise exception 'CF-DBTEST-PASSED s2366: off by either switch and before its hour; two starts by itself on two days; %; a wrong entry recorded once; a busy university keeps its line (% s)', v_say, round(extract(epoch from clock_timestamp() - v_t0));
 end $t$;

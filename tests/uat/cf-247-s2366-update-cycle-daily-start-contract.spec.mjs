@@ -1,10 +1,10 @@
-// Guards: CF-247 s2365 UpdateCycle-DailyStart (approved by the Platform Admin by name, 31 Dec 2026 02:19; UPDATE-CYCLE-V743.md section 6): one daily start for the listed universities, built off, and no way round the
+// Guards: CF-247 s2366 UpdateCycle-DailyStart (approved by the Platform Admin by name, 31 Dec 2026 02:19; UPDATE-CYCLE-V743.md section 6): one daily start for the listed universities, built off, and no way round the
 // update cycle's own steps, switches and limits.
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const dir = 'supabase/migrations/', sql = fs.readFileSync(dir + fs.readdirSync(dir).find((f) => f.includes('_s2365_')), 'utf8'), code = sql.replace(/^\s*--.*$/gm, '').replace(/\s--\s.*$/gm, '')
-const proof = fs.readFileSync('supabase/tests/s2365_update_cycle_daily_start.sql', 'utf8')
+const dir = 'supabase/migrations/', sql = fs.readFileSync(dir + fs.readdirSync(dir).find((f) => f.includes('_s2366_')), 'utf8'), code = sql.replace(/^\s*--.*$/gm, '').replace(/\s--\s.*$/gm, '')
+const proof = fs.readFileSync('supabase/tests/s2366_update_cycle_daily_start.sql', 'utf8')
 const tick = code.slice(code.indexOf('create function security.cycle_daily_tick_v1'), code.indexOf('comment on function security.cycle_daily_tick_v1'))
 
 test('built off: its own switch, an empty list and the update cycle\'s switch; each a setting with its range', () => {
@@ -30,5 +30,5 @@ test('a target of the platform\'s scheduler, catalogued; no cron job, no number 
 test('closed to callers without a role, nothing dropped, no university or address; every step has its proof', () => {
   expect(code).toContain('revoke all on function security.cycle_daily_tick_v1(), security.cycle_run_report_v1(uuid) from public, anon, authenticated;')
   expect(code).not.toMatch(/\bdrop\s|\bdelete\s+from\b|\btruncate\b|create\s+temp|https?:\/\/|[0-9a-f]{8}-[0-9a-f]{4}-/i); expect(sql).toMatch(/^-- Replaces: nothing$/m); expect(sql).toMatch(/^-- Retires: nothing$/m)
-  for (const w of ['(A) it starts before its hour', '(B) a second start', '(C) the busy university', '(D) not every course has its answer', '(E) no second start', 'CF-DBTEST-PASSED s2365']) expect(proof).toContain(w)
+  for (const w of ['(A) it starts before its hour', '(B) a second start', '(C) the busy university', '(D) not every course has its answer', '(E) no second start', 'CF-DBTEST-PASSED s2366']) expect(proof).toContain(w)
 })
