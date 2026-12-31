@@ -96,6 +96,11 @@ do $edit$
 declare e record; d text;
 begin
   for e in select * from (values
+    ('security.course_entry_clause_submit_v1(uuid,uuid,integer,integer,text,text,boolean)', $x$  v_words text;  -- CF-247 s2337: the page's own words that prove the offering
+$x$,
+      $x$  v_words text;  -- CF-247 s2337: the page's own words that prove the offering
+  v_offer jsonb; v_closed jsonb;  -- CF-247 s2355
+$x$),
     ('security.course_entry_clause_submit_v1(uuid,uuid,integer,integer,text,text,boolean)', $x$  select exists (select 1 from pipeline.reader_job_results r join pipeline.evidence_artifacts a on a.id = r.evidence_id
                   where r.evidence_id in (e.id, v_bound_ev) and r.route = 'fields_v1' and r.status = 'ok'
                     and r.evidence_sha256 is not distinct from a.content_hash
@@ -106,11 +111,6 @@ begin
 $x$,
       $x$  -- (CF-247 s2337: or the page says so in the university's own words); CF-247 s2355: one test, which a waiting item is asked too
   v_offer := security.entry_offering_proved_v1(c.provider_id, e.id, v_bound_ev); v_intl := v_offer is not null; v_words := v_offer->>'words';
-$x$),
-    ('security.course_entry_clause_submit_v1(uuid,uuid,integer,integer,text,text,boolean)', $x$  v_words text;  -- CF-247 s2337: the page's own words that prove the offering
-$x$,
-      $x$  v_words text;  -- CF-247 s2337: the page's own words that prove the offering
-  v_offer jsonb; v_closed jsonb;  -- CF-247 s2355
 $x$),
     ('security.course_entry_clause_submit_v1(uuid,uuid,integer,integer,text,text,boolean)', $x$              and q.description = v_clause) then
     return jsonb_build_object('ok', true, 'outcome', 'already', 'basis', v_basis);
