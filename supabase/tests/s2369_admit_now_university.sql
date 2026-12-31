@@ -79,7 +79,7 @@ begin
     end if;
     for i in 1 .. 6 loop perform security.admit_now_chunk_v1(v_unit, 50); exit when (select state from pipeline.admit_now_units where id = v_unit) <> 'running'; end loop;
     select * into u from pipeline.admit_now_units where id = v_unit; r := u.counts #> '{university,held}';
-    if u.state <> 'done' or u.counts #>> '{university,filled}' <> '0' or r is distinct from case x.n when 1 then '{"DESCRIPTION_ABOUT_PAGE_MISSING": 1, "LOGO_NOT_FOUND": 1, "CONTACT_NOT_FOUND": 1}'::jsonb else '{"DESCRIPTION_NOT_READ": 1, "LOGO_NOT_READ": 1, "CONTACT_NOT_READ": 1}'::jsonb end then
+    if u.state <> 'done' or u.counts #>> '{university,filled}' <> '0' or r is distinct from (case x.n when 1 then '{"DESCRIPTION_ABOUT_PAGE_MISSING": 1, "LOGO_NOT_FOUND": 1, "CONTACT_NOT_FOUND": 1}'::jsonb else '{"DESCRIPTION_NOT_READ": 1, "LOGO_NOT_READ": 1, "CONTACT_NOT_READ": 1}'::jsonb end) then
       raise exception '(%) %: % % %', case x.n when 1 then 'D' else 'E' end, x.what, u.state, u.counts, u.last_error; end if;
     v_say := v_say || format('%s: %s', x.what, r);
   end loop;
