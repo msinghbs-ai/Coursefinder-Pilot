@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-const MIG = fs.readFileSync('supabase/migrations/20261217231003_cf247_s2341_fee_page_source_approval.sql', 'utf8')
+const MIG = fs.readFileSync('supabase/migrations/20261217231064_cf247_s2341_fee_page_source_approval.sql', 'utf8')
 const code = MIG.replace(/^\s*--.*$/gm, '')
 const DBT = fs.readFileSync('supabase/tests/s2341_fee_page_source_approval.sql', 'utf8')
 const part = (from) => { const i = code.indexOf(from); expect(i).toBeGreaterThan(-1); return code.slice(i, code.indexOf('$function$;', i)) }
