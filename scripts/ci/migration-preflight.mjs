@@ -13,6 +13,8 @@
 //      and not the dry run's own marker.
 //   6. (s1125, 25 Nov 2026) the deploy will apply it: no line that scripts/ci/apply-migration.sh refuses (a top-level drop, delete or truncate,
 //      or "alter table ... drop"; the Platform Admin pastes those). Pilot #1604 passed the dry run and was refused at deploy for this.
+//      (release 638 §2, 31 Dec 2026) nor the history quote marker $mig$, which apply-migration.sh quotes the file with: #2752's DO block
+//      used it, passed the dry run and was refused at deploy (fixed by #2753).
 //   7. (s1677, 6 Dec 2026, COORD-20261206-213) its md5 pre-checks still hold: no function it pre-checks by md5 (md5(pg_get_functiondef('x.y…'))
 //      was replaced by a migration added to <base> after this branch split from it (create or replace, or a pg_get_functiondef patch run by
 //      execute in the same DO block). s1673 (#1993) pre-checked security.layer1_course_lifecycle_list_v1, s1676 (#1995) replaced it first, and
@@ -76,6 +78,8 @@ for (const f of [...list].sort()) {
   if (sql.includes('cf_dryrun')) problems.push(`${f}: contains the dry run's marker`);
   // the same test as scripts/ci/apply-migration.sh (grep -nEi '^(drop|delete|truncate)\b|^alter table .* drop '), so a migration the deploy would refuse fails here first
   if (sql.split('\n').some((l) => /^(drop|delete|truncate)\b/i.test(l) || /^alter table .* drop /i.test(l))) problems.push(`${f}: drops, deletes or truncates at top level (the deploy refuses it; the Platform Admin pastes those)`);
+  // the same test as scripts/ci/apply-migration.sh (grep -q '\$mig\$'): the deploy quotes the file with that tag for its history row
+  if (sql.includes('$mig$')) problems.push(`${f}: contains the history quote marker $mig$ (the deploy refuses it); give the dollar-quoted block its own tag`);
 }
 // 7. (s1677) md5 pre-checks against functions that main replaced after this branch split
 const FN = String.raw`([a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*)`;

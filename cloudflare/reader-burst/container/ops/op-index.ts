@@ -16,6 +16,7 @@ import * as ladder from "./op-band-ladder.ts";
 import * as pdfGrid from "./op-pdf-cell-grid.ts";
 import * as entryRank from "./op-course-entry-rank.ts";
 import * as entryClause from "./op-entry-clause.ts";
+import * as englishPolicy from "./op-english-policy.ts";
 import { htmlRows, htmlTextLines, markdownRowsAt, pdfRows } from "./op-rows.ts";
 
 export type OpContext = { build: string; maxBytes: number; maxPages: number;
@@ -42,7 +43,8 @@ export const OPERATIONS: Record<string, { version: number; field: string | strin
   [countryRows.OP]: { version: countryRows.OP_VERSION, field: "aer", keys: countryRows.KEYS },
   [pdfGrid.OP]: { version: pdfGrid.OP_VERSION, field: pdfGrid.FIELDS, keys: pdfGrid.KEYS },
   [entryRank.OP]: { version: entryRank.OP_VERSION, field: "aer", keys: entryRank.KEYS },
-  [entryClause.OP]: { version: entryClause.OP_VERSION, field: "aer", keys: entryClause.KEYS } };
+  [entryClause.OP]: { version: entryClause.OP_VERSION, field: "aer", keys: entryClause.KEYS },
+  [englishPolicy.OP]: { version: englishPolicy.OP_VERSION, field: "english", keys: englishPolicy.KEYS } };
 
 const sha256 = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((x) => x.toString(16).padStart(2, "0")).join("");
 function decode(ev: OpRequest["evidence"]): Uint8Array | null {
@@ -81,29 +83,58 @@ export async function runOp(req: OpRequest, ctx: OpContext): Promise<OpAnswer> {
   if (base.op === pdfGrid.OP) return { ...base, ...((await pdfGrid.answer(req, bytes, ctx)) as Out) };
   if (base.op === entryRank.OP) return { ...base, ...(entryRank.answer(req, bytes) as Out) };
   if (base.op === entryClause.OP) return { ...base, ...(entryClause.answer(req, bytes) as Out) };
+  if (base.op === englishPolicy.OP) return { ...base, ...(englishPolicy.answer(req, bytes) as Out) };
   return refuse("RULE_KEY_UNKNOWN", { detail: "operation" });
 }
 
-type Reg = { fee_year: number; fee_period?: string; codes?: string[]; amount_header?: string; header?: string; bare_amounts?: boolean };
+type Reg = { fee_year: number; fee_period?: string; codes?: string[]; amount_header?: string; header?: string; bare_amounts?: boolean; row_code?: string; amount_by_header?: boolean; table_heading?: string };
 type FeeOut = Omit<OpAnswer, "op" | "op_version" | "evidence_sha256" | "rule_digest" | "build" | "request">;
 /** What feeScheduleBlock reads before binding (release 212 §3: exported so the equivalence proof walks the same rows, headings and header rows): the
  *  compiled rules, the schedule, the verified period proof and the row streams of the stored copy; or the refusal the operation answers with. */
 export type FeeReadContext = { R: ReturnType<typeof fee.compileRules>; sc: fee.Schedule; proof: fee.PeriodProof; rows: string[]; headings: string[];
-  place: (l: number) => number; header: (l: number) => string | null; page: (l: number) => number | undefined; tableHeads: { start: number; end: number; head?: number; skipped?: true }[] };
+  place: (l: number) => number; header: (l: number) => string | null; page: (l: number) => number | undefined; tableHeads: { start: number; end: number; head?: number; skipped?: true }[];
+  cells?: fee.PlacedCell[][];  // s2285: a PDF row's cells in place
+  tableOf?: (l: number) => number | undefined };  // s2234: a web page row's own table (htmlRows), for a registration that names its table
 export async function feeReadContext(req: OpRequest, bytes: Uint8Array, ctx: OpContext): Promise<{ ok: true; c: FeeReadContext } | { ok: false; out: FeeOut }> {
   const keys = req.rules.keys || {};
-  const R = fee.compileRules(keys);
+  let R = fee.compileRules(keys);
   const input = (req.input ?? {}) as { identity?: string; schedule?: Reg; period_proof?: { source?: string; digest?: string; period?: string } };
   if (!nonEmpty(input.identity)) return { ok: false, out: { ok: false, refusal: "REQUEST_IDENTITY_MISSING", detail: "registration identity" } };
   const reg = (input.schedule ?? {}) as Reg;
   const sc: fee.Schedule = { fee_year: Number(reg.fee_year), ...(reg.fee_period ? { fee_period: String(reg.fee_period) } : {}),
     ...(Array.isArray(reg.codes) ? { codes: reg.codes.map(String) } : {}), ...(reg.amount_header ? { amount_header: String(reg.amount_header) } : {}) };
   if (!Number.isInteger(sc.fee_year) || sc.fee_year < 1000 || sc.fee_year > 9999) return { ok: false, out: { ok: false, refusal: "RULE_VALUE_INVALID", detail: "registration year" } };  // fixed: a calendar year
+  // s2225 FeeSchedule-OwnCodeRows (release 287 §1 and §2): each reading is stated by the registration; anything else it says is refused, never guessed
+  const rowCode = reg.row_code == null || reg.row_code === "" ? "registry" : String(reg.row_code);
+  if (rowCode !== "registry" && rowCode !== "own_code" && rowCode !== "registry_below") return { ok: false, out: { ok: false, refusal: "RULE_VALUE_INVALID", detail: "registration row code" } };  // fixed: the registration's closed set
+  if (rowCode === "own_code") {
+    const own = fee.ownCodeRules(R);
+    if (!own) return { ok: false, out: { ok: false, refusal: "RULE_KEY_MISSING", key: "fees.schedule_own_code_cell_patterns" } };
+    R = own; sc.row_code = "own_code";
+  }
+  if (reg.amount_by_header === true) {
+    if (!sc.amount_header) return { ok: false, out: { ok: false, refusal: "RULE_KEY_MISSING", detail: "registration amount header" } };
+    sc.amount_by_header = true;
+  }
+  // s2285 (release 466 §2): the code on the line below its row, read from a stored PDF only, with its amount column named and no table named
+  if (rowCode === "registry_below") {
+    if (sc.amount_by_header !== true) return { ok: false, out: { ok: false, refusal: "RULE_KEY_MISSING", detail: "registration amount column" } };
+    if (reg.table_heading != null && reg.table_heading !== "") return { ok: false, out: { ok: false, refusal: "RULE_VALUE_INVALID", detail: "registration table heading" } };
+    if (String(req.evidence.content_type || "").toLowerCase().split(";")[0].trim() !== "application/pdf") return { ok: false, out: { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED", detail: "registration row code" } };
+    sc.row_code = "registry_below";
+  }
+  // s2234 FeeSchedule-NamedTableAndColumn (release 370 §4, 400 §2): a named table is read only with its amount column named as well
+  if (reg.table_heading != null && reg.table_heading !== "") {
+    if (typeof reg.table_heading !== "string") return { ok: false, out: { ok: false, refusal: "RULE_VALUE_INVALID", detail: "registration table heading" } };
+    if (sc.amount_by_header !== true) return { ok: false, out: { ok: false, refusal: "RULE_KEY_MISSING", detail: "registration amount column" } };
+    sc.table_heading = reg.table_heading;
+  }
   // QA-1 11:14: a pinned period proof counts only with a defined source and the digest recomputed for this registration, year and period
   const proof = await fee.verifiedPeriodProof(input.period_proof, String(input.identity), sc);
   const type = String(req.evidence.content_type || "").toLowerCase().split(";")[0].trim();
+  let cells: fee.PlacedCell[][] | undefined;
   let rows: string[], headings: string[], place: (l: number) => number, header: (l: number) => string | null, page: (l: number) => number | undefined = () => undefined;
-  let tableHeads: { start: number; end: number; head?: number; skipped?: true }[] = [];  // release 226 §3: a web table's own header blocks (htmlRows), and a skipped table's header cells (release 230 §2); none for PDF or Markdown
+  let tableHeads: { start: number; end: number; head?: number; skipped?: true }[] = [], tableOf: ((l: number) => number | undefined) | undefined;  // release 226 §3: a web table's own header blocks (htmlRows), and a skipped table's header cells (release 230 §2); none for PDF or Markdown
   if (type === "text/markdown") {
     const text = new TextDecoder().decode(bytes);
     const m = markdownRowsAt(text);
@@ -118,33 +149,39 @@ export async function feeReadContext(req: OpRequest, bytes: Uint8Array, ctx: OpC
       barePrefix: String((keys["fees.schedule_bare_amount_prefix"] as string[] | undefined)?.[0] ?? "") });
     if (!h.tablesRead) return { ok: false, out: { ok: false, refusal: "NO_MATCH", detail: "no table with the registration header" } };
     if (reg.bare_amounts && !(keys["fees.schedule_bare_amount_patterns"] as unknown[] | undefined)?.length) return { ok: false, out: { ok: false, refusal: "RULE_KEY_MISSING", key: "fees.schedule_bare_amount_patterns" } };
-    rows = h.rows; headings = htmlTextLines(text); place = (l) => h.at[l]; header = (l) => h.header[l] ?? null; tableHeads = [...h.blocks, ...h.others];
+    rows = h.rows; headings = htmlTextLines(text); place = (l) => h.at[l]; header = (l) => h.header[l] ?? null; tableHeads = [...h.blocks, ...h.others]; tableOf = (l) => h.table[l];
   } else if (type === "application/pdf") {
     if (!ctx.pdf) return { ok: false, out: { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED" } };
     if (!(ctx.maxPages >= 1)) return { ok: false, out: { ok: false, refusal: "TRUNCATED", detail: "no page allowance" } };
-    const d = await pdfRows(await ctx.pdf(bytes), ctx.maxPages);
+    const d = await pdfRows(await ctx.pdf(bytes), ctx.maxPages, sc.amount_by_header === true);  // s2308
     // no silent page cap (PC 06:16): a document longer than the allowance is a typed hold, never a signed partial read
     if (d.numPages > ctx.maxPages) return { ok: false, out: { ok: false, refusal: "TRUNCATED", detail: `pages ${d.numPages}, allowance ${ctx.maxPages}` } };
     rows = d.pages.flatMap((p) => p.rows); headings = rows; place = (l) => l; header = (l) => fee.headerAbove(R, rows, l);
+    cells = d.pages.flatMap((p) => p.cells);
     const pageOf = d.pages.flatMap((p) => p.rows.map(() => p.page)); page = (l) => pageOf[l];
   } else return { ok: false, out: { ok: false, refusal: "CONTENT_TYPE_UNSUPPORTED" } };
-  return { ok: true, c: { R, sc, proof, rows, headings, place, header, page, tableHeads } };
+  return { ok: true, c: { R, sc, proof, rows, headings, place, header, page, tableHeads, ...(tableOf ? { tableOf } : {}), ...(cells ? { cells } : {}) } };
 }
 async function feeScheduleBlock(req: OpRequest, bytes: Uint8Array, ctx: OpContext): Promise<FeeOut> {
   const got = await feeReadContext(req, bytes, ctx);
   if (!got.ok) return got.out;
-  const { R, sc, proof, rows, headings, place, header, page, tableHeads } = got.c;
+  const { R, sc, proof, rows, headings, place, header, page, tableHeads, tableOf, cells } = got.c;
   // QA-1 11:14 scope before conflicts: every candidate row is bound to its own proven heading first; conflicts are decided among the bound rows only
-  const read = fee.readSchedule(R, rows, headings, sc, true, false);
+  const named = sc.table_heading !== undefined ? fee.namedTable(R, { rows, headings, place, ...(tableOf ? { tableOf } : {}), tableHeads }, sc) : undefined;  // s2234
+  const below = sc.row_code === "registry_below" && cells ? fee.codeBelowRows(R, rows, cells, page, sc.amount_header ?? "") : undefined;  // s2285
+  const read = fee.readSchedule(R, rows, headings, sc, true, false, named, below);
   const rowsDigest = await sha256(rows.join("\n"));
   if (!read.ok) return { ok: false, refusal: "NO_MATCH", detail: read.reason + (read.detail ? `:${read.detail}` : ""), rows_digest: rowsDigest };
-  const binding = fee.bindRows(R, read.rows, { rows, headings, place, header, tableHeads }, sc, proof);
+  const binding = fee.bindRows(R, read.rows, { rows, headings, place, header, tableHeads, ...(cells ? { placed: { cells, page } } : {}) }, sc, proof);
   const resolved = fee.resolveBound(binding.rows);
-  const bound = { rows: resolved.rows, excluded: binding.excluded };
+  const listed = sc.codes ? new Set(sc.codes) : null;
+  const bound = { rows: resolved.rows, excluded: [...(below?.excluded ?? []).filter((x) => !listed || listed.has(x.code)), ...binding.excluded] };
   const spans: Span[] = [];
   const unbacked: unknown[] = [];
   const cellOf = (row: number, col: number) => (rows[row] ?? "").split(" | ").map((x) => x.trim()).filter(Boolean)[col];
   const numbersIn = (t: string) => (t.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => Number(n.replace(/,/g, "")));
+  // s2285: an amount cell printed with spaces between its thousands is that one number
+  const spaced = (s: Span) => (s.kind === "cell" && s.text ? numbersIn(s.text.split(" ").join("")) : []);
   const headingIds = new Map<string, string>();
   const out = bound.rows.map((r, i) => {
     // the code and the amount each have their own span: a split block's opener and fee line, or the code cell and the amount cell of one row
@@ -152,12 +189,15 @@ async function feeScheduleBlock(req: OpRequest, bytes: Uint8Array, ctx: OpContex
     if (r.blockLine !== undefined) {
       spans.push({ id: codeId, kind: "line", stream: "rows", row: r.blockLine, text: rows[r.blockLine], ...(page(r.blockLine) ? { page: page(r.blockLine) } : {}) });
       spans.push({ id: amountId, kind: "line", stream: "rows", row: r.line, text: rows[r.line], ...(page(r.line) ? { page: page(r.line) } : {}) });
+    } else if (r.codeLine !== undefined) {  // s2285: the code's own line below the row, and the amount's cell in the row
+      spans.push({ id: codeId, kind: "line", stream: "rows", row: r.codeLine, text: rows[r.codeLine], ...(page(r.codeLine) ? { page: page(r.codeLine) } : {}) });
+      spans.push({ id: amountId, kind: "cell", stream: "rows", row: r.line, col: r.feeCol, text: cellOf(r.line, r.feeCol!), ...(page(r.line) ? { page: page(r.line) } : {}) });
     } else {
       spans.push({ id: codeId, kind: "cell", stream: "rows", row: r.line, col: r.codeCol, text: cellOf(r.line, r.codeCol!), ...(page(r.line) ? { page: page(r.line) } : {}) });
       spans.push({ id: amountId, kind: "cell", stream: "rows", row: r.line, col: r.feeCol, text: cellOf(r.line, r.feeCol!), ...(page(r.line) ? { page: page(r.line) } : {}) });
     }
     const codeText = spans[spans.length - 2].text ?? "", amountText = spans[spans.length - 1].text ?? "";
-    if (!codeText.includes(r.code) || !numbersIn(amountText).includes(r.amount)) unbacked.push({ code: r.code, amount: r.amount, code_span: codeId, span: amountId });
+    if (!codeText.includes(r.code) || ![...numbersIn(amountText), ...spaced(spans[spans.length - 1])].includes(r.amount)) unbacked.push({ code: r.code, amount: r.amount, code_span: codeId, span: amountId });
     // the period: printed in the row's own heading, or a separately pinned proof (split blocks print none)
     let headingId: string | null = null;
     if (r.heading) {
@@ -166,6 +206,7 @@ async function feeScheduleBlock(req: OpRequest, bytes: Uint8Array, ctx: OpContex
       headingId = headingIds.get(k)!;
     }
     return { code: r.code, title: r.title, amount: r.amount, period: read.period, period_source: r.period_source, year: sc.fee_year,
+      ...(sc.row_code === "own_code" ? { own_code_prints: fee.codePrints(R, headings, r.code) } : {}),  // s2288: counted here over the whole document (a PDF's rows are its lines), checked by the database
       code_span: codeId, span: amountId, ...(headingId ? { heading_span: headingId } : {}), ...(r.period_source === "pinned" ? { period_proof: proof } : {}) };
   });
   // the year proof: the heading lines it was read from, re-sliced from the heading stream (an audience line printed apart is its own span)
@@ -186,7 +227,7 @@ async function feeScheduleBlock(req: OpRequest, bytes: Uint8Array, ctx: OpContex
   }
   return { ok: true, rows_digest: rowsDigest, spans, unbacked_values: unbacked,
     result: { rows: out, excluded: bound.excluded.map((x) => ({ code: x.code, row: x.line, reason: x.reason })), rejected: read.rejected.map((x) => ({ row: x.line, text: x.raw })),
-      skipped: { ...read.skipped, differing_fees: resolved.differing }, parked: read.parked, year_context: read.year_context, table: read.table, amount_header: read.amount_header ?? null, period: read.period } };
+      skipped: { ...read.skipped, differing_fees: resolved.differing }, parked: read.parked, year_context: read.year_context, table: read.table, amount_header: read.amount_header ?? (bound.rows.some((r) => r.placed) ? sc.amount_header! : null), period: read.period } };
 }
 
 type TermInput = { offering?: string; code?: string; terms?: string[]; start?: string };

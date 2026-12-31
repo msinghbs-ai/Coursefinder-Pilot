@@ -97,10 +97,14 @@ test('refusals: a PDF or Markdown copy, a PostgreSQL-only pattern, a heading lin
 // Guards: COORD-S1 release 157 (phase 4 accordion refusal, option (a)): the registered grammar of aer.heading_sections, read from the migrations that register it
 test('release 157: the operation accepts exactly the roles the registered grammar names, in their registered form; selection is unchanged', async () => {
   const src = fs.readFileSync(`${OPS}/op-accordion.ts`, 'utf8')
-  // the registered roles: the last role check the migrations write into security.reader_rule_check_v1 (v7.2 PR-A A1, then CF-247 s2034)
+  // the registered roles: the last role check the migrations write into security.reader_rule_check_v1 (v7.2 PR-A A1, then CF-247 s2034), and the roles a
+  // later migration adds to that check in place (CF-247 s2036, "a|b|kind:[a-z_]+" as the replacement text)
   const checks = fs.readdirSync('supabase/migrations').sort().flatMap((f) => [...fs.readFileSync(`supabase/migrations/${f}`, 'utf8')
     .matchAll(/!~ '\^\((start\|start_prefix\|stop\|[a-z_|:\[\]+-]+)\)\$'/g)].map((m) => m[1]))
-  const last = checks[checks.length - 1].split('|')
+  const edits = fs.readdirSync('supabase/migrations').sort().flatMap((f) => [...fs.readFileSync(`supabase/migrations/${f}`, 'utf8')
+    .matchAll(/\$o\$([a-z_|]+)\|kind:\[a-z_\]\+\$o\$/g)].map((m) => m[1]))
+  expect(edits.length).toBeGreaterThan(0)
+  const last = [...new Set([...checks[checks.length - 1].split('|'), ...edits.flatMap((e) => e.split('|'))])]
   expect(last).toContain('kind:[a-z_]+')
   const named = last.filter((r) => r !== 'kind:[a-z_]+')
   const mod = O.accordion
@@ -112,7 +116,7 @@ test('release 157: the operation accepts exactly the roles the registered gramma
   expect(mod.HEADING_SECTION_AUDIENCES).toEqual(aud[aud.length - 1].split(',').map((x) => x.trim().replace(/'/g, '')))
   // every registered role, in its registered form, is accepted; the row roles never change which sections are selected
   const rows = ['kind:prior_qualification=completion of', 'or=or', 'and=and', 'skip=IELTS', 'audience=per_course', 'max_lines=12', 'international_marker=international students',
-    'domestic_marker=domestic students', 'edition=2027', 'boundaries=unique']
+    'domestic_marker=domestic students', 'edition=2027', 'boundaries=unique', 'marker_lines=0', 'marker_lines=20']
   for (const r of rows) expect(mod.headingLineProblem(r)).toBeNull()
   const plain = await answer(req(html('collapsed'), { 'aer.heading_sections': ['start=Entry requirements'] }))
   const withRows = await answer(req(html('collapsed'), { 'aer.heading_sections': ['start=Entry requirements', ...rows] }))
@@ -120,7 +124,7 @@ test('release 157: the operation accepts exactly the roles the registered gramma
   expect(withRows.ok).toBe(true)
   expect(withRows.result).toEqual(plain.result)
   // a role the grammar does not name, an empty phrase, or a role outside its registered form is refused for the key
-  for (const bad of ['colour=blue', 'start=', 'audience=everyone', 'boundaries=twice', 'max_lines=many', 'no role here'])
+  for (const bad of ['colour=blue', 'start=', 'audience=everyone', 'boundaries=twice', 'max_lines=many', 'marker_lines=21', 'marker_lines=some', 'no role here'])
     expect(await answer(req(html('collapsed'), { 'aer.heading_sections': ['start=Entry requirements', bad] }))).toMatchObject({ ok: false, refusal: 'RULE_VALUE_INVALID', key: 'aer.heading_sections' })
   // a role is read as the database reads it (lower-cased and trimmed): a start line written with spaces selects the same section
   expect((await answer(req(html('collapsed'), { 'aer.heading_sections': ['Start = Entry requirements'] }))).result).toEqual(plain.result)

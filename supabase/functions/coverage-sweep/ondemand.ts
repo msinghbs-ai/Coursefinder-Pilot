@@ -5,7 +5,7 @@
 export type Mapping = {
   patterns?: Record<string, string> & { intakes?: IntakePattern[] }
   // s1588 (SS-Pilot B2, Swinburne): html_scope selects the international fee block by its markup (".course-fees.international") before text preparation
-  page_view?: { type?: string; marker?: string; html_scope?: string; template?: string; window_chars?: number }
+  page_view?: { type?: string; marker?: string; html_scope?: string; template?: string; window_chars?: number; suffix?: string }
   // s1588: year_from_page (D13); period_by_label (SS-Pilot B3, Sydney): the fee's own label decides its period, the nearest matching label wins
   // CF-247 s2151 (release 115b): year_from_schedule, a course-page fee printed with no year, whose year the university's own registered fee list
   // proves in the database (reader rule fees.page_fee_validated_by_schedule); the reader never proves the year itself
@@ -473,8 +473,30 @@ export function viewWindow(m: Mapping): number {
   const w = m.page_view?.window_chars
   return typeof w === "number" && Number.isInteger(w) && w >= 1000 && w <= 16000 ? w : VIEW_WINDOW_DEFAULT  // fixed: the mapping check's own range
 }
+// CF-247 s2315 (Reader-InternationalViewBySuffix, release 505 §2): a mapping whose page_view is intl_url and names a suffix says which address is the
+// international view. The page's own address must carry it: the word "international" somewhere on the page (a menu link) proves nothing about the
+// view. A suffix that starts with "?" or "&" names query pairs, and each must be in the address once with exactly that value (the rule of
+// security.declared_view_prepare_v1: a repeated key is never the view). Any other suffix is the end of the path, whatever the case and with or
+// without a closing "/". {year} is the year read. A "#" suffix is never proved, because a stored address does not keep it reliably.
+export function addressCarriesSuffix(url: string | null | undefined, suffix: string, year?: number): boolean {
+  let want = suffix.trim()
+  if (want.includes("{year}")) { if (!year) return false; want = want.split("{year}").join(String(year)) }
+  if (!url || !want || want.startsWith("#")) return false
+  const address = String(url).split("#")[0], q = address.indexOf("?")
+  if (want.startsWith("?") || want.startsWith("&")) {
+    const have = q < 0 ? [] : address.slice(q + 1).split("&"), pairs = want.slice(1).split("&").filter(Boolean)
+    const key = (x: string) => x.split("=")[0].toLowerCase()
+    return pairs.length > 0 && pairs.every((p) => have.includes(p) && have.filter((h) => key(h) === key(p)).length === 1)
+  }
+  const bare = (x: string) => { let t = x.toLowerCase(); while (t.endsWith("/")) t = t.slice(0, -1); return t }
+  const end = bare(want)
+  return !!end && bare(q < 0 ? address : address.slice(0, q)).endsWith(end)
+}
 export function internationalView(text: string, m: Mapping, year?: number, url?: string | null): boolean {
   if (m.page_view?.type === "data_path" && dataPathMatches(url, m)) return !m.page_view.marker || !!rx(m.page_view.marker)?.test(text)
+  // s2315: the address carries the suffix and the page prints the word (an empty shell saved at the right address is not the view); no suffix: as before
+  const suffix = m.page_view?.type === "intl_url" ? String(m.page_view.suffix ?? "").trim() : ""
+  if (suffix && !addressCarriesSuffix(url, suffix, year)) return false
   if (m.page_view?.type === "none" || m.page_view?.type === "intl_url") return /international/i.test(text)
   const mark = rx(m.page_view?.marker || "international")
   // s1583: the fee block is found with the whole (year-filled) fee pattern; cutting the pattern at its first "[" made an invalid expression

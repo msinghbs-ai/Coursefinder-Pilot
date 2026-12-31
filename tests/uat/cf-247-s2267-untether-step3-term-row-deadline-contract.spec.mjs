@@ -28,7 +28,7 @@ test('the caller stores this operation\'s real answer, and a hold as a hold', as
   const due = (terms, start) => ({ evidence_id: EV, text, field: 'intakes', op_version: 1, keys, input: { offering: 'o' + terms, terms, year: 2031, start }, ref: { kind: 'course_page_term_row', key: 'k', registration: 'r', copy: sha(text), rules: 'x' } })
   const requests = [due(['Term A'], '2031-03-03'), due(['Term A', 'Term B'], '2031-03-03')], stored = []
   const rpc = async (fn, a) => fn === 'svc_untether_op_requests_v1' ? { data: { build: BUILD, due: 2, requests }, error: null }
-    : fn === 'svc_untether_op_answer_store_v1' ? (stored.push(a), { data: { stored: true }, error: null }) : { data: { ok: true, slot: 'reader-01', run_id: 'run' }, error: null }
+    : fn === 'svc_untether_op_answer_store_v1' ? (stored.push(a), { data: { stored: true }, error: null }) : a.p_action === 'evidence_check' ? { data: { ok: true, passed: a.p_args.evidence_ids, refused: {} }, error: null } : { data: { ok: true, slot: 'reader-01', run_id: 'run' }, error: null }
   const fetcher = async (_u, i) => { const a = await O.contract.sign(await O.ops.runOp(JSON.parse(i.body), { build: BUILD, maxBytes: 1 << 20, maxPages: 1 }), KEY); return { status: 200, json: async () => a } }
   const r = await opsRead({ rpc, body: { action: 'ops_read', operation: 'term_row_deadline', provider_id: PROVIDER }, env: (k) => (k === 'READER_BURST_URL' ? 'https://gateway.invalid' : KEY), fetcher })
   expect(r.body).toMatchObject({ ok: true, asked: 2, stored: 2, refused: {} })
