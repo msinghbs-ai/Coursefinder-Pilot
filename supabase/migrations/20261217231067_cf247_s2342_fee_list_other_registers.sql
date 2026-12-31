@@ -29,7 +29,7 @@ begin
       ('public.svc_fee_schedule_registrations_v2(boolean)', '72f38327de087189a1ea70a1ae7af75a'),
       ('security.fee_schedule_bind_v1(uuid,text,text)', '3216dbd8b078530c357d8965cf93fb3e'),
       ('security.fee_schedule_source_register_v1(text,jsonb,uuid,text,jsonb)', '0f7f9a2d524654980cd7b56719a4c914'),
-      ('public.svc_fee_schedule_apply_verified_v1(text,integer,text,uuid,text,text,jsonb)', '3aef36db18052e1c214b7d9aa79c45ae'),
+      ('public.svc_fee_schedule_apply_verified_v1(text,integer,text,uuid,text,text,jsonb)', '5546bbc858f33ee97f3f55bc9f4244c2'),
       ('public.svc_fee_schedule_apply(text,integer,text,text,text,text,jsonb)', '1f4bd81b90eafedab182115a27cf234b'),
       ('public.svc_coursefacts_apply_record(uuid,uuid,text,text,text,text,text,jsonb,boolean)', 'e6400aac190a3c79fb5898e3351a431f')) v(sig, want) loop
     if (select md5(prosrc) from pg_proc where oid = f.sig::regprocedure) is distinct from f.want then raise exception 's2342 pre-flight: % is not the definition this change edits', f.sig; end if;
@@ -310,7 +310,7 @@ begin
       ('public.svc_fee_schedule_registrations_v2(boolean)', '6143d77cd34155351652e9c155f8bc16'),
       ('security.fee_schedule_bind_v1(uuid,text,text)', '43716e05475a38ea5fe8564bb51c2881'),
       ('security.fee_schedule_source_register_v1(text,jsonb,uuid,text,jsonb)', '10b4237b57437a646a230d3ce9638752'),
-      ('public.svc_fee_schedule_apply_verified_v1(text,integer,text,uuid,text,text,jsonb)', 'be6e0448c71556551139af5c5823f0ac'),
+      ('public.svc_fee_schedule_apply_verified_v1(text,integer,text,uuid,text,text,jsonb)', 'b223bc09bf127e6ddca043b20a7f96fb'),
       ('public.svc_fee_schedule_apply(text,integer,text,text,text,text,jsonb)', 'd840b97dd0d23a640e3c7e569b24cc1f'),
       ('public.svc_coursefacts_apply_record(uuid,uuid,text,text,text,text,text,jsonb,boolean)', 'ef16bbb36c6528ecbdfac6150b84ec14')) v(sig, want) loop
     if (select md5(prosrc) from pg_proc where oid = f.sig::regprocedure) is distinct from f.want then raise exception 's2342 read-back: % is not the definition of this change', f.sig; end if;
