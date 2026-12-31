@@ -2,7 +2,7 @@
 -- Universities, addresses and patterns are test data of this file only; the migration names none. The rule values set here are rolled back.
 --   (A) off: without a rule every course is held RULE_NOT_SET and nothing is written; bad rules are refused;
 --   (B) starts: the rows of two courses in the stored matrix; every active course of that university has one outcome; no start without a calendar date;
---   (C) preview writes nothing; the writer adds the verified starts, one receipt each, both feeds show them; a second run writes nothing; the put back withdraws one, which then stays held;
+--   (C) preview writes nothing; the writer adds the verified starts, one receipt each, both feeds show them; a second run writes nothing; three starts without a date get it on the same rows, and are put back exactly; the put back withdraws one, which then stays held;
 --   (D) refusals by changed rules: a list cut short, a row that spans two courses, a machine's rendering of a PDF, words the document does not print, a missing document;
 --   (E) marks: four diplomas verified and written, shown on both feeds, the one with a condition of its own beside it; another level, a wrong level and a wrong qualification are held;
 --   (F) closed to anon and authenticated; a short reason, no courses and an unknown part are refused.
@@ -11,7 +11,7 @@ set local statement_timeout = '110s';  -- fixed: below the Management API's answ
 do $t$
 declare
   a uuid := 'f34fae5e-b5b9-4c82-a6ca-44bf0803020e'; b uuid := 'f02d9d9b-0eb2-4f0e-8215-27a36ae63aa6'; f uuid := '0a42da16-8df1-4439-a929-4dfdd04b6d83';
-  nur uuid; pit uuid; r jsonb; v_c0 bigint; v_c1 bigint; v_n int; v_out text := ''; v_cnt jsonb; v_ids uuid[]; v_rec bigint; q record; v_rule jsonb; dip uuid[]; own uuid; uni uuid; v_t text; v_why text;
+  nur uuid; pit uuid; fil uuid; v_old jsonb; r jsonb; v_c0 bigint; v_c1 bigint; v_n int; v_out text := ''; v_cnt jsonb; v_ids uuid[]; v_rec bigint; q record; v_rule jsonb; dip uuid[]; own uuid; uni uuid; v_t text; v_why text;
   adr text := 'address=/International-Admissions-Matrix\.pdf$'; intl text := 'international=International Admissions Matrix';
   row1 text := 'row=((?:(?:Mar|July|Nov)[*‡]*[,\s]*)+)(?:min\s)?[0-9]+[*+]*\s{code}'; row2 text := 'row=((?:(?:Mar|July|Nov)[*‡]*[,\s]*)+){code}';
   madr text := 'address=/country-specific-academic-requirements\?v=[0-9a-f]+$'; mint text := 'international=CQUniversity International\s+Admissions team';
@@ -66,6 +66,17 @@ begin
   if (security.guide_row_start_put_back_v1(v_rec, 's2362 rolled-back proof') ->> 'why') is distinct from 'NOT_ACTIVE' then raise exception 's2362 (C): put back twice'; end if;
   r := security.admit_now_guide_rows_v1(array[pit], 'start', 's2362 rolled-back proof', false);
   if r -> 'counts' <> '{"ALREADY": 1, "WITHDRAWN_BEFORE": 1}'::jsonb then raise exception 's2362 (C): after the put back %', r -> 'counts'; end if;
+  -- a start that stands without its date gets the date, on the same row; the way back takes only the date away again
+  select c.id into fil from catalogue.courses c where c.provider_id = a and c.course_code = '117249C';
+  select jsonb_object_agg(i.id, to_jsonb(i)) into v_old from catalogue.course_intakes i where i.course_id = fil and i.status = 'active';
+  if (select count(*) from jsonb_each(v_old) z where z.value ->> 'start_date' is null) <> 3 then raise exception 's2362 setup: three starts without a date are needed, %', left(v_old::text, 500); end if;
+  r := security.admit_now_guide_rows_v1(array[fil], 'start', 's2362 rolled-back proof', false);
+  if r -> 'counts' <> '{"ADMITTED": 3}'::jsonb or (select count(*) from catalogue.course_intakes i where i.course_id = fil and i.status = 'active' and i.start_date in ('2027-03-01', '2027-07-12', '2027-11-15') and v_old ? i.id::text) <> 3
+     or (select count(*) from catalogue.course_intakes i where i.course_id = fil and i.status = 'active') <> 3 then raise exception 's2362 (C): the fill gives %: %', r -> 'counts', left(r::text, 900); end if;
+  for q in select (z ->> 'receipt_id')::bigint rc from jsonb_array_elements(r -> 'rows') z loop
+    if (security.guide_row_start_put_back_v1(q.rc, 's2362 rolled-back proof') ->> 'put_back')::boolean is distinct from true then raise exception 's2362 (C): a fill is not put back'; end if;
+  end loop;
+  if (select jsonb_object_agg(i.id, to_jsonb(i)) from catalogue.course_intakes i where i.course_id = fil and i.status = 'active') is distinct from v_old then raise exception 's2362 (C): the rows are not as they were'; end if;
   -- (D)
   for q in select * from (values
       (a, pit, jsonb_build_array(adr, intl, 'row=(Mar|July)[,\s]*{code}'), 'START_LIST_NOT_WHOLE'),
@@ -108,5 +119,5 @@ begin
     begin perform security.admit_now_guide_rows_v1(q.c, q.p, q.w); exception when others then v_why := sqlerrm; end;
     if strpos(coalesce(v_why, ''), 'INVALID_INPUT') <> 1 then raise exception 's2362 (F): a bad call was taken'; end if;
   end loop;
-  raise exception 'CF-DBTEST-PASSED s2362:%; three starts and four marks written and read on both feeds, one put back, 12 refusals', v_out;
+  raise exception 'CF-DBTEST-PASSED s2362:%; three starts added, three filled and four marks written and read on both feeds, four put back, 12 refusals', v_out;
 end $t$;
