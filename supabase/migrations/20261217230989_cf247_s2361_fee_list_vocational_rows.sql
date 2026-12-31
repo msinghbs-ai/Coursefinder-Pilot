@@ -9,6 +9,9 @@
 --   (4) security.fee_schedule_registration_vocational_set_v1(<list>, <count them>, <reason>) sets it, on a held list only, with a receipt and its way back; it refuses a list that names no codes, and names every code
 --       that is not vocational or has no fee band.
 --   A fee that the platform's own level check refuses is not let in by this: its floor is that check's own.
+-- CF-247 s2363 FeeSchedule-YearFromTablesStatement (COORD-S1 releases 648 and 651; author lane S2-Build-2), in the same release and the same worker version:
+--   (5) one rule key, fees.schedule_tables_statement_patterns: the university's own sentence that gives the year and the audience of the tables that follow it. Off until a university sets it: no value is set here,
+--       and the rules digest of every fee list stays what it was. An authorised key scope for fees, if one is open, names the set of keys and has to be given again; none may be open when this runs.
 -- Consumer API: untouched (G3). Nothing dropped or deleted. No job, no rule row, no setting; no list is changed by this file. No temporary objects. Spend: none.
 -- Replaces: public.svc_fee_schedule_registrations_v2 (md5 c21b8c98), by one exact replacement, found once in the live definition
 -- Retires: nothing
@@ -18,6 +21,10 @@ set local lock_timeout = '5s';  -- fixed: lock wait for the function definitions
 do $pre$
 begin
   if exists (select 1 from pipeline.fee_schedule_registrations r where not r.skip_vet) then raise exception 's2361 pre-flight: a list already says that its vocational rows count'; end if;
+  if exists (select 1 from pipeline.authorised_key_scopes x where x.field = 'fees' and x.retired_at is null and coalesce(x.expires_at > now(), true)) then raise exception 's2363 pre-flight: an authorised key scope for fees is open; it has to be given again after this change'; end if;
+  if exists (select 1 from pipeline.reader_rule_keys k where k.field = 'fees' and k.rule_key = 'schedule_tables_statement_patterns') then raise exception 's2363 pre-flight: the rule key is already registered'; end if;
+  perform set_config('s2363.digests', (select md5(coalesce(string_agg(g.schedule_key || '=' || security.fee_schedule_rules_digest_v1(pr.provider_id), ',' order by g.schedule_key, pr.provider_id), ''))
+    from pipeline.fee_schedule_registrations g join catalogue.provider_registrations pr on upper(btrim(pr.registration_code)) = g.provider_cricos), true);
   perform set_config('s2361.lists', md5(public.svc_fee_schedule_registrations_v2(true)::text), true);
 end $pre$;
 
@@ -84,6 +91,11 @@ begin
   execute replace(d, a, b);
 end $s2361$;
 
+insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind, allowed, min_items, unit, used_by, shown, sort, change_ref) values
+  ('fees', 'schedule_tables_statement_patterns', 'Fee schedule: the sentence that gives the year and audience of the tables after it',
+   'Per university: regular expressions (case ignored) with {year} for the one sentence of a fee list that states the year and the international audience for the tables that follow it. Read only from a stored PDF list that names its codes and whose tables print neither; the registration''s amount heading must state the period (fees.period_patterns), and fees.schedule_other_audience_patterns must be set.',
+   'regex_list', null, 0, 'patterns', 'fee-schedule-etl tables-statement.ts (s2363)', true, 651, 'CF-247 s2363 FeeSchedule-YearFromTablesStatement (COORD-S1 releases 648 and 651)');
+
 insert into pipeline.component_register (kind, name, layer, area, purpose, status, replaces, introduced_in, note) values
   ('function', 'security.fee_schedule_code_floors_v1', 'L2 read', 'Admission', 'The lowest fee each named vocational course of a fee list counts from: the platform''s own band for its level and period', 'active', '{}'::text[], 's2361', 'COORD-S1 release 648'),
   ('function', 'security.fee_schedule_registration_vocational_set_v1', 'L2 read', 'Admission', 'Says on a held fee list whether its named vocational courses count, with a receipt and its way back', 'active', '{}'::text[], 's2361', 'COORD-S1 release 648')
@@ -92,6 +104,10 @@ on conflict do nothing;
 do $post$
 begin
   if md5(public.svc_fee_schedule_registrations_v2(true)::text) is distinct from current_setting('s2361.lists') then raise exception 's2361 read-back: a fee list''s configuration changed'; end if;
+  if (select md5(coalesce(string_agg(g.schedule_key || '=' || security.fee_schedule_rules_digest_v1(pr.provider_id), ',' order by g.schedule_key, pr.provider_id), ''))
+        from pipeline.fee_schedule_registrations g join catalogue.provider_registrations pr on upper(btrim(pr.registration_code)) = g.provider_cricos) is distinct from current_setting('s2363.digests') then
+    raise exception 's2363 read-back: the rules digest of a fee list changed'; end if;
+  if exists (select 1 from pipeline.reader_rules r where r.field = 'fees' and r.rule_key = 'schedule_tables_statement_patterns') then raise exception 's2363 read-back: the new rule key has a value'; end if;
   if has_function_privilege('authenticated', 'security.fee_schedule_registration_vocational_set_v1(text,boolean,text)', 'execute') or has_function_privilege('anon', 'public.svc_fee_schedule_registrations_v2(boolean)', 'execute') then
     raise exception 's2361 read-back: a function is open to a caller without the service role'; end if;
 end $post$;

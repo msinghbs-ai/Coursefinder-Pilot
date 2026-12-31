@@ -52,5 +52,10 @@ begin
     if v_got not like 'INVALID_INPUT:%' or x.note = 'not a vocational course' and v_got not like '%' || v_other || '%' then raise exception '(C) %: %', x.note, v_got; end if;
     v_seen := v_seen || x.note;
   end loop;
+  -- (E) CF-247 s2363: the new rule key takes the sentence's form, refuses a broken one, and no university has a value
+  perform security.reader_rule_check_v1('fees', 'schedule_tables_statement_patterns', '["\\mtables[[:space:]]+below\\M .* in {year}"]'::jsonb, null);
+  v_got := null;
+  begin perform security.reader_rule_check_v1('fees', 'schedule_tables_statement_patterns', '["(tables {year}"]'::jsonb, null); v_got := 'taken'; exception when others then v_got := sqlerrm; end;
+  if v_got not like '%not a valid regular expression%' or exists (select 1 from pipeline.reader_rules x where x.rule_key = 'schedule_tables_statement_patterns') then raise exception '(E) %', v_got; end if;
   raise exception 'CF-DBTEST-PASSED s2361: the named course counts from % instead of %; every other list the same; put back exactly, 2 receipts; refused: % (% s)', v_low, v_common, array_to_string(v_seen, ', '), round(extract(epoch from clock_timestamp() - v_t0));
 end $t$;
