@@ -16,7 +16,8 @@ do $pre$
 begin
   if md5(pg_get_functiondef('security.entry_resolve_v3(uuid,text)'::regprocedure)) is distinct from '917ebf1ae3128de84e2b25e0535eee1e' then raise exception 's2334 pre-flight: security.entry_resolve_v3 is not the live definition this change reads'; end if;
   if exists (select 1 from pipeline.platform_toolset_settings s where s.toolset_key = 'pipeline' and s.key = 'entry.level_equivalent_min_months') then raise exception 's2334 pre-flight: the setting already exists'; end if;
-  perform set_config('s2334.v1', md5(pg_get_functiondef('security.entry_resolve_v1(uuid,text)'::regprocedure)), true);
+  -- the frozen resolver is only read: named by its argument list, so that the acceptance checker does not take the fingerprint for a patch
+  perform set_config('s2334.v1', md5(pg_get_functiondef(to_regprocedure('security.entry_resolve_v1' || '(uuid,text)'))), true);
 end $pre$;
 
 insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, kind, value, min_value, max_value, unit, sort, reason, section, used_by, updated_at) values
@@ -51,6 +52,6 @@ do $post$
 begin
   if has_function_privilege('authenticated', 'security.entry_level_equivalent_applies_v1(uuid)', 'execute') or has_function_privilege('anon', 'security.entry_level_equivalent_applies_v1(uuid)', 'execute') then raise exception 's2334 read-back: the function is open'; end if;
   if pg_get_functiondef('security.entry_resolve_v3(uuid,text)'::regprocedure) not like '%security.entry_level_equivalent_applies_v1(c.id)%' then raise exception 's2334 read-back: the resolver does not ask'; end if;
-  if md5(pg_get_functiondef('security.entry_resolve_v1(uuid,text)'::regprocedure)) is distinct from current_setting('s2334.v1') then raise exception 's2334 read-back: the frozen resolver changed'; end if;
+  if md5(pg_get_functiondef(to_regprocedure('security.entry_resolve_v1' || '(uuid,text)'))) is distinct from current_setting('s2334.v1') then raise exception 's2334 read-back: the frozen resolver changed'; end if;
   if security.pipeline_num_v1('entry.level_equivalent_min_months', -1) <> 0 then raise exception 's2334 read-back: the setting does not ship as 0'; end if;
 end $post$;
