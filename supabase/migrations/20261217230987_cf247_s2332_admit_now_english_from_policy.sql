@@ -158,21 +158,29 @@ create function security.english_entry_pages_v1(p_provider uuid, p_course uuid)
  returns setof uuid
  language plpgsql stable security definer set search_path to ''
 as $function$
-declare v_rule jsonb := security.reader_rule_v1(p_provider, 'aer', 'companion_pages', null); v_pat text[]; v_name text;
+-- the unread copies are read once for a university in a transaction (kept in cf.english_entry_unread, as s2331 keeps its list): the readings ask for every course
+declare v_rule jsonb := security.reader_rule_v1(p_provider, 'aer', 'companion_pages', null); v_pat text[]; v_key text; v_memo jsonb;
 begin
   if jsonb_typeof(v_rule) is distinct from 'array' then return; end if;
   v_pat := array(select btrim(x) from jsonb_array_elements_text(v_rule) x where btrim(x) <> '');
   if cardinality(v_pat) = 0 then return; end if;
-  select security.course_identity_title_key_v1(c.canonical_title) into v_name from catalogue.courses c where c.id = p_course and c.provider_id = p_provider;
-  return query
+  v_key := p_provider || ':' || md5(v_rule::text);
+  v_memo := nullif(current_setting('cf.english_entry_unread', true), '')::jsonb;
+  if v_memo->>'key' is distinct from v_key then
     with e as materialized (select a.id, a.content_hash, lower(split_part(a.source_url, '#', 1)) address, a.captured_at from pipeline.evidence_artifacts a
                              where a.entity_id = p_provider and a.storage_path is not null and a.evidence_type is distinct from 'provider_course_page_text' and a.source_url ~ any (v_pat)),
-         n as (select distinct on (e.address) e.* from e order by e.address, e.captured_at desc nulls last, e.id)
+         n as materialized (select distinct on (e.address) e.* from e order by e.address, e.captured_at desc nulls last, e.id),
+         u as materialized (select n.* from n where not exists (select 1 from pipeline.reader_job_results r where r.evidence_id = n.id and r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 = n.content_hash)),
+         o as materialized (select u.id, r.output->'headings' h from u join e on e.address = u.address and e.id <> u.id
+                              join pipeline.reader_job_results r on r.evidence_id = e.id and r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 = e.content_hash),
+         w as (select distinct o.id, x.name from o cross join lateral unnest(security.entry_companion_names_v1(jsonb_build_object('headings', o.h))) x(name))
+    select jsonb_build_object('key', v_key, 'names', coalesce(jsonb_object_agg(z.name, z.ids), '{}'::jsonb)) into v_memo from (select w.name, jsonb_agg(w.id) ids from w where w.name is not null group by w.name) z;
+    perform set_config('cf.english_entry_unread', v_memo::text, true);
+  end if;
+  return query
     select k from security.entry_companion_copies_v1(p_provider, p_course) k
     union
-    select n.id from n where not exists (select 1 from pipeline.reader_job_results r where r.evidence_id = n.id and r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 = n.content_hash)
-       and exists (select 1 from e join pipeline.reader_job_results r on r.evidence_id = e.id and r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 = e.content_hash
-                    where e.address = n.address and e.id <> n.id and v_name = any (security.entry_companion_names_v1(r.output)));
+    select x::uuid from catalogue.courses c cross join lateral jsonb_array_elements_text(coalesce(v_memo->'names'->security.course_identity_title_key_v1(c.canonical_title), '[]'::jsonb)) x where c.id = p_course and c.provider_id = p_provider;
 end $function$;
 
 -- (3) the readings a course's answer rests on

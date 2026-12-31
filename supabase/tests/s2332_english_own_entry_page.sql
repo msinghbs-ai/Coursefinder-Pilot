@@ -51,7 +51,7 @@ begin
            and not exists (select 1 from pipeline.coverage_course_pages g where g.evidence_id = a.id) and a.evidence_type is distinct from 'provider_course_page_text' order by a.id limit 1;
         if v_id is null then raise exception 'no unread copy to use'; end if;
         update pipeline.evidence_artifacts a set source_url = d.source_url, captured_at = d.captured_at + interval '1 hour' from pipeline.evidence_artifacts d where a.id = v_id and d.id = v_page;
-        perform set_config('cf.entry_companions', '', true);  -- the list of this transaction is read again
+        perform set_config('cf.entry_companions', '', true); perform set_config('cf.english_entry_unread', '', true);  -- the lists of this transaction are read again
       end if;
       r := security.admit_now_english_from_policy_v1(array[v_c], 'rolled-back test s2332', false);
       v_got := coalesce((select z.value->>'outcome' from jsonb_array_elements(r->'rows') z where z.value->>'test' = 'IELTS'), r #>> '{rows,0,outcome}');
