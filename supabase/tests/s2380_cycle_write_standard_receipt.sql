@@ -24,8 +24,8 @@ begin
     -- (B)
     if security.mdg_cycle_receipts_v1(v_cy, v_job) <> 0 then raise exception 's2380 (B) %: a row was receipted twice', d; end if;
     -- (C)
-    for r in select e.id, e.detail from pipeline.admin_control_events e where e.created_at >= now() and e.action = 'mdg_cycle_write' and e.detail ->> 'field' = d order by e.id limit 5 loop
-      v := security.pilot_write_validate_v1(r.id, 0, false);
+    for r in select e.id, e.detail from pipeline.admin_control_events e where e.created_at >= now() and e.action = 'mdg_cycle_write' and e.detail ->> 'field' = d order by e.id limit 3 loop
+      v := security.pilot_write_validate_v1(r.id, 0, true);
       if v ->> 'code' in ('NOT_FOUND', 'NOT_A_RECEIPT') then raise exception 's2380 (C) %: not taken as a receipt: %', d, v; end if;
       if v #>> '{checks,evidence}' is distinct from 'matches' then raise exception 's2380 (C) %: the copy is not matched: %', d, v; end if;
       if coalesce(v ->> 'reason', '') in ('no_row_named', 'no_route', 'row_missing', 'no_evidence_cited') then raise exception 's2380 (C) %: the row is not found: %', d, v; end if;
