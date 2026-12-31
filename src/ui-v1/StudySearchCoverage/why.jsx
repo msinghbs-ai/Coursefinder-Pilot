@@ -1,5 +1,6 @@
 import React from 'react'
 import {cx} from './styles.js'
+import {GapNumber} from './courseList.jsx'
 import {fields, num, rate, sum, when} from './coverage.js'
 import {REASONS, notRecorded, whyFor} from './reasons.js'
 
@@ -28,11 +29,11 @@ export function WhyStrip({why, totals, headers, reason, setReason, retry, refres
   </div>
 }
 
-export function WhyTable({why, row}) {
+export function WhyTable({why, row, open}) {
   const w = why.state === 'ready' ? whyFor(why.reasons, row) : null
   if (!w) return <Unread why={why}/>
   return <><div className={cx('detail-table')} data-why-table><table className={cx('why-table')}><thead><tr><th>Field</th><th>Missing</th>{REASONS.map(x => <th key={x.key}>{x.label}</th>)}</tr></thead>
-    <tbody>{fields.map((f, i) => <tr key={f}><th>{f}</th><td>{num(w.missing[i])}</td>{REASONS.map(x => <td key={x.key}>{notRecorded(why.reasons, x.key, i) ? <span title="Not recorded for this field">—</span> : num(w[x.key][i])}
+    <tbody>{fields.map((f, i) => <tr key={f}><th>{f}</th><td><GapNumber n={w.missing[i]} open={open && (() => open(i, 'missing'))}/></td>{REASONS.map(x => <td key={x.key}>{notRecorded(why.reasons, x.key, i) ? <span title="Not recorded for this field">—</span> : <GapNumber n={w[x.key][i]} open={open && (() => open(i, 'missing', x.key))}/>}
       {x.key === 'not_published' && w.not_published_check_again[i] > 0 && <small>check again: {num(w.not_published_check_again[i])}</small>}
       {x.key === 'not_fetched' && w.not_fetched[i] > 0 && <small>page stored: {num(w.not_fetched_page_stored[i])}</small>}</td>)}</tr>)}</tbody></table></div>
     <p className={cx('meta')}>The four reasons add up to Missing. A dash means the platform does not record that reason for the field yet. Counted {when(why.reasons.measured_at)}.</p></>
