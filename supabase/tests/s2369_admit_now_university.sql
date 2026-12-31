@@ -83,7 +83,7 @@ begin
       raise exception '(%) %: % % %', case x.n when 1 then 'D' else 'E' end, x.what, u.state, u.counts, u.last_error; end if;
     v_say := v_say || format('%s: %s', x.what, r);
   end loop;
-  insert into pipeline.manual_locks (entity, entity_id, field) values ('provider', v_p, 'description');  -- test only
+  insert into pipeline.manual_locks (entity, entity_id, field, mode) select 'provider', v_p, 'description', l.mode from pipeline.manual_locks l limit 1;  -- test only
   if security.provider_description_fill_core_v1(array[v_p], v_actor) #>> '{providers,0,outcome}' <> 'manual' then raise exception '(D) a hand lock'; end if;
   raise exception 'CF-DBTEST-PASSED s2369: %', array_to_string(v_say, ' | ');
 end $t$;
