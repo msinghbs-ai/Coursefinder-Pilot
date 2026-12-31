@@ -43,12 +43,12 @@ language plpgsql stable security definer set search_path to ''
 as $function$
 -- CF-247 s2367: one answer for each course asked; ROW_VERIFIED is the only one that may be written
 declare
-  c record; g record; rd record; v_row jsonb; v_live text; v_ident jsonb; v_aud jsonb; v_prov uuid; v_rules jsonb; v_sha text; v_why text;
+  c record; g record; v_job uuid; v_out jsonb; v_row jsonb; v_live text; v_ident jsonb; v_aud jsonb; v_prov uuid; v_rules jsonb; v_sha text; v_why text;
   v_build text := security.reader_build_intended_v1()->>'build'; v_year integer := extract(year from (now() at time zone 'Australia/Melbourne'))::integer + 1;  -- fixed: the year svc_ondemand_submit_v1 reads a page for
 begin
   for c in select x.id rid, k.id, k.provider_id pid, k.lifecycle_status, nullif(btrim(coalesce(k.delivery_mode, '')), '') live
              from (select distinct u id from unnest(coalesce(p_courses, '{}'::uuid[])) u where u is not null) x left join catalogue.courses k on k.id = x.id order by k.provider_id, x.id loop
-    g := null; rd := null; v_row := null; v_why := null; detail := null;
+    v_job := null; v_out := null; v_row := null; v_why := null; detail := null;
     if c.pid is distinct from v_prov then  -- the rules in force, once for each university
       v_prov := c.pid; v_rules := security.reader_rule_v1(c.pid, 'all', 'delivery_patterns', null); v_sha := null;
       if jsonb_typeof(v_rules) = 'array' and jsonb_array_length(v_rules) > 0 then v_sha := security.d74_proof_snapshot_v1(c.pid, v_year, null)->'field_shas'->>'delivery'; end if;
@@ -57,11 +57,11 @@ begin
       from pipeline.coverage_course_pages p left join pipeline.evidence_artifacts e on e.id = p.evidence_id where p.course_id = c.id and p.status = 'bound' limit 1;
     if g.id is not null and v_sha is not null then
       -- the newest signed reading of exactly these bytes, on the confirmed build, with the delivery rules in force now
-      select r.job_id, r.output into rd from pipeline.reader_job_results r
+      select r.job_id, r.output into v_job, v_out from pipeline.reader_job_results r
        where r.evidence_id = g.id and r.route = 'fields_v1' and r.status = 'ok' and r.evidence_sha256 = g.content_hash and r.reader_build = v_build
          and r.output->'d74_proof'->>'year' = v_year::text and r.output->'d74_proof'->'field_shas'->>'delivery' = v_sha
        order by r.recorded_at desc limit 1;
-      select q into v_row from jsonb_array_elements(case when jsonb_typeof(rd.output->'d74_proof'->'rows') = 'array' then rd.output->'d74_proof'->'rows' else '[]'::jsonb end) q where q->>'field' = 'delivery' limit 1;
+      select q into v_row from jsonb_array_elements(case when jsonb_typeof(v_out->'d74_proof'->'rows') = 'array' then v_out->'d74_proof'->'rows' else '[]'::jsonb end) q where q->>'field' = 'delivery' limit 1;
     end if;
     v_why := case
       when c.id is null then 'COURSE_UNKNOWN'
@@ -85,7 +85,7 @@ begin
     end if;
     if v_why is null then
       v_why := case
-        when rd.output is null then 'DELIVERY_NOT_READ'
+        when v_out is null then 'DELIVERY_NOT_READ'
         when v_row is null then 'DELIVERY_NOT_PRINTED'
         when (v_row->>'portable')::boolean is distinct from true then 'DELIVERY_RULE_NOT_PORTABLE'
         when (v_row->'checks'->>'domestic_view')::boolean then 'DOMESTIC_VIEW_SELECTED'
@@ -97,7 +97,7 @@ begin
         when exists (select 1 from catalogue.course_campuses cc where cc.course_id = c.id and nullif(btrim(cc.delivery_mode), '') is not null and cc.delivery_mode <> v_row->>'value') then 'CAMPUS_MODE_DISAGREES'
         else 'ROW_VERIFIED' end;
     end if;
-    course_id := c.rid; provider_id := c.pid; evidence_id := g.id; job_id := rd.job_id; url := g.source_url; sha256 := g.content_hash; storage_path := g.storage_path; captured_at := g.captured_at;
+    course_id := c.rid; provider_id := c.pid; evidence_id := g.id; job_id := v_job; url := g.source_url; sha256 := g.content_hash; storage_path := g.storage_path; captured_at := g.captured_at;
     delivery_mode := v_row->>'value'; quote := v_row->>'quote'; reason := v_why;
     return next;
   end loop;
