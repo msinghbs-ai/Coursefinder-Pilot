@@ -4,6 +4,8 @@
 --   by which it is for international students, and how a row is laid out. No address, name, code, word list or pattern of any university is written here.
 --   What is read: the signed page text of the stored copy's own bytes (route page_text_v1); for a mark, also the signed table reading of the same bytes, whose
 --   cell must stand under the course's own study level. A copy whose address is a PDF and whose bytes are not one is a machine's rendering and is never read.
+--   The edition (S1-Acceptance, 31 Dec 2026 19:25): the rule names the words by which the document shows its edition, for one reporting year. Another reporting year, or words that are not on the copy: held.
+--   A mark carries the document's own sentence on what its marks stand for (the rule's note line); no note, no mark, and both feeds must show it with the mark.
 --   A start: the row holds the course's own registration code once (or its exact unique title), each month in it is unmarked, and the approved calendar has exactly
 --   one start in that month of the reporting year (security.d74_rule_b_v1; a day is never inferred).
 --   Written only for named courses, after a preview, with one receipt a row, and read back on both feeds.
@@ -23,11 +25,11 @@ end $pre$;
 
 insert into pipeline.reader_rule_keys (field, rule_key, label, help, value_kind, allowed, min_items, unit, used_by, shown, sort, change_ref)
 values ('intakes', 'guide_row_starts', 'Starts from one row of the university''s own guide',
-        'One line per part, "part=regular expression". address: the address of the guide or table (one document). international: words the document prints that show it is for international students. row: one table row; write {code} where the registration code stands, or {title} where the exact course title stands, and put the start months in the one capture group. Several row lines may be given, one for each layout in the document; a course must fit exactly one. A month with a mark beside it (a footnote) is held. The day comes from the approved calendar only.',
-        'text_list', null, 3, 'lines', 'security.guide_row_start_proofs_v1 (s2362 Guide-OneRowByName)', true, 78, 'CF-247 s2362 Guide-OneRowByName (COORD-S1 release 648 section 1)'),
+        'One line per part, "part=regular expression". address: the address of the guide or table (one document). international: words the document prints that show it is for international students. edition:<year>: the words by which the document shows its edition, for one reporting year; in another year, or without the words on the copy, every course is held. row: one table row; write {code} where the registration code stands, or {title} where the exact course title stands, and put the start months in the one capture group. Several row lines may be given, one for each layout in the document; a course must fit exactly one. A month with a mark beside it (a footnote) is held. The day comes from the approved calendar only.',
+        'text_list', null, 4, 'lines', 'security.guide_row_start_proofs_v1 (s2362 Guide-OneRowByName)', true, 78, 'CF-247 s2362 Guide-OneRowByName (COORD-S1 release 648 section 1)'),
        ('aer', 'guide_row_marks', 'Entry mark by country from one row of the university''s own table',
-        'One line per part, "part=regular expression". address: the address of the table (one document). international: words the document prints that show it is for international students. row:country|scale|level|qualification: one row of the table, from the country''s name to the end of the cell, with the mark in the one capture group. country is the two-letter code, scale is percentage, points, aggregate, gpa or rank, level is the study level as the platform names it and as the column is headed, qualification is as printed. The signed table reading must hold the same cell under that level.',
-        'text_list', null, 3, 'lines', 'security.guide_row_mark_proofs_v1 (s2362 Guide-OneRowByName)', true, 101, 'CF-247 s2362 Guide-OneRowByName (COORD-S1 release 648 section 1)')
+        'One line per part, "part=regular expression". address: the address of the table (one document). international: words the document prints that show it is for international students. edition:<year>: the words by which the document shows its edition, for one reporting year; in another year, or without the words on the copy, every course is held. note: the document''s own sentence on what its marks stand for; it goes with every mark, and a mark whose note a feed does not show is not written. row:country|scale|level|qualification: one row of the table, from the country''s name to the end of the cell, with the mark in the one capture group. country is the two-letter code, scale is percentage, points, aggregate, gpa or rank, level is the study level as the platform names it and as the column is headed, qualification is as printed. The signed table reading must hold the same cell under that level.',
+        'text_list', null, 5, 'lines', 'security.guide_row_mark_proofs_v1 (s2362 Guide-OneRowByName)', true, 101, 'CF-247 s2362 Guide-OneRowByName (COORD-S1 release 648 section 1)')
 on conflict (field, rule_key) do nothing;
 
 create function security.guide_row_rule_v1(p_rule jsonb, p_part text)
@@ -37,7 +39,7 @@ create function security.guide_row_rule_v1(p_rule jsonb, p_part text)
  set search_path to ''
 as $function$
 -- CF-247 s2362: the lines of intakes.guide_row_starts (part start) or aer.guide_row_marks (part mark) read into their parts; problem names the first line that does not fit
-declare x text; v_role text; v_re text; v_bad text; f text[]; v_addr text; v_int text; v_rows jsonb := '[]'::jsonb; v_groups int;
+declare x text; v_role text; v_re text; v_bad text; f text[]; v_addr text; v_int text; v_ed text; v_year int; v_note text; v_rows jsonb := '[]'::jsonb; v_groups int;
 begin
   if jsonb_typeof(p_rule) is distinct from 'array' then return jsonb_build_object('problem', 'a list of lines is needed'); end if;
   for x in select e from jsonb_array_elements_text(p_rule) e loop
@@ -50,6 +52,10 @@ begin
     if v_bad is not null then null;
     elsif v_role = 'address' then if v_addr is not null then v_bad := 'one address line'; else v_addr := v_re; end if;
     elsif v_role = 'international' then if v_int is not null then v_bad := 'one international line'; else v_int := v_re; end if;
+    elsif v_role like 'edition:%' then
+      if v_ed is not null then v_bad := 'one edition line'; elsif v_role !~ '^edition:20[0-9]{2}$' then v_bad := 'the edition names one reporting year, edition:<year>';
+      else v_ed := v_re; v_year := right(v_role, 4)::int; end if;
+    elsif v_role = 'note' and p_part = 'mark' then if v_note is not null then v_bad := 'one note line'; else v_note := v_re; end if;
     elsif v_groups <> 1 and (v_role = 'row' or left(v_role, 4) = 'row:') then v_bad := 'a row has exactly one capture group';
     elsif v_role = 'row' and p_part = 'start' then
       if (strpos(v_re, '{code}') > 0) = (strpos(v_re, '{title}') > 0) then v_bad := 'a row names {code} or {title}, one of them';
@@ -61,12 +67,14 @@ begin
       elsif f[2] not in ('percentage', 'points', 'aggregate', 'gpa', 'rank') then v_bad := 'the scale is percentage, points, aggregate, gpa or rank';
       elsif f[3] = '' or f[4] = '' then v_bad := 'the level and the qualification have a name';
       else v_rows := v_rows || jsonb_build_object('country', f[1], 'scale', f[2], 'level', f[3], 'qualification', f[4], 're', v_re); end if;
-    else v_bad := case p_part when 'start' then 'the part is address, international or row' else 'the part is address, international or row:country|scale|level|qualification' end;
+    else v_bad := case p_part when 'start' then 'the part is address, international, edition:<year> or row' else 'the part is address, international, edition:<year>, note or row:country|scale|level|qualification' end;
     end if;
     if v_bad is not null then return jsonb_build_object('problem', left(x, 120) || ': ' || v_bad); end if;  -- fixed: display width of the line
   end loop;
   if v_addr is null or v_int is null or jsonb_array_length(v_rows) = 0 then return jsonb_build_object('problem', 'one address line, one international line and at least one row line are needed'); end if;
-  return jsonb_build_object('address', v_addr, 'international', v_int, 'rows', v_rows);
+  if v_ed is null then return jsonb_build_object('problem', 'one edition line is needed: edition:<year>=the words by which the document shows its edition'); end if;
+  if p_part = 'mark' and v_note is null then return jsonb_build_object('problem', 'one note line is needed: the document''s own words on what its marks stand for'); end if;
+  return jsonb_strip_nulls(jsonb_build_object('address', v_addr, 'international', v_int, 'edition', v_ed, 'year', v_year, 'note', v_note, 'rows', v_rows));
 end $function$;
 
 create function security.guide_row_copy_v1(p_provider uuid, p_rule jsonb)
@@ -76,8 +84,10 @@ create function security.guide_row_copy_v1(p_provider uuid, p_rule jsonb)
  set search_path to ''
 as $function$
 -- CF-247 s2362: the one document the rule names: its newest stored copy that is the document itself, and the signed page text of exactly those bytes. hold: why there is none
-declare e record; v_n int; v_urls int; v_render int; v_text text; v_job uuid; v_same uuid[];
+declare e record; v_n int; v_urls int; v_render int; v_text text; v_job uuid; v_same uuid[]; v_note text;
 begin
+  -- the rule stands for one edition and one reporting year; in another year it proves nothing until the university's rule names that year's edition
+  if (p_rule ->> 'year')::int is distinct from security.d74_reporting_year_v1() then return jsonb_build_object('hold', 'GUIDE_EDITION_ANOTHER_YEAR'); end if;
   select count(*) filter (where not z.rendered), count(distinct z.source_url) filter (where not z.rendered), count(*) filter (where z.rendered) into v_n, v_urls, v_render
     from (select a.source_url, a.source_url ~* '\.pdf([?#]|$)' and a.mime_type is distinct from 'application/pdf' rendered from pipeline.evidence_artifacts a
            where a.entity_id = p_provider and a.source_url ~ (p_rule ->> 'address') and a.storage_path is not null and a.content_hash ~ '^[0-9a-f]{64}$' and (a.valid_to is null or a.valid_to > now())) z;
@@ -96,7 +106,14 @@ begin
      and security.page_text_complete_v1(r.evidence_id, e.content_hash) order by r.recorded_at desc, r.job_id limit 1;
   if v_text is null then return jsonb_build_object('hold', 'PAGE_TEXT_NOT_READ', 'evidence_id', e.id); end if;
   if v_text !~ (p_rule ->> 'international') then return jsonb_build_object('hold', 'INTERNATIONAL_NOT_PRINTED', 'evidence_id', e.id); end if;
-  return jsonb_build_object('evidence_id', e.id, 'url', e.source_url, 'sha', e.content_hash, 'same', to_jsonb(v_same), 'reading', v_job, 'text', v_text);
+  if v_text !~ (p_rule ->> 'edition') then return jsonb_build_object('hold', 'EDITION_NOT_PRINTED', 'evidence_id', e.id); end if;
+  if p_rule ? 'note' then
+    if regexp_count(v_text, p_rule ->> 'note') <> 1 then return jsonb_build_object('hold', 'NOTE_NOT_PRINTED_ONCE', 'evidence_id', e.id); end if;
+    v_note := btrim(regexp_replace(regexp_substr(v_text, p_rule ->> 'note'), '\s+', ' ', 'g'));
+    if length(v_note) not between 20 and 600 then return jsonb_build_object('hold', 'NOTE_NOT_A_SENTENCE', 'evidence_id', e.id); end if;  -- fixed: a sentence or two, never a word or a page
+  end if;
+  return jsonb_build_object('evidence_id', e.id, 'url', e.source_url, 'sha', e.content_hash, 'same', to_jsonb(v_same), 'reading', v_job, 'text', v_text, 'note', v_note,
+                            'edition', jsonb_build_object('year', p_rule -> 'year', 'words', regexp_substr(v_text, p_rule ->> 'edition')));
 end $function$;
 
 create function security.guide_row_find_v1(p_text text, p_re text)
@@ -208,7 +225,7 @@ begin
       start_date := v_dates[1];
       v_rb := security.d74_rule_b_v1(r.pid, v_year, 'month', '', v_hit ->> 'held', v_dates[1]);
       if v_rb ->> 'reason' is not null then reason := v_rb ->> 'reason'; detail := v_rb; return next; continue; end if;
-      detail := jsonb_build_object('calendar', v_rb, 'found_by', v_hit ->> 'by', 'sha', v_copy ->> 'sha', 'words', v_hit ->> 'held');
+      detail := jsonb_build_object('calendar', v_rb, 'found_by', v_hit ->> 'by', 'sha', v_copy ->> 'sha', 'edition', v_copy -> 'edition', 'words', v_hit ->> 'held');
       select count(*) filter (where i.start_date = v_dates[1]) same, count(*) filter (where i.start_date <> v_dates[1] and extract(month from i.start_date) = m and extract(year from i.start_date) = v_year) other,
              count(*) filter (where i.start_date is null and coalesce(i.intake_year, v_year) = v_year and i.campus_id is null and lower(btrim(i.intake_label)) in (lower(to_char(v_dates[1], 'FMMonth')), lower(to_char(v_dates[1], 'Mon')))) undated,
              (array_agg(i.id order by i.id) filter (where i.start_date is null and coalesce(i.intake_year, v_year) = v_year and i.campus_id is null and lower(btrim(i.intake_label)) in (lower(to_char(v_dates[1], 'FMMonth')), lower(to_char(v_dates[1], 'Mon')))))[1] undated_id
@@ -293,7 +310,7 @@ begin
             when exists (select 1 from catalogue.provider_entry_matrix w join pipeline.evidence_artifacts a on a.id = w.evidence_id where w.course_id = r.id and w.country_code = x ->> 'country' and w.status = 'inactive' and w.withdrawal_reason is not null
                             and lower(btrim(w.qualification_name)) = lower(x ->> 'qualification') and (a.content_hash = v_copy ->> 'sha' or w.min_value = mark_value and w.grade_scale = x ->> 'scale')) then 'WITHDRAWN_BEFORE'
             else 'ROW_VERIFIED' end;
-          detail := case when reason in ('OTHER_LIVE_ROW', 'DIFFERENT_LIVE_MARK') then v_live when reason = 'ROW_VERIFIED' then jsonb_build_object('table_reading', v_table, 'sha', v_copy ->> 'sha', 'level', r.level) end;
+          detail := case when reason in ('OTHER_LIVE_ROW', 'DIFFERENT_LIVE_MARK') then v_live when reason = 'ROW_VERIFIED' then jsonb_build_object('table_reading', v_table, 'sha', v_copy ->> 'sha', 'edition', v_copy -> 'edition', 'note', v_copy ->> 'note', 'level', r.level) end;
         end if;
       end if;
       return next;
@@ -386,7 +403,7 @@ begin
               insert into catalogue.provider_entry_matrix as t (provider_id, course_id, course_label, matrix_kind, level_label, study_level_id, country_id, country_code, qualification_name, min_grade, min_value, grade_scale, conditions,
                                                                 audience, edition, intake_year, quote, source_url, evidence_id, content_hash, confidence, as_at, status, provenance)
               select k.provider_id, k.course_id, c.canonical_title, 'course_minimum', l.name, c.study_level_id, y.id, k.country_code, k.qualification, k.mark, k.mark_value, k.scale,
-                     jsonb_build_object('audience', 'international', 'reader', 'guide_row_marks', 'unit_printed', k.unit_printed), 'international', null, null, k.quote, k.url, e.id, e.content_hash, 1,
+                     jsonb_build_object('audience', 'international', 'reader', 'guide_row_marks', 'unit_printed', k.unit_printed, 'note', k.detail ->> 'note'), 'international', null, null, k.quote, k.url, e.id, e.content_hash, 1,
                      coalesce(e.captured_at::date, current_date), 'active',
                      jsonb_build_object('route', 'security.admit_now_guide_rows_v1', 'contract', 's2362', 'rule', 'aer.guide_row_marks', 'reading', k.reading, 'start', k.start_at, 'length', length(k.quote), 'proof', k.detail, 'reason', btrim(p_reason))
                 from catalogue.courses c join ref.study_levels l on l.id = c.study_level_id join ref.countries y on y.iso_alpha2 = k.country_code join pipeline.evidence_artifacts e on e.id = k.evidence_id where c.id = k.course_id
@@ -420,14 +437,14 @@ begin
             v_seen := security.intake_readback_v1(v_id) ->> 'class';
             if v_seen is distinct from 'showing' then raise exception 'guide:CONSUMER_MISMATCH: a written start does not show (%, publisher %)', coalesce(v_seen, 'no answer'), coalesce(v_pub #>> '{-1,publisher}', '-') using errcode = 'P0001'; end if;
           else
-            for k in select p.country_code, p.qualification_name, p.min_grade, p.grade_scale, c.stable_key from catalogue.provider_entry_matrix p join catalogue.courses c on c.id = p.course_id where p.id = v_id loop
+            for k in select p.country_code, p.qualification_name, p.min_grade, p.grade_scale, p.conditions ->> 'note' note, c.stable_key from catalogue.provider_entry_matrix p join catalogue.courses c on c.id = p.course_id where p.id = v_id loop
               foreach v_feed in array array['website', 'zoho'] loop
                 begin
                   v3 := case v_feed when 'website' then public.website_v3_course(k.stable_key, k.country_code) else public.zoho_v3_course(k.stable_key, k.country_code) end;
                 exception when others then v3 := null; end;
-                if v3 is null or v3 ? 'error' or not jsonb_path_exists(v3, 'strict $.** ? (@.type() == "object" && @.qualification == $q && @.min_grade == $m && @.scale == $s)',
-                     jsonb_build_object('q', k.qualification_name, 'm', k.min_grade, 's', k.grade_scale), true) then
-                  raise exception 'guide:CONSUMER_MISMATCH: the % feed for country % does not show the written mark', v_feed, k.country_code using errcode = 'P0001'; end if;
+                if v3 is null or v3 ? 'error' or not jsonb_path_exists(v3, 'strict $.** ? (@.type() == "object" && @.qualification == $q && @.min_grade == $m && @.scale == $s && @.conditions.note == $n)',
+                     jsonb_build_object('q', k.qualification_name, 'm', k.min_grade, 's', k.grade_scale, 'n', k.note), true) then
+                  raise exception 'guide:CONSUMER_MISMATCH: the % feed for country % does not show the written mark with its note', v_feed, k.country_code using errcode = 'P0001'; end if;
               end loop;
             end loop;
           end if;

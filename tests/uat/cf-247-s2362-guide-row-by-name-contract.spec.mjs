@@ -31,6 +31,14 @@ test('a start: one row, one course, every month of the row, no footnote, one cal
   for (const s of ['ROW_NOT_ONE', 'CODE_NOT_ONCE_IN_GUIDE', 'TITLE_NOT_WHOLE', 'ROW_HOLDS_ANOTHER_CODE', 'START_LIST_NOT_WHOLE', 'START_HAS_A_NOTE', 'CALENDAR_HAS_NO_START', 'CALENDAR_HAS_MORE_STARTS', 'security.d74_rule_b_v1(', 'DIFFERENT_LIVE_START', 'WITHDRAWN_BEFORE', 'MANUAL_LOCK', 'AUDIENCE_NOT_OFFERED']) expect(p).toContain(s)
 })
 
+test('the edition is named for one reporting year and stands on the copy; a mark carries the document\'s own note, on both feeds (S1-Acceptance, 31 Dec 2026 19:25)', () => {
+  const c = fn('guide_row_copy_v1'), ru = fn('guide_row_rule_v1')
+  for (const s of ["(p_rule ->> 'year')::int is distinct from security.d74_reporting_year_v1()", 'GUIDE_EDITION_ANOTHER_YEAR', 'EDITION_NOT_PRINTED', 'NOTE_NOT_PRINTED_ONCE', 'NOTE_NOT_A_SENTENCE']) expect(c).toContain(s)
+  for (const s of ['one edition line is needed', "p_part = 'mark' and v_note is null"]) expect(ru).toContain(s)
+  const w = fn('admit_now_guide_rows_v1')
+  for (const s of ["'note', k.detail ->> 'note'", '@.conditions.note == $n']) expect(w).toContain(s)
+})
+
 test('the writer: named courses, a reason, preview by default, one receipt a row, both feeds read back, a way back', () => {
   const w = fn('admit_now_guide_rows_v1')
   expect(w).toContain('p_preview boolean default true')
