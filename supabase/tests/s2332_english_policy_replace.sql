@@ -1,0 +1,124 @@
+-- Guards: CF-247 s2332 AdmitNow-EnglishFromPolicy (COORD-S1 releases 549 and 556). Run after its own migration, then rolled back. The university, its courses and the policy wording are picked at run time. The English block
+-- is written inside the test on the versions its pages were read with; the container's answers are made in the test in the operation's own form and stored through the service's own store (the operation itself is proved in
+-- the contract spec and on stored pages).
+--   (G) replacing: a general score off and the proved one on in one step with two receipts; again: unchanged; back by the receipt; not written again; everything else leaves the old rows byte for byte.
+--   The first fill is s2332_admit_now_english_from_policy.sql, the cases of the readings are s2332_english_policy_readings.sql.
+-- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
+set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
+
+-- the test's own container: answers every reading that is due for one university, as p_say says; it goes with the rollback
+create function security.s2332_answers(p_provider uuid, p_say jsonb default '{}'::jsonb) returns jsonb language plpgsql set search_path to '' as $m$
+declare r record; v_build text := security.reader_build_intended_v1()->>'build'; a jsonb; q text; f text; n text[]; v_at integer; v_len integer; v_out jsonb := '{}'::jsonb; v_s jsonb; k text;
+begin
+  for r in select * from security.untether_op_cases_v1('english_policy', p_provider) x where not exists (select 1 from pipeline.untether_op_answers z where z.operation = 'english_policy' and z.copy_digest = x.ref->>'copy' and z.registration = x.ref->>'registration' and z.rule_set_version = x.ref->>'rules' and z.reader_build = v_build) loop
+    if p_say ? 'skip' and p_say->>'skip' = r.evidence_id::text then continue; end if;
+    a := jsonb_build_object('ok', true, 'op', 'english_policy', 'op_version', 1, 'evidence_sha256', r.ref->>'copy', 'build', v_build, 'request', jsonb_build_object('evidence_id', r.evidence_id), 'signature', repeat('a', 64), 'unbacked_values', '[]'::jsonb);
+    if r.input->>'ask' = 'own_page' then
+      a := a || case when p_say ? r.intake_id::text then jsonb_build_object('spans', jsonb_build_array(jsonb_build_object('id', 'found', 'start', 0, 'end', 3, 'text', left(r.printed, 3))), 'result', jsonb_build_object('ask', 'own_page', 'hold', p_say->>r.intake_id::text, 'detail', jsonb_build_object('span', 'found')))
+                     else jsonb_build_object('spans', '[]'::jsonb, 'result', jsonb_build_object('ask', 'own_page', 'hold', null, 'clear', true)) end;
+    else
+      f := r.input #>> '{quote,0}'; q := r.input #>> array['quote', (jsonb_array_length(r.input->'quote') - 1)::text]; v_at := strpos(r.printed, f); v_len := strpos(substr(r.printed, greatest(v_at, 1)), q) + length(q) - 1;
+      n := array(select x[1] from regexp_matches(q, '([0-9]+(?:[.][0-9]+)?)', 'g') x);
+      if p_say ? 'plus' and p_say->>'plus' = r.evidence_id::text then n[1] := (n[1]::numeric + 1)::text; end if;
+      k := case when p_say ? 'hold' then p_say->>'hold' when v_at = 0 or v_len < length(q) then 'QUOTE_NOT_ON_COPY' when cardinality(n) <> 2 then 'QUOTE_SCORE_NOT_READ' end;
+      if k is not null then a := a || jsonb_build_object('spans', '[]'::jsonb, 'result', jsonb_build_object('ask', 'score', 'hold', k, 'detail', '{}'::jsonb));
+      else
+        v_s := jsonb_build_array(jsonb_build_object('id', 'passage', 'start', v_at - 1, 'end', v_at - 1 + v_len, 'text', substr(r.printed, v_at, v_len)), jsonb_build_object('id', 'overall', 'text', n[1]), jsonb_build_object('id', 'listening', 'text', n[2]), jsonb_build_object('id', 'reading', 'text', n[2]), jsonb_build_object('id', 'speaking', 'text', n[2]))
+               || case when p_say ? 'omit' then '[]'::jsonb else jsonb_build_array(jsonb_build_object('id', 'writing', 'text', n[2])) end;
+        a := a || jsonb_build_object('spans', v_s, 'result', jsonb_build_object('ask', 'score', 'hold', null, 'test', r.input->>'test', 'overall', n[1]::numeric, 'components', jsonb_build_object('listening', n[2]::numeric, 'reading', n[2]::numeric, 'speaking', n[2]::numeric, 'writing', n[2]::numeric), 'span', 'passage', 'year', r.input->'year', 'audience', true));
+      end if;
+    end if;
+    v_s := public.svc_untether_op_answer_store_v1('english_policy', r.evidence_id, r.ref, a, 'rolled-back test s2332'); k := coalesce(v_s->>'reason', 'STORED'); v_out := v_out || jsonb_build_object(k, coalesce((v_out->>k)::integer, 0) + 1);
+  end loop;
+  return v_out;
+end $m$;
+
+do $t$
+declare
+  v_t0 timestamptz := clock_timestamp(); v_say text[] := '{}'; r jsonb; x record; f text; v_p uuid; v_ver integer; v_vers integer[]; v_ids uuid[]; v_c uuid; v_doc uuid; v_txt text; m text[]; b0 jsonb; b jsonb; v_ev bigint; v_n integer; v_row uuid; v_rec jsonb;
+  v_ielts uuid := (select id from ref.english_tests where code = 'IELTS'); v_pte uuid := (select id from ref.english_tests where code = 'PTE'); v_key text; v_w jsonb; v_def text; v_got text; v_other uuid; v_seen text[] := '{}'; v_own uuid; v_year integer := security.d74_reporting_year_v1(); v_was jsonb; v_np uuid; v_ans jsonb; v_src uuid;
+begin
+  -- a university with a switched-on English block, a policy copy that states an IELTS minimum in two sentences, and courses without a score on their own page
+  for x in select s.provider_id, s.active_version, d.id doc, d.content_hash from pipeline.mapping_module_state s join pipeline.uni_adapter_mapping_versions v on v.provider_id = s.provider_id and v.version = s.active_version
+            cross join lateral jsonb_array_elements(case when jsonb_typeof(v.mapping->'english'->'evidence') = 'array' then v.mapping->'english'->'evidence' else '[]'::jsonb end) e join pipeline.evidence_artifacts a on a.id = (e.value->>'id')::uuid
+            join pipeline.evidence_artifacts d on lower(d.source_url) = lower(a.source_url) and d.storage_path is not null and exists (select 1 from security.signed_page_text_v1(d.id, d.content_hash))
+           where s.module = 'english' and pg_input_is_valid(e.value->>'id', 'uuid') order by s.provider_id, d.captured_at desc loop
+    select txt into v_txt from security.signed_page_text_v1(x.doc, x.content_hash);
+    m := regexp_match(v_txt, '(for [^:]{10,90}\sIELTS\s[^:]{0,60}:)\s+(a minimum overall score of ([0-9.]+)\s+no individual score below ([0-9.]+))');
+    if m is not null then v_p := x.provider_id; v_ver := x.active_version; v_doc := x.doc; exit; end if;
+  end loop;
+  if v_p is null then raise exception 's2332 setup: no such policy copy today'; end if;
+  update pipeline.evidence_artifacts a set captured_at = d.captured_at - interval '1 day' from pipeline.evidence_artifacts d where d.id = v_doc and lower(a.source_url) = lower(d.source_url) and a.id <> d.id and a.captured_at >= d.captured_at;  -- a newer unread copy is a case of its own below
+  -- the versions the pages were read with hold the same block as the active one: they hold the same test block too
+  v_vers := array(select v.version from pipeline.uni_adapter_mapping_versions v where v.provider_id = v_p and security.mapping_module_digest_v1(v_p, v.version, 'english') = security.mapping_module_digest_v1(v_p, v_ver, 'english'));
+  v_ids := array(select c.id from (select k.id from catalogue.courses k where k.provider_id = v_p and k.lifecycle_status = 'active' and not exists (select 1 from catalogue.course_english_requirements q where q.course_id = k.id and q.status = 'active')
+                                      and exists (select 1 from pipeline.coverage_course_pages g join pipeline.reader_job_item_results z on z.evidence_id = g.evidence_id and z.route = 'fields_v1' and z.status = 'ok' and coalesce(z.output->'ielts', 'null'::jsonb) = 'null'::jsonb and z.recorded_at > now() - interval '6 days' where g.course_id = k.id and g.status = 'bound') and (select count(*) from catalogue.courses o where o.provider_id = v_p and o.canonical_title = k.canonical_title and o.lifecycle_status = 'active') = 1
+                                    order by k.id limit 40) c
+                  where (select p.reason from security.admit_now_english_proofs_v1(array[c.id]) p limit 1) = 'NO_ENGLISH_ON_PAGE' limit 1);
+  if cardinality(v_ids) < 1 then raise exception 's2332 setup: % courses without a score', cardinality(v_ids); end if;
+  v_c := v_ids[1];
+  select k.id into v_np from catalogue.courses k where k.provider_id = v_p and k.lifecycle_status = 'active' and not exists (select 1 from pipeline.coverage_course_pages g where g.course_id = k.id and g.status = 'bound') and not exists (select 1 from catalogue.course_english_requirements q where q.course_id = k.id and q.status = 'active')
+     and (select p.reason from security.admit_now_english_proofs_v1(array[k.id]) p limit 1) = 'NO_BOUND_PAGE' and (select count(*) from catalogue.courses o where o.provider_id = v_p and o.canonical_title = k.canonical_title and o.lifecycle_status = 'active') = 1 order by k.id limit 1;
+  delete from catalogue.course_english_requirements q where q.course_id = any (v_ids || v_np);  -- inactive rows of earlier scores: the cases below start from none
+  b0 := jsonb_build_object('contract', 'english_policy_v1', 'provider_id', v_p, 'evidence', jsonb_build_array(jsonb_build_object('id', v_doc, 'sha256', (select content_hash from pipeline.evidence_artifacts where id = v_doc), 'year', v_year, 'year_quote', v_year::text, 'audience_quote', null, 'years_aside', '[]'::jsonb, 'other_audience_quotes', '[]'::jsonb)),
+    'rules', jsonb_build_array(jsonb_build_object('rule_id', 'T1', 'precedence', 1, 'level', 'A', 'match', jsonb_build_object('exact_titles', (select jsonb_agg(c.canonical_title) from catalogue.courses c where c.id = any (v_ids || v_np))))),
+    'levels', jsonb_build_object('A', jsonb_build_object('IELTS', jsonb_build_object('overall', m[3]::numeric, 'min_each', m[4]::numeric, 'quote', jsonb_build_array(m[1], m[2])),
+                                                          'PTE', jsonb_build_object('overall', 50, 'min_each', 50), 'CAE', jsonb_build_object('overall', 170, 'bands', jsonb_build_object('speaking', 170, 'writing', 170), 'quote', m[2]))));
+  update pipeline.uni_adapter_mapping_versions v set mapping = jsonb_set(v.mapping, '{english}', b0) where v.provider_id = v_p and v.version = any (v_vers);
+
+  perform security.s2332_answers(v_p);
+
+  v_def := pg_get_functiondef('public.website_v3_course(text)'::regprocedure);
+  -- (G) a general score of the level on a course with a page (v_c) and on one without (v_np)
+  v_src := security.coverage_sweep_source(v_p);
+  insert into catalogue.course_english_requirements (course_id, english_test_id, overall_score, component_scores, source_id, evidence_id, confidence, source_requirement_key, status, notes)
+  select c, v_ielts, m[3]::numeric - 0.5, jsonb_build_object('listening', m[4]::numeric - 0.5, 'reading', m[4]::numeric - 0.5, 'speaking', m[4]::numeric - 0.5, 'writing', m[4]::numeric - 0.5), v_src, v_doc, 0.8, case when c = v_np then 'test:eng-policy-hi:ielts' else 'policy:test:ielts' end, 'active', 'Default for the level (policy)' from unnest(array[v_c, v_np]) c where c is not null;
+  select id into v_row from catalogue.course_english_requirements where course_id = v_c and status = 'active';
+  if v_row is null then raise exception 's2332 setup: the general score did not stand'; end if;
+  for x in select * from (values ('WOULD_REPLACE', ''), ('LIVE_FROM_OWN_PAGE', ''), ('LIVE_SET_BY_A_PERSON', ''), ('LIVE_FROM_ANOTHER_SOURCE', ''), ('MANUAL_LOCK', ''), ('OTHER_TESTS_NOT_PROVED', ''), ('NO_SIGNED_READING', ''), ('CONSUMER_MISMATCH', ''), ('NOTHING_LIVE', ''), ('NO_OWN_PAGE_SCORE_GOES_DOWN', '')) z(want, note) loop
+    v_got := null;
+    if v_np is null and x.want = 'NO_OWN_PAGE_SCORE_GOES_DOWN' then continue; end if;
+    begin
+      case x.want
+        when 'LIVE_FROM_OWN_PAGE' then update catalogue.course_english_requirements q set source_requirement_key = 'd74:test' where q.id = v_row;
+        when 'LIVE_SET_BY_A_PERSON' then update catalogue.course_english_requirements q set source_requirement_key = 'l4:test' where q.id = v_row;
+        when 'LIVE_FROM_ANOTHER_SOURCE' then update catalogue.course_english_requirements q set source_requirement_key = 'other:test' where q.id = v_row;
+        when 'MANUAL_LOCK' then insert into pipeline.manual_locks (entity, entity_id, field, mode) select 'course', v_c, 'english', (select l.mode from pipeline.manual_locks l where l.entity = 'course' limit 1);
+        when 'OTHER_TESTS_NOT_PROVED' then insert into catalogue.course_english_requirements (course_id, english_test_id, overall_score, component_scores, source_id, evidence_id, confidence, source_requirement_key, status) values (v_c, v_pte, 40, '{"listening":40,"reading":40,"speaking":40,"writing":40}', v_src, v_doc, 0.8, 'policy:test:pte', 'active');
+        when 'NO_SIGNED_READING' then delete from pipeline.untether_op_answers o where o.operation = 'english_policy' and o.evidence_id = v_doc;
+        when 'CONSUMER_MISMATCH' then execute regexp_replace(v_def, 'AS \$function\$.*\$function\$', $z$AS $function$ begin return '{"item":{"english_requirements":[{"test_code":"IELTS","min_overall_score":1}]}}'::jsonb; end $function$$z$);
+        when 'NOTHING_LIVE' then delete from catalogue.course_english_requirements q where q.id = v_row;
+        when 'NO_OWN_PAGE_SCORE_GOES_DOWN' then update catalogue.course_english_requirements q set overall_score = 9 where q.course_id = v_np;
+        else null;
+      end case;
+      select jsonb_agg(to_jsonb(q) order by q.id) into v_was from catalogue.course_english_requirements q where q.course_id in (v_c, v_np); select max(id) into v_ev from pipeline.admin_control_events;
+      r := case x.want when 'WOULD_REPLACE' then security.admit_now_english_from_policy_replace_v1(array[v_c], 'rolled-back test s2332') else security.admit_now_english_from_policy_replace_v1(array[case x.want when 'NO_OWN_PAGE_SCORE_GOES_DOWN' then v_np else v_c end], 'rolled-back test s2332', false) end;
+      v_got := r #>> '{rows,0,outcome}';
+      if (select jsonb_agg(to_jsonb(q) order by q.id) from catalogue.course_english_requirements q where q.course_id in (v_c, v_np)) is distinct from v_was or exists (select 1 from pipeline.admin_control_events e where e.id > v_ev and e.area = 'english' and (e.detail->>'course_id')::uuid in (v_c, v_np)) then v_got := v_got || ', but something was written'; end if;
+      raise exception 's2332 undo this step' using errcode = 'P0099';
+    exception when sqlstate 'P0099' then null;
+      when others then v_got := 'set-up refused: ' || left(sqlerrm, 160);
+    end;
+    if v_got is distinct from x.want then raise exception '(G) % expected, % answered: %', x.want, v_got, left(r::text, 1500); end if;
+  end loop;
+  select max(id) into v_ev from pipeline.admin_control_events; select to_jsonb(q) into v_was from catalogue.course_english_requirements q where q.id = v_row;
+  r := security.admit_now_english_from_policy_replace_v1(array_remove(array[v_c, v_np], null), 'rolled-back test s2332', false);
+  if (r->>'replaced')::integer <> 1 + (v_np is not null)::integer or r #>> '{rows,0,receipts,0,old_out}' is null or r #>> '{rows,0,receipts,0,new_in}' is null then raise exception '(G) replace: %', left(r::text, 1800); end if;
+  if (select count(*) from pipeline.admin_control_events e where e.id > v_ev and e.area = 'english' and e.detail->>'course_id' = v_c::text) <> 2 or (select count(*) from catalogue.course_english_requirements q where q.course_id = v_c and q.status = 'active' and q.overall_score = m[3]::numeric and q.evidence_id = v_doc) <> 1 then
+    raise exception '(G) two receipts and one row: %', (select jsonb_agg(jsonb_build_object('a', e.action, 'w', e.detail->>'write')) from pipeline.admin_control_events e where e.id > v_ev and e.detail->>'course_id' = v_c::text); end if;
+  select stable_key into v_key from catalogue.courses where id = v_c;
+  foreach v_w in array array[public.website_v3_course(v_key), public.zoho_v3_course(v_key)] loop
+    if (select count(*) from jsonb_array_elements(v_w #> '{item,english_requirements}') e where e.value->>'test_code' = 'IELTS' and (e.value->>'min_overall_score')::numeric = m[3]::numeric and (e.value->>'min_band_score')::numeric = m[4]::numeric) <> 1 then raise exception '(G) a feed: %', left((v_w #> '{item,english_requirements}')::text, 500); end if;
+  end loop;
+  v_say := v_say || format('replaced: %s (one with a page%s), two receipts each, new score and lowest part in both feeds', r->'counts', case when v_np is not null then ', one without' else '' end);
+  v_n := (select (z.value #>> '{receipts,0,new_in}')::integer from jsonb_array_elements(r->'rows') z where z.value->>'course_id' = v_c::text);
+  r := security.admit_now_english_from_policy_replace_v1(array[v_c], 'rolled-back test s2332', false);
+  if r #>> '{rows,0,outcome}' <> 'UNCHANGED' then raise exception '(G) again: %', left(r::text, 900); end if;
+  r := security.admit_now_english_policy_put_back_v1(array[v_n], 'rolled-back test s2332', 'S1-Build-3');
+  if (r->>'put_back')::integer <> 1 or (select to_jsonb(q) - 'updated_at' from catalogue.course_english_requirements q where q.id = v_row) is distinct from v_was - 'updated_at' then raise exception '(G) back: % / %', left(r::text, 500), (select to_jsonb(q) from catalogue.course_english_requirements q where q.id = v_row); end if;
+  r := security.admit_now_english_from_policy_replace_v1(array[v_c], 'rolled-back test s2332', false);
+  if r #>> '{rows,0,outcome}' not in ('PUT_BACK_BEFORE') then raise exception '(G) after it was put back: %', left(r::text, 900); end if;
+  v_say := v_say || 'again: unchanged; put back exactly; not written again; nine other cases leave the old rows byte for byte'::text;
+
+  raise exception 'CF-DBTEST-PASSED s2332: % (% s)', array_to_string(v_say, ' | '), round(extract(epoch from clock_timestamp() - v_t0));
+end $t$;
