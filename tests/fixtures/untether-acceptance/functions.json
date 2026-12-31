@@ -1,7 +1,9 @@
 {
  "head": "20261217223000",
- "patched": {"security.entry_resolve_v1": {"by": "s2255", "md5": "8567d354e9d1d78034fe1ad021abff42"}, "security.entry_resolve_v3": {"by": "s2314", "md5": "917ebf1ae3128de84e2b25e0535eee1e"}, "public.website_v3_course_item_r28": {"by": "s2323", "md5": "80ab5994c2781bd13a8b2354bc4ca566"}, "public.website_v3_course_search_core": {"by": "s2323", "md5": "6b7929fc9bd60dc55ff9676826ab7259"}, "security.course_previous_year_supersede_v1": {"by": "s2323", "md5": "59a3f559337984c8c775c52b672b30b7"}, "security.gate_fee_year_tg": {"by": "s2323", "md5": "e084dde72ef461fc852df6acee4ea278"}, "security.course_v3_fields_v1": {"by": "s2330", "md5": "e1ebe77eff21c2fc86723d116a6135c8"}},
+ "patched": {"security.entry_resolve_v1": {"by": "s2255", "md5": "8567d354e9d1d78034fe1ad021abff42"}, "security.entry_resolve_v3": {"by": "s2314", "md5": "917ebf1ae3128de84e2b25e0535eee1e"}, "public.website_v3_course_item_r28": {"by": "s2323", "md5": "80ab5994c2781bd13a8b2354bc4ca566"}, "public.website_v3_course_search_core": {"by": "s2323", "md5": "6b7929fc9bd60dc55ff9676826ab7259"}, "security.course_previous_year_supersede_v1": {"by": "s2323", "md5": "59a3f559337984c8c775c52b672b30b7"}, "security.gate_fee_year_tg": {"by": "s2323", "md5": "e084dde72ef461fc852df6acee4ea278"}, "security.course_v3_fields_v1": {"by": "s2330", "md5": "e1ebe77eff21c2fc86723d116a6135c8"}, "security.d74_proof_snapshot_v1": {"by": "s2336", "md5": "bc97d8d7e86b1377b2520634f03c716b"}},
  "functions": {
+  "security.english_block_forms_v1": "a184c80abb85054c1e088158511c14f0",
+  "security.reader_rule_in_mapping_v1": "b0f70919f1780a053b1aa73494108e22",
   "api.website_text_array": "fb1fbe6030a95e2c6db38e34ccf86850",
   "api.website_v2_annual": "aef357b3580f56e1247399d477f60057",
   "api.website_v2_course_item": "dacaff76fb571963c00bba465c29ec89",
@@ -577,7 +579,7 @@
    "security.refresh_revision_hold_stale_v1",
    "security.fee_headline_current_v1"
   ],
-  "gap": [
+  "gap": ["security.english_block_forms_v1", "security.reader_rule_in_mapping_v1", 
    "security.calendar_approved_proposal_starts_v1",
    "security.d74_active_mapping_v1",
    "security.d74_current_shas_v1",
