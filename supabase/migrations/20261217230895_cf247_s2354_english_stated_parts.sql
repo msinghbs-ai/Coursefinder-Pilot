@@ -161,11 +161,11 @@ $x$),
       $x$then jsonb_strip_nulls(jsonb_build_object('listening', (x.block->>'listening')::numeric, 'reading', (x.block->>'reading')::numeric,
         'writing', (x.block->>'writing')::numeric, 'speaking', (x.block->>'speaking')::numeric)) end comps  -- CF-247 s2354: a skill the page does not state is no key
      $x$),
-    ('security.admit_now_english_page_proofs_v1(uuid[],uuid)', $x$        when jsonb_typeof(t.comps) is distinct from 'object' or (select count(*) filter$x$,
+    ('security.admit_now_english_page_proofs_v1(uuid[],uuid)', $x$        when jsonb_typeof(t.comps) is distinct from 'object' or (select count(*) filter (where b.value ~ v_part) from jsonb_each_text(t.comps) b) <> 4 or (select count(*) from jsonb_object_keys(t.comps)) <> 4  -- fixed: the four parts of every test
+             or (t.ov is null and t.code <> 'OET') then 'FOUR_PARTS_NOT_PROVED'$x$,
       $x$        -- CF-247 s2354: or the page states an overall score and some skills only, by the university's own rule, and these are exactly the ones
-        when not security.english_stated_parts_proved_v1(r.id, r.ev, t.code, t.ov, t.comps) and (jsonb_typeof(t.comps) is distinct from 'object' or (select count(*) filter$x$),
-    ('security.admit_now_english_page_proofs_v1(uuid[],uuid)', $x$             or (t.ov is null and t.code <> 'OET') then 'FOUR_PARTS_NOT_PROVED'$x$,
-      $x$             or (t.ov is null and t.code <> 'OET')) then 'FOUR_PARTS_NOT_PROVED'$x$),
+        when not security.english_stated_parts_proved_v1(r.id, r.ev, t.code, t.ov, t.comps) and (jsonb_typeof(t.comps) is distinct from 'object' or (select count(*) filter (where b.value ~ v_part) from jsonb_each_text(t.comps) b) <> 4 or (select count(*) from jsonb_object_keys(t.comps)) <> 4  -- fixed: the four parts of every test
+             or (t.ov is null and t.code <> 'OET')) then 'FOUR_PARTS_NOT_PROVED'$x$),
     ('security.gate_english_bands_tg()', $x$  if new.overall_score is not null and (v_bands = 4 or v_cs ? 'minimum_each') then return new; end if;
 $x$,
       $x$  if new.overall_score is not null and (v_bands = 4 or v_cs ? 'minimum_each') then return new; end if;
