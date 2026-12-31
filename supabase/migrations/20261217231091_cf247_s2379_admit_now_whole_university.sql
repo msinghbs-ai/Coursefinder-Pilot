@@ -10,6 +10,7 @@
 --       - pipeline.admit_now_bundles records which requests belong to the one call.
 --       - public.admit_now_university_status_v1(bundle): one report per field over the requests' units: filled, replaced, unchanged, failed, held by
 --         reason, and "not on this page" from pipeline.course_field_absence for the bundle's courses since the call; settled when every request is.
+--     Entry text is left out of the list as it ships (S2-Acceptance 1 Jan 2027 07:11, COORD-S1 release 667 section 3): it stays asked by course name.
 --     The fields are settings (G2), so a field S2-Build-2 adds (delivery mode, campus, university profile) joins by a setting change, not by code.
 -- G3 untouched. Nothing dropped or deleted. No catalogue value: field names are the engine's own vocabulary, held in two settings.
 -- Replaces: nothing (svc_basic_admit_now_v1 stays the one way in; this calls it)
@@ -25,8 +26,8 @@ values
    'list', jsonb_build_array('links', 'fees', 'intakes', 'deadline', 'aer'), 'fields', 900, 'CF-247 s2379, S2-BUILD-FINISH-V743 §8c item 5', 'Admit now',
    'public.svc_admit_now_university_v1'),
   ('pipeline', 'admit_now.named_course_fields', 'Admit now, one call: fields asked course by course',
-   'The Admit now fields that one call for a whole university asks for its active courses by name, because Admit now takes them for named courses only.',
-   'list', jsonb_build_array('english', 'entry_wording', 'description'), 'fields', 901, 'CF-247 s2379, S2-BUILD-FINISH-V743 §8c item 5', 'Admit now',
+   'The Admit now fields that one call for a whole university asks for its active courses by name, because Admit now takes them for named courses only. Entry text is not in the list: a text held in review would be asked too, so it is asked course by course through Admit now until a held course can be refused.',
+   'list', jsonb_build_array('english', 'description'), 'fields', 901, 'CF-247 s2379, S2-BUILD-FINISH-V743 §8c item 5', 'Admit now',
    'public.svc_admit_now_university_v1')
 on conflict do nothing;
 
@@ -142,6 +143,7 @@ do $rb$
 begin
   if security.pipeline_list_v1('admit_now.university_fields', '[]'::jsonb) = '{}' or security.pipeline_list_v1('admit_now.named_course_fields', '[]'::jsonb) = '{}' then
     raise exception 's2379 read-back: the two settings are empty'; end if;
+  if 'entry_wording' = any (security.pipeline_list_v1('admit_now.named_course_fields', '[]'::jsonb)) then raise exception 's2379 read-back: entry text is in the list'; end if;
   if has_function_privilege('authenticated', 'public.svc_admit_now_university_v1(text,uuid,boolean)', 'execute')
      or has_function_privilege('anon', 'public.admit_now_university_status_v1(uuid)', 'execute') then
     raise exception 's2379 read-back: a function is open to a caller it should not be'; end if;
