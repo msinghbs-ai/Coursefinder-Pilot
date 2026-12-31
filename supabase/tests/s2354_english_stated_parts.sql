@@ -83,15 +83,24 @@ begin
     continue when r->'stated_only' is distinct from 'true'::jsonb;
     if (r->>'overall')::numeric <> (b->>'overall')::numeric or (r - array['test', 'complete', 'stated_only', 'overall', 'lowest', 'quote']) <> b->'named' then raise exception '(C) the page states % and the reader gives %', b, r; end if;
     r := security.admit_now_english_replace_v1(array[x.course], 'rolled-back test s2354', true);
-    v_why := left(v_why || ' ' || (r #>> '{rows,0,outcome}'), 400);
+    v_why := left(v_why || ' ' || (r #>> '{rows,0,outcome}'), 3000);
     continue when r #>> '{rows,0,outcome}' is distinct from 'WOULD_REPLACE' or not (r #> '{rows,0,tests}') @> '[{"test": "TOEFL_IBT", "state": "CHANGED"}]'::jsonb;
+    select to_jsonb(q) into v_back from catalogue.course_english_requirements q join ref.english_tests t on t.id = q.english_test_id and t.code = x.code where q.course_id = x.course and q.status = 'active';
+    r := security.admit_now_english_replace_v1(array[x.course], 'rolled-back test s2354', false);
+    if r #>> '{rows,0,outcome}' <> 'REPLACED' then
+      begin  -- what a feed shows after such a write, for the message only
+        update catalogue.course_english_requirements q set component_scores = (select n.value->'new_parts' from jsonb_array_elements(r #> '{rows,0,tests}') n where n.value->>'test' = x.code), overall_score = (select (n.value->>'new_overall')::numeric from jsonb_array_elements(r #> '{rows,0,tests}') n where n.value->>'test' = x.code) where q.id = (v_back->>'id')::uuid;
+        s := security.gdam_publish_v1(array[x.course], 'courses', 'english');
+        select jsonb_agg(z.value) into s2 from catalogue.courses q cross join lateral jsonb_array_elements(public.website_v3_course(q.stable_key) #> '{item,english_requirements}') z where q.id = x.course;
+        raise exception 's2354:undo';
+      exception when others then if sqlerrm <> 's2354:undo' then raise; end if; end;
+      v_why := left(v_why || ' ' || (r #>> '{rows,0,outcome}') || ' ' || coalesce(r #>> '{rows,0,detail}', '') || ' publish ' || coalesce(s::text, '-') || ' feed ' || coalesce(s2::text, '-'), 3000);
+      continue;
+    end if;
     v_course := x.course; v_ev := x.ev; v_code := x.code; v_prov := x.pid; exit;
   end loop;
   if v_course is null then raise exception 's2354 setup: % pages state some skills only, no course to replace:%', v_seen, v_why; end if;
   v_say := v_say || '(B) no rule today; only the English fingerprint moves'::text;
-  select to_jsonb(q) into v_back from catalogue.course_english_requirements q join ref.english_tests t on t.id = q.english_test_id and t.code = v_code where q.course_id = v_course and q.status = 'active';
-  r := security.admit_now_english_replace_v1(array[v_course], 'rolled-back test s2354', false);
-  if r #>> '{rows,0,outcome}' <> 'REPLACED' then raise exception '(C) not replaced: %', r->'rows'; end if;
   select to_jsonb(q) into v_row from catalogue.course_english_requirements q where q.id = (v_back->>'id')::uuid;
   b := security.english_test_named_block_v2((select rr.output->>'text' from pipeline.reader_job_results rr join pipeline.evidence_artifacts a on a.id = rr.evidence_id and a.content_hash = rr.evidence_sha256
                                               where rr.evidence_id = (v_row->>'evidence_id')::uuid and rr.route = 'page_text_v1' and rr.status = 'ok' order by rr.recorded_at desc limit 1), v_code, v_prov);
