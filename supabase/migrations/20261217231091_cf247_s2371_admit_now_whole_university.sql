@@ -39,8 +39,7 @@ create table pipeline.admit_now_bundles (
   skipped jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now()
 );
-comment on table pipeline.admit_now_bundles is
-  'CF-247 s2371 AdmitNow-WholeUniversity: one call for a whole university with every field. Which Admit now requests (pipeline.admit_now_requests) belong to the one call, the fields asked and the fields skipped by name; read by public.admit_now_university_status_v1. Not a queue: the requests run through the existing Admit now units.';
+comment on table pipeline.admit_now_bundles is 'CF-247 s2371 AdmitNow-WholeUniversity: one call for a whole university with every field. Which Admit now requests (pipeline.admit_now_requests) belong to the one call, the fields asked and the fields skipped by name; read by public.admit_now_university_status_v1. Not a queue: the requests run through the existing Admit now units.';
 create index admit_now_bundles_provider_idx on pipeline.admit_now_bundles (provider_id, created_at desc);
 alter table pipeline.admit_now_bundles enable row level security;
 revoke all on pipeline.admit_now_bundles from public, anon, authenticated;
