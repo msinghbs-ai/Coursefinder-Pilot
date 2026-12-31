@@ -65,6 +65,8 @@ begin
       -- CF-247 universal English reader: a score printed before the name
       'lead', security.reader_rule_regex_v1(security.reader_rule_v1(p_provider, 'english', 'score_lead_patterns', null), 'alternation'),
       'owner_rx', security.reader_rule_regex_v1(security.reader_rule_v1(p_provider, 'english', 'score_lead_owner_patterns', null), 'alternation'))
+      -- CF-247 s2310: as security.ielts_block_rules_v2, only where the rule is set
+      || coalesce((select jsonb_build_object('around', x.rx) from (select security.reader_rule_regex_v1(security.reader_rule_v1(p_provider, 'english', 'score_around_name_patterns', null), 'alternation') rx) x where x.rx is not null), '{}'::jsonb)
       || security.english_block_forms_v1(p_provider));  -- CF-247 s2336
   -- CF-247 s1996: intake-scoped deadlines, only where the university sets its application-round phrases (else nothing is added)
   if jsonb_typeof(security.reader_rule_v1(p_provider, 'intakes', 'deadline_due_phrases', null)) = 'array'
@@ -85,6 +87,8 @@ begin
                       then security.reader_rule_v1(p_provider, 'all', 'delivery_exclude_patterns', null) else '[]'::jsonb end));
   end if;
   r := r || jsonb_build_object('rules_sha', encode(sha256(convert_to(r::text, 'UTF8')), 'hex'));
+  -- CF-247 s2310: the block rules of the tests besides IELTS, only where english.tests names one; after rules_sha, which stays as it was
+  r := r || security.d74_english_tests_snapshot_v1(p_provider, null);
   r := r || jsonb_build_object('field_shas', security.d74_field_shas_v1(r));  -- ECB: after rules_sha, which stays as it was
   select coalesce(jsonb_object_agg(z.code, z.ids), '{}'::jsonb) into regs from (
     select upper(btrim(cr.registration_code)) code, jsonb_agg(distinct c.id order by c.id) ids
