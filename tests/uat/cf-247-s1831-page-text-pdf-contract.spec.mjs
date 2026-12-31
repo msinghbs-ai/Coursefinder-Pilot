@@ -10,7 +10,7 @@ test('the container reads a PDF capture as text in /page-text-v1, after the hash
   const route = S.slice(S.indexOf('url.pathname === "/page-text-v1"'), S.indexOf('url.pathname === "/entry-tables-v1"'))
   expect(route.indexOf('SOURCE_HASH_MISMATCH')).toBeLessThan(route.indexOf('if (raw[0] === 0x25 && raw[1] === 0x50 && raw[2] === 0x44 && raw[3] === 0x46) {'))
   expect(route).toContain('for (let i = 1; i <= read; i++) pages.push(pdfPageText((await (await doc.getPage(i)).getTextContent()).items));')
-  expect(route).toContain('...readPageText(pages.join("\\n"), j.url || null, j.opts || {}), format: "pdf", pdf_pages: doc.numPages, pdf_pages_read: read })')
+  expect(route).toContain('...withClosing(readPageText(pages.join("\\n"), j.url || null, j.opts || {}), j.closing_rows), format: "pdf", pdf_pages: doc.numPages, pdf_pages_read: read })')
   expect(S).toContain('function pdfPageText(items: any[]): string {')
 })
 
