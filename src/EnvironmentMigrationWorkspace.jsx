@@ -71,7 +71,7 @@ function ServicesOverview({data}){
  const providers=(data?.layer2_providers||[]).filter(x=>!isRetiredFetcher(x)),secrets=data?.integration_secrets||[],consumers=data?.consumer_credentials||[],l3=data?.layer3_profiles||[]
  const find=k=>secrets.filter(x=>String(x.integration_key||'').toLowerCase().includes(k)||String(x.display_name||'').toLowerCase().includes(k))
  const cards=[
-  ...providers.map(p=>({key:p.provider_key,name:p.display_name||p.provider_key,purpose:'Fetching provider pages (Layer 2)',configured:Boolean(p.credential_configured),enabled:Boolean(p.enabled),usage:p.billing_config?.monthly_vendor_units_limit??p.billing_config?.monthly_vendor_units,reserve:p.billing_config?.stop_at_vendor_units_remaining??p.billing_config?.reserve_units})),
+  ...providers.map(p=>({key:p.provider_key,name:p.display_name||p.provider_key,purpose:'Fetching provider pages (UniScout)',configured:Boolean(p.credential_configured),enabled:Boolean(p.enabled),usage:p.billing_config?.monthly_vendor_units_limit??p.billing_config?.monthly_vendor_units,reserve:p.billing_config?.stop_at_vendor_units_remaining??p.billing_config?.reserve_units})),
   ...SERVICE_KEYS.map(([k,name,purpose])=>{const list=find(k);const l3cred=k==='openrouter'&&l3.some(x=>x.credential_configured);return{key:k,name,purpose,configured:list.some(x=>x.configured)||l3cred,known:list.length>0||l3cred}}),
  ]
  return <section className="env-panel"><div className="env-head"><div><small>Platform settings / Settings</small><h2>External services</h2><p>Whether each service is set up. Keys are stored in the vault and listed here by name only; their values are never shown.</p></div></div>

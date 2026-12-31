@@ -80,7 +80,7 @@ test.describe('Data delivery on Operations', () => {
     await open(page)
     const int = page.locator('[data-dd-stream="int"]')
     await expect(int.locator('[data-dd-flag="green_no_admission"]')).toContainText('Ran OK 24 time(s) in 24 h, admitted nothing')
-    await expect(int.locator('[data-dd-flag="green_no_admission"] [data-dd-reasons-link]')).toHaveAttribute('href', /lane=int/)
+    await expect(int.locator('[data-dd-flag="green_no_admission"] [data-dd-reasons-link]')).toHaveAttribute('href', /#layer-4-review/)
     await expect(page.locator('[data-dd-stream="pdesc"] [data-dd-flag]')).toHaveCount(0)
     await expect(page.locator('[data-dd-stream="eng"] [data-dd-flag="job_failing"]')).toContainText('2 failed run(s)')
     await expect(int.locator('[data-dd-flag="green_no_admission"]')).toContainText('16174 waiting')
@@ -122,7 +122,7 @@ test.describe('Data delivery on Operations', () => {
     await pd.locator('summary').click()
     await expect(pd.locator('[data-dd-drill-box] [data-dd-drill="filled"]')).toHaveCount(0)
     await expect(pd.locator('[data-dd-degraded]')).toContainText('Provider Catalogue columns release')
-    await expect(pd.locator('[data-dd-drill="lane"]')).toHaveAttribute('href', /lane=pdesc/)
+    await expect(pd.locator('[data-dd-drill="lane"]')).toHaveCount(0) // the lane funnels are retired
   })
 
   test('it reloads itself on the setting\'s interval and the Refresh button reloads at once; a failed refresh leaves the last figures with a stale banner', async ({ page }) => {
@@ -299,13 +299,6 @@ test.describe('Data delivery on Operations', () => {
     Object.assign(pd.jobs, { history_stale: true, history_measured_at: new Date(Date.now() - 3 * 3600000).toISOString(), history_error: null })
     await open(page, payload)
     await expect(page.locator('[data-dd-stream="pdesc"] [data-dd-history-stale]')).toContainText('run history counted')
-  })
-
-  test('the lane funnels stay below it and a lane link opens that lane', async ({ page }) => {
-    await open(page)
-    await page.locator('[data-dd-stream="int"] summary').click()
-    await page.locator('[data-dd-stream="int"] [data-dd-drill="lane"]').click()
-    await expect(page.locator('[data-lane-funnels]')).toBeVisible()
   })
 
   test('a drill-down link opens the Course Catalogue with exactly those filters applied, replacing the remembered ones', async ({ page }) => {

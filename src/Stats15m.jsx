@@ -1,4 +1,4 @@
-// Platform health › Work queues › Last 15 minutes (v2.15.320, Platform Admin 22 Oct 2026 21:57: "Give me stat's and toolset usuage every
+// Platform health › Queues & yield › Last 15 minutes (v2.15.320, Platform Admin 22 Oct 2026 21:57: "Give me stat's and toolset usuage every
 // 15 minutes. Keep the lesson learnt and find gaps quickly"). Job stats-15m takes a snapshot every 15 minutes; server
 // public.admin_stats_15m() gives the latest one and the fields held per country over the last stats.trend_hours hours.
 import React,{useEffect,useState}from'react'

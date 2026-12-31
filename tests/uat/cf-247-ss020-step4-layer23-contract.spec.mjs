@@ -17,7 +17,7 @@ test('menu: Layer 2/3 in the approved order with its roles; Coverage keeps Cours
   // UI-V743-Navigation (Platform Admin 19 Dec 2026 18:42): the Layer 2/3 tabs keep their floors at their new homes
   expect(PAGES.layer2).toBeUndefined()
   expect(PAGES.readers.tabs.map((t) => `${t.key}:${t.min}`)).toEqual(['workbench:5', 'universities:3', 'maintenance:4'])
-  expect([PAGES.delivery.min, PAGES.evidence.tabs.find((t) => t.key === 'pages').min, PAGES.layer4.tabs.find((t) => t.key === 'holds').min, PAGES.scholarships.tabs.find((t) => t.key === 'reading').min]).toEqual([3, 3, 3, 4])  // CF-247 s2003 (v7.4.3 UI-ReaderGateMaintenance, admin #3498)
+  expect([PAGES.delivery.min, PAGES.evidence.tabs.find((t) => t.key === 'pages').min, PAGES.layer4.tabs.find((t) => t.key === 'holds').min]).toEqual([3, 3, 3])  // CF-247 s2003 (v7.4.3 UI-ReaderGateMaintenance, admin #3498)
   expect(PAGES.coverage.tabs).toBeUndefined() // UI-CoverageCompletenessSimplification (20 Dec 2026): Course coverage only; before: ['courses:1', 'attributes:1']
 })
 
@@ -32,35 +32,27 @@ test('LEGACY: Progress and Build adapter addresses open their new homes, with th
 
 test('source: no control drawn twice; same reads; the Inbox change is one header line', () => {
   const fc = read('src/ui-v1/FieldCoverageView.jsx')
-  // v2.16.42 (Platform Admin 18 Nov 2026 12:19): the Stalled fields counters left Attributes; Enrich fields keeps the controls
-  expect(fc).not.toContain('<StalledFields scope={scope} readOnly')
-  expect(fc).toContain('<StalledFields scope={scope} focus={field} onChanged={load} onError={onError}/>')
-  expect(fc).toContain("if(part==='pdesc')return <ProviderDescriptions")
+  expect(fc).not.toMatch(/StalledFields|GapQueue|ProviderDescriptions/) // UI-Untether-Cleanup (25 Dec 2026)
   const main = read('src/mature-main.jsx')
-  expect(main).toContain('<FieldCoverage part="run" rank={rank}')
+  expect(main).not.toContain('FieldCoverage')
   expect(main).toContain('<Progress part="services" onError={err}/>')
-  expect(main).toContain('<ScholarshipSettings rank={rank} onError={err}/>')
-  expect(read('src/ScholarshipCoverage.jsx')).toContain('data-scholarship-controls-moved')
+  // UI-Untether-Cleanup (COORD-S1 release 180 §2): the lane funnels and Scholarships › Finding & reading are retired
+  expect(main).not.toMatch(/LaneFunnels|ScholarshipLayer|ScholarshipSettings/)
+  for (const f of ['src/LaneFunnels.jsx', 'src/ScholarshipLayer.jsx']) expect(fs.existsSync(f), f).toBe(false)
   expect(read('src/ui-v1/AerCoverageView.jsx')).toContain('export function ReviewReadinessLine()')
   expect(read('src/Layer4Inbox.jsx').match(/SS-020/g)).toHaveLength(1)
 })
 
-test('browser: Data delivery › Fill the gaps has the controls at rank 3 (Attributes is retired, 20 Dec 2026)', async ({ page }) => {
-  await mockAdmin(page, { rank: 3 }) // COORD-S1 release 53 (decision a): the controls of the retired Enrich fields screen are lazy folds on Admission › Data delivery at the same floor: the operator floor keeps the controls
+test('browser: the field fill folds are gone from Data delivery; their old address opens the page with Run now', async ({ page }) => {
+  await mockAdmin(page, { rank: 4 }) // UI-Untether-Cleanup (25 Dec 2026): UI spec Amendment 1 §3
   // UI-CoverageCompletenessSimplification (20 Dec 2026): the old Attributes address opens Course coverage, with no field cards
   await page.goto('/#coverage?tab=attributes')
   await expect(page.locator('[data-coverage-courses]')).toBeVisible()
   await expect(page.locator('[data-field-coverage]')).toHaveCount(0)
-  // closed folds draw nothing
-  await page.goto('/#data-delivery')
-  await expect(page.locator('[data-fold="delivery-fill-gaps"]')).toBeVisible()
-  await expect(page.locator('[data-field-coverage="run"]')).toHaveCount(0)
-  await page.goto('/#data-delivery?fold=fill-gaps')
-  await expect(page.locator('[data-field-coverage="run"]')).toBeVisible()
-  await expect(page.locator('[data-card="coverage.gap-queue"]')).toBeVisible()
-  await expect(page.locator('[data-card="coverage.provider-descriptions"]')).toHaveCount(0) // its own fold
-  await page.locator('[data-fold="delivery-provider-descriptions"] > summary').click()
-  await expect(page.locator('[data-card="coverage.provider-descriptions"]')).toBeVisible()
+  await page.goto('/#data-delivery?fold=fill-gaps&country=NZ')
+  await expect(page.locator('[data-run-now-panel]').first()).toBeVisible()
+  await expect(page.locator('[data-delivery-operator-folds], [data-fold^="delivery-"]')).toHaveCount(0)
+  await expect(page.locator('[data-module-steps="delivery"] [data-module-step]')).toHaveText(['UniRead', 'UniAdmit', 'UniWrite', 'UniValidate', 'UniPublish'])
 })
 
 test('browser: Operations shows Progress; Universities offers Build per row; the Adapter builder has no step 0 (v7.2 PR-D D4)', async ({ page }) => {

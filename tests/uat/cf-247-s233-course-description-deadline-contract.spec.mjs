@@ -158,10 +158,9 @@ test('fixtures cover every case, on the live definitions, with the migration app
   for (const f of fs.readdirSync(`${FX}/live`)) expect(fs.readFileSync(`${FX}/live/${f}`, 'utf8')).toMatch(/^CREATE OR REPLACE FUNCTION /)
 })
 
-test('operator screens: Enrich fields shows the values read; Layer 4 labels a course description', () => {
-  const ef = fs.readFileSync('src/EnrichFields.jsx', 'utf8'), l4 = fs.readFileSync('src/Layer4Inbox.jsx', 'utf8')
-  expect(ef).toContain("if(i.field==='description')return v.text||(v.sentences||[]).map(s=>s.text).join(' ')||'—'")
-  expect(ef).toContain("if(i.field==='deadline')return (v.deadlines||[])")
+test('operator screen: Layer 4 labels a course description', () => {
+  // UI-Untether-Cleanup (25 Dec 2026): the field fill screen is retired; Layer 4 keeps the label
+  const l4 = fs.readFileSync('src/Layer4Inbox.jsx', 'utf8')
   expect(l4).toContain("label={cdCourse?DESC_PART.course:it.kind==='provider_description'?DESC_PART.university:k.label}") // s931 fix 2
   // UI-CoverageCompletenessSimplification (20 Dec 2026): the attribute wording lived in CourseCoverageView, retired with its section only
 })

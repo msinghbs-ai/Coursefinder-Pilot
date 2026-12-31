@@ -10,6 +10,7 @@ import fs from 'node:fs'
 import { mockAdmin } from './support/admin-mock.mjs'
 
 const read = p => fs.readFileSync(p, 'utf8')
+const SKIP = '/#models-services?card=services.toolset.firecrawl,services.scholarship-skip-rules'
 
 test('migration: item record, journey, evidence, skip rules, listing suggestions, auto-hold; nothing dropped', () => {
   const sql = read('supabase/migrations-archive/20261011010200_cf247_scholarship_task_journey_evidence_skip_rules.sql')
@@ -45,12 +46,37 @@ test('mocked browser: a university\'s Coverage panel tells the journey of its la
   await expect(j.locator('[data-journey-item="skipped"]')).toContainText('Skipped: Course page')
 })
 
-test('mocked browser: Settings and jobs lists the skip rules with the pages each skipped', async ({ page }) => {
+test('mocked browser: the skip rules on Services & limits show the pages each skipped; a change needs a reason (UI-Untether-Cleanup, release 320)', async ({ page }) => {
   await mockAdmin(page)
-  await page.goto('/#layer-2-discovery?tab=scholarships') // SS-020 step 4 (Decision 269): Settings and jobs moved from Scholarships › Coverage
-  await page.locator('[data-scholarship-controls] > summary').click()
-  await expect(page.locator('[data-skip-rules]')).toContainText('Course page')
-  await expect(page.locator('[data-skip-rule="1"]')).toContainText('27')
+  await page.goto(SKIP)
+  const c = page.locator('[data-card="services.scholarship-skip-rules"]')
+  await expect(c).toHaveAttribute('data-card-open', 'true')
+  await expect(c).toContainText('Course page')
+  await expect(c.locator('[data-skip-rule="1"]')).toContainText('27')
+  const sent = () => page.l3calls.map((x) => x.skipRules).filter((x) => x && x.p_action !== 'read')
+  const box = c.locator('[data-skip-rule="1"]').getByRole('checkbox')
+  page.once('dialog', (d) => d.dismiss()) // no reason: nothing is sent
+  await box.click()
+  expect(sent()).toHaveLength(0)
+  page.once('dialog', (d) => d.accept('Checked with the university'))
+  await box.click()
+  await expect.poll(() => sent()[0]).toEqual({ p_action: 'set_active', p_args: { id: 1, active: false, reason: 'Checked with the university' } })
+  await c.getByRole('textbox', { name: 'Rule name' }).fill('Event page')
+  await c.getByRole('textbox', { name: 'Address pattern' }).fill('/events/')
+  page.once('dialog', (d) => d.accept('Events are never scholarships'))
+  await c.getByRole('button', { name: 'Add rule' }).click()
+  await expect.poll(() => sent()[1]).toEqual({ p_action: 'add', p_args: { pattern: '/events/', label: 'Event page', reason: 'Events are never scholarships' } })
+})
+
+test('@responsive the skip rules fit a phone without a sideways scroll', async ({ page }) => {
+  await mockAdmin(page)
+  await page.goto(SKIP)
+  expect(await page.evaluate(() => innerWidth)).toBeLessThanOrEqual(480)
+  const c = page.locator('[data-card="services.scholarship-skip-rules"]')
+  await expect(c.locator('[data-skip-rule="1"]')).toBeVisible()
+  const m = await c.evaluate((e) => { const w = e.querySelector('.cf-table-wrap'), l = e.querySelector('.sch-switch').getBoundingClientRect(); return { over: w.scrollWidth - w.clientWidth, right: l.right <= w.getBoundingClientRect().right, tall: l.height >= 44 } })
+  expect(m.over).toBeLessThanOrEqual(1)
+  expect(m).toMatchObject({ right: true, tall: true })
 })
 
 test('mocked browser: a finished task in Jobs is named with its title and universities', async ({ page }) => {

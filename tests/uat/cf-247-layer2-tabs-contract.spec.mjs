@@ -12,7 +12,7 @@ test('tabs and removed duplicates', () => {
   expect(PAGES.readers.tabs.map(t => t.label)).toEqual(['Reader workbench', 'Universities', 'Reader & gate maintenance'])
   const dest = (q) => { const r = resolveTarget('layer-2-discovery', new URLSearchParams(q)); return `${r.page}/${r.tab}` }
   expect([dest(''), dest('tab=operations'), dest('tab=universities'), dest('tab=enrich'), dest('tab=plan'), dest('tab=builder'), dest('tab=sources'), dest('tab=flags'), dest('tab=scholarships'), dest('tab=maintenance')])
-    .toEqual(['delivery/', 'delivery/', 'readers/universities', 'readers/workbench', 'readers/workbench', 'readers/workbench', 'evidence/pages', 'layer4/holds', 'scholarships/reading', 'readers/maintenance'])
+    .toEqual(['delivery/', 'delivery/', 'readers/universities', 'readers/workbench', 'readers/workbench', 'readers/workbench', 'evidence/pages', 'layer4/holds', 'scholarships/coverage', 'readers/maintenance'])
   // v2.15.214: the retired Layer 2 screens (layer2-operations-entry.jsx, EnrichmentOperations.jsx) are deleted, not just unrouted.
   for (const f of ['src/layer2-operations-entry.jsx', 'src/EnrichmentOperations.jsx']) expect(fs.existsSync(f)).toBe(false)
 })
@@ -27,7 +27,7 @@ test.describe('mocked browser', () => {
     await expect(page.getByRole('tab', { name: 'Reader workbench' })).toHaveCount(1) // the builder (v2.15.318 in the tabs) is now the workbench tab
     for (const gone of ['Overview', 'Fetch an area', 'History', 'Source profiles', 'Enrich fields', 'Enrichment plan']) await expect(page.getByRole('tab', { name: gone })).toHaveCount(0)
     await page.goto('/#scholarships?tab=reading')
-    await expect(page.getByRole('tab', { name: 'Finding & reading' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tab', { name: 'Coverage' })).toHaveAttribute('aria-selected', 'true')
     for (const old of ['start', 'history', 'profiles', 'adapters', 'onboarding']) {
       await page.goto(`/#layer-2-discovery?tab=${old}`)
       await expect(page.locator('[data-adapters-workspace]')).toBeVisible()

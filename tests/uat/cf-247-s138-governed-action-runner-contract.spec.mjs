@@ -6,7 +6,6 @@ const m = fs.readFileSync('supabase/migrations-archive/20261027003000_cf247_gove
 const code = m.split('\n').filter(l => !/^\s*--/.test(l)).join('\n')
 const fn = code.slice(code.indexOf('create or replace function public.admin_governed_action'), code.indexOf('revoke all on function public.admin_governed_action'))
 const snap = code.slice(code.indexOf('create or replace function security.governed_aer_close_snapshot_v1'), code.indexOf('revoke all on function security.governed_aer_close_snapshot_v1'))
-const ui = fs.readFileSync('src/GovernedActions.jsx', 'utf8')
 const ops = fs.readFileSync('src/ui-v1/Layer23OperationsView.jsx', 'utf8')
 const sops = fs.readFileSync('src/guide/sops.js', 'utf8')
 
@@ -64,19 +63,13 @@ test('the action: only RMIT out of the reading scope, post-checked, audited; a f
   expect(code).not.toMatch(/^\s*(drop|delete|truncate)\b/im)
 })
 
-test('UI: Platform Admin only, on Layer 2/3 › Operations; preview first; approval needs a reason and carries the key made with the preview', () => {
-  expect(ops).toContain("{rank>=6&&<GovernedActions onError={onError}/>}")
-  expect(ui).toContain("supabase.rpc('admin_governed_action',{p_action:'preview',p_args:{action:ACTION}})")
-  expect(ui).toContain("setP(data||null);setKey(newKey())")
-  expect(ui).toContain("p_args:{action:ACTION,preview_id:p.preview_id,action_hash:p.action_hash,idempotency_key:key,reason}")
-  expect(ui).toContain('<ReasonAction label="Approve and run" confirm="Run once"')
-  expect(ui).toContain("{p.ok&&!expired?<ReasonAction")
-  for (const a of ['data-governed-outcomes', 'data-governed-counts', 'data-governed-scope', 'data-governed-checks', 'data-governed-dry-run', 'data-governed-result']) expect(ui).toContain(a)
-  expect(ui).not.toMatch(/supabase\.from\(/)  // no direct table access from the page
+test('UI: the card is retired; its one action was done on 27 Oct 2026', () => { // UI-Untether-Cleanup (25 Dec 2026, COORD-S1 release 206 §8)
+  expect(fs.existsSync('src/GovernedActions.jsx')).toBe(false)
+  expect(ops).not.toContain('<GovernedActions')
 })
 
-test('SOP: the paste duty is replaced by governed actions; SQL is break-glass only', () => {
-  expect(sops).toContain("trigger: 'A governed action ready to review (Decision 268)'")
-  expect(sops).toContain("trigger: 'Break-glass only: a change that drops or deletes, or an operation no governed action covers (Decision 268)'")
+test('SOP: no paste duty and no governed action duty; SQL is break-glass only', () => {
+  expect(sops).not.toContain("trigger: 'A governed action ready to review (Decision 268)'")
+  expect(sops).toContain("trigger: 'Break-glass only: a change that drops or deletes, or an operation the Admin has no control for (Decision 268)'")
   expect(sops).not.toContain("trigger: 'A paste file from a change (anything that drops or deletes)'")
 })

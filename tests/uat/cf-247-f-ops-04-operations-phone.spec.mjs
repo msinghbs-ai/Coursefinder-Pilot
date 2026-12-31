@@ -2,7 +2,7 @@
 // These tests run on the phone project only (chromium-mobile, Pixel 7; `@responsive`). The viewport is set to 390 px and each test first asserts it really is at phone width.
 // Mocked admin (tests/uat/support/admin-mock.mjs plus data-delivery-mock.mjs); nothing reaches a real backend.
 // Why this spec sits beside cf-247-f-ops-03a-data-delivery-phone: that one measures only the document (which never scrolls; main.m-main does). This one measures main.m-main itself, and the Data Delivery panel against main's visible width.
-// The Data Delivery tests are scoped to that panel so a failure names the panel; the page-level test covers every other Operations panel (for example Governed actions, whose table sits in its own scroll frame).
+// The Data Delivery tests are scoped to that panel so a failure names the panel; the page-level test covers every other Operations panel (for example Onboarding).
 import { test, expect } from '@playwright/test'
 import { mockAdmin } from './support/admin-mock.mjs'
 import { mockLaneFunnels } from './support/lane-funnel-mock.mjs'
@@ -66,8 +66,8 @@ test.describe('Operations on a phone, acceptance @responsive', () => {
   test('the whole Operations page does not scroll sideways at 390 px, with the Data Delivery streams closed and with every one open', async ({ page }) => {
     const root = await openOperationsWithEveryStreamOpen(page)
     const over = () => page.evaluate(() => { const main = document.querySelector('main.m-main'); return { scroll: main.scrollWidth, client: main.clientWidth } })
-    // wait for the lower panels (Governed actions is the last one that loads) so the measure covers the whole page
-    await expect(page.locator('[data-governed-actions]')).toBeVisible()
+    // wait for the lower panels (Onboarding is the last one that loads) so the measure covers the whole page
+    await expect(page.locator('[data-layer23-onboarding]')).toBeVisible()
     const open = await over()
     expect(open.scroll, 'main.m-main, every stream open').toBeLessThanOrEqual(open.client)
     await root.locator('[data-dd-stream]').evaluateAll((els) => els.forEach((d) => { d.open = false }))

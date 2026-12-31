@@ -53,7 +53,7 @@ test('browser: Services & limits is one card per service (Final board F41); the 
   await expect(page.locator('[data-services-limits]')).toHaveCount(0)
 })
 
-test('browser: Queues & yield shows the work queues and Pipeline yield; Integration queue no longer shows the yield', async ({ page }) => {
+test('browser: Queues & yield shows the 15-minute stats and Pipeline yield; Integration queue no longer shows the yield', async ({ page }) => {
   await mockAdmin(page)
   await page.goto('/#platform-health?tab=queues')
   const t = page.locator('[data-queues-yield]')

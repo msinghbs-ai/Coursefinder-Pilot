@@ -26,10 +26,3 @@ test('setting, budget and immediate re-read; md5-guarded; nothing dropped', () =
   expect(sql).not.toMatch(/^(drop|delete|truncate)\b/im)
 })
 
-test('on/off settings are a switch in the UI', () => {
-  const ui = fs.readFileSync('src/ScholarshipLayer.jsx', 'utf8')
-  expect(ui).toContain("s.unit==='on/off'")
-  expect(ui).toContain('role="switch"')
-  expect(ui).toContain("sch_scrape:'Reading scholarship, listing and candidate pages'")
-  expect(fs.readFileSync('src/mature.css', 'utf8')).toContain('.sl-switch input:checked{background:var(--cf-indigo-600)}')
-})

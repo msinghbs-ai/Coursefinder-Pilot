@@ -17,7 +17,7 @@ import{scrubInternals}from'../lib/errors'
 import{PAGES,resolveTarget}from'../nav-map'
 import{describeSchedule}from'../automation-schedule'
 import{FRESHNESS_WORDS,checkFreshness}from'../guide/operatingWords'
-import{execSummary,needsAttention,OVERALL_WORDS}from'../health-exec'
+import{execSummary,needsAttention,splitStopped,OVERALL_WORDS}from'../health-exec'
 // CF-247 S1-UX s825 (Platform Admin 20 Nov 2026 10:46 and 11:24): the 4-stage pipeline board under the s817 executive view, from the stored ops pulse
 // (the pulse key of this same read, s823: no extra query). Shown only when the stored pulse is there; otherwise the page is exactly s817's.
 import{PipelineBoard,PulseStamp}from'./PipelineBoardView.jsx'
@@ -56,18 +56,17 @@ const KEY_LABEL={stuck_over_2h:'Stuck over 2 hours',openrouter_daily_ceiling_usd
   oldest_minutes:'Oldest waiting (minutes)',last_processed_at:'Last processed',next_step:'Next step',cause:'Cause',held_24h:'Held in 24 h (delivery off)',failed_24h:'Failed in 24 h',last_sent_at:'Last delivered',delivery:'External delivery',waiting:'Waiting'}
 const keyLabel=k=>KEY_LABEL[k]||human(k)
 // SS-020 step 1 (Decision 269, 3 Nov 2026): Layer 3 retired on 12 Oct, so Health checks shows no Layer 3 block. The queue check still reports
-// under the server's area name "Layer 3" (it covers Layer 2 run items and the Layer 4 review backlog); it is shown under its real scope, and
+// under the server's area name "Layer 3" (it covers reader run items and the Layer 4 review backlog); it is shown under its real scope, and
 // its two Layer 3 sub-checks (stuck work items, work dispatch; the table has been empty since 11 Oct) are left out. Server tidy: component register.
-export const AREA_WORDS={'Layer 3':'Layer 2 and 4 queues'} // CF-247 UI-V743-Navigation: the server's area key (data) is shown as its queues
+export const AREA_WORDS={'Layer 3':'Reader and Layer 4 queues'} // CF-247 UI-V743-Navigation: the server's area key (data) is shown as its queues
 export const areaName=a=>shownWords(AREA_WORDS[a]||human(a))
 const LAYER3_QUEUE=/^(layer_queues:)?layer3_/
 export function withoutLayer3(c){const d=c?.detail;if(!d||typeof d!=='object'||Array.isArray(d))return c;const out=Object.fromEntries(Object.entries(d).filter(([k])=>!LAYER3_QUEUE.test(k)));if(Array.isArray(d.queues))out.queues=d.queues.filter(x=>!LAYER3_QUEUE.test(String(x?.queue||'')));return{...c,detail:out}}
-export const FIX_AT={search_refresh:['#scheduled-jobs?tab=automations','Automations'],alerts:['#environment','Pipeline settings › Alerts'],field_stalled:['#data-delivery?fold=fill-gaps','Admission › Data delivery › Fill the gaps and stalled fields'] /* COORD-S1 UI-5: the stalled-field controls are a fold on Data delivery */,cron:['#scheduled-jobs?tab=automations','Automations'],edge_calls:['#scheduled-jobs?tab=jobs','Jobs'],coverage_queues:['#coverage','Coverage & completeness'],admission:['#coverage','Coverage & completeness'],
-  scholarship_queues:['#scholarships?tab=coverage','Scholarships › Coverage'],scholarship_review:['#scholarships?tab=coverage','Scholarships › Coverage'] /* earlier release: Layer 4 Scholarship publishing retired */,layer_queues:['#layer-4-review','Layer 4 Review'],budgets:['#models-services','Models & services'] /* earlier release: Layer 3 Control retired */,db_capacity:['#environment-migration','Go-live checklist › Capacity'] /* SS-020 step 1: Capacity moved to the Go-live checklist on 20 Oct */,queue_watch:['#platform-health?tab=queues','Platform health › Queues & yield']}
+export const FIX_AT={search_refresh:['#scheduled-jobs?tab=automations','Automations'],alerts:['#environment','Pipeline settings › Alerts'],field_stalled:['#data-delivery','Admission › Data delivery › Run now'] /* UI-Untether-Cleanup: the stalled-field fold is retired; the on-demand run fills a field */,cron:['#scheduled-jobs?tab=automations','Automations'],edge_calls:['#scheduled-jobs?tab=jobs','Jobs'],coverage_queues:['#coverage','Coverage & completeness'],admission:['#coverage','Coverage & completeness'],
+  scholarship_queues:['#scholarships?tab=coverage','Scholarships › Coverage'],scholarship_review:['#scholarships?tab=coverage','Scholarships › Coverage'] /* earlier release: Layer 4 Scholarship publishing retired */,layer_queues:['#layer-4-review','Layer 4 Review'],budgets:['#models-services','Models & services'] /* earlier release: Layer 3 Control retired */,db_capacity:['#environment-migration','Go-live checklist › Capacity'] /* SS-020 step 1: Capacity moved to the Go-live checklist on 20 Oct */}
 // earlier release (Platform Admin 18 Nov 2026 12:50): an Open issues link is named from the menu it opens, so a renamed tab (Work queues became
 // Queues & yield on 3 Nov) never leaves an old name on the link; the hand-written name is kept only where the menu cannot place the address
-// COORD-S1 UI-7 item 3: a stalled-field issue (check key field_stalled:<country>) opens Fill the gaps with its country chosen
-export const fixAt=k=>{const[base,cc]=String(k||'').split(':');if(base==='field_stalled'&&cc&&FIX_AT.field_stalled)return[`${FIX_AT.field_stalled[0]}&country=${encodeURIComponent(cc)}`,FIX_AT.field_stalled[1]];return FIX_AT[k]||FIX_AT[base]||null}
+export const fixAt=k=>FIX_AT[k]||FIX_AT[String(k||'').split(':')[0]]||null
 export const fixLabel=f=>{const n=screenName(f[0]);return n==='the screen'?f[1]:n}
 export function DetailText({value}){
   if(value==null||value==='')return null
@@ -79,9 +78,9 @@ export function DetailText({value}){
 }
 
 export default function PlatformHealth({onError}){
-  const[data,setData]=useState(null),[state,setState]=useState('loading'),[alerts,setAlerts]=useState(null)
+  const[data,setData]=useState(null),[state,setState]=useState('loading'),[alerts,setAlerts]=useState(null),[stopped,setStopped]=useState({checks:[],issues:[]})
   const loadAlerts=()=>readPlatformAlerts().then(setAlerts)
-  const load=()=>{setState('loading');loadAlerts();adminRead('platform_health',{}).then(h=>{if(isHealthContract(h)){setData(h);setState('ready')}else{setData(null);setState('missing')}}).catch(()=>{setData(null);setState('missing')})}
+  const load=()=>{setState('loading');loadAlerts();adminRead('platform_health',{}).then(h=>{if(isHealthContract(h)){const{live,...gone}=splitStopped(h);setData(live);setStopped(gone);setState('ready')}else{setData(null);setState('missing')}}).catch(()=>{setData(null);setState('missing')})}
   useEffect(load,[])
   const areas=useMemo(()=>{
     const m=new Map()
@@ -108,21 +107,32 @@ export default function PlatformHealth({onError}){
     <section className="ui-card">
       <SectionTitle icon={AlertTriangle} title="Open issues" subtitle="Grouped by area, newest first. An issue closes by itself when its check passes again."/>
       {areas.length?<div className="ui-ph-areas">{areas.map(([area,items])=><div className="ui-ph-area" key={area}><h3>{areaName(area)} <span>{fmtNumber(items.length)}</span></h3>
-        <ul>{items.map(i=><li key={i.id||i.check_key+i.title}><StatusChip value={i.severity} tone={SEVERITY_TONE[i.severity]||'neutral'} label={human(i.severity)}/><div><strong>{scrubInternals(i.title)}</strong>{fixAt(i.check_key)&&<a className="ui-ph-fix" href={fixAt(i.check_key)[0]} data-issue-fix={fixAt(i.check_key)[0]}>Go to {fixLabel(fixAt(i.check_key))}</a>}<DetailText value={i.detail}/><small>First seen {fmtDateTime(i.first_seen)} · last seen {fmtDateTime(i.last_seen)}{Number(i.occurrences||0)>1?` · seen ${fmtNumber(i.occurrences)} times`:''}{i.acknowledged_at?` · acknowledged ${fmtDateTime(i.acknowledged_at)}`:''}</small>{alerts?.can_change&&!i.acknowledged_at&&i.severity!=='info'&&<AcknowledgeIssue issue={i} onDone={load} onError={onError}/>}</div></li>)}</ul></div>)}</div>
+        <ul>{items.map(i=><li key={i.id||i.check_key+i.title}><StatusChip value={i.severity} tone={SEVERITY_TONE[i.severity]||'neutral'} label={human(i.severity)}/><div><strong>{shownWords(scrubInternals(i.title))}</strong>{fixAt(i.check_key)&&<a className="ui-ph-fix" href={fixAt(i.check_key)[0]} data-issue-fix={fixAt(i.check_key)[0]}>Go to {fixLabel(fixAt(i.check_key))}</a>}<DetailText value={i.detail}/><small>First seen {fmtDateTime(i.first_seen)} · last seen {fmtDateTime(i.last_seen)}{Number(i.occurrences||0)>1?` · seen ${fmtNumber(i.occurrences)} times`:''}{i.acknowledged_at?` · acknowledged ${fmtDateTime(i.acknowledged_at)}`:''}</small>{alerts?.can_change&&!i.acknowledged_at&&i.severity!=='info'&&<AcknowledgeIssue issue={i} onDone={load} onError={onError}/>}</div></li>)}</ul></div>)}</div>
       :<Empty icon={CheckCircle2} text="No open issues."/>}
     </section>
     <section className="ui-card">
       <SectionTitle icon={CheckCircle2} title="Checks" subtitle="Every automatic check and its latest result, with the run that measured it. Skipped means the check could not run here, not that it failed; No result yet is not a pass."/>
       <div className="ui-tablewrap"><table className="ui-table ui-ph-checks"><thead><tr><th>Check</th><th>Area</th><th>Result</th><th>Details</th><th>Checked</th></tr></thead><tbody>
-        {checks.map(c=><tr key={c.key}><td><strong>{c.label||human(c.key)}</strong></td><td>{areaName(c.area)}</td><td>{fresh(c)==='missing'?<StatusChip value="missing" tone="neutral" label={FRESHNESS_WORDS.missing}/>:<StatusChip value={c.status} tone={CHECK_TONE[c.status]||'neutral'} label={c.status==='ok'?'OK':human(c.status)}/>}</td><td><DetailText value={c.detail}/>{c.status!=='ok'&&FIX_AT[c.key]&&<a className="ui-ph-fix" href={FIX_AT[c.key][0]} data-check-fix={FIX_AT[c.key][0]}>Go to {fixLabel(FIX_AT[c.key])}</a>}</td><td data-check-freshness={fresh(c)}>{fresh(c)==='missing'?'—':fmtDateTime(c.checked_at)}<small className="ui-ph-detail">{FRESHNESS_WORDS[fresh(c)]}{c.cadence_minutes?` · runs every ${describeEvery(c.cadence_minutes)}`:''}</small></td></tr>)}
+        {checks.map(c=><tr key={c.key}><td><strong>{shownWords(c.label)||human(c.key)}</strong></td><td>{areaName(c.area)}</td><td>{fresh(c)==='missing'?<StatusChip value="missing" tone="neutral" label={FRESHNESS_WORDS.missing}/>:<StatusChip value={c.status} tone={CHECK_TONE[c.status]||'neutral'} label={c.status==='ok'?'OK':human(c.status)}/>}</td><td><DetailText value={c.detail}/>{c.status!=='ok'&&FIX_AT[c.key]&&<a className="ui-ph-fix" href={FIX_AT[c.key][0]} data-check-fix={FIX_AT[c.key][0]}>Go to {fixLabel(FIX_AT[c.key])}</a>}</td><td data-check-freshness={fresh(c)}>{fresh(c)==='missing'?'—':fmtDateTime(c.checked_at)}<small className="ui-ph-detail">{FRESHNESS_WORDS[fresh(c)]}{c.cadence_minutes?` · runs every ${describeEvery(c.cadence_minutes)}`:''}</small></td></tr>)}
       </tbody></table></div>
     </section>
+    <StoppedChecks stopped={stopped}/>
     <AlertsPanel alerts={alerts} onChange={loadAlerts} onError={onError}/>
     <Scorecard alerts={alerts}/>
     <HealthHistory history={data.history||[]}/>
     <RecoveryKnowledge/>
     </details>
   </>
+}
+
+// UI-Untether-Cleanup (mockup 6): the checks of switched-off jobs, kept as history
+function StoppedChecks({stopped}){
+  const n=stopped.checks.length+stopped.issues.length
+  if(!n)return null
+  return <details className="ui-card" data-ph-stopped><summary><strong>No longer checked</strong> <small>{fmtNumber(n)} from switched-off jobs, kept as history; not counted above</small></summary>
+    <ul className="ui-ph-attention-list">{stopped.checks.map(c=><li key={c.key} data-ph-stopped-check={c.key}><div><strong>{shownWords(c.label)||human(c.key)}</strong><p>Last checked {fmtDateTime(c.checked_at)}</p></div></li>)}
+      {stopped.issues.map(i=><li key={i.id||i.check_key} data-ph-stopped-issue={i.check_key}><div><strong>{shownWords(scrubInternals(i.title))}</strong><p>Last seen {fmtDateTime(i.last_seen)}</p></div></li>)}</ul>
+  </details>
 }
 
 // CF-247 s817 (Platform Admin 20 Nov 2026 10:07): what a Platform Admin needs to decide, in plain English, first. The top summary (overall health,

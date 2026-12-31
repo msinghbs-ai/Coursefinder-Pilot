@@ -198,9 +198,8 @@ export default function PimDelivery({pim,now,rank=0,streams=null,snapshots=null,
   const oldestRow=scope.filter(r=>r.oldest_outstanding).sort((a,b)=>String(a.oldest_outstanding).localeCompare(String(b.oldest_outstanding)))[0]
   const links=<div className="dd-drill" data-pim-drill>
     <strong>Open the detail</strong>
-    <a href={hrefFor('layer2','operations')} data-pim-link="operations">{pim.drill?.operations||'Operations: lane funnels'}</a>
     <a href={hrefFor('jobs','automations')} data-pim-link="jobs">{pim.drill?.queues_and_lanes||'Scheduled jobs'}</a>
-    <a href={hrefFor('health','queues')} data-pim-link="watchdog">Platform health › Queues &amp; yield (watchdog)</a>
+    <a href={hrefFor('health','queues')} data-pim-link="watchdog">Platform health › Queues &amp; yield</a>
     <a href={hrefFor('layer4')} data-pim-link="layer4">{pim.drill?.layer4||'Layer 4 Review'}</a>
   </div>
 
