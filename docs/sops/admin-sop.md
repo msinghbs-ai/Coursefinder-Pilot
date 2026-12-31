@@ -1,7 +1,7 @@
-<!-- sop-export: id=admin-sop; version=2.102; reviewed-release=2.17.0; source-commit=28a318576058+local; content-sha256=294b59993fcec04f5fcf5fbb48cdc1d539bf898c5f375fa90c05a26add647499 -->
+<!-- sop-export: id=admin-sop; version=2.103; reviewed-release=2.17.0; source-commit=a9427cdd1812+local; content-sha256=92cf6dd77888b4e7508e59455cbe374dba1e9a914d66c9bc8172ba85a9fe5586 -->
 # StudySearch – Platform Admin SOP
 
-**Version:** 2.102 (reviewed for platform release v2.17.0)  
+**Version:** 2.103 (reviewed for platform release v2.17.0)  
 **Audience:** Platform Admin (role rank 6)  
 **Change control:** CF-247  
 **Rule:** this SOP is reviewed with every release; a change to a screen, an automation or where a person decides changes it, raises its version and is recorded below. The in-app copy is Guides › Platform Admin SOP.
@@ -88,7 +88,7 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
 
 - Models & services › AI: read the limits banner at the top (Limits enforced, or Limits not enforced: the ceiling and the caps are then only reported), then the state line (Running, Low credit, No credit, Held), the credit and today's spend against the daily ceiling; in Services, any row that is Held, Off or shows No model, with the reasons listed under its state; in Recent usage, which service and model spent the most and the failed calls (a count on the card, the rate and the kinds above the per-call table). Models & services › Services & limits: Firecrawl balance against the month and the spend by day; the reader AI allowance (proposals and US$ a day). Top up, or change a cap or cascade, before the balance reaches the credit floor. _(Models & services › AI)_
 - Models & services › AI › Services › Scholarship pages: open the row for AI admission, any model waiting to be qualified and the instructions; cost today and recent answers are on Scholarships › Coverage › Extraction results. Qualifying never makes a model active: the reading order is the row's cascade. _(Models & services › AI)_
-- 10-minute field check, 1 of 4. Coverage & completeness (Course coverage): choose the country and read each university's fields filled, missing and one short; a field that is low across many universities is a field to fill, not a university to fix. _(Coverage & completeness)_
+- 10-minute field check, 1 of 4. Coverage & completeness (Course coverage): choose the country and read each university's fields filled, missing and one short; a field that is low across many universities is a field to fill, not a university to fix. Then choose Why missing: Not found yet is ours to read; Not published is the university's. _(Coverage & completeness)_
 - 10-minute field check, 2 of 4. Admission › Data delivery › Fill the gaps and stalled fields: each Not moving row has its cause and action. Pages not read yet: Fill now. Pages do not state it: give the listed universities a central page or reader rule (Reader workbench › Universities › Builder), then Release holds and fill with a reason; or lower the target with a reason if they do not publish it. No reader yet: a build task (set the target to 0 until it exists). _(Data delivery)_
 - 10-minute field check, 3 of 4. Fill the gaps (standing queue; its tasks show in Scheduled jobs › Task manager): a run in the last 6 hours and values filled in 7 days. _(Data delivery)_
 - 10-minute field check, 4 of 4. Platform health: no Coverage sweep "below target and not moving" warning older than a week; Go to opens Stalled fields. _(Platform health › Health checks)_
@@ -164,6 +164,7 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
 
 | Version | Date | Release | Change |
 |---|---|---|---|
+| 2.103 | 30 Dec 2026 | vUI-CompletenessReasons | Coverage & completeness › Why missing shows every missing value as not published, not found yet, held for a check, or wrong and withdrawn. The 10-minute field check uses it to tell a value we have not read from one the university does not publish. |
 | 2.102 | 20 Dec 2026 | vUI-CoverageCompletenessSimplification | Coverage & completeness is Course coverage only: the Attributes tab, Every registered field, Pipeline and field ETA, the completeness score and daily trend, Admission diagnostics and Link refresh are retired from it; the Attributes tab's field targets, cross-check differences and delivery wording are on Settings › Pipeline settings › Field targets and checks. The 10-minute field check reads Course coverage, then Admission › Data delivery › Fill the gaps and stalled fields. |
 | 2.101 | 7 Dec 2026 | v2.17.0 | Entry requirements: with a student's education country chosen, Global qualifications shows the provider's IB, Cambridge, Pearson and other international qualifications that apply, are not yet confirmed, or are not for that country. |
 | 2.100 | 7 Dec 2026 | v2.17.0 | Check Workflow & automations in the new Admin: where each step runs, each university’s last run, and the retiring and paused Supabase jobs. |
