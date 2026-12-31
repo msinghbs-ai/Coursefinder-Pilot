@@ -125,8 +125,8 @@ begin
          (v_old_copy, 'fields_v1', 's2353-test', rj.job_id, 'ok', jsonb_build_object('ok', true, 'cricos_codes', (select jsonb_agg(distinct upper(btrim(g.registration_code))) from catalogue.course_registrations g where g.course_id = drop4[4] and g.status = 'active' and lower(g.scheme) = 'cricos')), src.content_hash);
   r := security.course_offering_read_v1(p);
   if (r ->> 'courses_absent')::int <> 1 or (r ->> 'copies')::int <> 1 then raise exception '(d) an older copy that no course is bound to counts: %', r; end if;
-  insert into pipeline.coverage_course_pages as b (course_id, provider_id, evidence_id, url, status) values (drop4[4], p, v_old_copy, fx_url, 'bound')
-    on conflict (course_id) do update set evidence_id = excluded.evidence_id, url = excluded.url, status = excluded.status;
+  insert into pipeline.coverage_course_pages as b (course_id, provider_id, evidence_id, url, status, basis) values (drop4[4], p, v_old_copy, fx_url, 'bound', 'manual')  -- a page set by hand: the made-up copy has no text for the binding checks
+    on conflict (course_id) do update set evidence_id = excluded.evidence_id, url = excluded.url, status = excluded.status, basis = excluded.basis;
   if not exists (select 1 from pipeline.coverage_course_pages b where b.course_id = drop4[4] and b.status = 'bound' and b.evidence_id = v_old_copy) then raise exception 's2353 setup: the older copy is not bound'; end if;
   r := security.course_offering_read_v1(p);
   if r ->> 'state' <> 'complete' or (r ->> 'courses_absent')::int <> 0 or (r ->> 'copies')::int <> 2 or (r ->> 'items_opened')::int <> 0 or exists (select 1 from pipeline.course_offering_items oi where oi.course_id = drop4[4] and oi.status = 'open') then raise exception '(d) the copy a course is bound to: %', r; end if;
