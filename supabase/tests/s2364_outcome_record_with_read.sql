@@ -3,7 +3,7 @@
 --   (A) the record runs for that job and counts one outcome per bound course and field the job read;
 --   (B) every not_on_this_page it writes is for the course's own bound copy, proved, read on its current bytes, the international view, fees or starts only,
 --       with the module switched on; English is never a negative;
---   (C) a value read leaves no open row for that course and field;
+--   (C) a value read leaves no open row for that course and field, other than a person's or a list's decision;
 --   (D) a person's or list's decision on a course is kept;
 --   (E) a second run gives the same outcomes;
 --   (F) the finish step calls it for fields_v1 only; another route is answered not_a_fields_read; a signed-in user cannot call it.
@@ -51,7 +51,8 @@ begin
     join pipeline.course_field_absence a on a.course_id = g.course_id and a.resolved_at is null
          and ((a.field = 'fees' and x.output ->> 'fee_status' = 'read') or (a.field = 'intakes' and x.output ->> 'intake_status' = 'read')
               or (a.field = 'english' and jsonb_typeof(x.output -> 'ielts') = 'object'))
-   where x.job_id = v_job and x.status = 'ok' and a.field = any (v_doms) and not (a.course_id = v_keep_c and a.field = v_keep_f);
+   where x.job_id = v_job and x.status = 'ok' and a.field = any (v_doms)
+     and a.absence_class not in ('not_offered_year', 'not_offered_pending', 'not_published_for_year', 'explicitly_not_stated', 'not_applicable');
   if v_n > 0 then raise exception 's2364 (C): % open rows where a value was read', v_n; end if;
 
   -- (D)
