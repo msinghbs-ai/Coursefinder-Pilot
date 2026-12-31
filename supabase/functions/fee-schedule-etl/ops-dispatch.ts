@@ -78,16 +78,39 @@ export type Dispatch = { route: "old"; why: string } | { route: "core"; mapped: 
   | { route: "core"; refused: string; build?: string | null };
 // deno-lint-ignore no-explicit-any
 type Rpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: any; error: { message: string } | null }>;
+/** CF-247 s2335 FeeRun-StoredCopyOnly: true when the list has a core pointer at all (any copy). Such a list is read only from a stored copy (retained_only). */
+export async function corePointerHeld(rpc: Rpc, schedule: string): Promise<boolean> {
+  const r = await rpc("svc_untether_read_route_v1", { p_operation: FEE_OP, p_subject_kind: SUBJECT_KIND, p_subject_key: schedule, p_copy_digest: null,
+    p_registration: null, p_rule_set_version: null });
+  if (r.error) throw Error("untether read route: " + r.error.message);  // a read error is never "no pointer"
+  return r.data?.candidate === true;
+}
+/** CF-247 s2344 FeeList-ChangedCopyHeld: the hold's name, and the switched copy when this list is switched to the container for another copy than the one read (null: not switched, or
+ *  its own copy). The database compares (svc_untether_read_route_v1, copy_changed); a read error is never "not changed". */
+export const COPY_CHANGED = "FEE_SCHEDULE_COPY_CHANGED";
+export async function changedCopyHeld(rpc: Rpc, schedule: string, copy: string): Promise<{ switched_copy: string | null } | null> {
+  const digest = String(copy || "").toLowerCase();
+  if (digest.length !== 64) throw Error("untether read route: the copy has no SHA-256");  // fixed: the length of a SHA-256
+  const r = await rpc("svc_untether_read_route_v1", { p_operation: FEE_OP, p_subject_kind: SUBJECT_KIND, p_subject_key: schedule, p_copy_digest: digest,
+    p_registration: null, p_rule_set_version: null });
+  if (r.error) throw Error("untether read route: " + r.error.message);
+  return r.data?.copy_changed === true ? { switched_copy: typeof r.data.switched_copy === "string" ? r.data.switched_copy : null } : null;
+}
+/** CF-247 s2346 FeeList-ChangedCopyQualify: what a trial of a changed copy is read under: the switch's own registration, rules and confirmed build (svc_fee_list_copy_trial_v1). */
+export type Trial = { build: string; image_code: string | null; registration: string; rule_set_version: string };
 /** The dispatcher for one stored-copy read of one registered list. */
 export async function feeDispatch(p: { rpc: Rpc; schedule: string; reg: Reg; providerCricos: string; providerId: string | null;
   capture: { evidence_id: string; storage_path: string; content_hash: string; kind: "pdf" | "html" | "md" }; bytes: Uint8Array;
-  env: (k: string) => string | undefined; fetcher?: typeof fetch; by: string }): Promise<Dispatch> {
+  env: (k: string) => string | undefined; fetcher?: typeof fetch; by: string; trial?: Trial }): Promise<Dispatch> {
   const copy = String(p.capture.content_hash || "").toLowerCase(), registration = await registrationDigest(p.reg);
+  // s2346: a trial of a changed copy asks no route. It is read only under the very registration the switch was proved on (and, below, the very rules)
+  if (p.trial && p.trial.registration !== registration) return { route: "core", refused: "TRIAL_REGISTRATION_CHANGED", build: p.trial.build };
   // first: is there a core pointer for this list at all (the rules are read only then)
-  const first = await p.rpc("svc_untether_read_route_v1", { p_operation: FEE_OP, p_subject_kind: SUBJECT_KIND, p_subject_key: p.schedule, p_copy_digest: copy,
+  const first = p.trial ? { data: { candidate: true } as Record<string, unknown>, error: null } : await p.rpc("svc_untether_read_route_v1", { p_operation: FEE_OP, p_subject_kind: SUBJECT_KIND, p_subject_key: p.schedule, p_copy_digest: copy,
     p_registration: registration, p_rule_set_version: null });
   if (first.error) throw Error("untether read route: " + first.error.message);
   if (first.data?.candidate !== true) return { route: "old", why: "NO_CORE_POINTER" };
+  if (first.data?.copy_changed === true) return { route: "core", refused: COPY_CHANGED };  // s2344: switched, or switched again, since the worker's own check: never today's parser
   const keys: Record<string, unknown> = {};
   for (const k of FEE_OP_KEYS) {
     const [field, ...rest] = k.split(".");
@@ -96,9 +119,11 @@ export async function feeDispatch(p: { rpc: Rpc; schedule: string; reg: Reg; pro
     if (data?.value !== null && data?.value !== undefined) keys[k] = data.value;
   }
   const rule_digest = await ruleDigestOf(keys);
-  const second = await p.rpc("svc_untether_read_route_v1", { p_operation: FEE_OP, p_subject_kind: SUBJECT_KIND, p_subject_key: p.schedule, p_copy_digest: copy,
+  if (p.trial && p.trial.rule_set_version !== rule_digest) return { route: "core", refused: "TRIAL_RULES_CHANGED", build: p.trial.build };
+  const second = p.trial ? { data: { route: "core", reader_build: p.trial.build, image_code: p.trial.image_code } as Record<string, unknown>, error: null } : await p.rpc("svc_untether_read_route_v1", { p_operation: FEE_OP, p_subject_kind: SUBJECT_KIND, p_subject_key: p.schedule, p_copy_digest: copy,
     p_registration: registration, p_rule_set_version: rule_digest });
   if (second.error) throw Error("untether read route: " + second.error.message);
+  if (second.data?.copy_changed === true) return { route: "core", refused: COPY_CHANGED };  // s2344
   if (second.data?.route !== "core") return { route: "old", why: String(second.data?.why || "PROOF_CHANGED") };
   const build = String(second.data?.reader_build || "");
   const base = p.env("READER_BURST_URL") || "", key = p.env("READER_BURST_SIGNING_KEY") || "";
