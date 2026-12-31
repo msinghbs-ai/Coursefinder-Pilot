@@ -4,7 +4,7 @@
 --   (B) starts: the rows of two courses in the stored matrix; every active course of that university has one outcome; no start without a calendar date;
 --   (C) preview writes nothing; the writer adds the verified starts, one receipt each, both feeds show them; a second run writes nothing; the put back withdraws one, which then stays held;
 --   (D) refusals by changed rules: a list cut short, a row that spans two courses, a machine's rendering of a PDF, words the document does not print, a missing document;
---   (E) marks: three diplomas verified and written, shown on both feeds; a course whose own condition answers first is held; another level, a wrong level and a wrong qualification are held;
+--   (E) marks: four diplomas verified and written, shown on both feeds, the one with a condition of its own beside it; another level, a wrong level and a wrong qualification are held;
 --   (F) closed to anon and authenticated; a short reason, no courses and an unknown part are refused.
 -- Ends with CF-DBTEST-PASSED and the counts. No temporary objects.
 set local statement_timeout = '110s';  -- fixed: below the Management API's answer limit
@@ -82,15 +82,16 @@ begin
   -- (E)
   perform security.reader_rule_set_v1('provider', b, 'aer', 'guide_row_marks', jsonb_build_array(madr, mint, 'row:NP|gpa|Diploma|' || qual || mrow), 's2362 rolled-back proof');
   select string_agg(coalesce(z.mark, '-') || ':' || z.reason, ' ' order by z.reason) into v_t from security.guide_row_mark_proofs_v1(dip || own || uni) z;
-  if v_t is distinct from '2.4:COURSE_OVERRIDE_FIRST -:NO_ROW_FOR_THIS_LEVEL 2.4:ROW_VERIFIED 2.4:ROW_VERIFIED 2.4:ROW_VERIFIED' then raise exception 's2362 (E): the marks give %', v_t; end if;
+  if v_t is distinct from '-:NO_ROW_FOR_THIS_LEVEL 2.4:ROW_VERIFIED 2.4:ROW_VERIFIED 2.4:ROW_VERIFIED 2.4:ROW_VERIFIED' then raise exception 's2362 (E): the marks give %', v_t; end if;
   select count(*) into v_c0 from catalogue.provider_entry_matrix;
   r := security.admit_now_guide_rows_v1(dip || own || uni, 'mark', 's2362 rolled-back proof');
   select count(*) into v_c1 from catalogue.provider_entry_matrix;
   if v_c1 <> v_c0 or (r ->> 'admitted')::int <> 0 then raise exception 's2362 (E): the preview wrote'; end if;
   r := security.admit_now_guide_rows_v1(dip || own || uni, 'mark', 's2362 rolled-back proof', false);
   select count(*) into v_c1 from catalogue.provider_entry_matrix;
-  if v_c1 <> v_c0 + 3 or r -> 'counts' <> '{"ADMITTED": 3, "COURSE_OVERRIDE_FIRST": 1, "NO_ROW_FOR_THIS_LEVEL": 1}'::jsonb then raise exception 's2362 (E): the writer gives % (% rows): %', r -> 'counts', v_c1 - v_c0, left(r::text, 900); end if;
+  if v_c1 <> v_c0 + 4 or r -> 'counts' <> '{"ADMITTED": 4, "NO_ROW_FOR_THIS_LEVEL": 1}'::jsonb then raise exception 's2362 (E): the writer gives % (% rows): %', r -> 'counts', v_c1 - v_c0, left(r::text, 900); end if;
   if security.entry_resolve_v3(dip[1], 'NP') #>> '{rows,0,min_grade}' is distinct from '2.4' then raise exception 's2362 (E): the answer is %', left(security.entry_resolve_v3(dip[1], 'NP')::text, 600); end if;
+  if security.entry_resolve_v3(own, 'NP') #>> '{rows,0,min_grade}' is distinct from '2.4' or strpos(security.entry_resolve_v3(own, 'NP')::text, 'subject_prerequisite') = 0 then raise exception 's2362 (E): the course with its own condition answers %', left(security.entry_resolve_v3(own, 'NP')::text, 900); end if;
   r := security.admit_now_guide_rows_v1(dip, 'mark', 's2362 rolled-back proof', false);
   if r -> 'counts' <> '{"ALREADY": 3}'::jsonb then raise exception 's2362 (E): a second run gives %', r -> 'counts'; end if;
   for q in select * from (values (uni, 'row:NP|gpa|Bachelor|' || qual || mrow, 'LEVEL_NOT_PROVED'), (own, 'row:NP|gpa|Diploma|Nepal - Proficiency Certificate' || mrow, 'QUALIFICATION_NOT_IN_ROW'),
@@ -107,5 +108,5 @@ begin
     begin perform security.admit_now_guide_rows_v1(q.c, q.p, q.w); exception when others then v_why := sqlerrm; end;
     if strpos(coalesce(v_why, ''), 'INVALID_INPUT') <> 1 then raise exception 's2362 (F): a bad call was taken'; end if;
   end loop;
-  raise exception 'CF-DBTEST-PASSED s2362:%; three starts and three marks written and read on both feeds, one put back, 12 refusals', v_out;
+  raise exception 'CF-DBTEST-PASSED s2362:%; three starts and four marks written and read on both feeds, one put back, 12 refusals', v_out;
 end $t$;
