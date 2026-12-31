@@ -2,19 +2,25 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { getDocumentProxy } from "npm:unpdf@0.12.1";
 import { parseUqTable1, parseUqTable3Minimum } from "./elp.ts";
-import { htmlRows } from "./html-rows.ts";
+import { htmlRowsWithHeads } from "./html-rows.ts";
+import { readTitleRows, titleYearContext } from "./title-rows.ts";
+import { groupRulesFrom, readGroupRows, type GroupRules } from "./group-rows.ts";  // CF-247 s2238 FeeSchedule-GroupRow
 import { scheduleHeaderPrinted } from "./header.ts";  // v7.2 close item 3
 import { markdownRows } from "./md-rows.ts";
 import { applyChunks, stopsTheList, sumNative, sumVerified } from "./apply-chunks.ts";  // CF-247 s1880 (PR C)
 import { splitBlockConfigured, splitBlockRead, type SplitBlockRules } from "./split-block.ts";  // CF-247 s2061
-import { feeDispatch, FEE_OP, FEE_OP_VERSION, type Dispatch } from "./ops-dispatch.ts";  // CF-247 s2197 Untether-Cutover step 2 (fee)
+import { feeDispatch, FEE_OP, FEE_OP_VERSION, operationOnly, type Dispatch } from "./ops-dispatch.ts";  // CF-247 s2197 Untether-Cutover step 2 (fee)
+import { corePointerHeld } from "./ops-dispatch.ts";  // CF-247 s2335 FeeRun-StoredCopyOnly
+import { changedCopyHeld, COPY_CHANGED } from "./ops-dispatch.ts";  // CF-247 s2344 FeeList-ChangedCopyHeld
+import { type Trial } from "./ops-dispatch.ts";  // CF-247 s2346 FeeList-ChangedCopyQualify
 import { fcClient } from "../coverage-sweep/firecrawl.ts";  // s1334: the one Firecrawl client (logged in pipeline.firecrawl_calls)
 
 // CF-247 Decision 162 step 2: provider international fee schedules (one document per provider per fee year).
 // v0.1.0: inspect mode only — fetch a schedule from an allow-listed university host and return its text laid out
 // as rows (grouped by line, ordered left to right), so each provider's parser rule is written against the real
 // document. Nothing is written. Invoked only with a one-time Pilot nonce.
-const VERSION = "fee-schedule-etl-v0.9.40";  // CF-247 s2202 FeeSchedule-RegistrationState (COORD-S1 release 257 §2): a dry run that read the address (direct or Firecrawl) stores the exact bytes it read as evidence (the capture path, svc_fee_schedule_capture_v1, once per sha-256; own site and robots.txt checked) and records that evidence id. CF-247 s2201 FeeSchedule-RegistrationState: mode dry_run records its result (svc_fee_schedule_dry_run_record_v1). CF-247 s2173 (COORD-S1 release 163 §2 and §4): a currency sign printed as its own cell is read with the amount beside it (currency-cells.ts); an apply whose bytes equal a readable stored copy of the registered address cites that copy and stores none (svc_fee_schedule_same_copy_v1). CF-247 s2061 Engine-FeeScheduleSplitBlock: a list whose year and international audience are printed once for the document (its title and audience lines) and whose courses are code-opened blocks with one configured fee line each is read through fees.schedule_block_* (split-block.ts). CF-247 s2042 Engine-FieldScopedFingerprint: the digest of the fee-schedule Acceptance Rules (fees.schedule_*, fees.period_patterns) is taken when the rules are read, carried on every verified row and compared by the verified apply, which holds the list if the rules changed since the read and writes the digest on each receipt. CF-247 s2031 Engine-FeeSchedulePreviewOverlay: mode preview_overlay reads the stored copy with request-scoped candidate rules and an optional candidate registration, writes nothing, and returns the rolled-back simulation of the existing proof path. CF-247 s2021 Engine-FeeScheduleFirstYearPeriod: a printed period outside the built-in units (first_year) is read through fees.period_patterns. CF-247 s2020: row provenance checks structural lines only, not other data rows. CF-247 s2017: a data row naming another audience or year holds its codes; the amount header is proved in the proven table only. CF-247 s2013: listed-code schedules read only the proven table block; literal code occurrences; heading windows never span data. CF-247 s2012: contiguous heading block; typed row provenance for scoped registrations. CF-247 s2010: a code-only multi-code cell is one row per code; a code printed elsewhere or a mixed cell is held. CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes CF-247 s2207 FeeSchedule-RepeatedHeading (COORD-S1 release 261 §1): a table heading printed again word for word, with only clean data rows between the prints, carries the same table on (scheduleTableScope, tableBlockProvenance); any other text between them refuses as before; each listed code is counted across the joined blocks. CF-247 s2208 FeeSchedule-AudienceCompanion (COORD-S1 release 261 §2): a list that proves no audience itself may be proved by its registration's one companion copy of the university's own page (svc_fee_schedule_audience_companion_v1), its verbatim line checked against that stored copy (audienceCompanionCheck); the audience only. Release 271 §4: a year or the fee word joined by an underscore ("Fees_2027") is read as printed (the heading, block, scope and companion checks); a file name or an address in a companion line is never audience proof. CF-247 s2207 release 288 section 3 (i): page furniture (a non-data line recurring on every page of the PDF, digits read as one shape) between two prints of one heading is skipped by the join (pageFurniture). CF-247 s2208 release 288 section 3 (ii): every verified row carries the companion copy id and hash this read checked, and the apply cites that copy. CF-247 s2207 release 292 section 1 and release 293 section 5: a line that opens another table (the SCOPE_NEXT shape or a period heading, opensTable) is never page furniture; a number that changes from page to page is furniture only where it equals the page's own number on every page (printed once a page), and such a page-number line is never joined inside a table's header zone. CF-247 s2197 Untether-Cutover step 2 (fee) (COORD-S1 releases 320 §2 (a) to (c), 321 §2, 324 §2 (b)): a stored-copy dry run or apply of a registered list asks the read pointer which reader reads it (ops-dispatch.ts feeDispatch); old (no core pointer, or the copy, registration, rule set or reader build changed) is today's parser unchanged; core is the reader container's fee_schedule_block on the signed /ops-v1 route, its signed answer checked and its rows mapped one to one; a refused core read writes nothing (FEE_OPERATION_REFUSED). CF-247 s2197 release 332 §2: every verified apply row names the read that produced it (route, operation, build, rule digest, stored copy) and the verified apply keeps it on each receipt (detail.read).
+const VERSION = "fee-schedule-etl-v0.9.47";  // CF-247 s2202 FeeSchedule-RegistrationState (COORD-S1 release 257 §2): a dry run that read the address (direct or Firecrawl) stores the exact bytes it read as evidence (the capture path, svc_fee_schedule_capture_v1, once per sha-256; own site and robots.txt checked) and records that evidence id. CF-247 s2201 FeeSchedule-RegistrationState: mode dry_run records its result (svc_fee_schedule_dry_run_record_v1). CF-247 s2173 (COORD-S1 release 163 §2 and §4): a currency sign printed as its own cell is read with the amount beside it (currency-cells.ts); an apply whose bytes equal a readable stored copy of the registered address cites that copy and stores none (svc_fee_schedule_same_copy_v1). CF-247 s2061 Engine-FeeScheduleSplitBlock: a list whose year and international audience are printed once for the document (its title and audience lines) and whose courses are code-opened blocks with one configured fee line each is read through fees.schedule_block_* (split-block.ts). CF-247 s2042 Engine-FieldScopedFingerprint: the digest of the fee-schedule Acceptance Rules (fees.schedule_*, fees.period_patterns) is taken when the rules are read, carried on every verified row and compared by the verified apply, which holds the list if the rules changed since the read and writes the digest on each receipt. CF-247 s2031 Engine-FeeSchedulePreviewOverlay: mode preview_overlay reads the stored copy with request-scoped candidate rules and an optional candidate registration, writes nothing, and returns the rolled-back simulation of the existing proof path. CF-247 s2021 Engine-FeeScheduleFirstYearPeriod: a printed period outside the built-in units (first_year) is read through fees.period_patterns. CF-247 s2020: row provenance checks structural lines only, not other data rows. CF-247 s2017: a data row naming another audience or year holds its codes; the amount header is proved in the proven table only. CF-247 s2013: listed-code schedules read only the proven table block; literal code occurrences; heading windows never span data. CF-247 s2012: contiguous heading block; typed row provenance for scoped registrations. CF-247 s2010: a code-only multi-code cell is one row per code; a code printed elsewhere or a mixed cell is held. CF-247 s2007: a table heading naming another audience holds; a document audience line printing another year is refused. CF-247 s2005: a heading stating the audience first; the document-title audience only as fallback, with its line in the receipt. s2000: document-title audience (fees.schedule_document_audience_patterns); CF-247 s1880 (PR C): a list is applied in chunks of reading.fee_schedule_apply_rows, cut between course codes CF-247 s2207 FeeSchedule-RepeatedHeading (COORD-S1 release 261 §1): a table heading printed again word for word, with only clean data rows between the prints, carries the same table on (scheduleTableScope, tableBlockProvenance); any other text between them refuses as before; each listed code is counted across the joined blocks. CF-247 s2208 FeeSchedule-AudienceCompanion (COORD-S1 release 261 §2): a list that proves no audience itself may be proved by its registration's one companion copy of the university's own page (svc_fee_schedule_audience_companion_v1), its verbatim line checked against that stored copy (audienceCompanionCheck); the audience only. Release 271 §4: a year or the fee word joined by an underscore ("Fees_2027") is read as printed (the heading, block, scope and companion checks); a file name or an address in a companion line is never audience proof. CF-247 s2207 release 288 section 3 (i): page furniture (a non-data line recurring on every page of the PDF, digits read as one shape) between two prints of one heading is skipped by the join (pageFurniture). CF-247 s2208 release 288 section 3 (ii): every verified row carries the companion copy id and hash this read checked, and the apply cites that copy. CF-247 s2207 release 292 section 1 and release 293 section 5: a line that opens another table (the SCOPE_NEXT shape or a period heading, opensTable) is never page furniture; a number that changes from page to page is furniture only where it equals the page's own number on every page (printed once a page), and such a page-number line is never joined inside a table's header zone. CF-247 s2197 Untether-Cutover step 2 (fee) (COORD-S1 releases 320 §2 (a) to (c), 321 §2, 324 §2 (b)): a stored-copy dry run or apply of a registered list asks the read pointer which reader reads it (ops-dispatch.ts feeDispatch); old (no core pointer, or the copy, registration, rule set or reader build changed) is today's parser unchanged; core is the reader container's fee_schedule_block on the signed /ops-v1 route, its signed answer checked and its rows mapped one to one; a refused core read writes nothing (FEE_OPERATION_REFUSED). CF-247 s2197 release 332 §2: every verified apply row names the read that produced it (route, operation, build, rule digest, stored copy) and the verified apply keeps it on each receipt (detail.read). CF-247 s2238 FeeSchedule-GroupRow (COORD-S1 release 416 §1; release 280 §2): a registered list whose basis is a whole-course total (registrations_v2 groupRows) is read only by its group rows from its stored web copy: each configured row label printed once as a row's first cell, each amount column found by its configured header words and carrying its registered length (fees.schedule_group_row_codes, fees.schedule_group_columns, group-rows.ts); the column a course takes is its registered length (svc_fee_schedule_group_pick_v1); the verified apply proves the course's own page prints the group. A core read of such a list is refused by name. CF-247 s2285 (COORD-S1 release 466 §2): the dispatcher hands a registration's own reading statements (row code, amount under its heading, named table; s2225, s2234, s2285) to the container operation, and a list that states one is never read by this parser (FEE_SCHEDULE_OPERATION_ONLY). CF-247 OpsAnswer-BuildIdentity (COORD-S1 release 502): a signed list reading that names the image code recorded on the confirmed build's own confirmation is that build's. CF-247 s2335 FeeRun-StoredCopyOnly (COORD-S1 release 558 §3): a dry run or apply that reads the address itself (not retained_only) of a list the read pointer has switched to the reader container, or of a list whose layout setting is read only from a stored copy (fees.schedule_block_*), is refused by name (FEE_SCHEDULE_STORED_COPY_REQUIRED) instead of falling to today's parser; store the address first (mode capture), then read that copy with retained_only.  CF-247 s2349: a list whose rows carry the course's name and no code (title-rows.ts).
+// v0.9.43: CF-247 s2317 FeeSchedule-RegisterOnCoreRead (release 514 §4): register_source of an exact stored copy asks the read pointer too, as a dry run and an apply do
 // was v0.9.17 (v7.2 close item 3): a declared amount column header printed on the stored document goes with each row
 // was v0.9.16 (PR-B B1): hosts, English tables, amount cells, range and excluded titles are data, not code
 // v0.9.15 (header): s1801: route order from the reader rule fees.schedule_routes; s1819: Firecrawl runs wherever the order puts it; PR-A A5: fees kept as printed
@@ -61,7 +67,9 @@ const VERSION = "fee-schedule-etl-v0.9.40";  // CF-247 s2202 FeeSchedule-Registr
 // v0.9.7 (3 Dec 2026, CF-247 s1570, S1-Build; Platform Admin direction 13:15, Stage 4c): the registered schedules are data
 // (pipeline.fee_schedule_registrations, read per request through public.svc_fee_schedule_registrations_v1); the list once written here is retired.
 // A registration's header pattern is stored as text and compiled here; a held registration is not handed over, so it cannot run.
-type Schedule = { provider_cricos: string; url: string; fee_year: number; basis: string; label: string; format?: "html"; header?: RegExp; bareAmounts?: boolean; amountHeader?: string; codes?: string[]; captureOnly?: boolean; held?: boolean; fee_period?: string; periods_per_year?: number };
+type Schedule = { provider_cricos: string; url: string; fee_year: number; basis: string; label: string; format?: "html"; header?: RegExp; bareAmounts?: boolean; amountHeader?: string; codes?: string[]; captureOnly?: boolean; held?: boolean; fee_period?: string; periods_per_year?: number;
+  rowsByTitle?: boolean; country?: string;  // CF-247 s2342: rows by name; the country of a list of another register
+  groupRows?: boolean };  // CF-247 s2238: a whole-course total list read by group rows (svc_fee_schedule_registrations_v2 groupRows)
 
 function schedulesFrom(rows: Record<string, any> | null): Record<string, Schedule> {
   const out: Record<string, Schedule> = {};
@@ -69,7 +77,8 @@ function schedulesFrom(rows: Record<string, any> | null): Record<string, Schedul
     out[k] = { provider_cricos: String(v.provider_cricos), url: String(v.url), fee_year: Number(v.fee_year), basis: String(v.basis), label: String(v.label),
                ...(v.format === "html" ? { format: "html" as const } : {}), ...(v.header ? { header: new RegExp(String(v.header), "i") } : {}),
                ...(v.bareAmounts ? { bareAmounts: true } : {}), ...(typeof v.amountHeader === "string" && v.amountHeader.trim() ? { amountHeader: String(v.amountHeader) } : {}), ...(Array.isArray(v.codes) ? { codes: v.codes.map(String) } : {}), ...(v.captureOnly ? { captureOnly: true } : {}),
-               ...(v.held ? { held: true } : {}), ...(v.fee_period ? { fee_period: String(v.fee_period) } : {}), ...(Number(v.periods_per_year) > 0 ? { periods_per_year: Number(v.periods_per_year) } : {}) };
+               ...(v.held ? { held: true } : {}), ...(v.fee_period ? { fee_period: String(v.fee_period) } : {}), ...(Number(v.periods_per_year) > 0 ? { periods_per_year: Number(v.periods_per_year) } : {}),
+               ...(v.groupRows === true ? { groupRows: true } : {}), ...(v.rowsByTitle === true ? { rowsByTitle: true } : {}), ...(typeof v.country === "string" ? { country: v.country } : {}) };
   }
   return out;
 }
@@ -226,7 +235,8 @@ export function cellCodes(c: string): { codes: string[]; multi: boolean; mixed: 
 // PR-B B1: how an amount cell is printed, the plausible amount range and the rows that are not courses are reader rules (fees.schedule_amount_cell_patterns,
 // fees.schedule_amount_range, fees.schedule_exclude_title_patterns), read for the schedule's provider; with no rule row nothing is read
 export type ReadRules = { cells: RegExp[]; range: [number, number]; exclude: RegExp[]; docAudience?: RegExp[]; otherAudience?: RegExp[]; periodPatterns?: Record<string, RegExp[]>;
-  splitBlock?: SplitBlockRules };  // CF-247 s2061
+  splitBlock?: SplitBlockRules;  // CF-247 s2061
+  group?: { ok: true; rules: GroupRules } | { ok: false; reason: string } | null };  // CF-247 s2238: fees.schedule_group_row_codes and fees.schedule_group_columns
 // CF-247 s2021: fees.period_patterns entries ("period=pattern", PostgreSQL regular expression fragments, case ignored) as JavaScript patterns by period;
 // the verified apply re-reads the same entries in the database and matches them against the same proved heading
 export function periodPatternMap(v: unknown): Record<string, RegExp[]> {
@@ -299,6 +309,8 @@ async function scheduleReadRules(c: any, providerCricos: string, overlay?: Recor
   const rx = (v: unknown) => Array.isArray(v) ? v.map((x) => new RegExp(String(x), "i")) : [];
   const r: ReadRules = { cells: rx(cells), range: Array.isArray(range) && range.length === 2 ? [Number(range[0]), Number(range[1])] : [NaN, NaN], exclude: rx(exclude),
     docAudience: rx(docAud), otherAudience: rx(otherAud), periodPatterns: periodPatternMap(periodPats) };
+  // CF-247 s2238 FeeSchedule-GroupRow: a group-row list's configuration (none set: null; read only by a list whose registration says groupRows)
+  r.group = groupRulesFrom(await get("schedule_group_row_codes"), await get("schedule_group_columns"), periodPatternMap);
   if (texts(bFee).length) r.splitBlock = { yearPatterns: texts(bYear), audience: r.docAudience || [], feePatterns: texts(bFee), headingPatterns: rx(bHead),
     endPatterns: rx(bEnd), range: r.range };
   if (!r.cells.length) throw Error("no amount cell patterns configured (reader rule fees.schedule_amount_cell_patterns); nothing read");
@@ -622,7 +634,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       if (sc.format !== "html" && !isPdf) throw Error("the address did not answer with a PDF; nothing captured");
       const sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map((x) => x.toString(16).padStart(2, "0")).join("");
       const pages = isPdf ? (await pdfRows(b, 1)).numPages : 1;
-      const path = `layer2/AU/fee-schedules/${sc.provider_cricos}/${sc.fee_year}/${sha}.${isPdf ? "pdf" : "html"}`;
+      const path = `layer2/${sc.country ?? "AU"}/fee-schedules/${sc.provider_cricos}/${sc.fee_year}/${sha}.${isPdf ? "pdf" : "html"}`;
       const up = await c.storage.from("evidence").upload(path, b, { contentType: isPdf ? "application/pdf" : "text/html", upsert: true });
       if (up.error) throw Error("evidence upload failed: " + up.error.message);
       const { data: cap, error: ce } = await c.rpc("svc_fee_schedule_capture_v1", { p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year, p_storage_path: path,
@@ -630,7 +642,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       if (ce) throw Error(ce.message);
       return j({ ok: true, mode, schedule: t(body.schedule), label: sc.label, url: rr.url || sc.url, sha256: sha, bytes: b.length, pages, storage_path: path, capture: cap, workerVersion: VERSION });
     }
-    if (mode === "dry_run" || mode === "apply" || mode === "register_source" || mode === "preview_overlay") {
+    if (mode === "dry_run" || mode === "apply" || mode === "register_source" || mode === "preview_overlay" || mode === "qualify_copy") {
       // CF-247 s2031: a preview overlay is checked first and never reaches a write (no registration, apply, upload or enqueue)
       const overlayMode = mode === "preview_overlay";
       let overlayDigest = "", parentDigest = "";
@@ -650,11 +662,21 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       const registerSource = mode === "register_source";
       const retainedOnly = body.retained_only === true;
       const expectedSha = t(body.expected_sha256);
+      // CF-247 s2346 FeeList-ChangedCopyQualify (release 582 §3): mode qualify_copy reads one changed stored copy of a switched list as a trial and says what the switch would take. With
+      // take true, the switch names that copy when every check of the database passes. It never registers, applies or stores
+      const qualifyCopy = mode === "qualify_copy";
+      if (qualifyCopy && (!retainedOnly || body.codes !== undefined)) throw Error("A trial of a changed copy reads one stored copy, whole");
       if (registerSource && (!t(body.storage_path) || body.codes !== undefined)) {
         throw Error("Registration requires a retained schedule and its complete configured scope");
       }
       if (retainedOnly && (!t(body.storage_path) || !/^[a-f0-9]{64}$/.test(expectedSha))) {
         throw Error("Retained-only schedule work requires the exact captured path and SHA-256");
+      }
+      // CF-247 s2335 FeeRun-StoredCopyOnly (release 558 §3): a list the read pointer has switched to the reader container is read only from a stored copy.
+      // A read of the address itself is refused by name before anything is fetched; the address is stored by mode capture, and that copy is read with retained_only.
+      if (!retainedOnly && !registerSource && !overlayMode && (mode === "dry_run" || mode === "apply") && reg[t(body.schedule)]
+        && await corePointerHeld((fn, args) => Promise.resolve(c.rpc(fn, args)), t(body.schedule))) {
+        return j({ ok: false, mode, reason: "FEE_SCHEDULE_STORED_COPY_REQUIRED", detail: "core_pointer", schedule: t(body.schedule), workerVersion: VERSION }, 409);
       }
       const su = new URL(sc.url);
       // v0.9.13 (s1801, Platform Admin 8 Dec 2026 06:36; COORD-20261208-423 (4)): the route order is a reader rule (fees.schedule_routes, the provider's own
@@ -735,10 +757,28 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       if (!retainedOnly && mode === "apply" && body.expected_sha256 !== undefined && body.expected_sha256 !== sha) {
         throw Error("The schedule changed after preview; a fresh preview is required");
       }
+      // CF-247 s2344 FeeList-ChangedCopyHeld (release 582 §3): a list the read pointer has switched to the reader container is switched for one stored copy. Other bytes of that list are
+      // held by name here, before any row is read, in every mode: today's parser never reads a changed copy of a switched list, and nothing is registered or written.
+      let trial: Trial | null = null;  // CF-247 s2346
+      if (reg[t(body.schedule)]) {
+        const moved = await changedCopyHeld((fn, args) => Promise.resolve(c.rpc(fn, args)), t(body.schedule), capture?.content_hash ?? sha);
+        if (qualifyCopy && !moved) return j({ ok: false, mode, reason: "FEE_SCHEDULE_COPY_NOT_CHANGED", schedule: t(body.schedule), sha256: capture?.content_hash ?? sha, workerVersion: VERSION }, 409);
+        // CF-247 s2346: a changed copy is read by the container as a trial, asked for by name (qualify_copy) or, with the update cycle on, by the dry run that meets it
+        let whyHeld: string | null = null;
+        if (moved && capture && retainedOnly && !overlayMode && (qualifyCopy || (mode === "dry_run" && body.codes === undefined))) {
+          const { data: tr, error: trErr } = await c.rpc("svc_fee_list_copy_trial_v1", { p_schedule: t(body.schedule), p_evidence: capture.evidence_id, p_sha256: capture.content_hash });
+          if (trErr) throw Error("fee list copy trial: " + trErr.message);
+          if (tr?.ok === true && (qualifyCopy || tr.cycle_on === true)) trial = { build: String(tr.build), image_code: tr.image_code ? String(tr.image_code) : null, registration: String(tr.registration), rule_set_version: String(tr.rule_set_version) };
+          else whyHeld = tr?.ok === true ? "UPDATE_CYCLE_OFF" : String(tr?.reason ?? "TRIAL_NOT_ALLOWED");
+        }
+        if (moved && !trial) return j({ ok: false, mode, reason: COPY_CHANGED, held: true, schedule: t(body.schedule), sha256: capture?.content_hash ?? sha, evidence_id: capture?.evidence_id ?? null,
+          switched_copy: moved.switched_copy, ...(whyHeld ? { trial: { reason: whyHeld } } : {}), workerVersion: VERSION }, 409);
+      }
       const isMd = capture?.kind === "md";
       const isHtml = !isMd && sc.format === "html" && capture?.kind !== "pdf";
       const d: any = isMd ? (() => { const rows = markdownRows(new TextDecoder().decode(b)); return { numPages: rows.length ? 1 : 0, pages: [{ page: 1, rows }] } })()
-        : isHtml ? (() => { const h = htmlRows(new TextDecoder().decode(b), sc.header!, !!sc.bareAmounts); return { numPages: h.tablesRead, tablesFound: h.tables, pages: [{ page: 1, rows: h.rows }] } })() : await pdfRows(b, 400);
+        : isHtml && sc.rowsByTitle ? { numPages: 1, tablesFound: 0, pages: [{ page: 1, rows: [] as string[] }], heads: [] as string[] }  // CF-247 s2349: title-rows.ts finds its tables by the named column
+        : isHtml ? (() => { const h = htmlRowsWithHeads(new TextDecoder().decode(b), sc.header!, !!sc.bareAmounts); return { numPages: h.tablesRead, tablesFound: h.tables, pages: [{ page: 1, rows: h.rows }], heads: h.heads } /* CF-247 s2238 */ })() : await pdfRows(b, 400);
       if (isMd && d.numPages === 0) throw Error("the stored capture holds no table rows; nothing read");
       if (isHtml && d.numPages === 0) throw Error("no table with the schedule's header was found; nothing read");
       const pageRows: string[] = d.pages.flatMap((p: { rows: string[] }) => p.rows);
@@ -746,26 +786,57 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       const { data: rulesDigest, error: rdErr } = overlayMode ? { data: null, error: null } : await c.rpc("svc_fee_schedule_rules_digest_v1", { p_provider_cricos: sc.provider_cricos });
       if (rdErr) throw Error("fee rules digest: " + rdErr.message);
       const readRules = await scheduleReadRules(c, sc.provider_cricos, overlayMode ? (body.rules ?? {}) : undefined);
-      // CF-247 s2197 Untether-Cutover step 2 (fee): a stored-copy dry run or apply of a registered list asks the read pointer which reader reads it.
+      // CF-247 s2335: a list whose layout setting is read only on a stored-copy read (fees.schedule_block_*) is never read from the address: refused by name, not 0 rows
+      if (!retainedOnly && !overlayMode && splitBlockConfigured(readRules.splitBlock)) {
+        return j({ ok: false, mode, reason: "FEE_SCHEDULE_STORED_COPY_REQUIRED", detail: "split_block_configured", schedule: t(body.schedule), sha256: sha, workerVersion: VERSION }, 409);
+      }
+      // CF-247 s2197 Untether-Cutover step 2 (fee), s2317: a stored-copy dry run, registration or apply of a registered list asks the read pointer which reader reads it.
       // old: today's parser below, unchanged. core: the container operation's checked rows replace the parse; register, verify and apply are unchanged.
       const dispatchRpc = (fn: string, args: Record<string, unknown>) => Promise.resolve(c.rpc(fn, args));
       const dispatchEnv = (k: string) => Deno.env.get(k);
       let dispatch: Dispatch = { route: "old", why: "NOT_A_STORED_COPY_READ" };
-      if (retainedOnly && capture && !overlayMode && (mode === "dry_run" || mode === "apply") && reg[t(body.schedule)]) {
+      if (sc.rowsByTitle) dispatch = { route: "old", why: "ROWS_BY_TITLE" };  // CF-247 s2349: the container operation reads rows by code only
+      else if (retainedOnly && capture && !overlayMode && (mode === "dry_run" || mode === "apply" || registerSource) && reg[t(body.schedule)]) {
         // the rule keys resolve by the list's provider code (no provider id), as run 8 read them
         dispatch = await feeDispatch({ rpc: dispatchRpc, schedule: t(body.schedule), reg: reg[t(body.schedule)], providerCricos: sc.provider_cricos,
           providerId: null, capture, bytes: b, env: dispatchEnv, by: VERSION.slice(0, 26) });
+      }
+      if (trial && capture) {  // CF-247 s2346: the route above refuses a changed copy; the trial reads it in the container under the switch's own registration, rules and build; nothing else may read it
+        dispatch = await feeDispatch({ rpc: dispatchRpc, schedule: t(body.schedule), reg: reg[t(body.schedule)], providerCricos: sc.provider_cricos,
+          providerId: null, capture, bytes: b, env: dispatchEnv, by: VERSION.slice(0, 26), trial });
+        if (dispatch.route !== "core" || "refused" in dispatch) return j({ ok: false, mode, reason: COPY_CHANGED, held: true, schedule: t(body.schedule), sha256: capture.content_hash, evidence_id: capture.evidence_id,
+          trial: { reason: "refused" in dispatch ? dispatch.refused : "TRIAL_NOT_READ" }, workerVersion: VERSION }, 409);
       }
       if (dispatch.route === "core" && "refused" in dispatch) {
         return j({ ok: false, mode, reason: "FEE_OPERATION_REFUSED", operation: { route: "core", refusal: dispatch.refused, build: dispatch.build ?? null },
           schedule: t(body.schedule), sha256: capture?.content_hash, workerVersion: VERSION }, 422);
       }
       const core = dispatch.route === "core" && "mapped" in dispatch ? dispatch : null;
+      // CF-247 s2285 (release 466 §2): a registration that states a reading of the container operation (s2225, s2234, s2285) is never read by today's parser
+      if (!core && operationOnly(reg[t(body.schedule)])) {
+        return j({ ok: false, mode, reason: "FEE_SCHEDULE_OPERATION_ONLY", why: (dispatch as { why?: string }).why ?? null, schedule: t(body.schedule), sha256: capture?.content_hash, workerVersion: VERSION }, 422);
+      }
       const readRoute = core ? { route: "core", build: core.build, request_id: core.request_id } : { route: "old", why: (dispatch as { why?: string }).why ?? null };
       // CF-247 s2197 release 332 §2: the read every verified row names, kept on each apply receipt (detail.read): route, operation, build, rule digest and stored copy
       const receiptRead = (rulesDigestOld: string | null) => capture ? (core
         ? { route: "core", operation: FEE_OP, op_version: FEE_OP_VERSION, build: core.build, rule_digest: core.rule_digest, request_id: core.request_id, evidence_id: capture.evidence_id, sha256: capture.content_hash }
         : { route: "old", operation: "fee-schedule-etl", build: VERSION, rule_digest: rulesDigestOld, why: (readRoute as { why?: string | null }).why ?? null, evidence_id: capture.evidence_id, sha256: capture.content_hash }) : null;
+      // CF-247 s2238 FeeSchedule-GroupRow (COORD-S1 release 416 §1): a whole-course total list is read only by its group rows, only from its stored web
+      // copy, and only by this parser (a core read of such a list is not built: refused by name, nothing written). Its configuration must be set and valid.
+      const groupMode = sc.groupRows === true;
+      if (groupMode) {
+        const why = core ? "core_route_not_built" : !retainedOnly || !capture ? "not_a_stored_copy_read" : !isHtml ? "not_a_web_table"
+          : splitBlockConfigured(readRules.splitBlock) ? "split_block_configured" : !readRules.group ? "RULE_KEY_MISSING:fees.schedule_group_row_codes" : !readRules.group.ok ? readRules.group.reason : null;
+        if (why) return j({ ok: false, mode, reason: "FEE_SCHEDULE_GROUP_ROWS_UNREAD", detail: why, schedule: t(body.schedule), sha256: capture?.content_hash, workerVersion: VERSION }, 422);
+      }
+      // CF-247 s2349 FeeSchedule-RegisterWithoutCricos (b): rows by name, only from the stored web copy, under the one year column the registration names; the database proves each row
+      const byTitle = sc.rowsByTitle === true;
+      if (byTitle) {
+        const why = !retainedOnly || !capture ? "not_a_stored_copy_read" : !isHtml ? "not_a_web_table" : !sc.amountHeader ? "amount_header_missing" : sc.codes?.length || groupMode ? "read_by_code" : splitBlockConfigured(readRules.splitBlock) ? "split_block_configured" : null;
+        if (why) return j({ ok: false, mode, reason: "FEE_SCHEDULE_ROWS_BY_NAME_UNREAD", detail: why, schedule: t(body.schedule), sha256: capture?.content_hash, workerVersion: VERSION }, 422);
+      }
+      const named = byTitle ? readTitleRows({ html: new TextDecoder().decode(b), column: sc.amountHeader!, cells: readRules.cells, range: readRules.range, exclude: readRules.exclude }) : null;
+      if (named && !named.tables) return j({ ok: false, mode, reason: "FEE_SCHEDULE_ROWS_BY_NAME_UNREAD", detail: "no_table_prints_the_named_column", schedule: t(body.schedule), sha256: capture?.content_hash, workerVersion: VERSION }, 422);
       // CF-247 s2061: a split-block list (configured) is read from its stored copy only, block by block; the year and audience come from the document
       const split = !core && retainedOnly && splitBlockConfigured(readRules.splitBlock) ? splitBlockRead(pageRows, sc.fee_year, readRules.splitBlock!) : null;
       if (split && !split.context) {
@@ -774,7 +845,34 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       }
       let parsedAll = core ? { rows: core.mapped.rows, rejected: core.mapped.rejected, period: sc.fee_period || "year",
           skipped: { ranges: [] as string[], differing_fees: [] as string[], held_identity: [] as { codes: string[]; reason: string }[], ...core.mapped.skipped } }
+        : named ? { rows: named.rows, rejected: [], period: sc.fee_period || "year", skipped: { ranges: [] as string[], differing_fees: [] as string[], held_identity: named.held } }
         : split ? scheduleRules({ rows: split.rows, rejected: split.rejected, held: split.held }, sc) : scheduleRules(parseRows(pageRows, readRules), sc);
+      // CF-247 s2238: a group-row list's candidates, one per (course, column); the column each course takes is chosen by its registered length in the
+      // database (svc_fee_schedule_group_pick_v1: exactly one column of the course's registered weeks, else the course is held), before any preview
+      if (groupMode && readRules.group?.ok) {
+        const gr = readGroupRows({ rows: pageRows, heads: d.heads ?? [], codes: sc.codes, cells: readRules.cells, range: readRules.range, rules: readRules.group.rules });
+        const { data: pick, error: pickErr } = await c.rpc("svc_fee_schedule_group_pick_v1", { p_provider_cricos: sc.provider_cricos,
+          p_rows: gr.rows.map(({ raw, ...x }) => ({ ...x, quote: raw })) });
+        if (pickErr) throw Error("group pick: " + pickErr.message);
+        const picked = (Array.isArray(pick?.rows) ? pick.rows : []) as { course_cricos: string; title: string; amount: number; quote: string; group_row: string;
+          group_column: string; group_cell: number; group_weeks: number }[];
+        const pickHeld = (Array.isArray(pick?.held) ? pick.held : []) as { code: string; reason: string }[];
+        const byReason = new Map<string, string[]>();
+        for (const h of pickHeld) byReason.set(String(h.reason), [...(byReason.get(String(h.reason)) || []), String(h.code)]);
+        parsedAll = { rows: picked.map(({ quote, ...x }) => ({ ...x, raw: quote })), rejected: [], period: sc.fee_period || "course",
+          skipped: { ranges: [], differing_fees: [], held_identity: [...gr.held, ...[...byReason].map(([reason, codes]) => ({ codes: codes.sort(), reason }))] } } as unknown as typeof parsedAll;
+      }
+      // CF-247 s2288 FeeSchedule-OwnCodeProvedByCoursePage (release 476 §1): a list keyed by the university's own course code: each row takes the registry code of the one course whose own bound
+      // page prints both codes together (read in the container; the database checks the signed readings, and again before the write); any other row is held with its reason, never matched by name
+      if (reg[t(body.schedule)]?.rowCode === "own_code") {
+        if (!core || sc.codes?.length) return j({ ok: false, mode, reason: "FEE_SCHEDULE_OWN_CODE_LIST_FORM", detail: core ? "listed_codes_not_built" : "not_a_core_read", schedule: t(body.schedule), sha256: capture?.content_hash, workerVersion: VERSION }, 422);
+        const { data: tied, error: tieErr } = await c.rpc("svc_fee_schedule_own_code_rows_v1", { p_provider_cricos: sc.provider_cricos, p_rows: parsedAll.rows.map(({ raw, ...x }) => ({ ...x, quote: raw })) });
+        if (tieErr) throw Error("own code rows: " + tieErr.message);
+        const why = new Map<string, string[]>();
+        for (const h of (Array.isArray(tied?.held) ? tied.held : []) as { code: string; reason: string }[]) why.set(String(h.reason), [...(why.get(String(h.reason)) || []), String(h.code)]);
+        parsedAll = { ...parsedAll, rows: ((Array.isArray(tied?.rows) ? tied.rows : []) as (Record<string, unknown> & { quote: string })[]).map(({ quote, ...x }) => ({ ...x, raw: quote })),
+          skipped: { ...parsedAll.skipped, held_identity: [...(parsedAll.skipped.held_identity || []), ...[...why].map(([reason, codes]) => ({ codes: codes.sort(), reason }))] } } as unknown as typeof parsedAll;
+      }
       const headingRows = isHtml ? htmlTextLines(new TextDecoder().decode(b))
         : isMd ? new TextDecoder().decode(b).split(/\r?\n/) : pageRows;
       // CF-247 s2208 FeeSchedule-AudienceCompanion: a list that proves no audience itself may be proved by its registration's companion copy
@@ -817,10 +915,12 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       }
       // CF-247 s2207 release 288 section 3 (i): page furniture of a PDF read as pages (recurrence across its own pages); none for HTML or a text copy
       const furniture = headingRows === pageRows && d.pages.length > 1 ? pageFurniture(d.pages, (l) => SCOPE_DATA.test(l), opensTable(schedulePeriodRx(sc.fee_period || "year", readRules.periodPatterns || {}))) : undefined;  // release 292 section 1
-      const yearContext = core ? core.mapped.year_context : split ? split.context : retainedOnly ? retainedScheduleYearContext(headingRows, sc, readRules.docAudience || [], readRules.otherAudience || [], readRules.periodPatterns || {}, sc.amountHeader, companionLine) : null;  // s2000; s2021; s2208
+      const yearContext = core ? core.mapped.year_context : split ? split.context : retainedOnly ? named ? titleYearContext({ lines: headingRows, heading: named.heading, year: sc.fee_year, period: schedulePeriodRx(sc.fee_period || "year", readRules.periodPatterns || {}),
+        audience: readRules.docAudience || [], other: readRules.otherAudience || [] })
+        : retainedScheduleYearContext(headingRows, sc, readRules.docAudience || [], readRules.otherAudience || [], readRules.periodPatterns || {}, sc.amountHeader, companionLine) : null;  // s2000; s2021; s2208
       // CF-247 s2013: a listed-code schedule read from its stored copy reads only the proven table block (one PDF row stream; other forms are held)
       let scopeHeader: string[] | null = null;  // CF-247 s2017: the proven table's own header lines (the amount header is proved there only)
-      if (!core && !split && retainedOnly && sc.codes?.length && yearContext) {  // CF-247 s2061: a split-block list is scoped by its own blocks
+      if (!core && !split && !groupMode && retainedOnly && sc.codes?.length && yearContext) {  // CF-247 s2238: a group-row list is scoped by its group rows  // CF-247 s2061: a split-block list is scoped by its own blocks
         const scope = headingRows === pageRows ? scheduleTableScope(pageRows, yearContext, sc, readRules.otherAudience || [], schedulePeriodRx(sc.fee_period || "year", readRules.periodPatterns || {}), furniture) : { hold: "format", rows: [], excluded: [] };
         if (scope.hold) {
           return j({ ok: false, mode, reason: "FEE_SCHEDULE_TABLE_SCOPE_UNPROVED", scope: scope.hold, schedule: t(body.schedule),
@@ -845,11 +945,24 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       const only = sc.codes ? new Set(asked && asked.length ? asked : sc.codes) : asked ? new Set(asked) : null;
       const parsed = only ? { rows: parsedAll.rows.filter((r) => only.has(r.course_cricos)), rejected: parsedAll.rejected } : parsedAll;
       const parked = only ? parsedAll.rows.filter((r) => !only.has(r.course_cricos)).map((r) => r.course_cricos) : [];
+      // CF-247 s2346 FeeList-ChangedCopyQualify: the trial's rows go to the one check of the database. Taken: the switch names this copy (its own receipt and way back) and a dry run goes on
+      // with these same rows. Not taken: the copy stays held, with every reason; the live fees and the switch are as they were
+      if (trial && capture && core) {
+        const { data: taken, error: takeErr } = await c.rpc("svc_fee_list_copy_take_v1", { p_schedule: t(body.schedule), p_evidence: capture.evidence_id, p_sha256: capture.content_hash,
+          p_read: { build: core.build, rule_digest: core.rule_digest, request_id: core.request_id, rows: core.mapped.rows.length, registration: trial.registration }, p_year_context: yearContext,
+          p_rows: parsed.rows.map(({ raw, ...x }) => ({ ...x, quote: raw })), p_not_read: parsedAll.skipped, p_take: qualifyCopy ? body.take === true : true });
+        if (takeErr) throw Error("fee list copy take: " + takeErr.message);
+        if (qualifyCopy || taken?.taken !== true) {
+          return j({ ok: qualifyCopy && taken?.passed === true, mode, ...(taken?.taken === true ? {} : { reason: COPY_CHANGED, held: true }), schedule: t(body.schedule), sha256: capture.content_hash,
+            evidence_id: capture.evidence_id, parsedRows: parsed.rows.length, trial: taken ?? null, read_route: readRoute, workerVersion: VERSION }, taken?.passed === true && qualifyCopy ? 200 : 409);
+        }
+      }
       if (registerSource) {
         if (!capture) throw Error("Registration requires verified stored bytes");
         // CF-247 s2012: a scoped registration (listed codes) carries typed row provenance; the database inherits a qualification only with it
         // CF-247 s2061: a split-block row's provenance is its own block (opened by its code line, one fee line); recorded per row
-        const prov = split ? null : sc.codes ? tableBlockProvenance(headingRows, yearContext, parsed.rows.map((r) => r.raw), sc.fee_year, readRules.otherAudience || [], furniture) : null;
+        // CF-247 s2317: a core read's rows carry the signed answer's own spans; the table block is never computed from today's parse for them
+        const prov = core || split || groupMode ? null : sc.codes ? tableBlockProvenance(headingRows, yearContext, parsed.rows.map((r) => r.raw), sc.fee_year, readRules.otherAudience || [], furniture) : null;  // CF-247 s2238: a group row is its own proof
         if (prov && !prov.ok) {
           return j({ ok: false, mode, reason: "FEE_SCHEDULE_ROW_PROVENANCE_UNPROVED", provenance: prov, schedule: t(body.schedule),
             sha256: capture.content_hash, workerVersion: VERSION }, 422);
@@ -861,14 +974,14 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
         });
         if (error) throw Error(error.message);
         return j({ ok: registration?.registered === true, mode, registration, ...(companion ? { audience_companion: companion } : {}),
-          schedule: t(body.schedule), sha256: capture.content_hash, year_context: yearContext, workerVersion: VERSION }, registration?.registered ? 200 : 409);
+          schedule: t(body.schedule), sha256: capture.content_hash, year_context: yearContext, read_route: readRoute, workerVersion: VERSION }, registration?.registered ? 200 : 409);
       }
       const { data: preview, error } = await c.rpc("svc_fee_schedule_preview", { p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year,
         p_rows: parsed.rows.map(({ raw, ...x }) => x) });
       if (error) throw Error(error.message);
       if (overlayMode) {
         // CF-247 s2031: the existing read and the existing read-only (STABLE) catalogue comparison; nothing registered, applied, stored or enqueued
-        const prov = split ? null : sc.codes ? tableBlockProvenance(headingRows, yearContext, parsed.rows.map((r) => r.raw), sc.fee_year, readRules.otherAudience || [], furniture) : null;  // CF-247 s2061
+        const prov = split || groupMode ? null : sc.codes ? tableBlockProvenance(headingRows, yearContext, parsed.rows.map((r) => r.raw), sc.fee_year, readRules.otherAudience || [], furniture) : null;  // CF-247 s2238: a group row is its own proof  // CF-247 s2061
         return j({ ok: true, mode, writes: 0, overlay_digest: overlayDigest, parent: { schedule: t(body.schedule), digest: parentDigest },
           candidate: body.registration ? t(body.registration.schedule_key) : null, provider_cricos: sc.provider_cricos, fee_year: sc.fee_year,
           sha256: capture?.content_hash, evidence_id: capture?.evidence_id, year_context: yearContext, amount_header: sc.amountHeader ? amountHeader : undefined,
@@ -877,7 +990,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
       if (mode === "apply") {
         if (parsed.rows.length < (only ? 1 : 10)) throw Error("too few rows parsed; apply refused");
         // s1608: a stored capture is itself the evidence (its own path and recorded sha-256); a direct read is stored as before
-        const path = capture ? capture.storage_path : `layer2/AU/fee-schedules/${sc.provider_cricos}/${sc.fee_year}/${sha}.${isHtml ? "html" : "pdf"}`;
+        const path = capture ? capture.storage_path : `layer2/${sc.country ?? "AU"}/fee-schedules/${sc.provider_cricos}/${sc.fee_year}/${sha}.${isHtml ? "html" : "pdf"}`;
         let reuse = "";  // CF-247 s2173 (release 163 §2): the path of a readable, open stored copy of the registered address with these bytes
         if (!capture) {
           const { data: same, error: sameErr } = await c.rpc("svc_fee_schedule_same_copy_v1", { p_provider_cricos: sc.provider_cricos, p_fee_year: sc.fee_year,
@@ -903,7 +1016,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
             // CF-247 s2208 release 288 section 3 (ii): the companion copy this read checked (id and hash) rides on every row; the apply cites it, never a fresh lookup
             .map((x) => companionLine && companion?.outcome === "proved_audience" ? { ...x, companion_evidence_id: companion.evidence_id, companion_sha256: companion.sha256 ?? null } : x)
           : parsed.rows.map(({ raw, ...x }) => x);
-        const chunks = applyChunks(rowsOut, chunkRows);
+        const chunks = named ? applyChunks(rowsOut, chunkRows, (x) => x.title) : applyChunks(rowsOut, chunkRows);  // CF-247 s2349: a row by name is its own key
         const parts: any[] = [];
         for (let i = 0; i < chunks.length; i++) {
           const { data: part, error: ae } = verified
@@ -939,7 +1052,7 @@ Deno.serve(async (req) => { console.log(JSON.stringify({ run_id: req.headers.get
           if (robotsDisallows(rb, su.pathname + su.search)) stored = { stored: false, reason: "ROBOTS_DISALLOWS" };
           else {
             const cricos = sc.provider_cricos.toUpperCase();
-            const path = `layer2/AU/fee-schedules/${cricos}/${sc.fee_year}/${sha}.${isPdfRead ? "pdf" : "html"}`;
+            const path = `layer2/${sc.country ?? "AU"}/fee-schedules/${cricos}/${sc.fee_year}/${sha}.${isPdfRead ? "pdf" : "html"}`;
             const up = await c.storage.from("evidence").upload(path, b, { contentType: isPdfRead ? "application/pdf" : "text/html", upsert: true });
             if (up.error) throw Error("evidence upload failed: " + up.error.message);
             const { data: cap, error: ce } = await c.rpc("svc_fee_schedule_capture_v1", { p_provider_cricos: cricos, p_fee_year: sc.fee_year, p_storage_path: path,

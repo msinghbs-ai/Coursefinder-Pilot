@@ -29,6 +29,15 @@ export function requestFingerprint(req: ProbeRequest): Promise<string> {
     evidence: { evidence_id: String(req?.evidence?.evidence_id ?? ""), sha256: String(req?.evidence?.sha256 ?? ""), content_type: String(req?.evidence?.content_type ?? "") },
     rule_digest: String(req?.rule_digest ?? ""), input: req?.input ?? {}, job_id: String(req?.job_id ?? ""), item_id: String(req?.item_id ?? "") }));
 }
+/**
+ * CF-247 OpsAnswer-BuildIdentity (COORD-S1 release 502): the container signs its own image code hash (16 hex characters) as the answer's build; the platform confirms a reader build
+ * (12 characters). They are two names of one thing, so an answer is the confirmed build's when it names that build, or the image code recorded on that build's own confirmation.
+ * With no code recorded, or any other value, it is not (fail closed).
+ */
+export function answerOfBuild(answerBuild: unknown, build: string, imageCode: unknown): boolean {
+  if (typeof answerBuild !== "string" || build.length !== 12) return false;  // fixed: the two forms (the database holds each to its characters)
+  return answerBuild === build || (typeof imageCode === "string" && imageCode.length === 16 && answerBuild === imageCode);
+}
 /** True only when the signature is the gateway's HMAC of the answer and the answer names exactly this request (the contract's verifyFor). */
 export async function verifyAnswer(answer: Record<string, unknown> | null, req: ProbeRequest, key: string): Promise<{ ok: boolean; reason: string | null }> {
   if (!answer || typeof answer.signature !== "string") return { ok: false, reason: "UNSIGNED" };

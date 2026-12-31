@@ -106,7 +106,7 @@ begin
     if q.status is distinct from 'active' or q.kind <> 'other' or q.benchmark_band is distinct from x->>'band' or q.min_entry_score is not null or q.min_grade is not null
        or not exists (select 1 from pipeline.reader_job_results j where j.job_id = (x->>'reading')::uuid and j.evidence_id = q.evidence_id
                          and substr(j.output->>'text', (q.provenance->>'start')::int, (q.provenance->>'length')::int) = q.quote and strpos(q.quote, x->>'printed_rank') > 0)
-       or not exists (select 1 from pipeline.admin_control_events e where e.id = (x->>'receipt_id')::bigint and e.target = x->>'row_id' and e.detail->>'contract' = 'admit_now_course_rank_v1') then
+       or not exists (select 1 from pipeline.admin_control_events e where e.id = (x->>'receipt_id')::bigint and e.target = x->>'row_id' and e.detail->>'contract' = 'pilot_write_v1' and e.detail->>'by' = 'admit_now_course_rank_v1') then
       raise exception 's2255 (C): the row, its quote or its receipt is not as written: %', x; end if;
     if security.entry_course_payload_v1(v_id, null)->>'benchmark_band' is distinct from q.benchmark_band
        or security.entry_course_payload_v1(v_id, null) - 'benchmark_band' is distinct from v_note->(v_id::text) then raise exception 's2255 (C): the course''s entry note or scores changed, or the band does not show: %', v_id; end if;

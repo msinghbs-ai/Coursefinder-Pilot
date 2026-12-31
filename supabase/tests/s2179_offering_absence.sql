@@ -106,6 +106,9 @@ begin
           jsonb_build_object('ok', true, 'codes_status', 'read', 'text_truncated', false,
                              'codes', (select jsonb_agg(jsonb_build_object('code', k, 'kind', 'cricos', 'quote', 'CRICOS ' || k)) from unnest(keep) k)),
           src.content_hash);
+  -- CF-247 s2353: the route asks for the field reading of the same bytes too; here it has no code of its own
+  insert into pipeline.reader_job_results (evidence_id, route, reader_version, job_id, status, output, evidence_sha256)
+  values (fx, 'fields_v1', 's2353-no-code', rj.job_id, 'ok', '{"ok": true, "cricos_codes": []}'::jsonb, src.content_hash);
   perform security.reader_rule_set_v1('provider', p, 'all', 'offering_index_sources', jsonb_build_array(fx_url), 's2179 rolled-back test (c)');
 
   -- (c) complete: exactly four items with the copy, digest and year; a second reading opens none
