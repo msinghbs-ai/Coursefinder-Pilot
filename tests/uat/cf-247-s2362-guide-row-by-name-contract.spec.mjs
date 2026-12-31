@@ -34,7 +34,7 @@ test('a start: one row, one course, every month of the row, no footnote, one cal
 test('the writer: named courses, a reason, preview by default, one receipt a row, both feeds read back, a way back', () => {
   const w = fn('admit_now_guide_rows_v1')
   expect(w).toContain('p_preview boolean default true')
-  for (const s of ['service_role required', 'name the courses', 'give the reason for the run', 'admit_now.entry_courses_per_call', 'mdg_governed_begin_v1', 'pg_advisory_xact_lock', 'intake_readback_v1', 'website_v3_course', 'zoho_v3_course', 'FEED_DOES_NOT_SHOW']) expect(w).toContain(s)
+  for (const s of ['service_role required', 'name the courses', 'give the reason for the run', 'admit_now.entry_courses_per_call', 'mdg_governed_begin_v1', 'pg_advisory_xact_lock', 'intake_readback_v1', 'website_v3_course', 'zoho_v3_course', 'FEED_DOES_NOT_SHOW', 'PUBLISHER_BUSY']) expect(w).toContain(s)
   expect((w.match(/insert into pipeline\.admin_control_events/g) || []).length).toBe(2)
   expect(w).not.toMatch(/\bdelete from\b/i)
   const b = fn('guide_row_start_put_back_v1')

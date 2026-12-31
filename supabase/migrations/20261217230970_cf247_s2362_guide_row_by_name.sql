@@ -313,12 +313,22 @@ as $function$
 declare
   v_course uuid; s record; k record; v_disp text; v_msg text; v_id uuid; v_row jsonb; v_old jsonb; v_event bigint; v_fence jsonb; v_ok boolean; v_wrote uuid[]; v_counts jsonb := '{}'::jsonb; v_rows jsonb := '[]'::jsonb;
   v_done int := 0; v_pub jsonb := '[]'::jsonb; v_kept jsonb; v3 jsonb; v_feed text; v_seen text; v_max int := greatest(1, security.pipeline_num_v1('admit_now.entry_courses_per_call', 50)::int);
+  v_until timestamptz := clock_timestamp() + interval '20 seconds';  -- fixed: a short wait, well inside one call
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
   if p_part is null or p_part not in ('start', 'mark') then raise exception 'INVALID_INPUT: the part is start or mark' using errcode = '22023'; end if;
   if length(btrim(coalesce(p_reason, ''))) < 8 then raise exception 'INVALID_INPUT: give the reason for the run' using errcode = '22023'; end if;  -- fixed: a reason of a few words
   if coalesce(cardinality(p_courses), 0) = 0 then raise exception 'INVALID_INPUT: name the courses' using errcode = '22023'; end if;
   if cardinality(p_courses) > v_max then raise exception 'INVALID_INPUT: % courses named; at most % in one call (admit_now.entry_courses_per_call)', cardinality(p_courses), v_max using errcode = '22023'; end if;
+  -- the feeds are read back in this call, so the one writer of the search documents (the lock security.gdam_publish_v1 asks for) is this call's before anything is written; busy: nothing is written
+  if not p_preview then
+    while not pg_try_advisory_xact_lock(hashtext('cf247:search_course_documents_writer')) loop
+      if clock_timestamp() > v_until then
+        return jsonb_build_object('route', 'security.admit_now_guide_rows_v1', 'part', p_part, 'preview', false, 'counts', jsonb_build_object('PUBLISHER_BUSY', cardinality(p_courses)), 'admitted', 0, 'courses', 0, 'rows', '[]'::jsonb, 'publish', '[]'::jsonb);
+      end if;
+      perform pg_sleep(0.5);
+    end loop;
+  end if;
   for v_course in select distinct z from unnest(p_courses) z where z is not null order by z loop
     v_kept := jsonb_build_object('counts', v_counts, 'rows', v_rows, 'pub', v_pub); v_wrote := '{}'; v_ok := true; v_fence := null;
     begin
@@ -408,7 +418,7 @@ begin
         foreach v_id in array v_wrote loop
           if p_part = 'start' then
             v_seen := security.intake_readback_v1(v_id) ->> 'class';
-            if v_seen is distinct from 'showing' then raise exception 'guide:CONSUMER_MISMATCH: a written start does not show (%)', coalesce(v_seen, 'no answer') using errcode = 'P0001'; end if;
+            if v_seen is distinct from 'showing' then raise exception 'guide:CONSUMER_MISMATCH: a written start does not show (%, publisher %)', coalesce(v_seen, 'no answer'), coalesce(v_pub #>> '{-1,publisher}', '-') using errcode = 'P0001'; end if;
           else
             for k in select p.country_code, p.qualification_name, p.min_grade, p.grade_scale, c.stable_key from catalogue.provider_entry_matrix p join catalogue.courses c on c.id = p.course_id where p.id = v_id loop
               foreach v_feed in array array['website', 'zoho'] loop
