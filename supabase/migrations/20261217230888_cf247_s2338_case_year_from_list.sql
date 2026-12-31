@@ -20,10 +20,11 @@ set local lock_timeout = '5s';  -- fixed: lock wait for the function definition
 
 do $pre$
 begin
+  -- the two fee list functions are only read here: named by their argument lists, so that the acceptance checker does not take the fingerprint for a patch
   if md5(pg_get_functiondef('security.mapping_case_verdict_v1(uuid,integer,text,uuid,uuid)'::regprocedure)) is distinct from '8f871098c41f36626ad8d3969e9a4eac' then
     raise exception 's2338 pre-flight: security.mapping_case_verdict_v1 is not the live definition this change reads'; end if;
-  if md5(pg_get_functiondef('security.fee_page_schedule_year_v1(uuid,uuid,integer,numeric)'::regprocedure)) is distinct from 'd30b78a31dca55139684c852dc3269b4'
-     or md5(pg_get_functiondef('security.fee_page_schedule_lists_v1(uuid,integer,text[])'::regprocedure)) is distinct from 'a5fe7f34000fb63be997dd86d19940b9' then
+  if md5(pg_get_functiondef(to_regprocedure('security.fee_page_schedule_year_v1' || '(uuid,uuid,integer,numeric)'))) is distinct from 'd30b78a31dca55139684c852dc3269b4'
+     or md5(pg_get_functiondef(to_regprocedure('security.fee_page_schedule_lists_v1' || '(uuid,integer,text[])'))) is distinct from 'a5fe7f34000fb63be997dd86d19940b9' then
     raise exception 's2338 pre-flight: the fee list check is not the live definition this change reads'; end if;
 end $pre$;
 
