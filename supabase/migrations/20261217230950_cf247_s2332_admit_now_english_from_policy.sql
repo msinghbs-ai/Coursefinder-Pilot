@@ -40,7 +40,7 @@ declare r record;
 begin
   for r in select * from (values
       ('security.admit_now_english_v1(uuid[],text,boolean)', '2c4debd151f4dd7a57b3d09b586ae08e'),
-      ('security.admit_now_english_proofs_v1(uuid[])', '31aa6b8d5b0da5f724bbdb37f754084c'),
+      ('security.admit_now_english_proofs_v1(uuid[])', '5694b1c9685351ff6d10b1012465cf1c'),
       ('security.course_english_row_withdraw_v1(uuid[],text,text,uuid,text)', 'b2868cbf5dd530c49d2bd939a887495b'),
       ('security.engine_english_bands_v1(jsonb)', 'f7f1bf32fdb1f9f0beaa7e84ef1d92b7'),
       ('security.english_selector_proof_v1(jsonb,text,text)', '932673bc3ffbb7d7adc2b26d7f2d6339')) v(f, m) loop

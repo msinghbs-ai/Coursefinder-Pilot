@@ -155,7 +155,7 @@ test('the own page first, one exact rule, IELTS before the others', () => {
 
 test("the writer is today's: each edit is found once and hangs on the new callers", () => {
   expect(edits).toHaveLength(8); expect(code).toContain('is not found exactly once')
-  for (const m of ['2c4debd151f4dd7a57b3d09b586ae08e', '31aa6b8d5b0da5f724bbdb37f754084c', 'b2868cbf5dd530c49d2bd939a887495b', 'f7f1bf32fdb1f9f0beaa7e84ef1d92b7', '932673bc3ffbb7d7adc2b26d7f2d6339']) expect(sql).toContain(m)
+  for (const m of ['2c4debd151f4dd7a57b3d09b586ae08e', '5694b1c9685351ff6d10b1012465cf1c', 'b2868cbf5dd530c49d2bd939a887495b', 'f7f1bf32fdb1f9f0beaa7e84ef1d92b7', '932673bc3ffbb7d7adc2b26d7f2d6339']) expect(sql).toContain(m)
   for (const [, a, b] of edits) { expect(b).toMatch(/v_policy|v_from/); expect(b).not.toBe(a) }
   expect(edits[1][2]).toContain("security.admit_now_english_proofs_v1(array[v_course]) where v_from = ''")
   // a row filled again from the own page no longer carries the words of the score before it
