@@ -7,7 +7,7 @@ set local statement_timeout = '115s';  -- fixed: below the Management API's answ
 
 do $t$
 declare
-  v_t0 timestamptz := clock_timestamp(); x record; r jsonb; v_say text[] := '{}'; v_n integer := 0; v_all integer := 0; v_c uuid; v_p uuid; v_url text; v_ev uuid; v_other uuid; v_got text; v_seen text[] := '{}'; v_link text; v_list text := '';
+  v_t0 timestamptz := clock_timestamp(); x record; r jsonb; v_say text[] := '{}'; v_n integer := 0; v_all integer := 0; v_c uuid; v_p uuid; v_url text; v_evs uuid[]; v_other uuid; v_got text; v_seen text[] := '{}'; v_link text; v_list text := '';
 begin
   for x in select c.id, c.provider_id pid, e.id ev, e.source_url url, z.o, (select min(cr.registration_code) from catalogue.course_registrations cr where cr.course_id = c.id) code
              from (select distinct u.provider_id from pipeline.reader_rules u where u.field = 'all' and u.rule_key = 'own_code_labels' and u.state = 'active') p
@@ -21,7 +21,7 @@ begin
     v_all := v_all + 1; r := security.course_page_check_v1(x.id, x.url, null, 'cricos_code');
     if r->>'verdict' = 'pass' and r->>'rule' = 'shared_address_own_code' and (r #>> '{checks,shared_own_code}') = 'true' then
       v_n := v_n + 1; v_list := v_list || ' ' || x.code;
-      if v_c is null then v_c := x.id; v_p := x.pid; v_url := x.url; v_ev := x.ev; end if;
+      if v_c is null then v_c := x.id; v_p := x.pid; v_url := x.url; end if;
     else v_say := v_say || format('%s: %s', x.code, r->>'rule'); end if;
   end loop;
   if v_c is null then raise exception '(A) no page passes: % read, %', v_all, v_say; end if;
@@ -31,15 +31,17 @@ begin
   if r->>'verdict' = 'pass' then raise exception '(A) the page passes for another course: %', r; end if;
 
   -- (B) each change by itself, undone after it
+  -- the page check takes the newest signed read of any stored copy at the address or one of its variants: each change is made on all of them
+  v_evs := array(select e.id from pipeline.evidence_artifacts e where e.source_url = v_url or e.source_url = any ((select security.course_page_url_variants_v1(v_p, v_url))::text[]));
   for x in select * from (values ('another course''s own code'), ('two own codes'), ('no own code'), ('the own code not among the labelled ones'), ('another heading'), ('the rule taken off')) z(note) loop
     v_got := null;
     begin
       case x.note
-        when 'another course''s own code' then update pipeline.reader_job_results q set output = q.output || (select jsonb_build_object('cricos', w, 'cricos_codes', jsonb_build_array(w)) from jsonb_array_elements(q.output->'cricos_label_list') w where w <> q.output->'cricos' limit 1) where q.evidence_id = v_ev and q.route = 'fields_v1' and q.status = 'ok' and jsonb_array_length(q.output->'cricos_label_list') > 1;
-        when 'two own codes' then update pipeline.reader_job_results q set output = q.output || jsonb_build_object('cricos_codes', q.output->'cricos_label_list') where q.evidence_id = v_ev and q.route = 'fields_v1' and q.status = 'ok';
-        when 'no own code' then update pipeline.reader_job_results q set output = q.output || '{"cricos": null, "cricos_codes": []}'::jsonb where q.evidence_id = v_ev and q.route = 'fields_v1' and q.status = 'ok';
-        when 'the own code not among the labelled ones' then update pipeline.reader_job_results q set output = jsonb_set(q.output, '{cricos_label_list}', (q.output->'cricos_label_list') - (q.output->>'cricos')) where q.evidence_id = v_ev and q.route = 'fields_v1' and q.status = 'ok' and jsonb_array_length(q.output->'cricos_label_list') > 1;
-        when 'another heading' then update pipeline.reader_job_results q set output = jsonb_set(q.output, '{headings}', '[{"text": "All awards of this school", "level": 1}]'::jsonb) where q.evidence_id = v_ev and q.route = 'page_text_v1' and q.status = 'ok';
+        when 'another course''s own code' then update pipeline.reader_job_results q set output = q.output || (select jsonb_build_object('cricos', w, 'cricos_codes', jsonb_build_array(w)) from jsonb_array_elements(q.output->'cricos_label_list') w where w <> q.output->'cricos' limit 1) where q.evidence_id = any (v_evs) and q.route = 'fields_v1' and q.status = 'ok' and jsonb_array_length(q.output->'cricos_label_list') > 1;
+        when 'two own codes' then update pipeline.reader_job_results q set output = q.output || jsonb_build_object('cricos_codes', q.output->'cricos_label_list') where q.evidence_id = any (v_evs) and q.route = 'fields_v1' and q.status = 'ok';
+        when 'no own code' then update pipeline.reader_job_results q set output = q.output || '{"cricos": null, "cricos_codes": []}'::jsonb where q.evidence_id = any (v_evs) and q.route = 'fields_v1' and q.status = 'ok';
+        when 'the own code not among the labelled ones' then update pipeline.reader_job_results q set output = jsonb_set(q.output, '{cricos_label_list}', (q.output->'cricos_label_list') - (q.output->>'cricos')) where q.evidence_id = any (v_evs) and q.route = 'fields_v1' and q.status = 'ok' and jsonb_array_length(q.output->'cricos_label_list') > 1;
+        when 'another heading' then update pipeline.reader_job_results q set output = jsonb_set(q.output, '{headings}', '[{"text": "All awards of this school", "level": 1}]'::jsonb) where q.evidence_id = any (v_evs) and q.route = 'page_text_v1' and q.status = 'ok';
         else update pipeline.reader_rules u set state = 'retired', retired_at = now() where u.field = 'all' and u.rule_key = 'own_code_labels' and u.state = 'active' and u.provider_id = v_p;
       end case;
       r := security.course_page_check_v1(v_c, v_url, null, 'cricos_code'); v_got := r->>'verdict';
