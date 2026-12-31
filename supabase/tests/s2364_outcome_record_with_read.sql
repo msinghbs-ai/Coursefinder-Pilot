@@ -5,6 +5,8 @@
 --   (b) no_match read with another version than the module's switched-on one: evidence_pending;
 --   (c) no_match with the switched-on version, but the page text carries an amount marker: evidence_pending, amount_printed;
 --   (N) no_match, switched-on version, no target year, whole page text with no amount marker: not_on_this_page, on that copy and its bytes;
+--   (Y) the same reading made for another year than the reporting year: evidence_pending;
+--   (S) starts are never a negative (no start-word rule yet): setting_needed:start_markers;
 --   (E) English is never a negative; (D) a person's decision stands and a value does not resolve it; (V) a value read resolves the open row;
 --   (F) the finish step calls the record for fields_v1 only; another route is answered not_a_fields_read; a signed-in user cannot call it.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
@@ -35,6 +37,7 @@ begin
   -- the job holds only this copy; the fee module is switched on at the version the job read; the course has no open rows
   delete from pipeline.reader_job_items where job_id = v_job and evidence_id <> v_ev;
   delete from pipeline.course_field_absence where course_id = v_course;
+  update pipeline.reader_job_manifests set fee_year = security.d74_reporting_year_v1() where job_id = v_job;
   insert into pipeline.mapping_module_state (provider_id, module, active_version, updated_at) values (v_prov, 'fees', v_mod, now())
   on conflict (provider_id, module) do update set active_version = v_mod;
   select output into v_out from pipeline.reader_job_results where evidence_id = v_ev and route = 'fields_v1' and reader_version = v_ver;
@@ -73,6 +76,25 @@ begin
   select * into a from pipeline.course_field_absence where course_id = v_course and field = 'fees';
   if a.absence_class is distinct from 'not_on_this_page' or a.evidence_id is distinct from v_ev or a.content_hash is distinct from v_sha then
     raise exception 's2364 (N): nothing printed gave % (%)', a.absence_class, a.reason; end if;
+
+  -- (Y)
+  update pipeline.reader_job_manifests set fee_year = security.d74_reporting_year_v1() + 1 where job_id = v_job;
+  o := security.reader_job_outcomes_record_v1(v_job);
+  select * into a from pipeline.course_field_absence where course_id = v_course and field = 'fees';
+  if a.absence_class is distinct from 'evidence_pending' or a.reason not like '%read_for_year_%' then
+    raise exception 's2364 (Y): another year gave % (%)', a.absence_class, a.reason; end if;
+  update pipeline.reader_job_manifests set fee_year = security.d74_reporting_year_v1() where job_id = v_job;
+
+  -- (S)
+  update pipeline.reader_job_results set output = jsonb_set(jsonb_set(v_out, '{fee_status}', '"no_match"'), '{intake_status}', '"no_match"')
+         || jsonb_build_object('year_presence', (v_out -> 'year_presence') || '{"intakes_absent": true}'::jsonb)
+   where evidence_id = v_ev and route = 'fields_v1' and reader_version = v_ver;
+  insert into pipeline.mapping_module_state (provider_id, module, active_version, updated_at) values (v_prov, 'intakes', v_mod, now())
+  on conflict (provider_id, module) do update set active_version = v_mod;
+  o := security.reader_job_outcomes_record_v1(v_job);
+  select * into a from pipeline.course_field_absence where course_id = v_course and field = 'intakes';
+  if a.absence_class is distinct from 'evidence_pending' or a.reason not like '%setting_needed:start_markers%' then
+    raise exception 's2364 (S): a start gave % (%)', a.absence_class, a.reason; end if;
 
   -- (E)
   if exists (select 1 from pipeline.course_field_absence where course_id = v_course and field = 'english' and absence_class = 'not_on_this_page') then

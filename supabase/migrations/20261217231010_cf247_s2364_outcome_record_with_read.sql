@@ -9,8 +9,10 @@
 --           the copy is the course's own bound copy, proved (identity_basis), read on its current bytes, the international view;
 --           a working pattern looked: the reader's status is no_match (never no_fee_pattern or no_intake_pattern, which mean "no setting");
 --           the job read with the module's switched-on version (the manifest's mapping version for the university equals the module's active one);
---           and the copy prints nothing of the field: for starts, the reader's year record says the target year is printed nowhere and no month-only
---           start wording was seen; for fees, the reader's year record says the target year is printed nowhere in the fee text AND a signed page-text
+--           the reading was made for the reporting year the setting names (security.d74_reporting_year_v1(), never "this year + 1");
+--           and the copy prints nothing of the field: starts are never a negative until a start-word reader rule exists (S2-Acceptance 22:26 §4:
+--           a page may print "February and July" or "Semester 1" with no year), so they are evidence_pending, setting_needed:start_markers;
+--           for fees, the reader's year record says the target year is printed nowhere in the fee text AND a signed page-text
 --           reading of the same bytes, not cut, matches none of the active amount markers (reader rule fees.schedule_amount_marker_patterns, the
 --           university's own rows over the global ones);
 --       - English is never a negative (the reader reads the IELTS line only);
@@ -82,9 +84,13 @@ begin
           elsif v_mod is null then v_class := 'evidence_pending'; v_why := 'module_not_switched_on';
           -- (b) a job that read with another version (a draft under test) says nothing about the page
           elsif v_job_ver is distinct from v_mod then v_class := 'evidence_pending'; v_why := 'read_with_version_' || coalesce(v_job_ver::text, 'none') || '_not_active_' || v_mod;
-          -- (c) the copy prints nothing of the field
-          elsif f = 'intakes' and (r.output -> 'year_presence' ->> 'intakes_absent') is distinct from 'true' then
-            v_class := 'evidence_pending'; v_why := 'target_year_or_month_printed';
+          -- the reading must be for the reporting year the platform's setting names (never this calendar year + 1 by default)
+          elsif m.fee_year is distinct from security.d74_reporting_year_v1() then
+            v_class := 'evidence_pending'; v_why := 'read_for_year_' || coalesce(m.fee_year::text, 'none') || '_not_reporting_' || security.d74_reporting_year_v1();
+          -- (c) the copy prints nothing of the field. Starts: no start-word rule exists yet (as amount markers do for fees), so a start is never a
+          -- negative; it waits for that setting (S2-Acceptance 22:26 §4)
+          elsif f = 'intakes' then
+            v_class := 'evidence_pending'; v_why := 'setting_needed:start_markers';
           elsif f = 'fees' and (r.output -> 'year_presence' ->> 'fees_absent') is distinct from 'true' then
             v_class := 'evidence_pending'; v_why := 'target_year_printed';
           else
@@ -140,7 +146,7 @@ begin
 end $function$;
 revoke all on function security.reader_job_outcomes_record_v1(uuid) from public, anon, authenticated;
 comment on function security.reader_job_outcomes_record_v1(uuid) is
-  'CF-247 s2364 (release 650, Outcome-RecordWithRead; S1-Acceptance 19:13): one outcome per bound course and field (fees, intakes, English) a finished fields_v1 job read, in pipeline.course_field_absence. not_on_this_page only for the proved, international, current own copy read with the switched-on version, status no_match, and nothing of the field printed (no target year; fees: no amount marker on the whole page text). No pattern is setting_needed, never a negative; English is never a negative; rows of other kinds stand.';
+  'CF-247 s2364 (release 650, Outcome-RecordWithRead; S1-Acceptance 19:13): one outcome per bound course and field (fees, intakes, English) a finished fields_v1 job read, in pipeline.course_field_absence. not_on_this_page only for fees, on the proved, international, current own copy read for the reporting year with the switched-on version, status no_match, no target year and no amount marker on the whole page text; starts wait for a start-word rule. No pattern is setting_needed, never a negative; English is never a negative; rows of other kinds stand.';
 
 create or replace function pg_temp.cf_edit_def(p_sig regprocedure, p_md5 text, p_old text[], p_new text[])
 returns void language plpgsql as $f$

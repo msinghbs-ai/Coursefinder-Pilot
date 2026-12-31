@@ -28,7 +28,8 @@ test('(b) a negative needs the switched-on version the job read with', () => {
 })
 
 test('(c) a negative needs the copy to print nothing of the field: no target year, and for fees no amount marker on the whole page text', () => {
-  expect(body).toContain("(r.output -> 'year_presence' ->> 'intakes_absent') is distinct from 'true'")
+  expect(body).toContain("elsif f = 'intakes' then\n            v_class := 'evidence_pending'; v_why := 'setting_needed:start_markers';")
+  expect(body).toContain("elsif m.fee_year is distinct from security.d74_reporting_year_v1() then")
   expect(body).toContain("(r.output -> 'year_presence' ->> 'fees_absent') is distinct from 'true'")
   expect(body).toContain("t.route = 'page_text_v1' and t.status = 'ok' and t.evidence_sha256 is not distinct from r.content_hash")
   expect(body).toContain("rr.rule_key = 'schedule_amount_marker_patterns' and rr.state = 'active'")
@@ -38,7 +39,7 @@ test('(c) a negative needs the copy to print nothing of the field: no target yea
 })
 
 test('(d) the database test has a case for each, with placeholder text only', () => {
-  for (const c of ['-- (a)', '-- (b)', '-- (c)', '-- (N)', '-- (E)', '-- (D)', '-- (V)', '-- (F)']) expect(dbtest).toContain(c)
+  for (const c of ['-- (a)', '-- (b)', '-- (c)', '-- (N)', '-- (Y)', '-- (S)', '-- (E)', '-- (D)', '-- (V)', '-- (F)']) expect(dbtest).toContain(c)
   expect(dbtest).toContain("raise exception 'CF-DBTEST-PASSED s2364")
 })
 
