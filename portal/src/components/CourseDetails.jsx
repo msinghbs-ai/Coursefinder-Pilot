@@ -6,6 +6,7 @@ import { feeLabel, feeAmount, feeAudience, entryLine, entryForMarket, englishLin
 import { dateText, stateShort, money, cityText, awardValue, NOT_RECORDED, NOT_PUBLISHED } from '../lib/format.js'
 import { ExtLink } from './ExtLink.jsx'
 import { Caution } from './CourseNotes.jsx'
+import { ReportValue } from './ReportValue.jsx'
 import { useCourseNotes } from '../lib/courseNotes.js'
 import { useCourseScholarships, scholarshipStatus, scholarshipsNote, scholarshipYear } from '../lib/courseScholarships.js'
 import { Pill, Select, MarketOptions, PinCountry, QuickCountries } from './ui.jsx'
@@ -128,6 +129,8 @@ function Body({ body, courseId, notes, market, markets, priority, setMarket }) {
         {!body.provider_website && <None what="Provider website: Not recorded" />}
         <p className="muted small">Last checked {dateText(body.last_checked, 'day') || NOT_RECORDED}. Confirm fees and entry requirements with the provider before advising a student.</p>
       </Section>
+
+      <ReportValue courseId={courseId || body.course_id} body={body} />
     </div>
   )
 }
