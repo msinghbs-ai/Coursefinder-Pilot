@@ -32,7 +32,7 @@ test('the migration checks each function before and after, and holds no value an
   const sigs = (a) => [...MIG.slice(MIG.indexOf(`do $${a}$`), MIG.indexOf(`end $${a}$`)).matchAll(/\('(security\.[a-z0-9_]+\([^']*\))', '([0-9a-f]{32})'\)/g)].map((m) => [m[1], m[2]])
   expect(sigs('pre').length).toBe(7)
   expect(sigs('post').map((x) => x[0]).slice(0, 7)).toEqual(sigs('pre').map((x) => x[0]))
-  expect(sigs('post').length).toBe(10)
+  expect(sigs('post').length).toBe(11)
   for (const [i, x] of sigs('pre').entries()) expect(sigs('post')[i][1]).not.toBe(x[1])
   const edit = MIG.slice(MIG.indexOf('do $edit$'), MIG.indexOf('end $edit$'))
   for (const [sig] of sigs('pre')) expect(edit).toContain(`('${sig}'`)

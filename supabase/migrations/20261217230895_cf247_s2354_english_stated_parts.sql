@@ -4,7 +4,8 @@
 --   the overall score and the skills it names. The other skills stay empty and are never filled from anything.
 --   Off unless a university's own rule english.stated_part_stop_words is set: the words which, in the same statement, say that more is asked than the reader has read ("other bands"). No row: as today.
 --   Held as before: a value for every skill beside the named one; a skill named without a score, or named further on before the next test; any number that is neither the overall score nor a named skill's (a range,
---   a second scale, a second column); two statements of the test that differ. A statement with all four skills always comes first.
+--   a second scale, a second column); two statements of the test that differ; and, behind the statement up to the next test's name, a stop word, a score that stands alone, or a number beside a word such as band or
+--   component ("No band below 5.5" as the next sentence). A statement with all four skills always comes first.
 --   The write gate for PTE and TOEFL, which wants four skills, asks the stored copy the same question and lets exactly those scores through; so do the English proofs. Nothing else passes with fewer than four.
 --   The feeds already show such rows (the skills not stated are null); neither feed's code changes.
 -- The reader's twin is supabase/functions/coverage-sweep/d74-proof.ts; the database reads by itself until a reader build with it is confirmed. A rules object carries the new part only where the rule is set, so no
@@ -50,6 +51,15 @@ as $function$
      and not exists (select 1 from regexp_matches(p_words, '[0-9]+(?:[.][0-9]+)?', 'g') n(x) where n.x[1]::numeric <> p_overall and not exists (select 1 from jsonb_each_text(p_vals) v where v.value::numeric = n.x[1]::numeric))
 $function$;
 
+create function security.english_more_asked_v1(p_near text, p_rest text, p_stop text, p_score text, p_loose text)
+ returns boolean language sql immutable set search_path to ''
+as $function$
+  -- CF-247 s2354 (S1-Acceptance, 31 Dec 2026 16:52): do the words behind a statement, up to the next test's name, ask for more than it says? Near (the block's window): a stop word, or a score that stands alone.
+  -- Anywhere up to the next test's name (p_rest): a word for a skill's score beside a number, on one line. Twin: moreAsked in d74-proof.ts
+  select coalesce(p_near ~* ('\m' || p_stop || '\M'), false) or coalesce(p_near ~ p_loose, false)
+      or coalesce(p_rest ~* ('\m(band|component|section|sub-?score|score|sub-?test|skill)s?\M[^0-9\n]{0,40}' || p_score || '|' || p_score || '[^0-9\n]{0,40}\m(band|component|section|sub-?score|score|sub-?test|skill)s?\M'), false)
+$function$;
+
 create function security.english_stated_parts_pick_v1(p_seen jsonb)
  returns jsonb language sql immutable set search_path to ''
 as $function$
@@ -83,7 +93,7 @@ end $function$;
 do $grants$
 declare f text;
 begin
-  for f in select v.sig from (values ('security.english_stated_parts_ok_v1(text,numeric,jsonb,text,boolean)'), ('security.english_stated_parts_pick_v1(jsonb)'), ('security.english_stated_parts_proved_v1(uuid,uuid,text,numeric,jsonb)')) v(sig) loop
+  for f in select v.sig from (values ('security.english_more_asked_v1(text,text,text,text,text)'), ('security.english_stated_parts_ok_v1(text,numeric,jsonb,text,boolean)'), ('security.english_stated_parts_pick_v1(jsonb)'), ('security.english_stated_parts_proved_v1(uuid,uuid,text,numeric,jsonb)')) v(sig) loop
     execute format('revoke all on function %s from public, anon, authenticated, service_role', f);
   end loop;
 end $grants$;
@@ -123,7 +133,8 @@ $x$,
       $x$    if stop_rx is not null then  -- CF-247 s2354 English-OverallWithStatedParts
       seen := seen || jsonb_build_object('overall', overall, 'vals', vals, 'quote', security.english_speakers_shown_v1(coalesce(lead_txt, '') || shown), 'words', win ~* '\m(listening|reading|writing|speaking|band|component|section|sub-?test|skill)s?\M',
                                          'ok', security.english_stated_parts_ok_v1(coalesce(lead_txt, '') || win, overall, vals, stop_rx, said or tail ~* ('\m' || comp || '\M') or cont ~* ('\m' || comp || '\M') or after_win ~* ('\m' || comp || '\M')
-                                           or security.english_later_band_holds_v1(case when regexp_instr(wrest, end_rx) > 0 then left(wrest, regexp_instr(wrest, end_rx) - 1) else wrest end, end_rx, 'IELTS', '')));
+                                           or security.english_later_band_holds_v1(case when regexp_instr(wrest, end_rx) > 0 then left(wrest, regexp_instr(wrest, end_rx) - 1) else wrest end, end_rx, 'IELTS', '')
+                                           or security.english_more_asked_v1(concat_ws(chr(10), tail, cont, after_win), case when regexp_instr(wrest, end_rx) > 0 then left(wrest, regexp_instr(wrest, end_rx) - 1) else wrest end, stop_rx, b, '(?<![0-9.])[4-9][.][05](?![0-9])')));
     end if;
     if (select count(*) from jsonb_object_keys(vals)) = 4 then
 $x$),
@@ -143,7 +154,8 @@ $x$),
       $x$    if stop_rx is not null then  -- CF-247 s2354 English-OverallWithStatedParts
       seen := seen || jsonb_build_object('overall', overall, 'vals', vals, 'quote', security.english_speakers_shown_v1(coalesce(lead_txt, '') || shown), 'words', overall is null or vals <> '{}'::jsonb or win ~* ('\m' || comp || '\M'),
                                          'ok', security.english_stated_parts_ok_v1(coalesce(lead_txt, '') || ' ' || substr(win, len + 1), overall, vals, stop_rx, said or tailp ~* ('\m' || comp || '\M') or nextp ~* ('\m' || comp || '\M') or afterp ~* ('\m' || comp || '\M')
-                                           or security.english_later_band_holds_v1(case when regexp_instr(wrest, nxt, 1, 1, 0, 'i') > 0 then left(wrest, regexp_instr(wrest, nxt, 1, 1, 0, 'i') - 1) else wrest end, nxt, p_test, 'i')));
+                                           or security.english_later_band_holds_v1(case when regexp_instr(wrest, nxt, 1, 1, 0, 'i') > 0 then left(wrest, regexp_instr(wrest, nxt, 1, 1, 0, 'i') - 1) else wrest end, nxt, p_test, 'i')
+                                           or security.english_more_asked_v1(concat_ws(chr(10), tailp, nextp, afterp), case when regexp_instr(wrest, nxt, 1, 1, 0, 'i') > 0 then left(wrest, regexp_instr(wrest, nxt, 1, 1, 0, 'i') - 1) else wrest end, stop_rx, n, '(?<![0-9.,$])[0-9]{2,3}(?![0-9.,])')));
     end if;
     if (select count(*) from jsonb_object_keys(vals)) = 4 and (overall$x$),
     ('security.english_test_named_block_v2(text,text,uuid)', $x$  return partial;
@@ -183,17 +195,18 @@ declare f record;
 begin
   for f in select * from (values
       ('security.english_block_forms_v1(uuid,jsonb)', '7cd2d55478c7f32f92af28f0f5c27366'),
-      ('security.ielts_named_block_v2(text,jsonb)', 'b0a947c94ac385a0da23aacf52f3b5a5'),
-      ('security.english_test_named_block_v2(text,text,uuid)', '255940a2fe526804a16abcdcf96bee05'),
+      ('security.ielts_named_block_v2(text,jsonb)', 'cb411f3239d2740813d7524f94e634ba'),
+      ('security.english_test_named_block_v2(text,text,uuid)', 'c4572c92855cbb5b9b23cb0d1d07a7ec'),
       ('security.d74_english_proofs_v2(uuid,uuid,integer)', '78a424491607f6c3da4c981f767a1788'),
       ('security.d74_english_test_proofs_v1(uuid,uuid,integer)', '07d8e5ac338a3713f38578101c55faed'),
       ('security.admit_now_english_page_proofs_v1(uuid[],uuid)', 'c376d115b264ddc831cc942dd425a612'),
       ('security.gate_english_bands_tg()', '123d0b74a395dd24b5ba829d65e38faa'),
+      ('security.english_more_asked_v1(text,text,text,text,text)', 'cb3a2e11268c3f0c534926d29ae037cf'),
       ('security.english_stated_parts_ok_v1(text,numeric,jsonb,text,boolean)', '7f8b3ccd8c083f3fedfae81e910c8c34'),
       ('security.english_stated_parts_pick_v1(jsonb)', 'e6a4db650c289964e5e9098038c6d663'),
       ('security.english_stated_parts_proved_v1(uuid,uuid,text,numeric,jsonb)', 'cc2d42bf702f11222b044ec5e969bb28')) v(sig, want) loop
     if (select md5(prosrc) from pg_proc where oid = f.sig::regprocedure) is distinct from f.want then raise exception 's2354 read-back: % is not the definition of this change', f.sig; end if;
-    if f.sig like 'security.english\_stated%' and (has_function_privilege('anon', f.sig, 'execute') or has_function_privilege('authenticated', f.sig, 'execute') or has_function_privilege('service_role', f.sig, 'execute')) then raise exception 's2354 read-back: % is open to callers', f.sig; end if;
+    if (f.sig like 'security.english\_stated%' or f.sig like 'security.english\_more%') and (has_function_privilege('anon', f.sig, 'execute') or has_function_privilege('authenticated', f.sig, 'execute') or has_function_privilege('service_role', f.sig, 'execute')) then raise exception 's2354 read-back: % is open to callers', f.sig; end if;
   end loop;
   if not exists (select 1 from pipeline.reader_rule_keys k where k.field = 'english' and k.rule_key = 'stated_part_stop_words') then raise exception 's2354 read-back: the rule key is missing'; end if;
   if exists (select 1 from pipeline.reader_rules x where x.field = 'english' and x.rule_key = 'stated_part_stop_words') then raise exception 's2354 read-back: the new key holds a value'; end if;
