@@ -119,12 +119,12 @@ begin
   s := security.mapping_module_activate_service_v1(pv, 'fees', new_ver, 's2338 rolled-back test', 'coordination');
   if s->'activated' is distinct from 'true'::jsonb then raise exception '(1) the switch-on refused: %', s; end if;
 
-  v_scope := array(select distinct g.course_id from pipeline.reader_job_item_results x join pipeline.coverage_course_pages g on g.evidence_id = x.evidence_id and g.status = 'bound'
-                    cross join lateral security.fee_page_schedule_year_v1(pv, g.course_id, (x.output #>> '{fee,year}')::int, (x.output #>> '{fee,amount}')::numeric) y
-                    where x.job_id = jb and x.output #>> '{fee,year_basis}' = 'fee_schedule' and y->'ok' = 'true'::jsonb
-                      and exists (select 1 from pipeline.mapping_qualify_cases c cross join lateral security.course_identity_v2(pv, c.evidence_id) ci
-                                   where c.provider_id = pv and c.version = ver and c.module = 'fees' and not c.must_be_empty and ci.course_id = g.course_id));
-  if cardinality(v_scope) = 0 then raise exception 'test setup: no bound page of a case course for the writer'; end if;
+  -- the courses the positive cases name by their own identity, whether or not the page of record is that same copy: which pages count is the writer's question
+  v_scope := array(select distinct ci.course_id from pipeline.mapping_qualify_cases c join pipeline.reader_job_item_results x on x.job_id = jb and x.evidence_id = c.evidence_id
+                    cross join lateral security.course_identity_v2(pv, c.evidence_id) ci
+                    cross join lateral security.fee_page_schedule_year_v1(pv, ci.course_id, (x.output #>> '{fee,year}')::int, (x.output #>> '{fee,amount}')::numeric) y
+                    where c.provider_id = pv and c.version = ver and c.module = 'fees' and not c.must_be_empty and x.output #>> '{fee,year_basis}' = 'fee_schedule' and y->'ok' = 'true'::jsonb);
+  if cardinality(v_scope) = 0 then raise exception 'test setup: no case course for the writer'; end if;
   v_out := security.reader_job_admit_fees_governed_v2(jb, 's2338-test', v_scope);  -- the governed writer: it claims the courses it writes
   select count(*) into v_written from pipeline.fee_page_year_proofs p join catalogue.course_fees f on f.id = p.fee_id and f.status = 'active' where p.course_id = any (v_scope) and p.job_id = jb;
   if v_written <> cardinality(v_scope) then raise exception '(4) % of % courses written: %', v_written, cardinality(v_scope), left(v_out::text, 1500); end if;
