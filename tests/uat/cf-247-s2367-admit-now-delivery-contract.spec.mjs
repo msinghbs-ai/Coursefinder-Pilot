@@ -26,7 +26,7 @@ test('the mode comes from the signed answer on these bytes, this build and these
 })
 
 test('first fill only, one receipt, both feeds read back', () => {
-  expect([...writer.matchAll(/\b(?:insert\s+into|update)\s+((?:pipeline|catalogue|ref|search|api)\.\w+)/gi)].map((m) => m[1])).toEqual(['catalogue.courses', 'pipeline.admin_control_events'])
+  expect([...writer.matchAll(/\b(?:insert\s+into|update)\s+((?:pipeline|catalogue|ref|search|api)\.\w+)/gi)].map((m) => m[1])).toEqual(['catalogue.courses', 'pipeline.admin_control_events', 'search.refresh_requests'])
   expect(writer).toContain("nullif(btrim(coalesce(c.delivery_mode, '')), '') is null")
   expect(writer).toContain("'contract', 'pilot_write_v1'"); expect(writer).toContain('public.website_v2_course('); expect(writer).toContain('public.website_v3_course('); expect(writer).toContain('CONSUMER_MISMATCH')
 })

@@ -5,7 +5,8 @@
 --   (2) security.admit_now_delivery_proofs_v1: one answer for each course. It reads the container's own signed answer on the course's bound page, made on the confirmed reader build with the rules in force now. No page
 --       text is read by the database for the mode. A university without a delivery pattern is answered DELIVERY_NOT_SWITCHED_ON by name.
 --   (3) security.admit_now_delivery_v1: the first fill of catalogue.courses.delivery_mode, with a pilot_write_v1 receipt, publishing and both feeds read back. A live mode is never replaced: the same page writes nothing,
---       and a page that prints another mode than the live one is held by name.
+--       and a page that prints another mode than the live one is held by name. The publishing of one course does not carry its delivery mode (only the search rebuild does), so the writer asks for that rebuild; until it
+--       has run (every ten minutes) the read-back says "lag", never "matched".
 --   (4) security.admit_now_container_field_step_v1: the step. It asks the container once, by name, for the readings its courses lack, waits, and then sends each course through the writer by itself. What stays unread is held.
 --       It is written for any field the container reads (security.admit_now_field_unread_v1 names the missing readings), so the next field adds a line and no second step.
 -- Consumer API: untouched (G3). Nothing dropped or deleted. No job, rule row or schedule; two settings. No temporary objects. Nothing is admitted by this file. Spend: none (stored copies only).
@@ -142,6 +143,9 @@ begin
   end loop;
   if cardinality(v_done) > 0 then
     v_pub := security.gdam_publish_v1(v_done, 'courses', 'course_facts');
+    -- the course's own publish does not rebuild its delivery modes; the search rebuild does (job search-refresh-requested). One open request is enough
+    insert into search.refresh_requests (requested_by) select 'Admit now delivery (s2367)'
+     where not exists (select 1 from search.refresh_requests q where q.processed_at is null and q.requested_by = 'Admit now delivery (s2367)');
     -- both feeds read back (read only): a feed that shows a mode must show this one
     for k in select c.id, c.stable_key, c.delivery_mode from catalogue.courses c where c.id = any (v_done) loop
       begin v2 := public.website_v2_course(k.stable_key); exception when others then v2 := null; end;

@@ -3,7 +3,7 @@
 -- when a transaction is kept, and this one is not. The rules and the signed readings are made here ("invented" below) from the course's own stored page text; no value of this test is kept.
 --   (A) delivery runs only when it is named and only for named courses; its functions are closed to signed-in callers;
 --   (B) at both universities: without a rule the course is answered DELIVERY_NOT_SWITCHED_ON and no reading is asked; with one the unit asks the container once, by name, and waits; nothing is written while it waits;
---   (C) at both: once read, the mode is written with one receipt that quotes the page, and both feeds show it; the same request again writes nothing and gives no receipt;
+--   (C) at both: once read, the mode is written with one receipt that quotes the page, no feed shows another, and the rebuild that shows it is asked for; the same request again writes nothing and gives no receipt;
 --   (D) held, each under its own name: words the rules do not know, two modes on one page, a campus that says otherwise, a live mode the page does not print, a hand lock, an unbound course;
 --   (E) a reader that never answers: the course is held as DELIVERY_NOT_READ, the unit ends.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
@@ -39,6 +39,7 @@ begin
      order by w.n desc, w.provider_id limit 1;
     if y.provider_id is null then raise exception 's2367 setup: no page prints a delivery label in %', x.cc; end if;
     update catalogue.courses c set delivery_mode = null where c.id = any (y.ids);  -- test only: rolled back
+    update search.course_documents d set delivery_modes = '{}' where d.course_id = any (y.ids) and not exists (select 1 from catalogue.course_campuses cc where cc.course_id = d.course_id);  -- test only: as the rebuild leaves a course without a mode
     update catalogue.course_campuses cc set delivery_mode = 'on_campus' where cc.course_id = any (y.ids) and cc.delivery_mode <> 'on_campus' and not exists (select 1 from catalogue.course_campuses o where o.course_id = cc.course_id and o.campus_id = cc.campus_id and o.delivery_mode = 'on_campus');  -- test only
     delete from catalogue.course_campuses cc where cc.course_id = any (y.ids) and cc.delivery_mode <> 'on_campus';  -- test only
 
@@ -89,6 +90,7 @@ begin
     if v_n <> 1 or (select c.delivery_mode from catalogue.courses c where c.id = v_ok) <> 'on_campus' then raise exception '(C) % receipts that quote the page', v_n; end if;
     select c.stable_key into v_code from catalogue.courses c where c.id = v_ok; v_feed := public.website_v3_course(v_code)->'item'->'delivery_modes';
     if v_feed is not null and v_feed <> '[]'::jsonb and not v_feed ? 'on_campus' then raise exception '(C) the feed shows %', v_feed; end if;
+    if not exists (select 1 from search.refresh_requests q where q.processed_at is null and q.requested_by like '%s2367%') then raise exception '(C) the rebuild that shows the mode is not asked for'; end if;
     r := security.admit_now_delivery_v1(array[v_ok], 'rolled-back test s2367, again');
     if r->>'admitted' <> '0' or r #>> '{rows,0,outcome}' <> 'FIELD_ALREADY_FILLED' or (select count(*) from pipeline.admin_control_events e where e.id > v_before and e.detail->>'field' = 'delivery' and e.target = v_ok::text) <> 1 then raise exception '(C) an unchanged page: %', r; end if;
     v_say := v_say || format('%s: %s pages with a label, 1 of 3 written, v3 feed shows %s, held %s and %s; unchanged writes nothing', (select p.canonical_name from catalogue.providers p where p.id = y.provider_id), cardinality(y.ids), v_feed, d->>v_words::text, d->>v_two::text);
