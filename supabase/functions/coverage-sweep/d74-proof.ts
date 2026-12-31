@@ -471,7 +471,7 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
       }
     }
     // CF-247 s2354: a statement that names a skill and no overall score leaves the page's other statement in doubt
-    if (!m && stop != null && test("\\m" + COMP + "\\M", win, true) && /[0-9]/.test(win)) seen.push({ words: true })
+    if (!m && stop != null && test("\\m" + COMP + "\\M", win, true) && test("[0-9]", win, false)) seen.push({ words: true })
     if (!m) continue
     const overall = num(m[1])
     // s2192: two different overall scores in the block's own statement hold the page's English read (fail closed): no later statement is taken instead
