@@ -1,4 +1,4 @@
--- CF-247 s2365 HeadingStop-OneCharacter (COORD-S1 release 648 §2, answering 647 §5; S2-BUILD-FINISH-V743 §4b item 6). Case: Sydney 039859E, closes 6 January.
+-- CF-247 s2365 HeadingStop-OneCharacter (COORD-S1 release 648 §2, answering 647 §5; S2-BUILD-FINISH-V743 §4b item 6).
 --   * Gap: a university's entry section can end at a heading of one character (a line that is a single numeral or mark). The grammar of
 --     aer.heading_sections refuses any stop shorter than two characters (security.aer_heading_section_problem_v1, "section.stop is a list of 1 to 20
 --     headings"), so the governed save of such a rule fails with 22023 and the course stays unwritten.
