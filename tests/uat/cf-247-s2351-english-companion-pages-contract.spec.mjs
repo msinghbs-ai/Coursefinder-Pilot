@@ -1,4 +1,4 @@
-// CF-247 s2351 English-CompanionPages (COORD-S1 releases 597 and 598): the migration's own promises, read from its text. What it does on live rows is in supabase/tests/s2351_english_companion_pages.sql
+// Guards: CF-247 s2351 English-CompanionPages (COORD-S1 releases 597 and 598): the migration's own promises, read from its text. What it does on live rows is in supabase/tests/s2351_english_companion_pages.sql
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 
