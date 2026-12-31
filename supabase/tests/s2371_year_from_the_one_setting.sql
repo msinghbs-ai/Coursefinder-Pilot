@@ -38,7 +38,7 @@ begin
       on conflict (provider_id, kind) do update set state = 'queued', queued_at = '-infinity', attempts = 0;
     r := public.svc_provider_facts_search_next(60);
     select string_agg(q->>'query', ' | ') into v_a from jsonb_array_elements(r) q where q->>'kind' = 'intake_calendar';
-    if v_a is null then v_say := v_say || format('(D) setting %s: no calendar search was handed out', v_ahead);
+    if v_a is null then raise exception '(D) no calendar search was handed out: %', r;
     elsif position(v_want::text in v_a) = 0 or position((v_want + 1)::text in v_a) > 0 then raise exception '(D) the search words, setting %: %', v_ahead, v_a;
     else v_say := v_say || format('(D) setting %s: the search words name the right year', v_ahead); end if;
   end loop;
