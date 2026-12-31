@@ -34,6 +34,16 @@ declare
     {"n": "two statements that differ in the skill", "t": "IELTS overall 6.5, writing 6.0\nAAA 60\nIELTS overall 6.5, writing 6.5", "want": null},
     {"n": "a later statement without an overall score", "t": "IELTS overall 6.5, writing 6.0\nAAA 60\nIELTS writing 7.0 for some", "want": null},
     {"n": "all four skills later on the page come first", "t": "IELTS overall 6.5, writing 6.0\nAAA 60\nIELTS overall 7.0, listening 7.0, reading 7.0, writing 7.0, speaking 7.0", "want": "four"},
+    {"n": "a value for every band in the next sentence", "t": "IELTS overall 6.5, writing 6.0. No band below 5.5.", "want": null},
+    {"n": "the other components in the next sentence", "t": "IELTS overall 6.5, writing 6.0. The other three components must be at least 5.5.", "want": null},
+    {"n": "a score behind a semicolon", "t": "IELTS overall 6.5, writing 6.0; 5.5 minimum elsewhere", "want": null},
+    {"n": "a value for every band on the next line", "t": "IELTS overall 6.5, writing 6.0\nNo band below 5.5.", "want": null},
+    {"n": "the other components on the next line", "t": "IELTS overall 6.5, writing 6.0\nThe other three components must be at least 5.5.", "want": null},
+    {"n": "a score alone two lines on", "t": "IELTS overall 6.5, writing 6.0\nSee below.\n5.5 minimum elsewhere", "want": null},
+    {"n": "sub-scores in the statement", "t": "IELTS overall 6.5, writing 6.0 (with sub-scores of at least 5.5)", "want": null},
+    {"n": "a word for the skills beside a whole number, far down, before any other test", "t": "IELTS overall 6.5, writing 6.0\nFiller text about the campus and its library and its gardens and the way to get there by train or by bus or on foot from the station in the town, with a map and a list of what to see on the way. Filler text about the campus and its library and its gardens and the way to get there by train or by bus or on foot from the station in the town, with a map and a list of what to see on the way.\nThe minimum in every section is 5", "want": null},
+    {"n": "fees and dates on the next lines", "t": "IELTS overall 6.5, writing 6.0\nDomestic fees\n2027 first year: $27,870.00\nStarts 1 March 2027", "want": "6.5/writing 6"},
+    {"n": "the same words behind the next test", "t": "IELTS overall 6.5, writing 6.0\nAAA overall 79. No band below 5.5.", "want": "6.5/writing 6"},
     {"n": "no skill at all", "t": "IELTS overall 6.5", "want": null}
   ]$cases$;
 begin
@@ -106,6 +116,11 @@ begin
   b := security.english_test_named_block_v2((select rr.output->>'text' from pipeline.reader_job_results rr join pipeline.evidence_artifacts a on a.id = rr.evidence_id and a.content_hash = rr.evidence_sha256
                                               where rr.evidence_id = (v_row->>'evidence_id')::uuid and rr.route = 'page_text_v1' and rr.status = 'ok' order by rr.recorded_at desc limit 1), v_code, v_prov);
   if v_row->>'status' <> 'active' or (v_row->>'overall_score')::numeric <> (b->>'overall')::numeric or v_row->'component_scores' <> (b - array['test', 'complete', 'stated_only', 'overall', 'lowest', 'quote']) then raise exception '(C) written % for %', v_row, b; end if;
+  -- the same statement with more behind it, for this test too: held; with the next lines of an ordinary page: as stated
+  for x in select * from (values (E'', true), (E'\nNo section below 15.', false), (E'. The other three sections must be at least 15.', false), (E'\n15 minimum elsewhere', false), (E'\nDomestic fees\n2027 first year: $27,870.00', true)) q(behind, want) loop
+    r := security.english_test_named_block_v2(E'Tests\n' || (b->>'quote') || x.behind, v_code, v_prov);
+    if coalesce(r->'stated_only' = 'true'::jsonb, false) <> x.want then raise exception '(C) with "%" behind it: %', x.behind, r; end if;
+  end loop;
   select q.stable_key into v_key from catalogue.courses q where q.id = v_course;
   foreach k in array array['website', 'zoho'] loop
     v_feed := case k when 'website' then public.website_v3_course(v_key) else public.zoho_v3_course(v_key) end;
@@ -175,7 +190,7 @@ begin
   end if;
 
   -- (E)
-  foreach k in array array['security.english_stated_parts_ok_v1(text,numeric,jsonb,text,boolean)', 'security.english_stated_parts_pick_v1(jsonb)', 'security.english_stated_parts_proved_v1(uuid,uuid,text,numeric,jsonb)'] loop
+  foreach k in array array['security.english_stated_parts_ok_v1(text,numeric,jsonb,text,boolean)', 'security.english_stated_parts_pick_v1(jsonb)', 'security.english_more_asked_v1(text,text,text,text,text)', 'security.english_stated_parts_proved_v1(uuid,uuid,text,numeric,jsonb)'] loop
     if has_function_privilege('anon', k, 'execute') or has_function_privilege('authenticated', k, 'execute') or has_function_privilege('service_role', k, 'execute') then raise exception '(E) % may be called by others', k; end if;
   end loop;
   raise exception 'CF-DBTEST-PASSED s2354 in % s: %', round(extract(epoch from clock_timestamp() - v_t0)::numeric, 1), array_to_string(v_say, '; ');

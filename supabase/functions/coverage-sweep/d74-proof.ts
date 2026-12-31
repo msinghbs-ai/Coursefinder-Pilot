@@ -369,6 +369,13 @@ export function statedPartsOk(words: string, overall: number | null, vals: Recor
   const numbers = matchAll(words, "([0-9]+(?:[.][0-9]+)?)", false).map((x) => Number(x[1])), own = Object.values(vals)
   return numbers.length <= 1 + n && numbers.every((x) => x === overall || own.includes(x))
 }
+// S1-Acceptance, 31 Dec 2026 16:52: do the words behind a statement, up to the next test's name, ask for more than it says? Near (the block's window): a stop word, or a score that stands alone. Anywhere up to the
+// next test's name (rest): a word for a skill's score beside a number, on one line. Twin: security.english_more_asked_v1
+const SCORE_TALK = "\\m(band|component|section|sub-?score|score|sub-?test|skill)s?\\M"
+export function moreAsked(near: string, rest: string, stop: string, score: string, loose: string): boolean {
+  return test("\\m" + stop + "\\M", near, true) === true || test(loose, near, false) === true
+    || test(SCORE_TALK + "[^0-9\\n]{0,40}" + score + "|" + score + "[^0-9\\n]{0,40}" + SCORE_TALK, rest, true) === true
+}
 export type StatedSeen = { overall?: number | null; vals?: Record<string, number>; quote?: string; words: boolean; ok?: boolean }
 // the statement of a page that stands with some skills only, or null: another one with another overall score, other skills or words about the skills leaves it in doubt; a bare repeat of
 // the same overall score does not. Twin: security.english_stated_parts_pick_v1
@@ -522,7 +529,8 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     if (uniform != null) for (const k of ["listening", "reading", "writing", "speaking"]) if (!(k in vals)) vals[k] = uniform
     if (stop != null) {  // CF-247 s2354 English-OverallWithStatedParts
       const own = bandAliases(windowRest, alias), next = endRx == null ? null : match(own, endRx, false)
-      const more = said || test(bandWord, tail, true) || test(bandWord, cont, true) || test(bandWord, after, true) || laterBandHolds(next ? own.slice(0, own.indexOf(next[1])) : own, endRx, "IELTS")
+      const until = next ? own.slice(0, own.indexOf(next[1])) : own
+      const more = said || moreAsked([tail, cont, after].join("\n"), until, stop, B, "(?<![0-9.])[4-9][.][05](?![0-9])") || test(bandWord, tail, true) || test(bandWord, cont, true) || test(bandWord, after, true) || laterBandHolds(until, endRx, "IELTS")
       seen.push({ overall, vals: { ...vals }, quote: showSpeakers((leadTxt ?? "") + shown), words: test(SKILL_TALK, win, true) === true,
         ok: statedPartsOk((leadTxt ?? "") + win, overall, vals, stop, more === true) })
     }
