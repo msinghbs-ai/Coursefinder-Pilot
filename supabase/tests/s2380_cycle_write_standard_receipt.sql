@@ -3,7 +3,7 @@
 --   (A) one receipt for each row the job wrote, on the right table, with the course, the copy and its hash;
 --   (B) a second call files none: a row receipted in this same write is not receipted twice;
 --   (C) the validator takes each as a receipt, finds the row, and finds the copy and its hash;
---   (D) an older row says update and does not claim it can be undone; a row created by this write says insert and how to undo it;
+--   (D) a fee created by this write says insert and how to undo it; an older fee, and every start, says write and does not claim it can be undone;
 --   (E) the cycle calls it after it records the rows; callers without the service role are refused.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
@@ -15,9 +15,9 @@ begin
     if v_job is null then raise exception 's2380 setup: no cycle job wrote %', d; end if;
     select count(*) into v_rows from pipeline.mdg_cycle_writes w where w.cycle_id = v_cy and w.job_id = v_job
        and (exists (select 1 from catalogue.course_fees f where f.id = w.row_id) or exists (select 1 from catalogue.course_intakes i where i.id = w.row_id));
-    -- (D) one row as if this write had created it
+    -- (D) one fee as if this write had created it
     select w.row_id into v_row from pipeline.mdg_cycle_writes w where w.cycle_id = v_cy and w.job_id = v_job and w.domain = d limit 1;
-    if d = 'fees' then update catalogue.course_fees set created_at = now() where id = v_row; else update catalogue.course_intakes set created_at = now() where id = v_row; end if;
+    if d = 'fees' then update catalogue.course_fees set created_at = now() where id = v_row; else v_row := null; end if;
     -- (A)
     v_n := security.mdg_cycle_receipts_v1(v_cy, v_job);
     if v_n <> v_rows then raise exception 's2380 (A) %: % receipts for % rows', d, v_n, v_rows; end if;
@@ -32,10 +32,10 @@ begin
       v_say := v_say || ' ' || d || ':' || coalesce(v ->> 'state', '?') || '/' || coalesce(v ->> 'reason', '-');
     end loop;
     -- (D)
-    if not exists (select 1 from pipeline.admin_control_events e where e.created_at >= now() and e.action = 'mdg_cycle_write' and e.detail ->> 'row_id' = v_row::text
+    if v_row is not null and not exists (select 1 from pipeline.admin_control_events e where e.created_at >= now() and e.action = 'mdg_cycle_write' and e.detail ->> 'row_id' = v_row::text
                       and e.detail ->> 'write' = 'insert' and e.detail #>> '{reverse,status}' = 'inactive') then raise exception 's2380 (D) %: a new row does not say insert', d; end if;
-    if exists (select 1 from pipeline.admin_control_events e where e.created_at >= now() and e.action = 'mdg_cycle_write' and e.detail ->> 'field' = d and e.detail ->> 'row_id' <> v_row::text
-                  and (e.detail ->> 'write' <> 'update' or (e.detail ->> 'reversible')::boolean)) then raise exception 's2380 (D) %: an older row claims it can be undone', d; end if;
+    if exists (select 1 from pipeline.admin_control_events e where e.created_at >= now() and e.action = 'mdg_cycle_write' and e.detail ->> 'field' = d and e.detail ->> 'row_id' is distinct from v_row::text
+                  and (e.detail ->> 'write' <> 'write' or (e.detail ->> 'reversible')::boolean)) then raise exception 's2380 (D) %: an older row claims it can be undone', d; end if;
   end loop;
   -- (E)
   if (select strpos(prosrc, 'insert into pipeline.mdg_cycle_writes') < strpos(prosrc, 'security.mdg_cycle_receipts_v1(') from pg_proc where oid = 'security.mdg_cycle_admit_v1(uuid)'::regprocedure) is not true then

@@ -19,6 +19,6 @@ test('a receipt names the row, the course, the copy and its hash, and is never f
 })
 
 test('an older row does not claim it can be undone; callers without the service role are refused', () => {
-  expect(code).toContain("jsonb_build_object('write', 'update', 'before_known', false, 'reversible', false)")
+  expect(code).toContain("jsonb_build_object('write', 'write', 'before_known', false, 'reversible', false)")
   expect(code).toContain('revoke all on function security.mdg_cycle_receipts_v1(uuid, uuid) from public, anon, authenticated;')
 })

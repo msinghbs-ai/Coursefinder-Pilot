@@ -3,8 +3,8 @@
 --     (security.pilot_write_validate_v1) reads receipts in pipeline.admin_control_events, so it cannot check those rows.
 --   * Fix: security.mdg_cycle_receipts_v1(cycle, job) files one pilot_write_v1 receipt for each row of that job which has none from this same write, and
 --     mdg_cycle_admit_v1 calls it straight after it records the rows. Rows and receipts stand or fall together: they are one transaction.
---   * A row created by this write says insert, and how to undo it (its status). A row that stood before says update and before_known false: what it held
---     before is not known here, so the receipt does not claim it can be undone.
+--   * A fee created by this write says insert, and how to undo it (its status). Any other row says write and before_known false: a fee that stood before,
+--     and every start (a start row keeps no time of creation). What it held before is not known here, so the receipt does not claim it can be undone.
 --   * Earlier rows are not filled in: a receipt written afterwards would carry a time and a content that are not those of the write.
 -- G3 untouched. Nothing dropped or deleted. No new table, job, schedule or setting.
 -- Replaces: security.mdg_cycle_admit_v1 (source md5 613434bb), by one exact replacement, found once in the live definition
@@ -28,7 +28,7 @@ begin
       from pipeline.mdg_cycle_writes w join catalogue.course_fees f on f.id = w.row_id
      where w.cycle_id = p_cycle and w.job_id = p_job and w.domain = 'fees'
     union all
-    select w.domain, w.row_id, w.course_id, 'catalogue.course_intakes', to_jsonb(i), i.created_at
+    select w.domain, w.row_id, w.course_id, 'catalogue.course_intakes', to_jsonb(i), null::timestamptz
       from pipeline.mdg_cycle_writes w join catalogue.course_intakes i on i.id = w.row_id
      where w.cycle_id = p_cycle and w.job_id = p_job and w.domain = 'intakes')
   insert into pipeline.admin_control_events (area, action, target, detail)
@@ -39,7 +39,7 @@ begin
                             'cycle_id', p_cycle, 'reader_job_id', p_job, 'decision', 'CF-247 s2380: a row written by an update cycle')
          || case when w.created_at >= now()
                  then jsonb_build_object('write', 'insert', 'before', null, 'reversible', true, 'reverse', jsonb_build_object('status', 'inactive'))
-                 else jsonb_build_object('write', 'update', 'before_known', false, 'reversible', false) end
+                 else jsonb_build_object('write', 'write', 'before_known', false, 'reversible', false) end
     from w join catalogue.courses c on c.id = w.course_id
     left join pipeline.evidence_artifacts a on a.id = nullif(w.j ->> 'evidence_id', '')::uuid
    where not exists (select 1 from pipeline.admin_control_events e
