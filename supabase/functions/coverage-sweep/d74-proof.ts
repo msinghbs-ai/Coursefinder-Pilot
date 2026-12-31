@@ -561,11 +561,12 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
 // copied. OET has no overall score, so its four bands alone make it complete. Every word comes from the snapshot's rules; no test name, score or university is written here.
 const TN = "([0-9]{1,3}(?:[.][05])?)(?!\\.?[0-9])"
 export type TestBlockRules = { labels?: Record<string, string | null>; end_rx?: string | null; skip_rx?: string | null; lead?: string | null; owner_rx?: string | null; conn?: string | null
-  every?: string[]; groups?: string[]; no_overall?: string[]; alias?: Record<string, string> }  // alias: english.band_alias_words (s2336), only where set
+  every?: string[]; groups?: string[]; no_overall?: string[]; alias?: Record<string, string>; stated_stop?: string | null }  // only where set: alias, english.band_alias_words (s2336); stated_stop, english.stated_part_stop_words (s2354)
 export function testNamedBlock(text: string | null | undefined, code: string, g: TestBlockRules): Record<string, unknown> | null {
   const lab = g.labels?.[code] ?? null
   if (lab == null) return null
   const t = maskSpeakers(String(text ?? "")), nxt = g.end_rx ?? null, conn = g.conn ?? null, lead = g.lead ?? null, owner = g.owner_rx ?? null
+  const stop = g.stated_stop ?? null, seen: StatedSeen[] = []  // CF-247 s2354: absent unless english.stated_part_stop_words is set
   const label = pgRegex(lab, true, true); if (!label) throw new NotPortable(lab)
   const cutAt = (x: string) => { if (nxt == null) return -1; const m = rx(nxt, true).exec(x); return m ? m.index : -1 }
   let start = 0, partial: Record<string, unknown> | null = null
@@ -624,6 +625,7 @@ export function testNamedBlock(text: string | null | undefined, code: string, g:
     if (!m) m = match(win, TN + "\\s+in\\s+(?:each|all|every)(?:\\s+(?:four|4))?\\s+(?:bands?|sections?|components?|skills?|sub-?scores?|communicative\\s+skills?)(?!\\s+of)", true)
     if (!m) for (const p of g.every || []) { m = match(win, p.split("{n}").join(TN + NOT_SUBSET), true); if (m) break }
     if (m) uniform = num(m[1])
+    const said = uniform != null  // CF-247 s2354
     const named = new Set(matchAll(win, "\\m" + COMP + "\\M", true).map((x) => x[1].toLowerCase())), unread = [...named].filter((k) => !(k in vals))
     if (unread.length && !(named.size === 4 && Object.keys(vals).length === 0)) uniform = null
     // fail closed, as for IELTS: any band named on the rest of the line, on the next line or later in the window holds the every-band value
@@ -633,10 +635,17 @@ export function testNamedBlock(text: string | null | undefined, code: string, g:
       || laterBandHolds(bandAliases(windowRest, g.alias), nxt, code, true)) uniform = null
     if (uniform != null) for (const k of SKILLS) if (!(k in vals)) vals[k] = uniform
     const n = Object.keys(vals).length, quote = showSpeakers((leadTxt ?? "") + shown)
+    if (stop != null) {  // CF-247 s2354 English-OverallWithStatedParts, as security.english_test_named_block_v2 since #2755
+      const own = bandAliases(windowRest, g.alias), at = cutAt(own), until = at >= 0 ? own.slice(0, at) : own
+      const more = said || test(word, tail, true) || test(word, next, true) || test(word, after, true) || laterBandHolds(until, nxt, code, true)
+        || moreAsked([tail, next, after].join("\n"), until, stop, TN, "(?<![0-9.,$])[0-9]{2,3}(?![0-9.,])")
+      seen.push({ overall, vals: { ...vals }, quote, words: overall == null || n > 0 || test(word, win, true) === true, ok: statedPartsOk((leadTxt ?? "") + " " + win.slice(len), overall, vals, stop, more === true) })
+    }
     if (n === 4 && (overall != null || (g.no_overall || []).includes(code))) return { test: code, complete: true, overall, quote, ...vals, start: pos + (untrimmed.length - untrimmed.trimStart().length) }
     if (partial === null && (overall != null || n > 0)) partial = { test: code, complete: false, overall, quote, named: vals }
   }
-  return partial
+  const some = statedPartsPick(seen)  // CF-247 s2354
+  return some ? { test: code, ...some } : partial
 }
 const numberRx = (n: number) => { const t = String(n); return t.replace(".", "[.]") + (Number.isInteger(n) ? "([.]0)?" : "") }
 
@@ -699,7 +708,7 @@ export function englishTestChecks(fields: any, printed: string | null, url: stri
     const inside = (x: number, r: number[] | null | undefined) => !!r && x >= Number(r[0]) && x <= Number(r[1])
     const rows = (g.codes || []).map((code, i) => ({ code, ordinal: i + 1, b: testNamedBlock(printed, code, g) as any })).filter((x) => x.b !== null).map(({ code, ordinal, b }) => {
       const quote = String(b.quote ?? ""), rg = g.ranges?.[code] ?? {}, noOverall = (g.no_overall || []).includes(code)
-      const components: Record<string, number> | null = b.complete === true ? { listening: b.listening, reading: b.reading, writing: b.writing, speaking: b.speaking } : null
+      const components: Record<string, number> | null = b.complete === true ? Object.fromEntries(SKILLS.filter((k) => b[k] != null).map((k) => [k, b[k]])) : null  // CF-247 s2354: a skill the page does not state is no key
       const bands = components ? Object.values(components) : []
       const ys = notRequired ? null : yearSource(s, e.year_sources, year, quote, url, printed, false)
       return { ordinal, fact: { test: code, overall: b.overall ?? null, components, quote, quote_start: printed ? fold(printed).indexOf(fold(quote)) : null, year_source: ys },

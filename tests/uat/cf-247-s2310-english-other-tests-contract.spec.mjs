@@ -29,6 +29,16 @@ test('another word for a skill counts beside a score, and "English-speaking" nam
   expect(testNamedBlock('AAA overall 58 with no band less than 50\nStudents from English-speaking countries need no test.', 'AAA', g)).toMatchObject({ complete: true, listening: 50 })
 })
 
+test('an overall score with some skills only stands where the university sets its stop words, and nowhere else (s2354)', () => {
+  const g = { ...R, stated_stop: '(other|range|each)' }, t = 'AAA overall 58, writing 55'
+  expect(testNamedBlock(t, 'AAA', R)).toMatchObject({ complete: false })
+  expect(testNamedBlock(t, 'AAA', g)).toEqual({ test: 'AAA', complete: true, stated_only: true, overall: 58, lowest: 55, quote: t, writing: 55 })
+  for (const x of ['AAA overall 58, writing 55 and 50 in other parts', 'AAA overall 58, writing 55, reading', 'AAA overall 58 to 64, writing 55', t + '\nSpeaking must be higher.', t + '\nBBB overall 350\nAAA overall 64, writing 60']) expect(testNamedBlock(x, 'AAA', g)).toMatchObject({ complete: false })
+  expect(testNamedBlock('AAA overall 58 with no band less than 50.', 'AAA', g)).toMatchObject({ complete: true, listening: 50, speaking: 50 })
+  const row = englishTestChecks({ international_view: true }, 'International students\n' + t, null, 2027, { ...S, english_tests: { ...S.english_tests, stated_stop: g.stated_stop } }).rows[0]
+  expect(row.fact.components).toEqual({ writing: 55 }); expect(row.checks).toMatchObject({ block_incomplete: false, band_range: true })
+})
+
 test('words on both sides of the name are read only where the rule names the form', () => {
   const t = 'Overall Academic IELTS band score of 6.5, with no band less than 6.0.', b = { groups: [], conn, end_rx: null, skip_rx: null, lead: null, owner_rx: null, every: [] }
   const around = '(overall\\s+(?:academic\\s+)?IELTS\\s+(?:band\\s+)?score\\s+of\\s+{n})'  // as security.reader_rule_regex_v1 hands a list over: one outer group
@@ -59,6 +69,8 @@ test('no test name, score or university is written in the new code', () => {
 
 // the database half
 const MIG = fs.readFileSync('supabase/migrations/' + fs.readdirSync('supabase/migrations').find((f) => f.endsWith('_cf247_s2310_english_other_tests_in_container.sql')), 'utf8')
+test('the stop words are handed to the container only where they are set', () => { expect(MIG).toContain("f.key in ('alias', 'stated_stop')") })
+
 test('the migration gives each function its own check before and after, and leaves no value behind', () => {
   const pre = MIG.slice(MIG.indexOf('do $pre$'), MIG.indexOf('end $pre$')), post = MIG.slice(MIG.indexOf('do $post$'), MIG.indexOf('end $post$'))
   const sigs = (x) => [...x.matchAll(/\('(security\.[a-z0-9_]+\([^']*\))', '([0-9a-f]{32})'\)/g)].map((m) => [m[1], m[2]])

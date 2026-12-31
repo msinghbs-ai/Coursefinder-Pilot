@@ -93,8 +93,8 @@ as $function$
                   then security.reader_rule_in_mapping_v1(p_provider, p_mapping, 'english', 'every_band_patterns', null) else '[]'::jsonb end,
     'groups', case when jsonb_typeof(security.reader_rule_in_mapping_v1(p_provider, p_mapping, 'english', 'test_band_group_patterns', null)) = 'array'
                    then security.reader_rule_in_mapping_v1(p_provider, p_mapping, 'english', 'test_band_group_patterns', null) else '[]'::jsonb end)
-    -- english.band_alias_words (s2336), only where set
-    || (select coalesce(jsonb_object_agg(f.key, f.value), '{}'::jsonb) from jsonb_each(security.english_block_forms_v1(p_provider, p_mapping)) f where f.key = 'alias')) end
+    -- english.band_alias_words (s2336) and english.stated_part_stop_words (s2354), each only where set
+    || (select coalesce(jsonb_object_agg(f.key, f.value), '{}'::jsonb) from jsonb_each(security.english_block_forms_v1(p_provider, p_mapping)) f where f.key in ('alias', 'stated_stop'))) end
 $function$;
 
 create or replace function security.d74_english_test_proofs_from_container_v1(p_provider uuid, p_job uuid, p_year integer)
