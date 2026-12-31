@@ -11,9 +11,12 @@ set local statement_timeout = '115s';  -- fixed: below the Management API's answ
 do $t$
 declare
   c_rx constant text := '(?:mode of delivery|delivery mode|study mode|delivery)[[:space:]]*:?[[:space:]]*(in person|on[ -]campus|hybrid|internal|face to face|online)'; v_say text[] := '{}'; r jsonb; d jsonb; x record; y record; u pipeline.admit_now_units;
-  v_unit uuid; v_ids uuid[]; v_ok uuid; v_words uuid; v_two uuid; v_silent uuid; v_camp uuid; v_job uuid; v_before bigint; v_n integer; v_sha text; v_year integer := extract(year from (now() at time zone 'Australia/Melbourne'))::integer + 1; v_build text := security.reader_build_intended_v1()->>'build'; v_feed jsonb; v_code text;
+  v_unit uuid; v_ids uuid[]; v_ok uuid; v_words uuid; v_two uuid; v_silent uuid; v_camp uuid; v_job uuid; v_before bigint; v_n integer; v_sha text; v_year integer := security.d74_reporting_year_v1(); v_build text := security.reader_build_intended_v1()->>'build'; v_feed jsonb; v_code text;
 begin
   update pipeline.admit_now_units set state = 'done', finished_at = now() where state in ('queued', 'running');  -- test only: rolled back
+
+  -- the target year is set to this calendar year for the whole test: a reader asked for "next year" by the calendar fails (B)
+  update pipeline.platform_toolset_settings set value = '0' where toolset_key = 'pipeline' and key = 'd74.intake_reporting_year_ahead'; v_year := security.d74_reporting_year_v1();  -- test only: rolled back
 
   -- (A)
   select c.id into v_ok from catalogue.courses c where c.lifecycle_status = 'active' limit 1;
@@ -67,6 +70,7 @@ begin
     v_job := (d->'jobs'->>0)::uuid;
     if (select count(*) from pipeline.reader_job_manifests m, jsonb_array_elements(m.items) i where m.job_id = v_job and m.route = 'fields_v1') <> (select count(distinct g.evidence_id) from pipeline.coverage_course_pages g where g.course_id = any (v_ids[1:3]) and g.status = 'bound') then
       raise exception '(B) the job does not hold these pages alone'; end if;
+    if (select m.fee_year from pipeline.reader_job_manifests m where m.job_id = v_job) is distinct from v_year then raise exception '(B) the pages are asked for another year than the setting''s'; end if;
     if exists (select 1 from catalogue.courses c where c.id = any (v_ids) and c.delivery_mode is not null) then raise exception '(B) written before the reading'; end if;
     perform security.admit_now_chunk_v1(v_unit, 50);
     if (select u2.detail->'delivery_reading'->'jobs' from pipeline.admit_now_units u2 where u2.id = v_unit) is distinct from d->'jobs' then raise exception '(B) asked twice'; end if;

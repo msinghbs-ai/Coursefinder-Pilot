@@ -45,7 +45,7 @@ as $function$
 -- CF-247 s2367: one answer for each course asked; ROW_VERIFIED is the only one that may be written
 declare
   c record; g record; v_job uuid; v_out jsonb; v_row jsonb; v_live text; v_ident jsonb; v_aud jsonb; v_prov uuid; v_rules jsonb; v_sha text; v_why text;
-  v_build text := security.reader_build_intended_v1()->>'build'; v_year integer := extract(year from (now() at time zone 'Australia/Melbourne'))::integer + 1;  -- fixed: the year svc_ondemand_submit_v1 reads a page for
+  v_build text := security.reader_build_intended_v1()->>'build'; v_year integer := security.d74_reporting_year_v1();  -- the target year of the setting d74.intake_reporting_year_ahead, never the calendar's
 begin
   for c in select x.id rid, k.id, k.provider_id pid, k.lifecycle_status, nullif(btrim(coalesce(k.delivery_mode, '')), '') live
              from (select distinct u id from unnest(coalesce(p_courses, '{}'::uuid[])) u where u is not null) x left join catalogue.courses k on k.id = x.id order by k.provider_id, x.id loop
@@ -197,7 +197,7 @@ begin
     v_ask := null;
     perform set_config('ondemand.skip_filled', 'off', true);  -- the pages are asked for this field; that another field is filled does not count
     for q in select n.route, array_agg(distinct n.evidence_id) ev, count(*) c from security.admit_now_field_unread_v1(p_field, v_ids) n where n.evidence_id is not null group by n.route loop
-      a := public.svc_ondemand_submit_v1(u.provider_id, q.route, q.ev, p_reason => 'Admit now ' || p_field || ' (s2367), unit ' || u.id);
+      a := public.svc_ondemand_submit_v1(u.provider_id, q.route, q.ev, p_fee_year => security.d74_reporting_year_v1(), p_reason => 'Admit now ' || p_field || ' (s2367), unit ' || u.id);
       v_jobs := v_jobs || coalesce(a->'jobs', '[]'::jsonb) || coalesce(a->'already_queued_jobs', '[]'::jsonb); v_n := v_n + q.c;
     end loop;
     perform set_config('ondemand.skip_filled', coalesce(v_skip, ''), true);

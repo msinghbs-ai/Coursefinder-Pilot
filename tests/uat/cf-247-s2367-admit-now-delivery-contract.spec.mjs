@@ -36,6 +36,10 @@ test('the missing readings are asked for once and waited for', () => {
   expect(step).toContain('v_tries < v_checks'); expect(step).toContain('security.admit_now_named_step_v1(u.id, p_field, v_to)')
 })
 
+test('the target year is the setting\'s, never the calendar\'s', () => {
+  expect(proofs).toContain('v_year integer := security.d74_reporting_year_v1()'); expect(step).toContain('p_fee_year => security.d74_reporting_year_v1()'); expect(code).not.toMatch(/extract\(year/i)
+})
+
 test('no university, country or mode word is written in the engine', () => {
   expect(code).not.toMatch(/\b(on_campus|blended|hybrid|in person|face to face)\b/i)
   expect(code).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)
