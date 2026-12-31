@@ -17,8 +17,8 @@ do $pre$
 declare f record;
 begin
   for f in select * from (values
-      ('security.ielts_named_block_v2(text,jsonb)', '5a052735d0183f55ae06f17045ec979e'),
-      ('security.english_test_named_block_v2(text,text,uuid)', '65414beb7480593b65690c1fa30d8c26')) v(sig, want) loop
+      ('security.ielts_named_block_v2(text,jsonb)', 'a63208fce8c3ceb7976d609b18c3f7f6'),
+      ('security.english_test_named_block_v2(text,text,uuid)', 'c4572c92855cbb5b9b23cb0d1d07a7ec')) v(sig, want) loop
     if (select md5(prosrc) from pg_proc where oid = f.sig::regprocedure) is distinct from f.want then raise exception 's2343 pre-flight: % is not the definition this change edits', f.sig; end if;
   end loop;
 end $pre$;
@@ -126,8 +126,8 @@ do $post$
 declare f record;
 begin
   for f in select * from (values
-      ('security.ielts_named_block_v2(text,jsonb)', '14c02ea277276b7383e528b78a0cfebf'),
-      ('security.english_test_named_block_v2(text,text,uuid)', 'b62bc4c46165eafdff009b3a7a8a33ef')) v(sig, want) loop
+      ('security.ielts_named_block_v2(text,jsonb)', 'b9868fdb5b70fb7cf76cf2aebf57e783'),
+      ('security.english_test_named_block_v2(text,text,uuid)', '711b92e103c17ef13fdf0a59c9809a0d')) v(sig, want) loop
     if (select md5(prosrc) from pg_proc where oid = f.sig::regprocedure) is distinct from f.want then raise exception 's2343 read-back: % is not the definition of this change', f.sig; end if;
   end loop;
 end $post$;

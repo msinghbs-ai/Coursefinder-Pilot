@@ -15,6 +15,10 @@ declare
   v_t0 timestamptz := clock_timestamp(); v_year int := security.d74_reporting_year_v1(); v_say text[] := '{}'; v_prov uuid; v_job uuid; v_build text; v_n int; v_m int; v_pages uuid[]; v_pick uuid[]; v_ev uuid;
   s jsonb; s2 jsonb; r jsonb; x record; v_sha text; v_db text; v_ck text; v_cur jsonb; v_proof jsonb; v_same int := 0; v_old int := 0; v_txt text; v_at text := '';
 begin
+  -- the year the stored readings were asked for, so the test says the same on either side of New Year and whatever the setting is that day
+  update pipeline.platform_toolset_settings set value = to_jsonb((select m.fee_year from pipeline.reader_jobs j join pipeline.reader_job_manifests m on m.job_id = j.id where j.route = 'fields_v1' and j.state = 'done' and j.items_done > 0 and j.finished_at > now() - interval '6 days'
+      group by m.fee_year order by count(*) desc limit 1) - extract(year from (now() at time zone 'Australia/Melbourne'))::int) where toolset_key = 'pipeline' and key = 'd74.intake_reporting_year_ahead';  -- test only: rolled back
+  v_year := security.d74_reporting_year_v1();
   -- (A) the newest job of each university read with an active mapping, never a draft; a field is compared only where its module's active version is the one it was read with
   for x in select z.*, r.shas from (
       select * from (
