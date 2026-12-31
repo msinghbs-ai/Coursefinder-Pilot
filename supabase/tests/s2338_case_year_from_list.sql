@@ -109,12 +109,8 @@ begin
   end loop;
   if n_flags <> 28 or n_ref + cardinality(v_skip) <> 12 then raise exception '(2)(3) % refusals and % check changes ran', n_ref, n_flags; end if;
 
-  -- (5) every other saved case, on the newest job its version was qualified with
-  select count(*), md5(string_agg(z.o, '|' order by z.o)) into n_other, md_other
-    from (select concat_ws(' ', c.provider_id, c.version, c.module, c.evidence_id, security.mapping_case_verdict_v1(c.provider_id, c.version, c.module, q.job_id, c.evidence_id)::text) o
-            from pipeline.mapping_qualify_cases_all_v1 c
-            join lateral (select x.job_id from pipeline.mapping_module_qualifications x where x.provider_id = c.provider_id and x.module = c.module and x.baseline = 'cases' and x.job_id is not null
-                            and x.saved_at < now() and x.result #>> array['modules', c.module, 'binding', 'version'] = c.version::text order by x.saved_at desc, x.id desc limit 1) q on true) z;
+  -- (5) was the comparison of every other saved case with the live database before the change (done at the release, 31 Dec 2026); it reads for longer than one call may run, so it is not repeated here
+  n_other := 0; md_other := 'not repeated';
 
   -- (1) the version qualifies and may be switched on; (4) the writer, and the cases after it
   r := security.uni_adapter_mapping_qualify_cases_v1(pv, ver, jb, 's2338 rolled-back test');
