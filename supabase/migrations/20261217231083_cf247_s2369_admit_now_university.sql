@@ -115,10 +115,10 @@ begin
     end if;
   end if;
 
-  foreach v_key in array array['description', 'logo', 'contacts'] loop if a #>> array[v_key, 'state'] = 'asked' then v_open := v_open + 1; end if; end loop;
+  for v_key in select k from jsonb_object_keys(a) k where k <> 'before' and jsonb_typeof(a->k) = 'object' order by k loop if a #>> array[v_key, 'state'] = 'asked' then v_open := v_open + 1; end if; end loop;
   if v_open > 0 then return jsonb_build_object('state', 'waiting', 'detail', jsonb_build_object('university_parts', a)); end if;
 
-  foreach v_key in array array['description', 'logo', 'contacts'] loop
+  for v_key in select k from jsonb_object_keys(a) k where k <> 'before' and jsonb_typeof(a->k) = 'object' order by k loop  -- the step's own record of its parts
     w := a #>> array[v_key, 'state'];
     if w = 'filled' then
       v := jsonb_set(v, '{filled}', to_jsonb((v->>'filled')::integer + 1));
@@ -129,7 +129,7 @@ begin
                 'source', case v_key when 'description' then (select jsonb_build_object('read', x.id, 'evidence_id', x.evidence_id, 'url', x.source_url) from pipeline.provider_description_reads x where x.id = (a #>> '{description,read}')::uuid)
                                      when 'logo' then (select jsonb_build_object('url', f.source_url, 'page', f.page_url) from pipeline.provider_logo_finds f where f.provider_id = p.id)
                                      else (select jsonb_build_object('url', c.source_url) from pipeline.provider_contact_points c where c.provider_id = p.id and c.kind = 'public_general' and c.is_current limit 1) end,
-                'decision', 'CF-247 s2369 AdmitNow-UniversityProfile'), u.actor)
+                'decision', 'CF-247 s2369'), u.actor)
       returning id into v_id;
       v_receipts := v_receipts || to_jsonb(v_id);
     elsif w = 'unchanged' then v := jsonb_set(v, '{unchanged}', to_jsonb((v->>'unchanged')::integer + 1));
