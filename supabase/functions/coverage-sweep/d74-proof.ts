@@ -21,7 +21,7 @@ export type ProofSnapshot = {
               exclude_rx?: string | null; non_academic_rx?: string | null; overall_rx?: string | null; minimum_rx?: string | null; sources?: string[] }
   ielts_block?: { groups?: string[]; conn?: string | null; skip_rx?: string | null; end_rx?: string | null
                   lead?: string | null; owner_rx?: string | null; every?: string[]
-                  above?: string | null; after?: string | null; list_score?: string | null; alias?: Record<string, string> }  // s2336, each only where set: english.score_above_name_patterns, score_after_name_patterns, band_list_score_patterns, band_alias_words
+                  above?: string | null; after?: string | null; list_score?: string | null; alias?: Record<string, string>; stated_stop?: string | null }  // s2336, each only where set: english.score_above_name_patterns, score_after_name_patterns, band_list_score_patterns, band_alias_words; s2354: stated_part_stop_words
   // universal English reader: english.score_lead_patterns, english.score_lead_owner_patterns, english.every_band_patterns
   // PR J part 2: intakes (and closing dates), durations
   intakes?: { date_formats?: string[]; year_sources?: string[]; calendar?: Record<string, unknown> | null }
@@ -289,6 +289,8 @@ export function feeChecks(fields: any, printed: string | null, url: string | nul
 // ---- English: security.ielts_named_block_v1 and security.d74_english_proofs_v2, page-local checks -----------------------------------------
 // D74 fixes (11 Dec 2026, approved by name 07:10): a band score may end a sentence ("no band less than 6.0."), as security.ielts_named_block_v2
 const B = "([4-9](?:[.][05])?)(?!\\.?[0-9])", COMP = "(listening|reading|writing|speaking)", CNC = "(?:listening|reading|writing|speaking)"
+const SKILLS = CNC.slice(3, -1).split("|")
+const SKILL_TALK = "\\m(listening|reading|writing|speaking|band|component|section|sub-?test|skill)s?\\M"  // words about the skills in a statement
 // Engine-EnglishBandPhrases: a value followed by "in <band>" belongs to the bands named there, never to every band
 const NOT_SUBSET = "(?!\\s+(?:in|for)\\s+(?:the\\s+)?" + CNC + ")"
 const num = (x: string) => Number(x)
@@ -357,10 +359,39 @@ export function overallScores(statement: string | null | undefined): number[] {
 }
 export const ambiguousOverall = (statement: string | null | undefined) => overallScores(statement).length > 1
 
+// CF-247 s2354 English-OverallWithStatedParts: may this statement stand with the skills it names and no others? One to three skills, each named one with its own score; no every-skill value and
+// no skill named further on before the next test (more); none of the university's stop words; and no number but the overall score and those skills' own, so a range, a second scale or a second column holds.
+// Twin: security.english_stated_parts_ok_v1
+export function statedPartsOk(words: string, overall: number | null, vals: Record<string, number>, stop: string | null, more: boolean): boolean {
+  const n = Object.keys(vals).length
+  if (stop == null || overall == null || more || n < 1 || n > 3) return false
+  if (matchAll(words, "\\m" + COMP + "\\M", true).some((x) => !(x[1].toLowerCase() in vals)) || test("\\m" + stop + "\\M", words, true)) return false
+  const numbers = matchAll(words, "([0-9]+(?:[.][0-9]+)?)", false).map((x) => Number(x[1])), own = Object.values(vals)
+  return numbers.length <= 1 + n && numbers.every((x) => x === overall || own.includes(x))
+}
+// S1-Acceptance, 31 Dec 2026 16:52: do the words behind a statement, up to the next test's name, ask for more than it says? Near (the block's window): a stop word, or a score that stands alone. Anywhere up to the
+// next test's name (rest): a word for a skill's score beside a number, on one line. Twin: security.english_more_asked_v1
+const SCORE_TALK = "\\m(band|component|section|sub-?score|score|sub-?test|skill)s?\\M"
+export function moreAsked(near: string, rest: string, stop: string, score: string, loose: string): boolean {
+  return test("\\m" + stop + "\\M", near, true) === true || test(loose, near, false) === true
+    || test(SCORE_TALK + "[^0-9\\n]{0,40}" + score + "|" + score + "[^0-9\\n]{0,40}" + SCORE_TALK, rest, true) === true
+}
+export type StatedSeen = { overall?: number | null; vals?: Record<string, number>; quote?: string; words: boolean; ok?: boolean }
+// the statement of a page that stands with some skills only, or null: another one with another overall score, other skills or words about the skills leaves it in doubt; a bare repeat of
+// the same overall score does not. Twin: security.english_stated_parts_pick_v1
+export function statedPartsPick(seen: StatedSeen[]): Record<string, unknown> | null {
+  const f = seen.find((x) => x.ok === true)
+  if (!f) return null
+  const key = (x: StatedSeen) => JSON.stringify([x.overall, Object.entries(x.vals ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))])
+  if (seen.some((z) => !(z.ok === true && key(z) === key(f)) && !(z.words === false && z.overall === f.overall))) return null
+  return { complete: true, stated_only: true, overall: f.overall, lowest: Math.min(...Object.values(f.vals!)), quote: f.quote, ...f.vals }
+}
+
 export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapshot): Record<string, unknown> | null {
   const g = s.ielts_block || {}, groups = g.groups || [], conn = g.conn ?? null, skip = g.skip_rx ?? null, endRx = g.end_rx ?? null
   const lead = g.lead ?? null, owner = g.owner_rx ?? null  // universal English reader: english.score_lead_patterns, english.score_lead_owner_patterns
   const above = g.above ?? null, afterName = g.after ?? null, listScore = g.list_score ?? null, alias = g.alias ?? null  // CF-247 s2336
+  const stop = g.stated_stop ?? null, seen: StatedSeen[] = []  // CF-247 s2354: absent unless english.stated_part_stop_words is set
   const rest = maskSpeakers(String(text ?? "")); let at = 0, partial: Record<string, unknown> | null = null
   for (;;) {
     const j = rest.indexOf("IELTS", at)
@@ -446,6 +477,8 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
         m = [lm[0], lm.slice(2).find((x) => x != null) as string]
       }
     }
+    // CF-247 s2354: a statement that names a skill and no overall score leaves the page's other statement in doubt
+    if (!m && stop != null && test("\\m" + COMP + "\\M", win, true) && test("[0-9]", win, false)) seen.push({ words: true })
     if (!m) continue
     const overall = num(m[1])
     // s2192: two different overall scores in the block's own statement hold the page's English read (fail closed): no later statement is taken instead
@@ -455,6 +488,7 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     // the forms named by the reader rule english.every_band_patterns ({n} is the score); no row: the forms above only
     if (!m) for (const p of g.every || []) { m = match(win, p.split("{n}").join(B + NOT_SUBSET), true); if (m) break }
     if (m) uniform = num(m[1])
+    const said = uniform != null  // CF-247 s2354
     if (conn != null) for (const gp of groups) {
       for (const mm of matchAll(win, gp.split("{n}").join(B) + "(" + CNC + "(?:" + conn + CNC + ")+)", true)) {
         for (const c of matchAll(mm[2], COMP, true)) vals[c[1].toLowerCase()] = num(mm[1])
@@ -493,14 +527,21 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     if (uniform != null && matchAll((leadTxt ?? "") + win, "(?<![0-9.])[4-9][.][05](?![0-9])", false).length > 2 + Object.keys(vals).length)
       return { complete: false, reason: "IELTS_BLOCK_INCOMPLETE", overall, quote: showSpeakers((leadTxt ?? "") + shown), named: vals }
     if (uniform != null) for (const k of ["listening", "reading", "writing", "speaking"]) if (!(k in vals)) vals[k] = uniform
+    if (stop != null) {  // CF-247 s2354 English-OverallWithStatedParts
+      const own = bandAliases(windowRest, alias), next = endRx == null ? null : match(own, endRx, false)
+      const until = next ? own.slice(0, own.indexOf(next[1])) : own
+      const more = said || moreAsked([tail, cont, after].join("\n"), until, stop, B, "(?<![0-9.])[4-9][.][05](?![0-9])") || test(bandWord, tail, true) || test(bandWord, cont, true) || test(bandWord, after, true) || laterBandHolds(until, endRx, "IELTS")
+      seen.push({ overall, vals: { ...vals }, quote: showSpeakers((leadTxt ?? "") + shown), words: test(SKILL_TALK, win, true) === true,
+        ok: statedPartsOk((leadTxt ?? "") + win, overall, vals, stop, more === true) })
+    }
     if (Object.keys(vals).length === 4) {
       const lowest = Math.min(...Object.values(vals))
       if (overall >= 4 && overall <= 9 && lowest >= 4 && lowest <= overall) return { complete: true, overall, lowest, quote: showSpeakers((leadTxt ?? "") + shown), ...vals }
-    } else if (partial === null && test("\\m(listening|reading|writing|speaking|band|component|section|sub-?test|skill)s?\\M", win, true)) {
+    } else if (partial === null && test(SKILL_TALK, win, true)) {
       partial = { complete: false, reason: "IELTS_BLOCK_INCOMPLETE", overall, quote: showSpeakers((leadTxt ?? "") + shown), named: vals }
     }
   }
-  return partial
+  return statedPartsPick(seen) ?? partial  // CF-247 s2354
 }
 const numberRx = (n: number) => { const t = String(n); return t.replace(".", "[.]") + (Number.isInteger(n) ? "([.]0)?" : "") }
 
@@ -526,7 +567,7 @@ export function englishChecks(fields: any, printed: string | null, url: string |
       : ambiguous && block?.reason !== "AMBIGUOUS_OVERALL" ? (ie?.quote ?? null) : (block?.quote ?? ie?.quote ?? null)
     const overall = source === "block" ? Number(block.overall) : source === "reader" ? Number(ie.overall) : null
     const minimum = source === "block" ? Number(block.lowest) : source === "reader" ? Number(ie.lowest_band) : null
-    const components = source === "block" ? { listening: block.listening, reading: block.reading, writing: block.writing, speaking: block.speaking }
+    const components = source === "block" ? Object.fromEntries(SKILLS.filter((k) => block[k] != null).map((k) => [k, block[k]]))  // CF-247 s2354: a skill the page does not state is no key
       : source === "reader" ? { listening: minimum!, reading: minimum!, writing: minimum!, speaking: minimum! } : null
     const notRequired = (e.year_sources || []).includes("not_required")
     const ys = notRequired ? null : yearSource(s, e.year_sources, year, quote, url, printed, false)
