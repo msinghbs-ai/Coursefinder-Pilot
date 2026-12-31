@@ -10,7 +10,7 @@
 --   (4) security.admit_now_container_field_step_v1: the step. It asks the container once, by name, for the readings its courses lack, waits, and then sends each course through the writer by itself. What stays unread is held.
 --       It is written for any field the container reads (security.admit_now_field_unread_v1 names the missing readings), so the next field adds a line and no second step.
 -- Consumer API: untouched (G3). Nothing dropped or deleted. No job, rule row or schedule; two settings. No temporary objects. Nothing is admitted by this file. Spend: none (stored copies only).
--- Replaces: security.admit_now_enqueue_v1 (md5 3751ed0d), security.admit_now_next_field_v1 (6633e334), security.admit_now_field_chunk_v1 (a54b2be0), security.admit_now_named_step_v1 (b0e26bb3), by exact
+-- Replaces: security.admit_now_enqueue_v1 (md5 3751ed0d), security.admit_now_next_field_v1 (6633e334), security.admit_now_field_chunk_v1 (8b9f9011, after s2326), security.admit_now_named_step_v1 (b0e26bb3), by exact
 --           replacements, each found once in the live definition
 -- Retires: nothing
 -- Guards: tests/uat/cf-247-s2367-admit-now-delivery-contract.spec.mjs; rolled-back database test supabase/tests/s2367_admit_now_delivery.sql
@@ -22,7 +22,7 @@ begin
   for r in select * from (values
       ('security.admit_now_enqueue_v1(jsonb,uuid,text)', '3751ed0de93ff21bd36fa8c7bd291eb5'),
       ('security.admit_now_next_field_v1(uuid)', '6633e3340706d448d997c293a5818f22'),
-      ('security.admit_now_field_chunk_v1(uuid)', 'a54b2be024aea64181922e9dd01597b2'),
+      ('security.admit_now_field_chunk_v1(uuid)', '8b9f9011faef40575b824b64b972c76b'),
       ('security.admit_now_named_step_v1(uuid,text,integer)', 'b0e26bb311f11f0d4d982f6fb760323c')) v(f, m) loop
     if md5(pg_get_functiondef(r.f::regprocedure)) is distinct from r.m then raise exception 's2367 pre-flight: % is not the live definition this change reads', r.f; end if;
   end loop;
