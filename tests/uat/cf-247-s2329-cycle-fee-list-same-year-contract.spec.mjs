@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 
-const sql = readFileSync('supabase/migrations/20261217231060_cf247_s2329_cycle_fee_list_same_year.sql', 'utf8')
+const sql = readFileSync('supabase/migrations/20261217231055_cf247_s2329_cycle_fee_list_same_year.sql', 'utf8')
 const t = readFileSync('supabase/tests/s2329_cycle_fee_list_same_year.sql', 'utf8')
 const fn = sql.slice(sql.indexOf('create function security.fee_list_replace_changed_v1'), sql.indexOf('comment on function security.fee_list_replace_changed_v1'))
 
