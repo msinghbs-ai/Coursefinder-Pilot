@@ -20,7 +20,9 @@ export type ProofSnapshot = {
   english?: { year_sources?: string[]; tests_rx?: string | null; band_detail?: string | null; quote_len?: number[] | null; overall_range?: number[] | null
               exclude_rx?: string | null; non_academic_rx?: string | null; overall_rx?: string | null; minimum_rx?: string | null; sources?: string[] }
   ielts_block?: { groups?: string[]; conn?: string | null; skip_rx?: string | null; end_rx?: string | null
-                  lead?: string | null; owner_rx?: string | null; every?: string[] }  // universal English reader: english.score_lead_patterns, english.score_lead_owner_patterns, english.every_band_patterns
+                  lead?: string | null; owner_rx?: string | null; every?: string[]
+                  above?: string | null; after?: string | null; list_score?: string | null; alias?: Record<string, string>; stated_stop?: string | null }  // s2336, each only where set: english.score_above_name_patterns, score_after_name_patterns, band_list_score_patterns, band_alias_words; s2354: stated_part_stop_words
+  // universal English reader: english.score_lead_patterns, english.score_lead_owner_patterns, english.every_band_patterns
   // PR J part 2: intakes (and closing dates), durations
   intakes?: { date_formats?: string[]; year_sources?: string[]; calendar?: Record<string, unknown> | null }
   // CF-247 s1996 Engine-IntakeScopedDeadline: present only where the university configures its application-round phrases
@@ -287,6 +289,8 @@ export function feeChecks(fields: any, printed: string | null, url: string | nul
 // ---- English: security.ielts_named_block_v1 and security.d74_english_proofs_v2, page-local checks -----------------------------------------
 // D74 fixes (11 Dec 2026, approved by name 07:10): a band score may end a sentence ("no band less than 6.0."), as security.ielts_named_block_v2
 const B = "([4-9](?:[.][05])?)(?!\\.?[0-9])", COMP = "(listening|reading|writing|speaking)", CNC = "(?:listening|reading|writing|speaking)"
+const SKILLS = CNC.slice(3, -1).split("|")
+const SKILL_TALK = "\\m(listening|reading|writing|speaking|band|component|section|sub-?test|skill)s?\\M"  // words about the skills in a statement
 // Engine-EnglishBandPhrases: a value followed by "in <band>" belongs to the bands named there, never to every band
 const NOT_SUBSET = "(?!\\s+(?:in|for)\\s+(?:the\\s+)?" + CNC + ")"
 const num = (x: string) => Number(x)
@@ -294,8 +298,26 @@ const num = (x: string) => Number(x)
 // up to the first clean boundary of another test: a test name that is not inside an open bracket on its line and that prints a score in the same
 // sentence. A test only mentioned ("rather than PTE", "PTE is not accepted") is no boundary. A band named before that boundary holds an every-band
 // value; so does the block's own test named again after it with a band (re-entry). Structure only: no word list.
+// CF-247 s2336 English-SpeakingWord: "speaking" inside "English-speaking" (any hyphen) names no band. Its first letter is put aside for the reading (one character for one, so every
+// position stays) and put back in the quote; twin of security.english_speakers_masked_v1 and security.english_speakers_shown_v1
+export const maskSpeakers = (x: string) => x.replace(/((?:[Ee]nglish|ENGLISH)[-\u2010-\u2013])s(peaking)/g, "$1\ue000$2").replace(/((?:[Ee]nglish|ENGLISH)[-\u2010-\u2013])S(peaking|PEAKING)/g, "$1\ue001$2")
+export const showSpeakers = (x: string) => x.replace(/\ue000/g, "s").replace(/\ue001/g, "S")
+// CF-247 s2336 English-ComponentAliasWords: another word for a band (english.band_alias_words, word to band) beside a band score reads as the band; twin of security.english_band_aliases_v1.
+// Only beside a score: the same word anywhere else on the page stays what it is
+export function bandAliases(x: string, alias: Record<string, string> | null | undefined): string {
+  for (const w of Object.keys(alias ?? {}).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
+    const band = alias![w]
+    const before = pgRegex("\\m(?:" + w + ")\\M(?=\\s*(?:bands?|scores?|sections?|components?|sub-?tests?|skills?)?\\s*(?:[:=-]|of|at\\s+least|minimum)?\\s*[0-9]{1,3}(?:[.][05])?(?!\\.?[0-9]))", true, true)
+    const behind = pgRegex("([0-9]\\s+(?:in|for)\\s+(?:the\\s+)?)(?:" + w + ")\\M", true, true)
+    if (!before || !behind) throw new NotPortable(w)
+    before.lastIndex = 0; behind.lastIndex = 0
+    x = x.replace(before, band).replace(behind, "$1" + band)
+  }
+  return x
+}
 export function laterBandHolds(after: string, endRx: string | null, self: string): boolean {
   const band = "\\m" + COMP + "\\M"
+  after = maskSpeakers(after)  // CF-247 s2336
   let boundary = after.length
   if (endRx != null) {
     const r = pgRegex(endRx, false, true); if (!r) throw new NotPortable(endRx)
@@ -337,10 +359,40 @@ export function overallScores(statement: string | null | undefined): number[] {
 }
 export const ambiguousOverall = (statement: string | null | undefined) => overallScores(statement).length > 1
 
+// CF-247 s2354 English-OverallWithStatedParts: may this statement stand with the skills it names and no others? One to three skills, each named one with its own score; no every-skill value and
+// no skill named further on before the next test (more); none of the university's stop words; and no number but the overall score and those skills' own, so a range, a second scale or a second column holds.
+// Twin: security.english_stated_parts_ok_v1
+export function statedPartsOk(words: string, overall: number | null, vals: Record<string, number>, stop: string | null, more: boolean): boolean {
+  const n = Object.keys(vals).length
+  if (stop == null || overall == null || more || n < 1 || n > 3) return false
+  if (matchAll(words, "\\m" + COMP + "\\M", true).some((x) => !(x[1].toLowerCase() in vals)) || test("\\m" + stop + "\\M", words, true)) return false
+  const numbers = matchAll(words, "([0-9]+(?:[.][0-9]+)?)", false).map((x) => Number(x[1])), own = Object.values(vals)
+  return numbers.length <= 1 + n && numbers.every((x) => x === overall || own.includes(x))
+}
+// S1-Acceptance, 31 Dec 2026 16:52: do the words behind a statement, up to the next test's name, ask for more than it says? Near (the block's window): a stop word, or a score that stands alone. Anywhere up to the
+// next test's name (rest): a word for a skill's score beside a number, on one line. Twin: security.english_more_asked_v1
+const SCORE_TALK = "\\m(band|component|section|sub-?score|score|sub-?test|skill)s?\\M"
+export function moreAsked(near: string, rest: string, stop: string, score: string, loose: string): boolean {
+  return test("\\m" + stop + "\\M", near, true) === true || test(loose, near, false) === true
+    || test(SCORE_TALK + "[^0-9\\n]{0,40}" + score + "|" + score + "[^0-9\\n]{0,40}" + SCORE_TALK, rest, true) === true
+}
+export type StatedSeen = { overall?: number | null; vals?: Record<string, number>; quote?: string; words: boolean; ok?: boolean }
+// the statement of a page that stands with some skills only, or null: another one with another overall score, other skills or words about the skills leaves it in doubt; a bare repeat of
+// the same overall score does not. Twin: security.english_stated_parts_pick_v1
+export function statedPartsPick(seen: StatedSeen[]): Record<string, unknown> | null {
+  const f = seen.find((x) => x.ok === true)
+  if (!f) return null
+  const key = (x: StatedSeen) => JSON.stringify([x.overall, Object.entries(x.vals ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))])
+  if (seen.some((z) => !(z.ok === true && key(z) === key(f)) && !(z.words === false && z.overall === f.overall))) return null
+  return { complete: true, stated_only: true, overall: f.overall, lowest: Math.min(...Object.values(f.vals!)), quote: f.quote, ...f.vals }
+}
+
 export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapshot): Record<string, unknown> | null {
   const g = s.ielts_block || {}, groups = g.groups || [], conn = g.conn ?? null, skip = g.skip_rx ?? null, endRx = g.end_rx ?? null
   const lead = g.lead ?? null, owner = g.owner_rx ?? null  // universal English reader: english.score_lead_patterns, english.score_lead_owner_patterns
-  const rest = String(text ?? ""); let at = 0, partial: Record<string, unknown> | null = null
+  const above = g.above ?? null, afterName = g.after ?? null, listScore = g.list_score ?? null, alias = g.alias ?? null  // CF-247 s2336
+  const stop = g.stated_stop ?? null, seen: StatedSeen[] = []  // CF-247 s2354: absent unless english.stated_part_stop_words is set
+  const rest = maskSpeakers(String(text ?? "")); let at = 0, partial: Record<string, unknown> | null = null
   for (;;) {
     const j = rest.indexOf("IELTS", at)
     if (j < 0) break
@@ -349,6 +401,18 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     const full = win
     if (skip != null && test("^IELTS[- ]?" + skip, win, true)) continue
     const lines = win.split("\n"); win = lines[0]
+    // CF-247 s2336 English-ScoreForms: a table row of five scores under a line that names the overall score and each of the four skills once, in the header's own order. Structure only
+    const row = match(lines[0], "^IELTS[^0-9]{0,60}" + B + "\\s+" + B + "\\s+" + B + "\\s+" + B + "\\s+" + B + "\\s*$", false)
+    const head = row ? match(rest.slice(Math.max(0, j - 300), j), "\n([^\n]*[^ \t\n\r\f\v][^\n]*)\n[^A-Za-z0-9]*$", false) : null
+    if (row && head && !test("[0-9]", head[1], false)) {
+      const cols = matchAll(head[1], "\\m(overall|listening|reading|writing|speaking)\\M", true).map((x) => x[1].toLowerCase())
+      if (cols.length === 5 && new Set(cols).size === 5) {
+        const v: Record<string, number> = {}
+        cols.forEach((c, i) => { v[c] = num(row[i + 1]) })
+        const { overall: o, ...bands } = v, low = Math.min(...Object.values(bands))
+        if (o >= 4 && o <= 9 && low >= 4 && low <= o) return { complete: true, overall: o, lowest: low, quote: showSpeakers(head[0].slice(1) + lines[0]).replace(/^[ ]+|[ ]+$/g, ""), ...bands }
+      }
+    }
     let nextLine = 1  // Engine-EnglishBandPhrases (QA3/QA12): the first line the block did not take
     if (test("^IELTS\\s+(?:Academic\\s+)?(?:Overall|Listening|Reading|Writing|Speaking)(?:\\s+(?:band|score))?\\s*:?\\s*" + B + "\\s*$", lines[0], true)) {
       let i = 1
@@ -359,7 +423,13 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     }
     let m = endRx == null ? null : match(win.slice(5), endRx, false)
     if (m) { const k = win.slice(5).indexOf(m[1]); win = win.slice(0, 5 + k) }
-    if (win.includes(";")) win = win.slice(0, win.indexOf(";"))
+    // CF-247 s2336 English-ListBehindSemicolon: a skill with its score behind the semicolon continues the list ("overall 6.5; reading 6; writing 6"); any other semicolon ends the block.
+    // In a list that goes on this way each skill needs its own score: no every-band value fills one (fail closed)
+    let listed = false
+    for (let k = win.indexOf(";"); k >= 0; ) {
+      if (!test("^;\\s*(?:and\\s+)?" + CNC + "\\s*(?:band|score)?\\s*:?\\s*" + B, win.slice(k), true)) { win = win.slice(0, k); break }
+      listed = true; k = win.indexOf(";", k + 1)
+    }
     m = match(win, "^(.*?[.])\\s+[A-Z]", false)
     if (m) win = m[1]
     // the same line after the cut, up to the next test: a band given its own score there is not covered by this block's every-band value
@@ -377,6 +447,8 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     let after = !tailEnded && !contEnded && nextLine < lines.length ? lines.slice(nextLine + 1).join("\n") : ""
     if (endRx != null) { const rm = match(after, endRx, false); if (rm) after = after.slice(0, after.indexOf(rm[1])) }
     win = win.replace(/^[ ]+|[ ]+$/g, "")
+    const shown = win  // CF-247 s2336: the quote is the page's own words
+    if (alias != null) { win = bandAliases(win, alias); tail = bandAliases(tail, alias); cont = bandAliases(cont, alias); after = bandAliases(after, alias) }
     let uniform: number | null = null
     const vals: Record<string, number> = {}
     m = match(win, "overall(?:\\s+band)?(?:\\s+(?:minimum|min[.]?))?(?:\\s+(?:band\\s+)?score)?(?:\\s+(?:of|is))?\\s*:?\\s*" + B, true)
@@ -385,6 +457,16 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     // universal English reader (APPROVED BY NAME, Platform Admin 10 Dec 2026 23:08 AEDT): no overall after the name, so the score printed just before it on
     // its line, in a form english.score_lead_patterns names, unless what precedes that score owns it (english.score_lead_owner_patterns)
     let leadTxt: string | null = null
+    // CF-247 s2336 English-ScoreForms: the words between the name and its overall score, in a form of english.score_after_name_patterns; it starts at the name
+    if (!m && afterName != null) {
+      const x = match(win, "^IELTS" + afterName.split("{n}").join("(?<![0-9.])" + B), true)
+      if (x) m = [x[0], x.slice(2).find((y) => y != null) as string]
+    }
+    // CF-247 s2336 English-ScoreLineAbove: the line above holds a score and nothing else, and the words before the name on its own line are a form of english.score_above_name_patterns
+    if (!m && above != null) {
+      const x = match(rest.slice(Math.max(0, j - 160), j), "\n[ \t]*(" + B + "[ \t\r]*\n\\s*" + above + "\\s*)$", true)  // fixed: the line above and the words before the label
+      if (x) { leadTxt = x[1]; m = [x[1], x[2]] }
+    }
     if (!m && lead != null && owner != null) {
       let pre = rest.slice(Math.max(0, j - 120), j)  // fixed: the words before the label (one line)
       const nl = pre.lastIndexOf("\n")
@@ -395,15 +477,18 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
         m = [lm[0], lm.slice(2).find((x) => x != null) as string]
       }
     }
+    // CF-247 s2354: a statement that names a skill and no overall score leaves the page's other statement in doubt
+    if (!m && stop != null && test("\\m" + COMP + "\\M", win, true) && test("[0-9]", win, false)) seen.push({ words: true })
     if (!m) continue
     const overall = num(m[1])
     // s2192: two different overall scores in the block's own statement hold the page's English read (fail closed): no later statement is taken instead
-    if (ambiguousOverall(win)) return { complete: false, reason: "AMBIGUOUS_OVERALL", overall: null, quote: (leadTxt ?? "") + win, scores: overallScores(win) }
+    if (ambiguousOverall(win)) return { complete: false, reason: "AMBIGUOUS_OVERALL", overall: null, quote: showSpeakers((leadTxt ?? "") + shown), scores: overallScores(win) }
     m = match(win, "(?:no\\s+(?:individual\\s+)?(?:band|sub-?score|component|section|skill|sub-?test)(?:\\s+score)?s?\\s+(?:less|lower|below)(?:\\s+than)?|with\\s+no\\s+band(?:\\s+score)?\\s+below|\\m(?:each|all)\\s+(?:bands?|components?|sub-?tests?|sections?|skills?)(?:\\s+(?:score|at|of|minimum|at\\s+least))*\\s*:?)\\s*" + B + NOT_SUBSET, true)
     if (!m) m = match(win, B + "\\s+in\\s+(?:each|all|every)(?:\\s+(?:four|4))?\\s+(?:bands?|components?|sub-?tests?|sections?|skills?)(?!\\s+of)", true)
     // the forms named by the reader rule english.every_band_patterns ({n} is the score); no row: the forms above only
     if (!m) for (const p of g.every || []) { m = match(win, p.split("{n}").join(B + NOT_SUBSET), true); if (m) break }
     if (m) uniform = num(m[1])
+    const said = uniform != null  // CF-247 s2354
     if (conn != null) for (const gp of groups) {
       for (const mm of matchAll(win, gp.split("{n}").join(B) + "(" + CNC + "(?:" + conn + CNC + ")+)", true)) {
         for (const c of matchAll(mm[2], COMP, true)) vals[c[1].toLowerCase()] = num(mm[1])
@@ -418,6 +503,12 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     for (const mm of matchAll(win, "\\m" + COMP + "\\s*(?:band|score|section)?\\s*(?:[:=-]|of|at\\s+least|minimum)?\\s*" + B + NOT_SUBSET, true)) {
       if (!(mm[1].toLowerCase() in vals)) vals[mm[1].toLowerCase()] = num(mm[2])
     }
+    // CF-247 s2336 English-ScoreForms: skills named before their score with the words of english.band_list_score_patterns between ("Writing and Reading no band less than 7.0"). The
+    // score is theirs alone, so it is no every-band value
+    if (listScore != null) for (const mm of matchAll(win, "\\m(" + CNC + (conn != null ? "(?:" + conn + CNC + ")*" : "") + ")\\s+" + listScore + "\\s*" + B + NOT_SUBSET, true)) {
+      for (const c of matchAll(mm[1], COMP, true)) if (!(c[1].toLowerCase() in vals)) vals[c[1].toLowerCase()] = num(mm[mm.length - 1])
+      uniform = null
+    }
     // an every-band value fills a band only when the block gives no other band its own words: a band named with no score read for it holds the block
     // (all four named with one value is the every-band rule spelt out); a band scored on the same line after the block holds it too
     const named = new Set(matchAll(win, "\\m" + COMP + "\\M", true).map((x) => x[1].toLowerCase())), unread = [...named].filter((k) => !(k in vals))
@@ -429,16 +520,28 @@ export function ieltsNamedBlock(text: string | null | undefined, s: ProofSnapsho
     // test, holds it too, with or without a score ("Additional requirements apply for Writing.")
     const bandWord = "\\m" + COMP + "\\M"
     if (test(laterBand, tail, true) || test(bandWord, tail, true) || test(bandWord, cont, true) || test(bandOnLine, after, true) || test(bandWord, after, true)) uniform = null
-    if (laterBandHolds(windowRest, endRx, "IELTS")) uniform = null  // window fence (QA 10:19 B2 to B5)
+    if (listed) uniform = null  // CF-247 s2336: a list behind a semicolon
+    if (laterBandHolds(bandAliases(windowRest, alias), endRx, "IELTS")) uniform = null  // window fence (QA 10:19 B2 to B5)
+    // CF-247 s2336 English-ComponentAliasWords, fail closed: a score in the block that is not the overall, not the every-band value and not a named skill's belongs to words the reader
+    // does not know ("with written 7.0 and no band less than 6.5"): the page's reading is held, and no later statement is taken instead
+    if (uniform != null && matchAll((leadTxt ?? "") + win, "(?<![0-9.])[4-9][.][05](?![0-9])", false).length > 2 + Object.keys(vals).length)
+      return { complete: false, reason: "IELTS_BLOCK_INCOMPLETE", overall, quote: showSpeakers((leadTxt ?? "") + shown), named: vals }
     if (uniform != null) for (const k of ["listening", "reading", "writing", "speaking"]) if (!(k in vals)) vals[k] = uniform
+    if (stop != null) {  // CF-247 s2354 English-OverallWithStatedParts
+      const own = bandAliases(windowRest, alias), next = endRx == null ? null : match(own, endRx, false)
+      const until = next ? own.slice(0, own.indexOf(next[1])) : own
+      const more = said || moreAsked([tail, cont, after].join("\n"), until, stop, B, "(?<![0-9.])[4-9][.][05](?![0-9])") || test(bandWord, tail, true) || test(bandWord, cont, true) || test(bandWord, after, true) || laterBandHolds(until, endRx, "IELTS")
+      seen.push({ overall, vals: { ...vals }, quote: showSpeakers((leadTxt ?? "") + shown), words: test(SKILL_TALK, win, true) === true,
+        ok: statedPartsOk((leadTxt ?? "") + win, overall, vals, stop, more === true) })
+    }
     if (Object.keys(vals).length === 4) {
       const lowest = Math.min(...Object.values(vals))
-      if (overall >= 4 && overall <= 9 && lowest >= 4 && lowest <= overall) return { complete: true, overall, lowest, quote: (leadTxt ?? "") + win, ...vals }
-    } else if (partial === null && test("\\m(listening|reading|writing|speaking|band|component|section|sub-?test|skill)s?\\M", win, true)) {
-      partial = { complete: false, reason: "IELTS_BLOCK_INCOMPLETE", overall, quote: (leadTxt ?? "") + win, named: vals }
+      if (overall >= 4 && overall <= 9 && lowest >= 4 && lowest <= overall) return { complete: true, overall, lowest, quote: showSpeakers((leadTxt ?? "") + shown), ...vals }
+    } else if (partial === null && test(SKILL_TALK, win, true)) {
+      partial = { complete: false, reason: "IELTS_BLOCK_INCOMPLETE", overall, quote: showSpeakers((leadTxt ?? "") + shown), named: vals }
     }
   }
-  return partial
+  return statedPartsPick(seen) ?? partial  // CF-247 s2354
 }
 const numberRx = (n: number) => { const t = String(n); return t.replace(".", "[.]") + (Number.isInteger(n) ? "([.]0)?" : "") }
 
@@ -464,7 +567,7 @@ export function englishChecks(fields: any, printed: string | null, url: string |
       : ambiguous && block?.reason !== "AMBIGUOUS_OVERALL" ? (ie?.quote ?? null) : (block?.quote ?? ie?.quote ?? null)
     const overall = source === "block" ? Number(block.overall) : source === "reader" ? Number(ie.overall) : null
     const minimum = source === "block" ? Number(block.lowest) : source === "reader" ? Number(ie.lowest_band) : null
-    const components = source === "block" ? { listening: block.listening, reading: block.reading, writing: block.writing, speaking: block.speaking }
+    const components = source === "block" ? Object.fromEntries(SKILLS.filter((k) => block[k] != null).map((k) => [k, block[k]]))  // CF-247 s2354: a skill the page does not state is no key
       : source === "reader" ? { listening: minimum!, reading: minimum!, writing: minimum!, speaking: minimum! } : null
     const notRequired = (e.year_sources || []).includes("not_required")
     const ys = notRequired ? null : yearSource(s, e.year_sources, year, quote, url, printed, false)
