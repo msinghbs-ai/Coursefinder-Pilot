@@ -186,7 +186,7 @@ test('previews by default, service role only; nothing dropped, scheduled or set;
 })
 
 test('the database proofs cover the fixtures of the hold, both feeds, the way back and the replacing', () => {
-  const all = tests.join('\n'); expect(tests).toHaveLength(5)
+  const all = tests.join('\n'); expect(tests).toHaveLength(6)
   for (const w of ['newer, unread', 'newer, changed', 'newer, the same', 'fenced by another job only', 'a build never confirmed', 'an answer of an old build', 'wrong year', 'wrong audience', 'an indirect stricter rule', 'omitted parts', 'SPAN_MISSING', 'one held sibling', 'SCORE_WITHDRAWN_BEFORE',
     'UNCHANGED', 'PUT_BACK_BEFORE', 'CONSUMER_MISMATCH', 'zoho_v3_course', 'LIVE_TEST_NOT_THE_SAME']) expect(all).toContain(w)
   for (const t of tests) { expect(t).toContain("raise exception 'CF-DBTEST-PASSED s2332"); expect(t).not.toMatch(/create\s+temp|\b\d{6}[A-Z]\b/i) }
@@ -200,4 +200,18 @@ test('replace takes every form of a score that was set from a policy; a live row
   expect(add).toContain("n.value->>'reason' = 'ROW_VERIFIED' and coalesce(nullif(k.value->'component_scores', 'null'::jsonb), '{}'::jsonb) = '{}'::jsonb")
   expect(add).toContain("(n.value->>'overall')::numeric is not distinct from (k.value->>'overall_score')::numeric")
   for (const w of ["jsonb_typeof(x.value->'years_aside') is distinct from 'array'", "jsonb_typeof(x.value->'other_audience_quotes') is distinct from 'array'"]) expect(readings).toContain(w)
+})
+
+test("an entry page of the course's own stands before the policy, also when it does not prove for whom it is (S1-Acceptance, 31 December 16:16)", async () => {
+  // the operation, asked of an entry page as of an own page: the printed form of a research degree, with no words for students from abroad on it
+  const own = async (page) => (await ask(page, { ask: 'own_page' })).result.hold ?? 'clear'
+  expect(await own('The required standard of English for this degree is one of the following scores: Alfa Academic: Minimum score of 6.5 overall (writing 6.0; speaking 6.0; reading 6.0; listening 6.0)')).toBe('OWN_PAGE_PRINTS_A_SCORE')
+  expect(await own('Entry requirements. A completed degree with honours. Contact the graduate school.')).toBe('clear')
+  const pages = bodyOf('english_entry_pages_v1')
+  expect(pages).toContain('security.entry_companion_copies_v1(p_provider, p_course)'); expect(pages).toContain("security.reader_rule_v1(p_provider, 'aer', 'companion_pages', null)")
+  expect(pages).not.toMatch(/entry_companion_basis_v1|international/)
+  expect(readings).toContain("purpose := 'entry_page'"); expect(readings).toContain("'OWN_ENTRY_PAGE_NOT_READ'"); expect(readings).toContain('where k is distinct from c.ev')
+  expect(proofs).toContain("where x.purpose = 'entry_page'"); expect(proofs).toContain("z.why is not null or z.a->'clear' is distinct from 'true'::jsonb")
+  expect(proofs.indexOf("x.purpose = 'entry_page'")).toBeLessThan(proofs.indexOf("x.purpose in ('policy', 'newest')")); expect(proofs).not.toContain("<> 'own_page'")
+  expect(tests.join('\n')).toContain('OWN_ENTRY_PAGE_POINTS_TO_A_RULE')
 })

@@ -12,6 +12,8 @@
 --   (3) security.english_policy_readings_v1 lists, for each named course, the readings its answer rests on; the requests of the operation are the same list.
 --   (4) security.admit_now_english_policy_proofs_v1 answers for each course:
 --       own page first: every check of the first fill is asked as it is (admit_now_english_proofs_v1); only NO_ENGLISH_ON_PAGE goes on, and the container's reading of the own page must be clear;
+--       so must every entry page of the course's own (rule aer.companion_pages), proved to be for international students or not: a page that prints a score or points to a rule, or that nobody has read, holds the course
+--       (OWN_ENTRY_PAGE_PRINTS_A_SCORE, OWN_ENTRY_PAGE_POINTS_TO_A_RULE, OWN_ENTRY_PAGE_NOT_READ; S1-Acceptance, 31 December 16:16);
 --       the course is named by one rule of the block, by exact title or course code. A rule that takes a whole study level never admits; a title that several active courses have needs the block's own course list;
 --       the copy is one the block names: same bytes, own host, open, with its year and audience stated in its own words. The newest stored copy of the same address must prove the same score: unread or different, refused;
 --       held by name: a lock, a Layer 4 item, a not-offered item or hold, a score taken back before, a test without a quote or without its four parts, another test when IELTS is not proved.
@@ -151,12 +153,34 @@ begin
   return jsonb_build_object('rule_id', v_rule->>'rule_id', 'level', v_rule->>'level', 'quote', v_rule->'quote');
 end $function$;
 
+-- (3) the course's own entry pages, whether or not they prove their audience or their identity: the copies whose heading names it, and the newest copy of such an address that nobody has read yet
+create function security.english_entry_pages_v1(p_provider uuid, p_course uuid)
+ returns setof uuid
+ language plpgsql stable security definer set search_path to ''
+as $function$
+declare v_rule jsonb := security.reader_rule_v1(p_provider, 'aer', 'companion_pages', null); v_pat text[]; v_name text;
+begin
+  if jsonb_typeof(v_rule) is distinct from 'array' then return; end if;
+  v_pat := array(select btrim(x) from jsonb_array_elements_text(v_rule) x where btrim(x) <> '');
+  if cardinality(v_pat) = 0 then return; end if;
+  select security.course_identity_title_key_v1(c.canonical_title) into v_name from catalogue.courses c where c.id = p_course and c.provider_id = p_provider;
+  return query
+    with e as materialized (select a.id, a.content_hash, lower(split_part(a.source_url, '#', 1)) address, a.captured_at from pipeline.evidence_artifacts a
+                             where a.entity_id = p_provider and a.storage_path is not null and a.evidence_type is distinct from 'provider_course_page_text' and a.source_url ~ any (v_pat)),
+         n as (select distinct on (e.address) e.* from e order by e.address, e.captured_at desc nulls last, e.id)
+    select k from security.entry_companion_copies_v1(p_provider, p_course) k
+    union
+    select n.id from n where not exists (select 1 from pipeline.reader_job_results r where r.evidence_id = n.id and r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 = n.content_hash)
+       and exists (select 1 from e join pipeline.reader_job_results r on r.evidence_id = e.id and r.route = 'page_text_v1' and r.status = 'ok' and r.evidence_sha256 = e.content_hash
+                    where e.address = n.address and e.id <> n.id and v_name = any (security.entry_companion_names_v1(r.output)));
+end $function$;
+
 -- (3) the readings a course's answer rests on
 create function security.english_policy_readings_v1(p_courses uuid[])
  returns table(course_id uuid, purpose text, test_code text, ord integer, evidence_id uuid, url text, sha256 text, text_job uuid, why text, score jsonb, rule jsonb, keys jsonb, input jsonb, ref jsonb)
  language plpgsql stable security definer set search_path to ''
 as $function$
--- CF-247 s2332: one row a reading. purpose own_page: the course's own page; policy: the copy the block names (ord: its place in the block); newest: the newest stored copy of that address when it holds other bytes,
+-- CF-247 s2332: one row a reading. purpose own_page: the course's own page; entry_page: an entry page of its own; policy: the copy the block names (ord: its place in the block); newest: the newest stored copy of that address when it holds other bytes,
 -- read or not. A row with a reason (why) and no ref cannot be asked. No page text is returned here
 declare c record; t record; e record; n record; b jsonb; v_rule jsonb; v_lvl jsonb; v_s jsonb; v_q jsonb; v_keys jsonb; v_tests jsonb; v_year integer := security.d74_reporting_year_v1(); v_in jsonb; v_txt jsonb := '{}'::jsonb; v_part constant text := '^[0-9]+([.][0-9]+)?$';
 begin
@@ -175,6 +199,13 @@ begin
       why := case when n.d is null then 'PAGE_TEXT_NOT_READ' when not security.page_text_complete_v1(c.ev, c.content_hash) then 'PAGE_TEXT_NOT_COMPLETE' end;
     end if;
     return next;
+    purpose := 'entry_page'; input := jsonb_build_object('ask', 'own_page', 'tests', v_tests);
+    for e in select a.id, a.source_url, a.content_hash from security.english_entry_pages_v1(c.pid, c.id) k join pipeline.evidence_artifacts a on a.id = k where k is distinct from c.ev order by a.id loop
+      select s.job_id, encode(sha256(convert_to(s.txt, 'UTF8')), 'hex') d into n from security.signed_page_text_v1(e.id, e.content_hash) s;
+      ord := ord + 1; evidence_id := e.id; url := e.source_url; sha256 := e.content_hash; text_job := n.job_id; ref := security.untether_english_policy_ref_v1(v_keys, n.d, input);
+      why := case when n.d is null or not security.page_text_complete_v1(e.id, e.content_hash) then 'OWN_ENTRY_PAGE_NOT_READ' end;
+      return next;
+    end loop;
     v_lvl := b->'levels'->(v_rule->>'level');
     for t in select z.code, v_lvl->z.code s from ref.english_tests z where z.status = 'active' and jsonb_typeof(v_lvl->z.code) = 'object' order by z.code <> 'IELTS', z.code loop
       v_s := security.engine_english_bands_v1(jsonb_build_object('test', t.code, 'overall', t.s->'overall', 'min_each', t.s->'min_each', 'bands', coalesce(t.s->'bands', '{}'::jsonb)));
@@ -226,7 +257,7 @@ as $function$
   -- today is null: the database has no reading of its own
   with r as materialized (select * from security.english_policy_readings_v1(array(select c.id from catalogue.courses c where c.provider_id = p_provider and c.lifecycle_status = 'active'))),
        one as (select distinct on (x.ref ->> 'copy', x.ref ->> 'registration', x.ref ->> 'rules') x.* from r x where x.ref is not null and x.why is null order by x.ref ->> 'copy', x.ref ->> 'registration', x.ref ->> 'rules', x.evidence_id, x.course_id)
-  select o.evidence_id, case when o.purpose = 'own_page' then o.course_id else p_provider end, s.txt, o.keys, o.input, o.ref, null::jsonb from one o cross join lateral security.signed_page_text_v1(o.evidence_id, o.sha256) s
+  select o.evidence_id, case when o.input ->> 'ask' = 'own_page' then o.course_id else p_provider end, s.txt, o.keys, o.input, o.ref, null::jsonb from one o cross join lateral security.signed_page_text_v1(o.evidence_id, o.sha256) s
 $function$;
 
 do $lists$
@@ -257,7 +288,7 @@ as $function$
 -- CF-247 s2332: the same columns as admit_now_english_proofs_v1, for the same writer; evidence_id, url, sha256 and job_id are those of the policy copy, detail names the rule, the level, the own page and the newer copy.
 -- Every score here is the block's own, and it stands only where the container's signed answer gives the same numbers
 declare
-  c record; o record; own record; t record; r record; v_a jsonb; v_txt text; v_reason text; v_hold text; v_why text; v_say jsonb; v_newer jsonb; v_any integer; v_year integer := security.d74_reporting_year_v1();
+  c record; o record; own record; e record; t record; r record; v_a jsonb; v_txt text; v_reason text; v_hold text; v_why text; v_say jsonb; v_newer jsonb; v_any integer; v_year integer := security.d74_reporting_year_v1();
   v_replace boolean := coalesce(current_setting('cf.admit_now_english_from', true), '') = 'policy_replace';
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' then raise exception 'service_role required' using errcode = '42501'; end if;
@@ -279,9 +310,14 @@ begin
       when own.why is null and v_a->'clear' is distinct from 'true'::jsonb then coalesce(v_a->>'reason', 'NO_SIGNED_READING')
       when security.d74_write_stop_v1(o.provider_id, 'english', v_year) is not null then security.d74_write_stop_v1(o.provider_id, 'english', v_year) end;
     if v_why is not null then reason := v_why; detail := jsonb_strip_nulls(jsonb_build_object('own_page', own.evidence_id, 'answer', v_a, 'more', own.rule)); return next; continue; end if;
+    -- an entry page of the course's own stands before the policy, also when it does not prove for whom it is: a page that cannot be placed is a reason to stop
+    select z.evidence_id ev, z.url, z.a, coalesce(z.why, case when z.a is null then 'OWN_ENTRY_PAGE_NOT_READ' else replace(coalesce(z.a->>'reason', 'OWN_ENTRY_PAGE_NOT_READ'), 'OWN_PAGE_', 'OWN_ENTRY_PAGE_') end) w into e
+      from (select x.*, security.untether_english_policy_answer_v1(x.ref) a from security.english_policy_readings_v1(array[c.id]) x where x.purpose = 'entry_page') z
+     where z.why is not null or z.a->'clear' is distinct from 'true'::jsonb order by z.why is not null or z.a is null, z.ord limit 1;
+    if found then reason := e.w; detail := jsonb_strip_nulls(jsonb_build_object('own_page', own.evidence_id, 'entry_page', e.ev, 'entry_url', e.url, 'answer', e.a)); return next; continue; end if;
 
     v_hold := 'IELTS_NOT_IN_LEVEL'; v_any := 0;
-    for t in select x.test_code tc, min(x.score::text)::jsonb s, bool_or(true) from security.english_policy_readings_v1(array[c.id]) x where x.purpose <> 'own_page' group by 1 order by x.test_code <> 'IELTS', 1 loop
+    for t in select x.test_code tc, min(x.score::text)::jsonb s, bool_or(true) from security.english_policy_readings_v1(array[c.id]) x where x.purpose in ('policy', 'newest') group by 1 order by x.test_code <> 'IELTS', 1 loop
       v_any := v_any + 1; test_code := t.tc; evidence_id := null; job_id := null; url := null; sha256 := null; quote := null; v_reason := null; v_newer := null; v_say := null;
       overall := case when pg_input_is_valid(t.s->>'overall', 'numeric') then (t.s->>'overall')::numeric end; components := t.s->'bands';
       if exists (select 1 from catalogue.course_english_requirements x join ref.english_tests z on z.id = x.english_test_id and z.code = t.tc
@@ -548,7 +584,7 @@ end $function$;
 comment on function security.admit_now_english_policy_put_back_v1(bigint[], text, text) is 'CF-247 s2332: puts the old English score back after a replacement by the policy score, by the receipt of the new score; refuses a row that changed since; the score taken back is not written again by itself.';
 
 revoke all on function security.signed_page_text_v1(uuid, text), security.untether_english_policy_keys_v1(uuid), security.untether_english_policy_ref_v1(jsonb, text, jsonb), security.untether_english_policy_shape_v1(jsonb), security.untether_english_policy_answer_v1(jsonb),
-  security.english_policy_rule_v1(jsonb, uuid), security.english_policy_readings_v1(uuid[]), security.untether_english_policy_requests_v1(uuid), security.admit_now_english_policy_proofs_v1(uuid[]), security.admit_now_english_from_policy_v1(uuid[], text, boolean),
+  security.english_policy_rule_v1(jsonb, uuid), security.english_entry_pages_v1(uuid, uuid), security.english_policy_readings_v1(uuid[]), security.untether_english_policy_requests_v1(uuid), security.admit_now_english_policy_proofs_v1(uuid[]), security.admit_now_english_from_policy_v1(uuid[], text, boolean),
   security.admit_now_english_add_proofs_v1(uuid[]), security.admit_now_english_add_tests_v1(uuid[], text, boolean),
   security.admit_now_english_from_policy_replace_v1(uuid[], text, boolean), security.admit_now_english_policy_put_back_v1(bigint[], text, text) from public, anon, authenticated;
 
@@ -567,7 +603,7 @@ on conflict do nothing;
 do $post$
 declare r record;
 begin
-  for r in select p.oid::regprocedure::text f from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'security' and p.proname ~ 'english_policy|english_from_policy|english_add_|signed_page_text_v1' loop
+  for r in select p.oid::regprocedure::text f from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'security' and p.proname ~ 'english_policy|english_from_policy|english_add_|english_entry_pages|signed_page_text_v1' loop
     if has_function_privilege('anon', r.f, 'execute') or has_function_privilege('authenticated', r.f, 'execute') then raise exception 's2332 read-back: % is open to a caller without the service role', r.f; end if;
   end loop;
   if (select count(*) from pg_proc p where p.oid = 'security.admit_now_english_v1(uuid[],text,boolean)'::regprocedure and p.prosrc like '%admit_now_english_policy_proofs_v1(array[v_course]) where v_policy%' and p.prosrc like '%admit_now_english_add_proofs_v1(array[v_course]) where v_from = ''add''%'
