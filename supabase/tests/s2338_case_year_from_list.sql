@@ -11,7 +11,7 @@
 -- A missing prerequisite fails the test (test setup). Ends with CF-DBTEST-PASSED. Everything is rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
-declare pv uuid; ver int; jb uuid; bld text; conf timestamptz; new_ver int; r jsonb; s jsonb; vd jsonb; k text; mu text; got text; want text; ev uuid; ev2 uuid; n int; n_pos int; n_neg int; n_flags int := 0;
+declare pv uuid; ver int; jb uuid; bld text; conf timestamptz; new_ver int; r jsonb; s jsonb; vd jsonb; k text; mu text; got text; want text; ev uuid; ev2 uuid; n int; n_pos int; n_neg int; n_flags int := 0; n_bound int := 0;
         n_ref int := 0; v_skip text[] := '{}'; v_out jsonb; v_exp jsonb; v_scope uuid[]; v_written int; n_other int; md_other text; t0 timestamptz := clock_timestamp();
 begin
   bld := security.reader_build_intended_v1()->>'build';
@@ -125,6 +125,12 @@ begin
                     cross join lateral security.fee_page_schedule_year_v1(pv, ci.course_id, (x.output #>> '{fee,year}')::int, (x.output #>> '{fee,amount}')::numeric) y
                     where c.provider_id = pv and c.version = ver and c.module = 'fees' and not c.must_be_empty and x.output #>> '{fee,year_basis}' = 'fee_schedule' and y->'ok' = 'true'::jsonb);
   if cardinality(v_scope) = 0 then raise exception 'test setup: no case course for the writer'; end if;
+  -- the writer reads the page of record: where that is another copy than the case's, the case's own copy is set here, inside this test only
+  update pipeline.coverage_course_pages g set evidence_id = z.ev, url = z.url, basis = 'manual', bound_at = now()
+    from (select distinct on (ci.course_id) ci.course_id, c.evidence_id ev, e.source_url url from pipeline.mapping_qualify_cases c join pipeline.evidence_artifacts e on e.id = c.evidence_id cross join lateral security.course_identity_v2(pv, c.evidence_id) ci
+           where c.provider_id = pv and c.version = ver and c.module = 'fees' and not c.must_be_empty and ci.course_id = any (v_scope) order by ci.course_id, c.evidence_id) z
+   where g.course_id = z.course_id and g.status = 'bound' and g.evidence_id <> z.ev;
+  get diagnostics n_bound = row_count;
   v_out := security.reader_job_admit_fees_governed_v2(jb, 's2338-test', v_scope);  -- the governed writer: it claims the courses it writes
   select count(*) into v_written from pipeline.fee_page_year_proofs p join catalogue.course_fees f on f.id = p.fee_id and f.status = 'active' where p.course_id = any (v_scope) and p.job_id = jb;
   if v_written <> cardinality(v_scope) then raise exception '(4) % of % courses written: %', v_written, cardinality(v_scope), left(v_out::text, 1500); end if;
@@ -161,6 +167,6 @@ begin
   update pipeline.platform_toolset_settings set value = to_jsonb(150) where toolset_key = 'pipeline' and key = 'd74.fee_level.graduate_certificate.total.max';
   if security.d74_fee_level_reason_v2(ev, 100, 'total') is distinct from 'OK' or security.d74_fee_level_reason_v2(ev, 151, 'total') is distinct from 'FEE_OUTSIDE_LEVEL_BAND' then raise exception '(6) both ends do not decide'; end if;
 
-  raise exception 'CF-DBTEST-PASSED s2338: % positives and % empty cases match, qualified as v% and switched on; % refusals, no page in this reading for: %; 28 check changes, % courses written and their cases still proved, 4 later refusals; other cases % md5 %; the two empty range rows hold; % s',
-    n_pos, n_neg, new_ver, n_ref, coalesce(nullif(array_to_string(v_skip, ', '), ''), 'none'), v_written, n_other, md_other, round(extract(epoch from clock_timestamp() - t0)::numeric, 1);
+  raise exception 'CF-DBTEST-PASSED s2338: % positives and % empty cases match, qualified as v% and switched on; % refusals, no page in this reading for: %; 28 check changes, % courses written (% of them after the case's copy was set as the page of record here) and their cases still proved, 4 later refusals; other cases % md5 %; the two empty range rows hold; % s',
+    n_pos, n_neg, new_ver, n_ref, coalesce(nullif(array_to_string(v_skip, ', '), ''), 'none'), v_written, n_bound, n_other, md_other, round(extract(epoch from clock_timestamp() - t0)::numeric, 1);
 end $t$;
