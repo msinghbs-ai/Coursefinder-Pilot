@@ -76,13 +76,14 @@ begin
           end if;
         end if;
       end if;
+      -- a person's or a list's decision stands whatever the reading says (a value read goes through admission and Layer 4, not through this record)
+      if exists (select 1 from pipeline.course_field_absence a where a.course_id = r.course_id and a.field = f and a.resolved_at is null and a.absence_class = any (v_keep)) then
+        n_kept := n_kept + 1; continue;
+      end if;
       if v_value then
         update pipeline.course_field_absence set resolved_at = now() where course_id = r.course_id and field = f and resolved_at is null;
         n_value := n_value + 1;
         continue;
-      end if;
-      if exists (select 1 from pipeline.course_field_absence a where a.course_id = r.course_id and a.field = f and a.resolved_at is null and a.absence_class = any (v_keep)) then
-        n_kept := n_kept + 1; continue;
       end if;
       select * into k from pipeline.field_absence_classes where code = v_class;
       insert into pipeline.course_field_absence as a (course_id, field, absence_class, evidence_id, content_hash, reader_version, confidence, reason, next_eligible_at,

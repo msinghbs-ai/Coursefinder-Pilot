@@ -25,6 +25,7 @@ test('a negative needs the proved, current, international own copy with the modu
 })
 
 test("a failed read is pending, a value resolves, a person's decision is kept, the re-check time is a setting", () => {
+  expect(body.indexOf("a.absence_class = any (v_keep)")).toBeLessThan(body.indexOf("if v_value then"))
   expect(body).toContain("v_class := 'evidence_pending'; v_why := 'read_failed:'")
   expect(body).toContain('update pipeline.course_field_absence set resolved_at = now()')
   expect(body).toMatch(/v_keep text\[\] := array\['not_offered_year', 'not_offered_pending', 'not_published_for_year', 'explicitly_not_stated', 'not_applicable'\]/)
