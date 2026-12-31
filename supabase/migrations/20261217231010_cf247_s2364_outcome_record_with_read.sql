@@ -59,11 +59,11 @@ begin
       else
         v_status := case f when 'fees' then r.output ->> 'fee_status' when 'intakes' then r.output ->> 'intake_status'
                            else case when jsonb_typeof(r.output -> 'ielts') = 'object' then 'read' else coalesce(r.output -> 'null_reasons' ->> 'ielts', 'no_answer') end end;
-        v_value := v_status = 'read';
+        v_value := coalesce(v_status = 'read', false);
         -- the copy says nothing of the field (the reader's own words for "not printed")
         -- English: the reader reads the IELTS line only, so no IELTS label is not proof the copy prints no English; it stays pending.
         -- Starts: a month seen without a day is printed starts, not an absence (Rule B), so it stays pending.
-        v_neg := v_status in ('no_fee_pattern', 'no_intake_pattern')
+        v_neg := coalesce(v_status in ('no_fee_pattern', 'no_intake_pattern'), false)
                  and not (f = 'intakes' and coalesce(r.output -> 'intake_month_only_seen', 'null'::jsonb) not in ('null'::jsonb, 'false'::jsonb, '[]'::jsonb, '{}'::jsonb));
         if not v_value then
           select s.active_version into v_mod from pipeline.mapping_module_state s where s.provider_id = r.provider_id and s.module = f and s.active_version is not null;

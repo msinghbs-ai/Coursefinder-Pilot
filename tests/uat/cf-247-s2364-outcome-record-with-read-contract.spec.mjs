@@ -20,8 +20,9 @@ test('a negative needs the proved, current, international own copy with the modu
   expect(body).toContain('elsif r.evidence_sha256 is distinct from r.content_hash then')
   expect(body).toContain("elsif r.output -> 'international_view' is distinct from 'true'::jsonb then")
   expect(body).toContain("elsif v_mod is null then v_class := 'evidence_pending'; v_why := 'module_not_switched_on'")
-  expect(body).toContain("v_neg := v_status in ('no_fee_pattern', 'no_intake_pattern')")
-  expect(body).not.toMatch(/v_neg := v_status in \([^)]*ielts/)
+  expect(body).toContain("v_neg := coalesce(v_status in ('no_fee_pattern', 'no_intake_pattern'), false)")
+  expect(body).toContain("v_value := coalesce(v_status = 'read', false);")
+  expect(body).not.toMatch(/v_neg := coalesce\(v_status in \([^)]*ielts/)
 })
 
 test("a failed read is pending, a value resolves, a person's decision is kept, the re-check time is a setting", () => {
