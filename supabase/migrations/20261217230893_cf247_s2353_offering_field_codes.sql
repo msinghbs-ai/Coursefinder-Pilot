@@ -14,7 +14,7 @@
 -- Guards: tests/uat/cf-247-s2353-offering-field-codes-contract.spec.mjs; rolled-back database test supabase/tests/s2353_offering_field_codes.sql
 set local lock_timeout = '5s';  -- fixed: lock wait for the function definition
 
-do $mig$
+do $s2353$
 declare f constant regprocedure := 'security.course_offering_read_v1(uuid)'::regprocedure; d text; r record;
 begin
   if (select md5(p.prosrc) from pg_proc p where p.oid = f) is distinct from 'c8ea3984e02d40ba5a444740cbb791f7' then raise exception 's2353 pre-flight: security.course_offering_read_v1 is not the definition this change edits'; end if;
@@ -66,4 +66,4 @@ $b$)) t(n, a, b) order by n
   execute d;
   if (select md5(p.prosrc) from pg_proc p where p.oid = f) is distinct from '7eea93aa3d5664dc8bb35f4585e2d82f' then raise exception 's2353 read-back: security.course_offering_read_v1 is not the definition of this change'; end if;
   if has_function_privilege('anon', f, 'execute') or has_function_privilege('authenticated', f, 'execute') then raise exception 's2353 read-back: open to callers'; end if;
-end $mig$;
+end $s2353$;
