@@ -28,7 +28,7 @@ const PG_ONLY = /\[\[:|\\[mMyY]|^\(\?[a-z]+\)|^\*\*\*/;
 /** The registered grammar of aer.heading_sections (reader_rule_keys, v7.2 PR-A A1 and CF-247 s2034; security.reader_rule_check_v1): every line is
  *  "role=phrase". Sections are selected by start, start_prefix and stop; the other roles belong to the reader that proposes rows inside the block
  *  and to the per-course audience proof, and pass through unread (COORD-S1 release 157). */
-export const HEADING_SECTION_ROLES = ["start", "start_prefix", "stop", "or", "and", "skip", "audience", "max_lines", "international_marker", "domestic_marker", "edition", "boundaries"];
+export const HEADING_SECTION_ROLES = ["start", "start_prefix", "stop", "or", "and", "skip", "audience", "max_lines", "international_marker", "domestic_marker", "edition", "boundaries", "marker_lines"];
 export const HEADING_SECTION_AUDIENCES = ["international", "domestic", "all", "per_course"];
 export const HEADING_SECTION_KIND = /^kind:[a-z_]+$/;
 /** One line as the database reads it (security.aer_heading_section_mapping_v1: the role lower-cased and trimmed, the phrase trimmed). */
@@ -45,6 +45,7 @@ export function headingLineProblem(x: unknown): string | null {
   if (l.role === "audience" && !HEADING_SECTION_AUDIENCES.includes(l.value)) return `audience is one of ${HEADING_SECTION_AUDIENCES.join(", ")}`;
   if (l.role === "boundaries" && l.value !== "unique") return "boundaries is unique";
   if (l.role === "max_lines" && !/^[0-9]+$/.test(l.value)) return "max_lines is a number of lines";
+  if (l.role === "marker_lines" && !(/^[0-9]+$/.test(l.value) && Number(l.value) <= 20)) return "marker_lines is 0 to 20";  // CF-247 s2036, security.aer_heading_section_problem_v1
   return null;
 }
 

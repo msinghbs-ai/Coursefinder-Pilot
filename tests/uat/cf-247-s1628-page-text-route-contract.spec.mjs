@@ -44,8 +44,9 @@ test('the container serves /page-text-v1 from the copied module; the gateway pas
   expect(S).toContain('import { readPageText } from "./reader/page-text.ts";')
   expect(S).toContain('if (req.method === "POST" && url.pathname === "/page-text-v1") {')
   expect(D).toContain('COPY supabase/functions/coverage-sweep/page-text.ts ./reader/')
-  // s2233 adds the item's university's page_source key beside the job options
-  expect(G).toContain('body: JSON.stringify({ url: it.page_url || null, opts: m.settings?.page_text || {}, page_source: (it.provider_id && m.settings?.mappings?.[it.provider_id]?.page_source) || m.settings?.mapping?.page_source || null, capture: b64 }) });')
+  // s2233 adds the item's university's page_source key beside the job options; s2311 its closing-date layouts, where it has them
+  expect(G).toContain('body: JSON.stringify({ url: it.page_url || null, opts: m.settings?.page_text || {}, page_source: (it.provider_id && m.settings?.mappings?.[it.provider_id]?.page_source) || m.settings?.mapping?.page_source || null,\n')
+  expect(G).toContain('...(it.provider_id && m.settings?.closing_rows?.[it.provider_id] ? { closing_rows: m.settings.closing_rows[it.provider_id] } : {}), capture: b64 }) });')
 })
 
 test('submit and open accept the route; options from the setting; the constraint is left to the paste file', () => {

@@ -122,10 +122,10 @@ test('an answer from another build, a broken signature, a refusal or a closed ga
   expect((await (await harness({ answer: unbacked })).run()).refused).toBe('FEE_OPERATION_UNBACKED_VALUE')
 })
 
-test('the fee function dispatches only a stored-copy dry run or apply; a refused core read writes nothing; old is today\'s parser unchanged', () => {
-  expect(W).toContain('import { feeDispatch, FEE_OP, FEE_OP_VERSION, type Dispatch } from "./ops-dispatch.ts";')
+test('the fee function dispatches only a stored-copy dry run, registration or apply; a refused core read writes nothing; old is today\'s parser unchanged', () => {
+  expect(W).toContain('import { feeDispatch, FEE_OP, FEE_OP_VERSION, operationOnly, type Dispatch } from "./ops-dispatch.ts";')
   expect(W).toContain('let dispatch: Dispatch = { route: "old", why: "NOT_A_STORED_COPY_READ" };')
-  expect(W).toContain('if (retainedOnly && capture && !overlayMode && (mode === "dry_run" || mode === "apply") && reg[t(body.schedule)]) {')
+  expect(W).toContain('if (retainedOnly && capture && !overlayMode && (mode === "dry_run" || mode === "apply" || registerSource) && reg[t(body.schedule)]) {')  // s2317: the registration too
   const refused = W.indexOf('reason: "FEE_OPERATION_REFUSED"'), apply = W.indexOf('svc_fee_schedule_apply_verified_v1'), preview = W.indexOf('c.rpc("svc_fee_schedule_preview"')
   expect(refused).toBeGreaterThan(0)
   expect(refused).toBeLessThan(preview)
@@ -134,7 +134,7 @@ test('the fee function dispatches only a stored-copy dry run or apply; a refused
   // with no core answer every old proof runs as before: split block, audience companion, table scope and the printed amount header
   expect(W).toContain('const split = !core && retainedOnly && splitBlockConfigured')
   expect(W).toContain('if (!core && !split && retainedOnly && !retainedScheduleYearContext(headingRows')
-  expect(W).toContain('if (!core && !split && retainedOnly && sc.codes?.length && yearContext) {')
+  expect(W).toContain('if (!core && !split && !groupMode && retainedOnly && sc.codes?.length && yearContext) {')  // s2238: a group-row list is scoped by its group rows
   expect(W).toContain(': split ? scheduleRules({ rows: split.rows, rejected: split.rejected, held: split.held }, sc) : scheduleRules(parseRows(pageRows, readRules), sc);')
   expect(W).toMatch(/read_route: readRoute/)
   // no reader logic in the dispatcher: it parses no page and holds no catalogue value
@@ -183,7 +183,7 @@ test('the stop (b) test mode is gone: no ops_probe action, no probe file, and th
   const cb = fs.readFileSync(CB + 'index.ts', 'utf8')
   expect(cb).not.toContain('b.action === "ops_probe"')
   expect(cb).not.toContain('opsProbe')
-  expect(cb).toMatch(/const VERSION = "ondemand-reader-callback-v1\.5\.9";/)  // s2264 (Untether-Cutover step 3) added action ops_read; s2253 hands it the stored copy
+  expect(cb).toMatch(/const VERSION = "ondemand-reader-callback-v1\.5\.1[0-9]";/)  // s2313 (release 502): the image code of the confirmed build; s2264 (Untether-Cutover step 3) added action ops_read; s2253 hands it the stored copy
   expect(fs.readFileSync(DIR + 'ops-dispatch.ts', 'utf8')).toContain('from "./ops-verify.ts";')
   for (const f of fs.readdirSync('supabase/functions', { recursive: true }).filter((x) => /\.(ts|js|mjs)$/.test(String(x))))
     expect(fs.readFileSync(`supabase/functions/${f}`, 'utf8')).not.toContain('ondemand-reader-callback/ops-verify')

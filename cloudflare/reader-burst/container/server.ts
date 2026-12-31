@@ -18,6 +18,8 @@ import { readPageText } from "./reader/page-text.ts";
 // PR J (APPROVED BY NAME, Platform Admin 10 Dec 2026 15:33 AEDT): the page-local D74 checks at read time, from the job's proof snapshot
 import { d74Proof } from "./reader/d74-proof.ts";
 import { ownCodeLabels } from "./reader/op-own-code-label.ts";  // s2277: the register code the page labels as its own
+import { closingRows } from "./reader/op-closing-rows.ts";  // s2311: the closing-date rows a page prints, as printed
+import { ownCodePairs } from "./reader/op-own-code-pair.ts";  // s2288: the own code and the registry code the page prints as one pair
 import { typedCandidates } from "./reader/typed-candidates.ts";  // Engine-V74-ReaderNormalisation: typed-candidate-v1
 // s1590 (AER and scholarship pilot, Platform Admin PC-20261203-PILOT-CONTAINER-FIRST): the AER table readers, copied byte for byte (route entry_tables_v1)
 import { entryMatrixParsed, type EntryLineSet } from "./reader/entry.ts";
@@ -84,6 +86,8 @@ function pdfTablesByScope(pages: Awaited<ReturnType<typeof pdfPages>>, scope: Re
 const pageSource = (raw: Uint8Array, ps: unknown): NoscriptKeep =>
   keepLabelledNoscript(new TextDecoder().decode(raw), (ps && typeof ps === "object" ? (ps as { noscript_keep_patterns?: unknown }).noscript_keep_patterns : undefined));
 const pageSourceNote = (k: NoscriptKeep) => k.status === "off" ? {} : { page_source: { reader: k.reader, status: k.status, kept: k.kept, dropped: k.dropped } };
+// s2311: a page read for its text only (a central key-dates page) returns its closing-date rows beside the text; with no rule, the answer is exactly as before
+const withClosing = <T extends { text: string }>(p: T, rule: unknown) => { const c = closingRows(p.text, rule); return c ? { ...p, closing_rows: c } : p };
 const CODE_SHA = (() => { try { return Deno.readTextFileSync("/app/code.sha").trim() } catch { return "unknown" } })();
 
 Deno.serve({ port: 8080 }, async (req) => {
@@ -115,7 +119,9 @@ Deno.serve({ port: 8080 }, async (req) => {
         { ...(j.typed.context || {}), url: j.url || null, source_sha256: want, evidence_id: rid || undefined, target_year: year }, j.typed.rules || {}, { text, raw: page }) : undefined
       // s2277: the university's own rule, read on the same prepared text; with none, or for a PDF copy, the answer is exactly as before
       const own = prepared && !isPdf ? ownCodeLabels(prepared.text, j.own_code_labels) : null
-      return out(200, { ok: true, request_id: rid, ...fields, ...(proof ? { d74_proof: proof } : {}), ...(typed ? { typed_candidates: typed } : {}), ...(j.prepared === true && prepared && !isPdf ? { prepared_page: { ...prepared, ...pageSourceNote(ps) } } : {}), ...pageSourceNote(ps), ...(own ? { own_label: own } : {}) });
+      const pair = prepared && !isPdf ? ownCodePairs(prepared.text, j.own_code_pairs) : null  // s2288: the same way
+      const closing = prepared && !isPdf ? closingRows(prepared.text, j.closing_rows) : null  // s2311: the same way
+      return out(200, { ok: true, request_id: rid, ...fields, ...(proof ? { d74_proof: proof } : {}), ...(typed ? { typed_candidates: typed } : {}), ...(j.prepared === true && prepared && !isPdf ? { prepared_page: { ...prepared, ...pageSourceNote(ps) } } : {}), ...pageSourceNote(ps), ...(own ? { own_label: own } : {}), ...(pair ? { own_pair: pair } : {}), ...(closing ? { closing_rows: closing } : {}) });
     } catch (e) {
       return out(422, { ok: false, error: String((e as Error).message || "READ_FAILED").slice(0, 120), request_id: rid });
     }
@@ -136,10 +142,10 @@ Deno.serve({ port: 8080 }, async (req) => {
         const read = Math.min(doc.numPages, Number(j.opts?.max_pages) > 0 ? Math.floor(Number(j.opts.max_pages)) : 400);  // fixed: the Worker's MAX_PAGES bound
         const pages: string[] = [];
         for (let i = 1; i <= read; i++) pages.push(pdfPageText((await (await doc.getPage(i)).getTextContent()).items));
-        return out(200, { ok: true, request_id: rid, ...readPageText(pages.join("\n"), j.url || null, j.opts || {}), format: "pdf", pdf_pages: doc.numPages, pdf_pages_read: read });
+        return out(200, { ok: true, request_id: rid, ...withClosing(readPageText(pages.join("\n"), j.url || null, j.opts || {}), j.closing_rows), format: "pdf", pdf_pages: doc.numPages, pdf_pages_read: read });
       }
       const ps = pageSource(raw, j.page_source);  // s2233: the item's university's page_source key, sent by the gateway
-      return out(200, { ok: true, request_id: rid, ...readPageText(ps.page, j.url || null, j.opts || {}), ...pageSourceNote(ps) });
+      return out(200, { ok: true, request_id: rid, ...withClosing(readPageText(ps.page, j.url || null, j.opts || {}), j.closing_rows), ...pageSourceNote(ps) });
     } catch (e) {
       return out(422, { ok: false, error: String((e as Error).message || "READ_FAILED").slice(0, 120), request_id: rid });
     }
@@ -241,7 +247,7 @@ Deno.serve({ port: 8080 }, async (req) => {
         const m = aerPdfRowsRead(t.text, t.forms, j.mapping, refs, quals, aliases0);
         if (!m.answer.rows.length) return gridTry(`pdf_rows: ${m.reason}`) ?? out(200, { ok: true, request_id: rid, proven: false, reader: AER_TABLE_MAP_READER, reason: m.reason, ...(t.reason ? { pdf_note: t.reason } : {}), outline, read_pages: pages.length, wall_ms: Math.round(performance.now() - t0) });
         // s1779: the job's international qualifications reach the parser, so a mapped row of a recognised qualification with no country is kept as a qualification row
-        const p = entryMatrixParsed(m.answer, m.text, Object.assign([], { forms: [] }) as EntryLineSet, { ...(quals.length ? { qualifications: quals } : {}), ...(opts0.parse || {}) });
+        const p = entryMatrixParsed(m.answer, m.text, Object.assign([], { forms: [] }) as EntryLineSet, { ...(quals.length ? { qualifications: quals } : {}), ...(opts0.parse || {}), rowNotes: j.mapping?.notes != null });  // s2278
         const result = { rows: p.rows, ...(p.qualification_rows?.length ? { qualification_rows: p.qualification_rows } : {}), dropped: [...p.dropped, ...m.dropped],
                          edition: p.edition ?? null, intake_year: p.intake_year ?? null, slices: 0, worker: "reader-container", reader: AER_TABLE_MAP_READER, page_basis: PDF_METHOD,
                          completeness: aerTableMapCompleteness(m), ...(j.mapping_version ? { mapping_version: j.mapping_version } : {}) };

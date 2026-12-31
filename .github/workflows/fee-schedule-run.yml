@@ -17,7 +17,7 @@ on:
         required: false
         default: ""
       storage_path:
-        description: "Optional (s1608): evidence storage path, required for register_source and available as a fallback for dry_run or apply"
+        description: "Optional (s1608, s2335): evidence storage path, required for register_source; for dry_run or apply the stored copy read (retained_only). Empty: the address is stored first, then read"
         required: false
         default: ""
 concurrency:
