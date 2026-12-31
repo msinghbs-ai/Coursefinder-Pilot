@@ -1,67 +1,96 @@
--- Guards: CF-247 s2364 Outcome-RecordWithRead (COORD-S1 release 650; S2-BUILD-FINISH-V743 §4b item 4). Run after its own migration, then rolled back.
--- No university, course, field value or year is written here: the job is the most recent finished fields_v1 job with bound copies, picked at run time.
---   (A) the record runs for that job and counts one outcome per bound course and field the job read;
---   (B) every not_on_this_page it writes is for the course's own bound copy, proved, read on its current bytes, the international view, fees or starts only,
---       with the module switched on; English is never a negative;
---   (C) a value read leaves no open row for that course and field, other than a person's or a list's decision;
---   (D) a person's or list's decision on a course is kept;
---   (E) a second run gives the same outcomes;
---   (F) the finish step calls it for fields_v1 only; another route is answered not_a_fields_read; a signed-in user cannot call it.
+-- Guards: CF-247 s2364 Outcome-RecordWithRead (COORD-S1 release 650; S2-BUILD-FINISH-V743 §4b item 4; S1-Acceptance HOLD 19:13 (a) to (d)).
+-- Run after its own migration, then rolled back. No university, course or field value is written here: one real signed reading is picked at run time,
+-- and its stored output, the module's version and its page text are set case by case inside the rolled-back transaction (placeholder text only).
+--   (a) "no pattern" (no_fee_pattern) on a page that prints an amount: evidence_pending, setting_needed; never a negative;
+--   (b) no_match read with another version than the module's switched-on one: evidence_pending;
+--   (c) no_match with the switched-on version, but the page text carries an amount marker: evidence_pending, amount_printed;
+--   (N) no_match, switched-on version, no target year, whole page text with no amount marker: not_on_this_page, on that copy and its bytes;
+--   (E) English is never a negative; (D) a person's decision stands and a value does not resolve it; (V) a value read resolves the open row;
+--   (F) the finish step calls the record for fields_v1 only; another route is answered not_a_fields_read; a signed-in user cannot call it.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
 do $t$
-declare v_job uuid; v_other uuid; o1 jsonb; o2 jsonb; v_n int; v_exp int; v_keep_c uuid; v_keep_f text; v_doms text[];
+declare v_job uuid; v_ev uuid; v_course uuid; v_prov uuid; v_sha text; v_ver text; v_mod int; v_other uuid; o jsonb; a pipeline.course_field_absence;
+        v_marker text; v_out jsonb;
 begin
-  select j.id into v_job from pipeline.reader_jobs j
-   where j.route = 'fields_v1' and j.state = 'done'
-     and exists (select 1 from pipeline.reader_job_items i join pipeline.coverage_course_pages g on g.evidence_id = i.evidence_id and g.status = 'bound' where i.job_id = j.id)
-   order by j.finished_at desc nulls last limit 1;
-  if v_job is null then raise exception 's2364 setup: no finished fields_v1 job with bound copies'; end if;
-  select coalesce(m.domains, array['fees', 'intakes', 'english']) into v_doms from pipeline.reader_job_manifests m where m.job_id = v_job;
-  v_doms := coalesce(v_doms, array['fees', 'intakes', 'english']);
+  -- one signed fields_v1 reading of a bound, proved copy that also has a whole signed page-text reading on the same bytes
+  select x.job_id, x.evidence_id, g.course_id, g.provider_id, x.evidence_sha256, x.reader_version into v_job, v_ev, v_course, v_prov, v_sha, v_ver
+    from pipeline.reader_job_item_results x
+    join pipeline.reader_jobs j on j.id = x.job_id and j.route = 'fields_v1' and j.state = 'done'
+    join pipeline.reader_job_items i on i.job_id = x.job_id and i.evidence_id = x.evidence_id and i.status = 'ok'
+    join pipeline.coverage_course_pages g on g.evidence_id = x.evidence_id and g.status = 'bound' and g.identity_basis is not null
+    join pipeline.evidence_artifacts e on e.id = x.evidence_id and e.content_hash = x.evidence_sha256
+    join pipeline.reader_job_manifests m on m.job_id = x.job_id and 'fees' = any (m.domains) and 'english' = any (m.domains)
+   where x.status = 'ok'
+     and exists (select 1 from pipeline.reader_job_results t where t.evidence_id = x.evidence_id and t.route = 'page_text_v1' and t.status = 'ok'
+                    and t.evidence_sha256 = x.evidence_sha256 and coalesce((t.output ->> 'text_truncated')::boolean, true) = false)
+   order by j.finished_at desc limit 1;
+  if v_job is null then raise exception 's2364 setup: no signed reading with a whole page text'; end if;
+  select (e ->> 'mapping_version')::int into v_mod from pipeline.reader_job_manifests m, jsonb_array_elements(m.mappings) e
+   where m.job_id = v_job and e ->> 'provider_id' = v_prov::text;
+  if v_mod is null then raise exception 's2364 setup: the manifest names no version for the university'; end if;
+  select rr.value ->> 0 into v_marker from pipeline.reader_rules rr
+   where rr.field = 'fees' and rr.rule_key = 'schedule_amount_marker_patterns' and rr.state = 'active' and rr.retired_at is null and rr.provider_id is null limit 1;
+  if v_marker is null then raise exception 's2364 setup: no global amount marker is set'; end if;
+  -- the job holds only this copy; the fee module is switched on at the version the job read; the course has no open rows
+  delete from pipeline.reader_job_items where job_id = v_job and evidence_id <> v_ev;
+  delete from pipeline.course_field_absence where course_id = v_course;
+  insert into pipeline.mapping_module_state (provider_id, module, active_version, updated_at) values (v_prov, 'fees', v_mod, now())
+  on conflict (provider_id, module) do update set active_version = v_mod;
+  select output into v_out from pipeline.reader_job_results where evidence_id = v_ev and route = 'fields_v1' and reader_version = v_ver;
+  v_out := jsonb_set(jsonb_set(v_out, '{international_view}', 'true'), '{year_presence,fees_absent}', 'true', true) - 'ielts';
+  update pipeline.reader_job_results set output = jsonb_set(output, '{text}', to_jsonb('Tuition fee $12,345 per year'::text))
+   where evidence_id = v_ev and route = 'page_text_v1' and evidence_sha256 = v_sha;
+  if not ('Tuition fee $12,345 per year' ~ v_marker) then raise exception 's2364 setup: the placeholder amount does not match the marker'; end if;
 
-  -- (D) set up a kept decision on one course of the job, on a field the job read
-  select g.course_id, f into v_keep_c, v_keep_f from pipeline.reader_job_items i join pipeline.coverage_course_pages g on g.evidence_id = i.evidence_id and g.status = 'bound',
-         unnest(array['fees', 'intakes', 'english']) f where i.job_id = v_job and f = any (v_doms) order by g.course_id, f limit 1;
-  insert into pipeline.course_field_absence (course_id, field, absence_class, reason, classified_at, reeval_trigger)
-  values (v_keep_c, v_keep_f, 'not_offered_year', 's2364 test: a decision', now(), 'none')
-  on conflict (course_id, field) do update set absence_class = 'not_offered_year', reason = 's2364 test: a decision', resolved_at = null;
+  -- (a)
+  update pipeline.reader_job_results set output = jsonb_set(v_out, '{fee_status}', '"no_fee_pattern"') where evidence_id = v_ev and route = 'fields_v1' and reader_version = v_ver;
+  o := security.reader_job_outcomes_record_v1(v_job);
+  select * into a from pipeline.course_field_absence where course_id = v_course and field = 'fees';
+  if a.absence_class is distinct from 'evidence_pending' or a.reason not like '%setting_needed:no_fee_pattern%' then
+    raise exception 's2364 (a): no pattern gave % (%)', a.absence_class, a.reason; end if;
 
-  -- (A)
-  o1 := security.reader_job_outcomes_record_v1(v_job);
-  if (o1 ->> 'recorded')::boolean is not true then raise exception 's2364 (A): not recorded: %', o1; end if;
-  select count(*) into v_exp from pipeline.reader_job_items i join pipeline.coverage_course_pages g on g.evidence_id = i.evidence_id and g.status = 'bound',
-         unnest(array['fees', 'intakes', 'english']) f where i.job_id = v_job and f = any (v_doms);
-  if (o1 ->> 'values')::int + (o1 ->> 'not_on_this_page')::int + (o1 ->> 'evidence_pending')::int + (o1 ->> 'identity_unresolved')::int + (o1 ->> 'kept')::int <> v_exp then
-    raise exception 's2364 (A): outcomes do not add up to % course-fields: %', v_exp, o1; end if;
-  if (o1 ->> 'kept')::int < 1 then raise exception 's2364 (D): the decision was not kept: %', o1; end if;
+  -- (b)
+  update pipeline.reader_job_results set output = jsonb_set(v_out, '{fee_status}', '"no_match"') where evidence_id = v_ev and route = 'fields_v1' and reader_version = v_ver;
+  update pipeline.mapping_module_state set active_version = v_mod + 1 where provider_id = v_prov and module = 'fees';
+  o := security.reader_job_outcomes_record_v1(v_job);
+  select * into a from pipeline.course_field_absence where course_id = v_course and field = 'fees';
+  if a.absence_class is distinct from 'evidence_pending' or a.reason not like '%read_with_version_%' then
+    raise exception 's2364 (b): another version gave % (%)', a.absence_class, a.reason; end if;
+  update pipeline.mapping_module_state set active_version = v_mod where provider_id = v_prov and module = 'fees';
 
-  -- (B)
-  select count(*) into v_n from pipeline.course_field_absence a
-    join pipeline.coverage_course_pages g on g.course_id = a.course_id and g.status = 'bound'
-    left join pipeline.reader_job_item_results x on x.job_id = v_job and x.evidence_id = a.evidence_id and x.status = 'ok'
-    left join pipeline.mapping_module_state s on s.provider_id = g.provider_id and s.module = a.field and s.active_version is not null
-   where a.reason like 'reader job ' || v_job || ':%' and a.absence_class = 'not_on_this_page'
-     and (a.evidence_id is distinct from g.evidence_id or g.identity_basis is null or x.evidence_sha256 is distinct from a.content_hash
-          or x.output -> 'international_view' is distinct from 'true'::jsonb or a.field not in ('fees', 'intakes') or s.provider_id is null);
-  if v_n > 0 then raise exception 's2364 (B): % negatives without the proof', v_n; end if;
+  -- (c)
+  o := security.reader_job_outcomes_record_v1(v_job);
+  select * into a from pipeline.course_field_absence where course_id = v_course and field = 'fees';
+  if a.absence_class is distinct from 'evidence_pending' or a.reason not like '%amount_printed%' then
+    raise exception 's2364 (c): a printed amount gave % (%)', a.absence_class, a.reason; end if;
 
-  -- (C)
-  select count(*) into v_n from pipeline.reader_job_item_results x join pipeline.coverage_course_pages g on g.evidence_id = x.evidence_id and g.status = 'bound'
-    join pipeline.course_field_absence a on a.course_id = g.course_id and a.resolved_at is null
-         and ((a.field = 'fees' and x.output ->> 'fee_status' = 'read') or (a.field = 'intakes' and x.output ->> 'intake_status' = 'read')
-              or (a.field = 'english' and jsonb_typeof(x.output -> 'ielts') = 'object'))
-   where x.job_id = v_job and x.status = 'ok' and a.field = any (v_doms)
-     and a.absence_class not in ('not_offered_year', 'not_offered_pending', 'not_published_for_year', 'explicitly_not_stated', 'not_applicable');
-  if v_n > 0 then raise exception 's2364 (C): % open rows where a value was read', v_n; end if;
-
-  -- (D)
-  if not exists (select 1 from pipeline.course_field_absence where course_id = v_keep_c and field = v_keep_f and absence_class = 'not_offered_year' and resolved_at is null) then
-    raise exception 's2364 (D): the decision was overwritten'; end if;
+  -- (N)
+  update pipeline.reader_job_results set output = jsonb_set(output, '{text}', to_jsonb('Course overview. Study with us.'::text))
+   where evidence_id = v_ev and route = 'page_text_v1' and evidence_sha256 = v_sha;
+  if 'Course overview. Study with us.' ~ v_marker then raise exception 's2364 setup: the plain text matches the marker'; end if;
+  o := security.reader_job_outcomes_record_v1(v_job);
+  select * into a from pipeline.course_field_absence where course_id = v_course and field = 'fees';
+  if a.absence_class is distinct from 'not_on_this_page' or a.evidence_id is distinct from v_ev or a.content_hash is distinct from v_sha then
+    raise exception 's2364 (N): nothing printed gave % (%)', a.absence_class, a.reason; end if;
 
   -- (E)
-  o2 := security.reader_job_outcomes_record_v1(v_job);
-  if (o2 - 'job') is distinct from (o1 - 'job') then raise exception 's2364 (E): second run differs: % then %', o1, o2; end if;
+  if exists (select 1 from pipeline.course_field_absence where course_id = v_course and field = 'english' and absence_class = 'not_on_this_page') then
+    raise exception 's2364 (E): English became a negative'; end if;
+
+  -- (D)
+  update pipeline.course_field_absence set absence_class = 'not_offered_year', reason = 's2364 test: a decision' where course_id = v_course and field = 'fees';
+  update pipeline.reader_job_results set output = jsonb_set(v_out, '{fee_status}', '"read"') where evidence_id = v_ev and route = 'fields_v1' and reader_version = v_ver;
+  o := security.reader_job_outcomes_record_v1(v_job);
+  if (o ->> 'kept')::int < 1 or not exists (select 1 from pipeline.course_field_absence where course_id = v_course and field = 'fees'
+                                               and absence_class = 'not_offered_year' and resolved_at is null) then
+    raise exception 's2364 (D): the decision did not stand: %', o; end if;
+
+  -- (V)
+  update pipeline.course_field_absence set absence_class = 'evidence_pending', reason = 'reader job x: test' where course_id = v_course and field = 'fees';
+  o := security.reader_job_outcomes_record_v1(v_job);
+  if exists (select 1 from pipeline.course_field_absence where course_id = v_course and field = 'fees' and resolved_at is null) then
+    raise exception 's2364 (V): a value left the row open: %', o; end if;
 
   -- (F)
   if strpos(pg_get_functiondef('public.svc_reader_job_finish_v1(uuid,boolean,bigint,boolean)'::regprocedure), 'if j.route = ''fields_v1'' then') = 0 then
@@ -71,5 +100,5 @@ begin
     raise exception 's2364 (F): another route was recorded'; end if;
   if has_function_privilege('authenticated', 'security.reader_job_outcomes_record_v1(uuid)', 'execute') then raise exception 's2364 (F): open to signed-in users'; end if;
 
-  raise exception 'CF-DBTEST-PASSED s2364: job % · first % · second %', v_job, o1, o2;
+  raise exception 'CF-DBTEST-PASSED s2364: job %', v_job;
 end $t$;

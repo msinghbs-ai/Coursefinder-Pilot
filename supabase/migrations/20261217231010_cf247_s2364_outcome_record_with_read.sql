@@ -3,16 +3,21 @@
 --   * Gap: pipeline.course_field_absence and its ten classes exist, but they are written only from the old field queue (field_enrich_items) and the
 --     old gap controller, both off since 20 December. The container runs write a value where there is one and record nothing where there is none.
 --   * Fix: security.reader_job_outcomes_record_v1(job) records, for a finished fields_v1 job, one outcome per bound course of each copy it read and
---     per field the job read (fees, intakes, English: the manifest's domains), through the existing table:
---       - a value read (fee_status read, intake_status read, an IELTS answer): the course's open absence row for the field is resolved;
---       - the copy says nothing of the field, and the copy is the course's own bound copy, proved (identity_basis), read on its own bytes, the
---         international view, and the university's module for the field is switched on: not_on_this_page (a verified negative for that copy only,
---         as the class says; due again when the page changes), with the reporting year, the copy, its hash and the reader version;
---       - anything else is never a negative: a failed or missing item, a domestic view, a heading or label the reader could not place (no_match,
---         ielts_label_no_score), a year it could not tie, a module not switched on, English with no IELTS label (the reader reads IELTS only), starts
---         seen as a month only: evidence_pending with the reason; a copy whose identity is not proved: identity_unresolved.
---     A person's or a list's decision (not_offered_year, not_offered_pending, not_published_for_year, explicitly_not_stated, not_applicable) is never
---     overwritten by a reading. "Not published" for the course, across its central pages, is not claimed here: the class is per copy.
+--     per field the job read (fees, intakes, English among the manifest's domains), through the existing table:
+--       - a value read (fee_status read, intake_status read, an IELTS answer): the course's open row for the field is resolved;
+--       - not_on_this_page (a verified negative for that copy only, due again when the page changes) only when ALL hold (S1-Acceptance 19:13 (a) to (c)):
+--           the copy is the course's own bound copy, proved (identity_basis), read on its current bytes, the international view;
+--           a working pattern looked: the reader's status is no_match (never no_fee_pattern or no_intake_pattern, which mean "no setting");
+--           the job read with the module's switched-on version (the manifest's mapping version for the university equals the module's active one);
+--           and the copy prints nothing of the field: for starts, the reader's year record says the target year is printed nowhere and no month-only
+--           start wording was seen; for fees, the reader's year record says the target year is printed nowhere in the fee text AND a signed page-text
+--           reading of the same bytes, not cut, matches none of the active amount markers (reader rule fees.schedule_amount_marker_patterns, the
+--           university's own rows over the global ones);
+--       - English is never a negative (the reader reads the IELTS line only);
+--       - anything else is evidence_pending with its reason ("setting_needed" for no pattern; a failed read; a domestic view; another version; a year
+--         or an amount printed; no whole page text), or identity_unresolved for a copy not proved.
+--     It replaces only an open row of its own kind (evidence_pending, identity_unresolved, not_on_this_page) or one it wrote itself; every other class (a
+--     person's or a list's decision, another stored page, discovery) stands, and a value read does not resolve it either.
 --   * public.svc_reader_job_finish_v1 calls it for fields_v1 jobs after the receipt is complete; a fault in the record never fails the finish (it is
 --     returned under outcomes.error). The function can also be called for a job already finished (service role or Platform Admin).
 -- No new table, no image, no schedule, no setting (the re-check hours are the existing absence.pending_recheck_hours). G3 untouched. Nothing dropped
@@ -29,10 +34,10 @@ language plpgsql
 security definer
 set search_path to ''
 as $function$
--- CF-247 s2364 (release 650): one outcome per course and field a finished fields_v1 job read
-declare j pipeline.reader_jobs; m pipeline.reader_job_manifests; r record; f text; v_status text; v_value boolean; v_neg boolean; v_class text; v_why text;
-        k pipeline.field_absence_classes; v_mod int; n_value int := 0; n_neg int := 0; n_pending int := 0; n_identity int := 0; n_kept int := 0;
-        v_keep text[] := array['not_offered_year', 'not_offered_pending', 'not_published_for_year', 'explicitly_not_stated', 'not_applicable'];
+-- CF-247 s2364 (release 650; S1-Acceptance 19:13): one outcome per bound course and field a finished fields_v1 job read
+declare j pipeline.reader_jobs; m pipeline.reader_job_manifests; r record; f text; v_status text; v_value boolean; v_class text; v_why text;
+        k pipeline.field_absence_classes; v_mod int; v_job_ver int; v_text text; v_cut boolean; v_markers text[];
+        n_value int := 0; n_neg int := 0; n_pending int := 0; n_identity int := 0; n_kept int := 0;
 begin
   if current_user <> 'postgres' and coalesce(auth.role(), '') <> 'service_role' and coalesce(security.current_role_rank(), 0) < 5 then
     raise exception 'Platform Admin or the service required' using errcode = '42501';
@@ -51,33 +56,64 @@ begin
       left join pipeline.reader_job_item_results x on x.job_id = i.job_id and x.evidence_id = i.evidence_id and x.status = 'ok'
      where i.job_id = p_job
   loop
-    foreach f in array array['fees', 'intakes', 'english'] loop
-      continue when m.domains is not null and not (f = any (m.domains));
-      v_value := false; v_neg := false; v_why := null; v_class := null;
+    -- the version this job read the university with (the manifest's own record)
+    v_job_ver := null;
+    select (e ->> 'mapping_version')::int into v_job_ver from jsonb_array_elements(coalesce(m.mappings, '[]'::jsonb)) e
+     where e ->> 'provider_id' = r.provider_id::text limit 1;
+    v_text := null; v_cut := null; v_markers := null;
+    foreach f in array coalesce(m.domains, '{}') loop
+      continue when f not in ('fees', 'intakes', 'english');
+      v_value := false; v_why := null; v_class := null; v_mod := null;
       if r.output is null or r.item_status is distinct from 'ok' then
         v_class := 'evidence_pending'; v_why := 'read_failed:' || coalesce(r.receipt, r.item_status, 'no_result');
       else
         v_status := case f when 'fees' then r.output ->> 'fee_status' when 'intakes' then r.output ->> 'intake_status'
                            else case when jsonb_typeof(r.output -> 'ielts') = 'object' then 'read' else coalesce(r.output -> 'null_reasons' ->> 'ielts', 'no_answer') end end;
         v_value := coalesce(v_status = 'read', false);
-        -- the copy says nothing of the field (the reader's own words for "not printed")
-        -- English: the reader reads the IELTS line only, so no IELTS label is not proof the copy prints no English; it stays pending.
-        -- Starts: a month seen without a day is printed starts, not an absence (Rule B), so it stays pending.
-        v_neg := coalesce(v_status in ('no_fee_pattern', 'no_intake_pattern'), false)
-                 and not (f = 'intakes' and coalesce(r.output -> 'intake_month_only_seen', 'null'::jsonb) not in ('null'::jsonb, 'false'::jsonb, '[]'::jsonb, '{}'::jsonb));
         if not v_value then
           select s.active_version into v_mod from pipeline.mapping_module_state s where s.provider_id = r.provider_id and s.module = f and s.active_version is not null;
           if r.identity_basis is null then v_class := 'identity_unresolved'; v_why := 'copy_not_proved';
-          elsif not v_neg then v_class := 'evidence_pending'; v_why := 'reader:' || coalesce(v_status, 'no_status');
+          elsif f = 'english' then v_class := 'evidence_pending'; v_why := 'reader:' || v_status || '; English is never a negative';
+          -- (a) the reader's "no pattern" statuses mean the university's setting has none: a setting is needed, the page was not looked at
+          elsif coalesce(v_status, '') like 'no\_%\_pattern' then v_class := 'evidence_pending'; v_why := 'setting_needed:' || v_status;
+          elsif v_status is distinct from 'no_match' then v_class := 'evidence_pending'; v_why := 'reader:' || coalesce(v_status, 'no_status');
           elsif r.evidence_sha256 is distinct from r.content_hash then v_class := 'evidence_pending'; v_why := 'read_not_on_current_bytes';
           elsif r.output -> 'international_view' is distinct from 'true'::jsonb then v_class := 'evidence_pending'; v_why := 'not_international_view';
           elsif v_mod is null then v_class := 'evidence_pending'; v_why := 'module_not_switched_on';
-          else v_class := 'not_on_this_page'; v_why := 'reader:' || v_status || '; module v' || v_mod;
+          -- (b) a job that read with another version (a draft under test) says nothing about the page
+          elsif v_job_ver is distinct from v_mod then v_class := 'evidence_pending'; v_why := 'read_with_version_' || coalesce(v_job_ver::text, 'none') || '_not_active_' || v_mod;
+          -- (c) the copy prints nothing of the field
+          elsif f = 'intakes' and (r.output -> 'year_presence' ->> 'intakes_absent') is distinct from 'true' then
+            v_class := 'evidence_pending'; v_why := 'target_year_or_month_printed';
+          elsif f = 'fees' and (r.output -> 'year_presence' ->> 'fees_absent') is distinct from 'true' then
+            v_class := 'evidence_pending'; v_why := 'target_year_printed';
+          else
+            if f = 'fees' and v_cut is null then
+              select t.output ->> 'text', coalesce((t.output ->> 'text_truncated')::boolean, true) into v_text, v_cut
+                from pipeline.reader_job_results t
+               where t.evidence_id = r.evidence_id and t.route = 'page_text_v1' and t.status = 'ok' and t.evidence_sha256 is not distinct from r.content_hash
+               order by t.recorded_at desc limit 1;
+              v_cut := coalesce(v_cut, true);
+              -- the active amount markers: the university's own rows, else the global ones
+              select coalesce(array_agg(p.x), '{}') into v_markers from (
+                select jsonb_array_elements_text(rr.value) x from pipeline.reader_rules rr
+                 where rr.field = 'fees' and rr.rule_key = 'schedule_amount_marker_patterns' and rr.state = 'active' and rr.retired_at is null
+                   and rr.provider_id is not distinct from (case when exists (select 1 from pipeline.reader_rules q where q.field = 'fees' and q.rule_key = 'schedule_amount_marker_patterns'
+                                                                                and q.state = 'active' and q.retired_at is null and q.provider_id = r.provider_id)
+                                                                  then r.provider_id end)) p;
+            end if;
+            if f = 'fees' and (v_text is null or v_cut) then v_class := 'evidence_pending'; v_why := 'page_text_not_read_whole';
+            elsif f = 'fees' and cardinality(v_markers) = 0 then v_class := 'evidence_pending'; v_why := 'setting_needed:amount_markers';
+            elsif f = 'fees' and exists (select 1 from unnest(v_markers) mk where v_text ~ mk) then v_class := 'evidence_pending'; v_why := 'amount_printed';
+            else v_class := 'not_on_this_page'; v_why := 'reader:no_match; module v' || v_mod || '; nothing of the field printed';
+            end if;
           end if;
         end if;
       end if;
-      -- a person's or a list's decision stands whatever the reading says (a value read goes through admission and Layer 4, not through this record)
-      if exists (select 1 from pipeline.course_field_absence a where a.course_id = r.course_id and a.field = f and a.resolved_at is null and a.absence_class = any (v_keep)) then
+      -- a row of another kind stands (a person's or a list's decision, another stored page, discovery), whatever the reading says
+      if exists (select 1 from pipeline.course_field_absence a where a.course_id = r.course_id and a.field = f and a.resolved_at is null
+                    and not (a.absence_class = 'evidence_pending' or a.absence_class = 'identity_unresolved' or a.absence_class = 'not_on_this_page'
+                             or a.reason like 'reader job %')) then
         n_kept := n_kept + 1; continue;
       end if;
       if v_value then
@@ -104,7 +140,7 @@ begin
 end $function$;
 revoke all on function security.reader_job_outcomes_record_v1(uuid) from public, anon, authenticated;
 comment on function security.reader_job_outcomes_record_v1(uuid) is
-  'CF-247 s2364 (release 650, Outcome-RecordWithRead): one outcome per bound course and field (fees, intakes, English) a finished fields_v1 job read, in pipeline.course_field_absence: a value resolves the open row; not_on_this_page (fees, starts) only for the proved, international, current own copy with the module switched on; anything else evidence_pending or identity_unresolved; a person''s or list''s decision is kept.';
+  'CF-247 s2364 (release 650, Outcome-RecordWithRead; S1-Acceptance 19:13): one outcome per bound course and field (fees, intakes, English) a finished fields_v1 job read, in pipeline.course_field_absence. not_on_this_page only for the proved, international, current own copy read with the switched-on version, status no_match, and nothing of the field printed (no target year; fees: no amount marker on the whole page text). No pattern is setting_needed, never a negative; English is never a negative; rows of other kinds stand.';
 
 create or replace function pg_temp.cf_edit_def(p_sig regprocedure, p_md5 text, p_old text[], p_new text[])
 returns void language plpgsql as $f$
