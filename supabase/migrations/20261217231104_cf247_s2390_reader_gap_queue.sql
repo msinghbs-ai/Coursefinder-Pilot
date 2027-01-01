@@ -5,7 +5,8 @@
 --   * A country whose providers carry no type at all is counted by its providers that have active courses; a new country or university appears by itself.
 --   * works = switched on, tied to the confirmed reader build (the same test as security.mdg_cycle_module_plan_v1) AND THIS FIELD read by that build since its confirmation. "On" alone is never "works", and the
 --     reading of one field never counts for another. What proves a reading, field by field, stands in the part read_proof. Campus has none that the platform keeps: its line says so and stays open.
---   * engine gap, not published and blocked are a person's finding with its proof: read from pipeline.gap_register, gap_kind reader_cell, when such a row is open. This file writes none. A reader that works wins over it.
+--   * engine gap, not published and blocked are a person's finding with its proof: read from pipeline.gap_register, gap_kind reader_cell, state approved. Never state open: security.engine_pilot_start_v1 takes every open row of a
+--     university and starts a pilot on it. This file writes none. A reader that works wins over it.
 --   * Courses that wait are the active courses open to international students without the live value (the year: security.d74_reporting_year_v1).
 -- Reads only. No value, setting of a reader, switch, job or frozen API changes.
 -- Consumer API: untouched (G3).
@@ -102,7 +103,7 @@ as $function$
       join catalogue.provider_identifiers n on n.identifier = r.provider_cricos and n.scheme = r.provider_register where r.state = 'active' and r.fee_year = (select y from yr)
   ), said as materialized (  -- a person's finding with its proof
     select distinct on (g.provider_id, g.module) g.provider_id, g.module, g.evidence->>'answer' answer, g.evidence->>'cause' cause, g.opened_at, g.last_seen from pipeline.gap_register g
-     where g.gap_kind = 'reader_cell' and g.state = 'open' and g.evidence->>'answer' in ('engine_gap', 'not_published', 'blocked')
+     where g.gap_kind = 'reader_cell' and g.state = 'approved' and g.evidence->>'answer' in ('engine_gap', 'not_published', 'blocked')
        and (g.evidence->>'look_again_on' is null or g.evidence->>'look_again_on' > to_char(now(), 'YYYY-MM-DD')) order by g.provider_id, g.module, g.last_seen desc
   ), cell as (
     select i.*, f.*, coalesce(l.courses, 0) n_courses, coalesce(g.n, 0) n_pages,

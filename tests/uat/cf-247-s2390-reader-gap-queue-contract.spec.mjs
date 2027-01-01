@@ -16,6 +16,7 @@ test('works needs the confirmed reader and a reading since, never the switch alo
   expect(flat).toContain("the platform keeps no proof of a reading of this field");
   expect(flat).toContain("q.saved_at >= b.confirmed_at and coalesce((q.result->>'passed')::boolean, false)")
   expect(flat).toContain('j.finished_at >= b.confirmed_at')
+  expect(flat).toContain("g.gap_kind = 'reader_cell' and g.state = 'approved'") // never 'open': the pilot starter takes every open row
 })
 
 test('no country, institution or year is named; types and hours are settings; a country without types is counted by its courses', () => {

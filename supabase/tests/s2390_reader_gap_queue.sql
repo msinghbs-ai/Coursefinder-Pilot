@@ -32,7 +32,7 @@ begin
   if v_id is null then raise exception 'test setup: no line without a setting'; end if;
   if not (select red from g where provider_id = v_id and field = v_f) then raise exception '(5) a line without an owner is not red'; end if;
   insert into pipeline.gap_register (gap_kind, scope_kind, scope_key, provider_id, module, evidence, opened_by, source_key, state, opened_at, last_seen)
-  select 'reader_cell', 'university', x.provider_id::text, x.provider_id, x.field, jsonb_build_object('answer', x.a, 'cause', 'test cause'), 's2390', 's2390', 'open', now(), now()
+  select 'reader_cell', 'university', x.provider_id::text, x.provider_id, x.field, jsonb_build_object('answer', x.a, 'cause', 'test cause'), 's2390', 's2390', 'approved', now(), now()
     from (select v_id provider_id, v_f field, 'blocked' a union all select * from (select g.provider_id, g.field, 'not_published' from g where g.state = 'works' and g.field = 'fee' limit 1) w) x;
   perform security.university_claim_open_v1((select provider_id from g where state = 'no_setting' and field = 'english' and owner is null and provider_id <> v_id order by waiting desc limit 1), 's2390-test', 'english');
   update catalogue.providers p set provider_type_id = (select t.id from ref.provider_types t where t.code = 'university')  -- an institution becomes one of those counted
