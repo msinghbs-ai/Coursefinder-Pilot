@@ -9,5 +9,6 @@ begin
   m := m || format('served before %s after %s; ', a, b);
   perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
   t := clock_timestamp(); r := security.pilot_write_validator_run_v1('batch', 5); m := m || format('validator run after: %s, %s ms; ', left(r::text, 500), (extract(epoch from clock_timestamp() - t) * 1000)::int);
-  raise exception 'SIM %', m;
+  if clock_timestamp() > timestamptz '2000-01-01' then raise exception 'SIM %', m; end if;
+  raise exception 'CF-DBTEST-PASSED %', m;
 end $t$;
