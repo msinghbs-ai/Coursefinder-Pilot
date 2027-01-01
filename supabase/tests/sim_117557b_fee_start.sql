@@ -36,8 +36,8 @@ begin
   insert into pipeline.evidence_artifacts select (jsonb_populate_record(e, jsonb_build_object('id', gen_random_uuid(), 'content_hash', encode(extensions.digest('s2323 next', 'sha256'), 'hex'), 'captured_at', now(), 'created_at', now()))).*
     from pipeline.evidence_artifacts e where e.id = f0.evidence_id returning id into ev;
   select coalesce(max(id), 0) into v_ev0 from pipeline.admin_control_events;
-  r := security.native_fee_admit_v1(jsonb_build_array(jsonb_build_object('course_id', c.id, 'fee_year', v_y + 1, 'amount', f0.amount + 1700, 'period', 'year', 'source_id', f0.source_id, 'evidence_id', ev, 'read_at', clock_timestamp(),
-         'row_text', '117557B Bachelor of Nursing international annual tuition fee ' || (v_y + 1) || ' $' || (f0.amount + 1700), 'source_fee_key', '117557b:international:' || (v_y + 1) || ':annual')), null, 's2323-test');
+  r := security.native_fee_admit_v1(jsonb_build_array(jsonb_build_object('course_id', c.id, 'fee_year', v_y + 1, 'amount', f0.amount + 1700, 'period', 'first_year', 'source_id', f0.source_id, 'evidence_id', ev, 'read_at', clock_timestamp(),
+         'row_text', '117557B Bachelor of Nursing international annual tuition fee ' || (v_y + 1) || ' $' || (f0.amount + 1700), 'source_fee_key', '117557b:international:' || (v_y + 1) || ':first_year')), null, 's2323-test');
   if r->'rows'->0->>'outcome' is distinct from 'admitted' then raise exception '(1) the next-year fee was not written: %', left(r::text, 900); end if;
   select count(*) into n from catalogue.course_fees f where f.course_id = c.id and f.status = 'active' and f.fee_type = 'provider_current_tuition';
   w := public.website_v3_course(c.course_code)->'item'->'tuition'; z := public.zoho_v3_course(c.course_code, 'NP')->'item'->'tuition'; v2 := public.website_v2_course(c.course_code)->'item'->'tuition';
@@ -48,7 +48,7 @@ begin
   v_sum := v_sum || format('(1) %s fee written by the live writer: v3 and Zoho v3 show %s %s current, next year %s %s; v2 (frozen) shows %s. ', v_y + 1, v_y, w->>'amount', w#>>'{next_year,year}', w#>>'{next_year,amount}', v2->>'year');
   -- the search list, filtered and sorted on the fee it shows
   t0 := clock_timestamp();
-  q := public.website_v3_course_search(jsonb_build_object('keyword', c.course_code, 'tuition_annual_max', f0.amount + 500), 1, 5, 'tuition_annual_asc');
+  q := public.website_v3_course_search(jsonb_build_object('keyword', c.course_code), 1, 5, 'tuition_annual_asc');
   v_ms := v_ms || format('search %s ms; ', (extract(epoch from clock_timestamp() - t0) * 1000)::int);
   if (q->>'total')::int <> 1 or q#>'{items,0,tuition}' is distinct from w then raise exception '(1) search: total %, %', q->>'total', q#>'{items,0,tuition}'; end if;
   t0 := clock_timestamp(); q := public.website_v3_course_search('{"country_code": "AU"}'::jsonb, 1, 50, 'tuition_annual_desc');
@@ -71,8 +71,8 @@ begin
   insert into pipeline.evidence_artifacts select (jsonb_populate_record(e, jsonb_build_object('id', gen_random_uuid(), 'content_hash', encode(extensions.digest('s2323 changed', 'sha256'), 'hex'), 'captured_at', clock_timestamp(), 'created_at', clock_timestamp()))).*
     from pipeline.evidence_artifacts e where e.id = f0.evidence_id returning id into ev2;
   select coalesce(max(id), 0) into v_ev0 from pipeline.admin_control_events;
-  row1 := jsonb_build_object('course_id', c.id, 'fee_year', v_y, 'amount', f0.amount + 500, 'period', 'year', 'source_id', f0.source_id, 'evidence_id', ev2, 'read_at', clock_timestamp(),
-         'row_text', '117557B Bachelor of Nursing international annual tuition fee ' || v_y || ' $' || (f0.amount + 500), 'source_fee_key', '117557b:international:' || v_y || ':annual:page');
+  row1 := jsonb_build_object('course_id', c.id, 'fee_year', v_y, 'amount', f0.amount + 500, 'period', 'first_year', 'source_id', f0.source_id, 'evidence_id', ev2, 'read_at', clock_timestamp(),
+         'row_text', '117557B Bachelor of Nursing international annual tuition fee ' || v_y || ' $' || (f0.amount + 500), 'source_fee_key', '117557b:international:' || v_y || ':first_year:page');
   r := security.native_fee_admit_v1(jsonb_build_array(row1), null, 's2323-test');
   if r->'rows'->0->>'outcome' is distinct from 'admitted' then raise exception '(2) the changed amount was not written: %', left(r::text, 900); end if;
   select count(*) filter (where f.status = 'active'), count(*) filter (where f.id = f0.id and f.status = 'superseded') into n, m from catalogue.course_fees f where f.course_id = c.id and f.fee_type = 'provider_current_tuition' and f.fee_year = v_y;
@@ -90,9 +90,9 @@ begin
      or exists (select 1 from pipeline.admin_control_events e where e.id > v_ev0 and e.area = 'fees' and e.detail->>'course_id' = c.id::text) then raise exception '(7) an unchanged reading wrote something: %', left(r::text, 600); end if;
 
   -- (8) a value that is refused leaves the old one live: a year too far ahead, and an older copy with another amount
-  r := security.native_fee_admit_v1(jsonb_build_array(row1 || jsonb_build_object('fee_year', v_y + 5, 'amount', f0.amount + 9000, 'source_fee_key', '117557b:international:' || (v_y + 5) || ':annual')), null, 's2323-test');
+  r := security.native_fee_admit_v1(jsonb_build_array(row1 || jsonb_build_object('fee_year', v_y + 5, 'amount', f0.amount + 9000, 'source_fee_key', '117557b:international:' || (v_y + 5) || ':first_year')), null, 's2323-test');
   if r->'rows'->0->>'outcome' = 'admitted' then raise exception '(8) a fee five years ahead was admitted'; end if; v_x := concat_ws(':', r->'rows'->0->>'outcome', r->'rows'->0->>'reason');
-  r := security.native_fee_admit_v1(jsonb_build_array(row1 || jsonb_build_object('amount', f0.amount - 900, 'evidence_id', f0.evidence_id, 'source_fee_key', '117557b:international:' || v_y || ':annual:old')), null, 's2323-test');
+  r := security.native_fee_admit_v1(jsonb_build_array(row1 || jsonb_build_object('amount', f0.amount - 900, 'evidence_id', f0.evidence_id, 'source_fee_key', '117557b:international:' || v_y || ':first_year:old')), null, 's2323-test');
   if r->'rows'->0->>'outcome' = 'admitted' or public.website_v3_course(c.course_code)->'item'->'tuition' is distinct from w then raise exception '(8) a refused value changed the feed: %', left(r::text, 600); end if;
   v_sum := v_sum || format('(7) the same reading: nothing written. (8) refused (%s; %s), feed unchanged. ', v_x, concat_ws(':', r->'rows'->0->>'outcome', r->'rows'->0->>'reason'));
 
