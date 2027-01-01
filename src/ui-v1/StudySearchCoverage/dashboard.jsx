@@ -6,6 +6,7 @@ import { aggregate, csv, num, priorityFields, rate, sum, when } from "./coverage
 import { Activity } from "./activity.jsx";
 import { Details, Help, Sheet } from "./panels.jsx";
 import { WhyStrip } from "./why.jsx";
+import { ClaimLine } from "./claims.jsx";
 import { FIRST_REASON, notRecorded, totalReasons, whyFor, whyTitle } from "./reasons.js";
 const modes = ["Coverage", "Filled", "Missing", "Why missing", "One short", "Readers"];
 const fieldLabels = ["Description", "Official link", "Fees", "Intakes", "Academic entry", "English", "Scholarships"];
@@ -158,7 +159,7 @@ export default function Dashboard({ app }) {
         const item = r;
         return <tr key={all ? "aggregate" : item.provider_id} className={cx(all ? "aggregate" : "item")} onClick={all ? undefined : () => open(item)}>
       <th scope="row">{all ? <span className={cx("all-title")}><Layers size={16}/>{results.length === cohort.length ? (provider ? "Selected" : "All providers") : "Filtered total"}<span>{num(results.length)}</span></span> :
-                <button type="button" className={cx("provider")} title={item.display_name + " · " + item.country + " " + item.cricos} onClick={e => { e.stopPropagation(); open(item); }}><span>{clean(item.display_name)}</span><span className={cx("sr")}> · View provider details</span></button>}</th>
+                <button type="button" className={cx("provider")} title={item.display_name + " · " + item.country + " " + item.cricos} onClick={e => { e.stopPropagation(); open(item); }}><span>{clean(item.display_name)}</span><span className={cx("sr")}> · View provider details</span></button>}{!all && <ClaimLine claims={app.claims} provider={item.provider_id}/>}</th>
       <td className={cx("number")}>{num(r.courses)}</td>
       {headers.map((_, i) => cell(r, i, all))}
       <td className={cx("number bold")} title={rate(f, r.courses) + " complete"}>{num(f)}</td><td className={cx("number short")}>{num(one)}</td>
@@ -216,7 +217,7 @@ export default function Dashboard({ app }) {
       </>}
     </div>
     {panel && <Sheet title={panel === "help" ? "Coverage definitions" : "Provider details"} close={() => show(null)}>
-      {panel === "provider" && selectedRow ? <Details row={selectedRow} why={why} archived={Number(app.archived?.[selectedRow.provider_id]) || 0} previous={previous?.find(r => r.scope === scope && r.provider_id === selectedRow.provider_id)}/> : panel === "help" ? <Help year={year}/> : null}
+      {panel === "provider" && selectedRow ? <Details row={selectedRow} why={why} claims={app.claims} archived={Number(app.archived?.[selectedRow.provider_id]) || 0} previous={previous?.find(r => r.scope === scope && r.provider_id === selectedRow.provider_id)}/> : panel === "help" ? <Help year={year}/> : null}
     </Sheet>}
   </>;
 }

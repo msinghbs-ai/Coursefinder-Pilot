@@ -4,6 +4,7 @@ import Dashboard from './dashboard.jsx'
 import {readDashboard, OPERATIONAL_RANK} from './report.js'
 import {when} from './coverage.js'
 import {loadReasons, matchReasons} from './reasons.js'
+import {loadClaims} from './claims.js'
 import {cx} from './styles.js'
 
 // CF-247 s1946 UI-CoverageCompleteness (Platform Admin, 13 Dec 2026 19:53, PC-COVERAGE-20261213-01): Coverage & completeness is Course coverage.
@@ -26,6 +27,8 @@ export default function StudySearchCoverage({rank, onError}) {
   // UI-CompletenessReasons (release 474): read only when Why missing or a provider's details are opened, and again after each refresh
   const [why, setWhy] = useState({state: 'idle'})
   const whyRun = useRef(0)
+  // UI-UniversityClaims (release 474): null until read, and again null if a read fails, so an old claim never stays on the screen
+  const [claims, setClaims] = useState(null)
   const active = useRef(null)
   const operational = Number(rank) >= OPERATIONAL_RANK
 
@@ -45,6 +48,7 @@ export default function StudySearchCoverage({rank, onError}) {
       setWhy({state: 'idle'})
       setReport(old => ({...result, previous: old?.rows[0].yr === result.rows[0].yr ? old.rows : null}))
       supabase.rpc('admin_course_archive_counts_v1').then(({data}) => setArchived(data?.by_provider || {}), () => {})
+      loadClaims(supabase, AbortSignal.timeout(TIMEOUT_MS)).then(setClaims, () => setClaims(null))
       setSuccess(result.operational ? 'Coverage, readers and hourly activity updated.' : 'Coverage updated.')
     } catch (error) {
       if (active.current !== controller) return
@@ -105,7 +109,7 @@ export default function StudySearchCoverage({rank, onError}) {
   return <div className="m-page-stack" data-coverage-courses>
     <div className={cx('sscRoot')}>
       {report ? <Dashboard app={{
-        ...report, archived, why, readWhy, retryWhy: () => setWhy({state: 'idle'}), panel, show, refresh, ready: true,
+        ...report, archived, claims, why, readWhy, retryWhy: () => setWhy({state: 'idle'}), panel, show, refresh, ready: true,
         status: warning ? 'Previous result' : 'Coverage',
         measurement: names.map((name, i) => name + ' · ' + when(report.times[i])).join(' | '),
         busy: busy ? 'Refreshing' : '', warning: warning && warning + ' The last successful report is shown.',
