@@ -1,7 +1,7 @@
 -- CF-247 s2385 MainGreen-PortalYearWords, rolled back, as a signed-in person of the Portal.
 --   (1) an amount typed with "/year", "/yr", " / year" or "/annum" finds what the same words with "per year" find: the same total, the same words understood, and no programme called "Year";
 --   (2) the same with a minimum ("over") and with "k";
---   (3) a slash elsewhere is read as before: a space.
+--   (3) a slash after anything that is no amount is read as before, a space: a course name, a word ending in k, a school year.
 -- A missing prerequisite fails the test (test setup). Ends with CF-DBTEST-PASSED. All rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
@@ -16,7 +16,8 @@ begin
       ('Melbourne under $40,000 per year', 'Melbourne under $40,000/year', true), ('Melbourne under $40,000 per year', 'Melbourne under $40,000 / year', true),
       ('Melbourne under $40,000 per year', 'Melbourne under $40,000/yr', true), ('Melbourne under $40,000 per year', 'Melbourne under $40,000/annum', true),
       ('Sydney under 40k per year', 'Sydney under 40k/year', true), ('Nursing over $30,000 per year', 'Nursing over $30,000/year', true),
-      ('Arts Law Sydney', 'Arts/Law Sydney', false)) v(plain, slash, money) loop
+      ('Sydney under 40000 per year', 'Sydney under 40000/year', true), ('Sydney under 40,000 per year', 'Sydney under 40,000/year', true),
+      ('Arts Law Sydney', 'Arts/Law Sydney', false), ('Social work year', 'Social work/year', false), ('Network year', 'Network/year', false), ('grade 10 year 11', 'grade 10/year 11', false)) v(plain, slash, money) loop
     base := public.portal_course_search_v2(jsonb_build_object('q', p.plain)); r := public.portal_course_search_v2(jsonb_build_object('q', p.slash));
     if p.money and coalesce((base->>'exact_total')::int, 0) = 0 then raise exception 'test setup: "%" finds nothing', p.plain; end if;
     if r->>'exact_total' is distinct from base->>'exact_total' or r->'understood' is distinct from base->'understood' then
