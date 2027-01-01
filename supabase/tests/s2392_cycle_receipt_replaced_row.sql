@@ -1,4 +1,4 @@
--- CF-247 s2392 CycleReceipt-ReplacedRow, rolled back. Universities and courses are picked at run time: three that hold an earlier fee beside the live one, of two countries, and one course without any earlier fee.
+-- CF-247 s2392 CycleReceipt-ReplacedRow, rolled back. Universities and courses are picked at run time: three that hold an earlier fee beside the live one (of the same year, or of the year before), of two countries, and one course without any earlier fee.
 --   Each is given the state of a write that happens now: its live fee made in this write and, for the three, its earlier fee superseded in the same write.
 --   (1) the three receipts say replace, keep the earlier fee under "before" with its amount, and name it in the way back; (2) the fourth says insert, nothing before, as it always did;
 --   (3) the validator takes each as a receipt and finds its row; (4) the way back, carried out as the receipt says it: each of the three shows its earlier fee again on Website v3 and Zoho v3, and the
@@ -18,7 +18,7 @@ begin
         from catalogue.course_fees f join (select c0.id, c0.provider_id, k0.iso_alpha2 country from catalogue.courses c0 join catalogue.providers p0 on p0.id = c0.provider_id and p0.lifecycle_status = 'active'
                                              join ref.countries k0 on k0.id = p0.country_id where c0.lifecycle_status = 'active') c on c.id = f.course_id
         join lateral (select o0.* from catalogue.course_fees o0 where o0.course_id = f.course_id and o0.id <> f.id and o0.status = 'superseded' and o0.fee_type = f.fee_type and o0.audience is not distinct from f.audience
-                         and o0.campus_id is not distinct from f.campus_id and o0.fee_year is not distinct from f.fee_year and o0.amount is distinct from f.amount and o0.evidence_id is not null order by o0.updated_at desc limit 1) o on true
+                         and o0.campus_id is not distinct from f.campus_id and o0.fee_year <= f.fee_year and o0.amount is distinct from f.amount and o0.evidence_id is not null order by o0.updated_at desc limit 1) o on true
        where f.status = 'active' and f.fee_type = 'provider_current_tuition' and f.audience = 'international' and f.evidence_id is not null
          and f.fee_year = security.d74_reporting_year_v1() and not exists (select 1 from catalogue.course_fees f2 where f2.course_id = f.course_id and f2.id <> f.id and f2.status = 'active' and f2.fee_type = f.fee_type and f2.audience = f.audience)
          and not exists (select 1 from pipeline.manual_locks l where l.entity_id = f.course_id)),
