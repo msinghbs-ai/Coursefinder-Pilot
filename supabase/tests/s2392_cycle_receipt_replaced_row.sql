@@ -1,0 +1,59 @@
+-- CF-247 s2392 CycleReceipt-ReplacedRow, rolled back. Universities and courses are picked at run time: three that hold an earlier fee beside the live one, of two countries, and one course without any earlier fee.
+--   Each is given the state of a write that happens now: its live fee made in this write and, for the three, its earlier fee superseded in the same write.
+--   (1) the three receipts say replace, keep the earlier fee under "before" with its amount, and name it in the way back; (2) the fourth says insert, nothing before, as it always did;
+--   (3) the validator takes each as a receipt and finds its row; (4) carried out on one course, the way back shows the earlier fee again and not the new one;
+--   (5) a row superseded earlier than this write is never named; (6) a second call files nothing.
+-- A missing prerequisite fails the test (test setup). Ends with CF-DBTEST-PASSED. All rolled back.
+set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
+do $t$
+declare v_cy uuid; v_job uuid; x record; e record; v jsonb; v_cases jsonb := '[]'::jsonb; v_n integer; v_cc text[] := '{}'; k jsonb; v_new uuid; v_old uuid;
+begin
+  select w.cycle_id, w.job_id into v_cy, v_job from pipeline.mdg_cycle_writes w where w.domain = 'fees' order by w.written_at desc limit 1;
+  if v_job is null then raise exception 'test setup: no cycle wrote a fee'; end if;
+  for x in
+    with c as materialized (
+      select f.id new_id, f.course_id, c.provider_id, c.country, o.id old_id, o.amount old_amount,
+             row_number() over (partition by c.provider_id order by f.created_at desc, f.id) rn
+        from catalogue.course_fees f join (select c0.id, c0.provider_id, k0.iso_alpha2 country from catalogue.courses c0 join catalogue.providers p0 on p0.id = c0.provider_id and p0.lifecycle_status = 'active'
+                                             join ref.countries k0 on k0.id = p0.country_id where c0.lifecycle_status = 'active') c on c.id = f.course_id
+        join lateral (select o0.* from catalogue.course_fees o0 where o0.course_id = f.course_id and o0.id <> f.id and o0.status = 'superseded' and o0.fee_type = f.fee_type and o0.audience is not distinct from f.audience
+                         and o0.campus_id is not distinct from f.campus_id and o0.fee_year is not distinct from f.fee_year and o0.evidence_id is not null order by o0.updated_at desc limit 1) o on true
+       where f.status = 'active' and f.fee_type = 'provider_current_tuition' and f.audience = 'international' and f.evidence_id is not null
+         and not exists (select 1 from pipeline.manual_locks l where l.entity_id = f.course_id)),
+    one as (select c.*, row_number() over (partition by c.country order by c.provider_id) cn from c where c.rn = 1)
+    select * from one where one.cn <= 2 order by one.cn, one.country limit 3 loop
+    update catalogue.course_fees set created_at = now() where id = x.new_id;
+    update catalogue.course_fees set updated_at = now() where id = x.old_id;
+    insert into pipeline.mdg_cycle_writes (cycle_id, job_id, domain, row_id, course_id, written_at) values (v_cy, v_job, 'fees', x.new_id, x.course_id, now()) on conflict do nothing;
+    v_cases := v_cases || jsonb_build_object('new', x.new_id, 'old', x.old_id, 'amount', x.old_amount, 'course', x.course_id); v_cc := v_cc || x.country;
+  end loop;
+  if jsonb_array_length(v_cases) <> 3 or (select count(distinct z) from unnest(v_cc) z) < 2 then raise exception 'test setup: three universities of two countries with an earlier fee are needed, found %', v_cc; end if;
+  select f.id into v_new from catalogue.course_fees f join catalogue.courses c on c.id = f.course_id and c.lifecycle_status = 'active'
+   where f.status = 'active' and f.fee_type = 'provider_current_tuition' and f.audience = 'international' and f.evidence_id is not null
+     and not exists (select 1 from catalogue.course_fees o where o.course_id = f.course_id and o.status = 'superseded' and o.fee_type = f.fee_type) and not exists (select 1 from pipeline.manual_locks l where l.entity_id = f.course_id) order by f.id limit 1;
+  if v_new is null then raise exception 'test setup: no course without an earlier fee'; end if;
+  update catalogue.course_fees set created_at = now() where id = v_new;
+  insert into pipeline.mdg_cycle_writes (cycle_id, job_id, domain, row_id, course_id, written_at) select v_cy, v_job, 'fees', f.id, f.course_id, now() from catalogue.course_fees f where f.id = v_new on conflict do nothing;
+
+  v_n := security.mdg_cycle_receipts_v1(v_cy, v_job);
+  for k in select value from jsonb_array_elements(v_cases) loop
+    select * into e from pipeline.admin_control_events z where z.created_at >= now() and z.action = 'mdg_cycle_write' and z.detail->>'row_id' = k->>'new';
+    if e.id is null or e.detail->>'write' is distinct from 'replace' then raise exception '(1) the receipt says %', e.detail->>'write'; end if;
+    if jsonb_array_length(e.detail->'before') <> 1 then raise exception '(5) % rows are named, one was superseded in this write', jsonb_array_length(e.detail->'before'); end if;
+    if e.detail #>> '{before,0,fee_id}' is distinct from k->>'old' or (e.detail #>> '{before,0,amount}')::numeric is distinct from (k->>'amount')::numeric then raise exception '(1) the earlier fee is not kept: %', e.detail->'before'; end if;
+    if e.detail #> '{reverse,reactivate}' is distinct from jsonb_build_array(k->'old') or e.detail #>> '{reverse,status}' <> 'inactive' or not (e.detail->>'reversible')::boolean then raise exception '(1) the way back says %', e.detail->'reverse'; end if;
+    v := security.pilot_write_validate_v1(e.id, 0, true);
+    if v->>'code' in ('NOT_FOUND', 'NOT_A_RECEIPT') or coalesce(v->>'reason', '') in ('no_row_named', 'no_route', 'row_missing', 'no_evidence_cited') then raise exception '(3) the validator says %', v; end if;
+  end loop;
+  select * into e from pipeline.admin_control_events z where z.created_at >= now() and z.action = 'mdg_cycle_write' and z.detail->>'row_id' = v_new::text;
+  if e.detail->>'write' is distinct from 'insert' or e.detail->'before' <> 'null'::jsonb or e.detail->'reverse' <> '{"status": "inactive"}'::jsonb or e.detail ? 'superseded_row_ids' then raise exception '(2) a first fill says %', e.detail - 'after'; end if;
+
+  k := v_cases->0; v_old := (k->>'old')::uuid;
+  update catalogue.course_fees set status = 'inactive', updated_at = now() where id = (k->>'new')::uuid;
+  update catalogue.course_fees set status = 'active', updated_at = now() where id = v_old;
+  if (select count(*) from catalogue.course_fees f where f.course_id = (k->>'course')::uuid and f.status = 'active' and f.fee_type = 'provider_current_tuition' and f.audience = 'international' and f.id = v_old) <> 1
+     or exists (select 1 from catalogue.course_fees f where f.id = (k->>'new')::uuid and f.status = 'active') then raise exception '(4) the way back does not bring the earlier fee back'; end if;
+
+  if security.mdg_cycle_receipts_v1(v_cy, v_job) <> 0 then raise exception '(6) a second call files a receipt again'; end if;
+  raise exception 'CF-DBTEST-PASSED s2392: three replaced fees of % name the earlier one, one first fill does not, % receipts in the job, the way back brings the earlier fee back', v_cc, v_n;
+end $t$;
