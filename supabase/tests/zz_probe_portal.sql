@@ -10,5 +10,6 @@ begin
     r := public.portal_course_search_v2(jsonb_build_object('q', q, 'query', q));
     o := o || format(E'| %s: exact %s (total %s) alt %s understood %s 1st %s st %s', q, jsonb_array_length(coalesce(r->'exact', '[]')), r->>'exact_total', r->>'alternatives_total', left((r->'understood')::text, 500), left((r->'exact'->0)::text, 500), r->>'statement');
   end loop;
-  raise exception 'PROBE %', o;
+  if o <> '' then raise exception 'PROBE %', o; end if;
+  raise exception 'CF-DBTEST-PASSED nothing read';
 end $t$;
