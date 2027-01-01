@@ -17,6 +17,9 @@ export function toApiError(error) {
   }
   if (code === 'P0002' || /course not found/i.test(text)) return new ApiError('notfound', 'This course is no longer listed, so its details are not shown.')
   if (PLATFORM_PREFIX.test(text)) return new ApiError(text.startsWith('SAVED_LIMIT') ? 'limit' : 'input', text.replace(PLATFORM_PREFIX, ''))
+  // Portal-ReportMissingValue: the report writer's own two refusals, in its own words
+  const refused = /^(LIMIT|REPORT_OFF):\s*(.)(.*)$/s.exec(text)
+  if (refused) return new ApiError(refused[1] === 'LIMIT' ? 'limit' : 'access', `${refused[2].toUpperCase()}${refused[3]}.`)
   if (code === '42501' || /permission denied|not allowed|insufficient/i.test(text)) {
     return new ApiError('access', 'Your role does not include this. Ask a Platform Admin if you need it.')
   }

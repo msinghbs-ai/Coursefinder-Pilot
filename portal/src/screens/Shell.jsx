@@ -12,6 +12,7 @@ import Saved from './Saved.jsx'
 import Proposals from './Proposals.jsx'
 import ProposalEditor from './ProposalEditor.jsx'
 import ProposalSheet from './ProposalSheet.jsx'
+import Reports from './Reports.jsx'
 import { ExtLink } from '../components/ExtLink.jsx'
 
 // Menu. Saved courses and Proposals belong to a Counsellor (rank 2 and above); a Viewer (rank 1) browses only.
@@ -26,6 +27,7 @@ const NAV = [
   { to: '/proposals', label: 'Proposals', counsellor: true },
   { to: '/providers', label: 'Universities & Providers' },
   { to: '/scholarships', label: 'Scholarships' },
+  { to: '/reports', label: 'My reports', counsellor: true },  // Portal-ReportMissingValue (release 670)
 ]
 
 const COUNSELLOR_ONLY = what => (
@@ -50,6 +52,7 @@ function Screen({ here, route, access, name, userId }) {
   if (here === '/entry-requirements') return <EntryRequirements access={access} />
   if (here === '/providers') return <Providers />
   if (here === '/scholarships') return <Scholarships />
+  if (here === '/reports') return access.kind === 'counsellor' ? <Reports /> : COUNSELLOR_ONLY('Reports')
   if (here === '/saved') {
     return access.kind === 'counsellor'
       ? <Saved />
