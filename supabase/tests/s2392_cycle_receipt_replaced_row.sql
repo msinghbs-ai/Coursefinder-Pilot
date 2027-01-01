@@ -58,6 +58,7 @@ begin
     update catalogue.course_fees set status = e.detail #>> '{reverse,status}', updated_at = now() where id = (e.detail->>'row_id')::uuid;
     update catalogue.course_fees set status = 'active', updated_at = now() where id::text in (select jsonb_array_elements_text(coalesce(e.detail #> '{reverse,reactivate}', '[]'::jsonb)));
   end loop;
+  perform security.gdam_publish_v1(array(select (c->>'course')::uuid from jsonb_array_elements(v_cases) c), 'courses', 'fees');  -- as security.value_restore_v1 publishes
   for k in select value from jsonb_array_elements(v_cases) loop
     if not (k->>'back')::boolean then
       if exists (select 1 from catalogue.course_fees f where f.course_id::text = k->>'course' and f.status = 'active' and f.fee_type = 'provider_current_tuition' and f.audience = 'international') then raise exception '(4) a fee of an ended year is live'; end if;
