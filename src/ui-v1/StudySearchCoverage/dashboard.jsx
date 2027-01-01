@@ -7,6 +7,8 @@ import { Activity } from "./activity.jsx";
 import { Details, Help, Sheet } from "./panels.jsx";
 import { WhyStrip } from "./why.jsx";
 import { ClaimLine } from "./claims.jsx";
+import { CourseList, GapNumber } from "./courseList.jsx";
+import { fieldKey, shownNumber } from "./courses.js";
 import { FIRST_REASON, notRecorded, totalReasons, whyFor, whyTitle } from "./reasons.js";
 const modes = ["Coverage", "Filled", "Missing", "Why missing", "One short", "Readers"];
 const fieldLabels = ["Description", "Official link", "Fees", "Intakes", "Academic entry", "English", "Scholarships"];
@@ -75,6 +77,9 @@ export default function Dashboard({ app }) {
     const [country, setCountry] = useState(""), [provider, setProvider] = useState("");
     const [query, setQuery] = useState(""), [key, setKey] = useState("courses"), [asc, setAsc] = useState(false), [selected, setSelected] = useState("");
     const scroll = useRef(null);
+    // UI-CoverageToCourses (release 670): the number whose courses are open
+    const [pick, setPick] = useState(null);
+    const openCourses = (row, i, count, why = null, three = false) => { setPick({ scope, providers: row ? [row.provider_id] : results.length === rows.filter(r => r.scope === scope).length ? null : results.map(r => r.provider_id), field: fieldKey(i, three), count, reason: why, title: row ? row.display_name : results.length === 1 ? results[0].display_name : num(results.length) + " providers" }); show("courses"); };
     const year = rows[0].yr, measured = rows[0].measured_at;
     const regions = rows[0].regions || [];
     const place = regions.find(r => r.iso === country);
@@ -102,7 +107,7 @@ export default function Dashboard({ app }) {
     const open = (r) => { setSelected(r.provider_id); show("provider"); };
     const whyTotals = reasons ? totalReasons(reasons, results) : null;
     // read when it is asked for, and again after a refresh while it is on the screen
-    const wanted = mode === "Why missing" || panel === "provider";
+    const wanted = mode === "Why missing" || panel === "provider" || (panel === "courses" && Boolean(pick?.reason));
     useEffect(() => { if (wanted) readWhy(); }, [wanted, readWhy]);
     function setView(c, m, sort) {
         setCore(c);
@@ -149,10 +154,11 @@ export default function Dashboard({ app }) {
         if (mode === "Why missing") {
             const w = summary ? whyTotals : whyFor(reasons, r);
             const v = w && !notRecorded(reasons, reason, i) ? w[reason][i] : null, tip = w ? whyTitle(headers[i], w, i, num, reasons) : headers[i] + " · " + num(n - a) + " missing";
-            return <td key={i}><div className={cx("heat " + (v ? "gap" : "empty"))} title={tip} aria-label={tip}>{v === null ? "—" : num(v)}</div></td>;
+            return <td key={i}><div className={cx("heat " + (v ? "gap" : "empty"))} title={tip} role="group" aria-label={tip}>{v === null ? "—" : <GapNumber n={v} open={() => openCourses(summary ? null : r, i, "missing", reason)}/>}</div></td>;
         }
+        const gap = mode === "Missing" || mode === "One short";
         const title = mode === "Readers" ? (summary ? "Providers marked Yes" : headers[i] + " reader · " + label) : headers[i] + " · " + num(a) + " of " + num(n) + " courses · " + num(n - a) + " missing · " + num(q) + " one short";
-        return <td key={i}><div className={cx("heat " + tone)} title={title} aria-label={title}>{label}</div></td>;
+        return <td key={i}><div className={cx("heat " + tone)} title={title} role={gap ? "group" : undefined} aria-label={title}>{gap ? <GapNumber n={mode === "Missing" ? n - a : q} open={() => openCourses(summary ? null : r, i, (core ? "priority_" : "") + (mode === "Missing" ? "missing" : "one_short"), null, core)}/> : label}</div></td>;
     }
     function tableRow(r, all = false) {
         const f = getFull(r, core), one = sum(getLast(r, core));
@@ -216,8 +222,8 @@ export default function Dashboard({ app }) {
       <div className={cx("tail")}><span>{app.measurement}</span><button className={cx("text-btn")} onClick={() => show("help")}>View definitions</button></div>
       </>}
     </div>
-    {panel && <Sheet title={panel === "help" ? "Coverage definitions" : "Provider details"} close={() => show(null)}>
-      {panel === "provider" && selectedRow ? <Details row={selectedRow} why={why} claims={app.claims} archived={Number(app.archived?.[selectedRow.provider_id]) || 0} previous={previous?.find(r => r.scope === scope && r.provider_id === selectedRow.provider_id)}/> : panel === "help" ? <Help year={year}/> : null}
+    {panel && <Sheet title={panel === "help" ? "Coverage definitions" : panel === "courses" ? "Courses behind this number" : "Provider details"} close={() => show(null)}>
+      {panel === "provider" && selectedRow ? <Details row={selectedRow} open={(i, count, why, three) => openCourses(selectedRow, i, count, why, three)} why={why} claims={app.claims} archived={Number(app.archived?.[selectedRow.provider_id]) || 0} previous={previous?.find(r => r.scope === scope && r.provider_id === selectedRow.provider_id)}/> : panel === "help" ? <Help year={year}/> : panel === "courses" && pick ? <CourseList key={pick.title + pick.field + pick.count} pick={pick} setPick={setPick} title={pick.title} fieldLabel={fieldLabels[["description", "official_link", "fees", "intakes", "entry", "english", "scholarships"].indexOf(pick.field)]} year={year} shown={shownNumber(pick, rows, reasons)} refresh={refresh} refreshing={Boolean(busy)}/> : null}
     </Sheet>}
   </>;
 }

@@ -1,7 +1,7 @@
-<!-- sop-export: id=operator-sop; version=2.41; reviewed-release=2.17.0; source-commit=123d077fc0d1+local; content-sha256=72f991618b4d1c5e6c688ccaf68c920981574ab7c2ea3371092f8ec0f1499764 -->
+<!-- sop-export: id=operator-sop; version=2.42; reviewed-release=2.17.0; source-commit=49d5eaa914dc+local; content-sha256=e91b848a00e308b6996ffd528cad244db69bcb92876424401d89e5e354a0d5fd -->
 # StudySearch – Operator SOP
 
-**Version:** 2.41 (reviewed for platform release v2.17.0)  
+**Version:** 2.42 (reviewed for platform release v2.17.0)  
 **Audience:** Curator (rank 3), Pipeline Operator (rank 4), PIM Admin (rank 5)  
 **Change control:** CF-247  
 **Rule:** this SOP is reviewed with every release; a change to a screen, an automation or where a person decides changes it, raises its version and is recorded below. The in-app copy is Guides › Operator SOP.
@@ -127,6 +127,7 @@ How operators keep the data flowing and decide what automation cannot: the revie
 
 | Version | Date | Release | Change |
 |---|---|---|---|
+| 2.42 | 1 Jan 2027 | vUI-CoverageToCourses | Every missing or one-short number of Coverage & completeness opens the list of its courses, with the reason and the page checked. Add the value opens the course at that field; the course then leaves the list. |
 | 2.41 | 30 Dec 2026 | vUI-UniversityClaims | Coverage & completeness shows, under each university's name, the lane working it now, the field and since when, or Nobody. Check it before two people start on the same university. |
 | 2.40 | 30 Dec 2026 | vUI-CompletenessReasons | Coverage & completeness › Why missing shows every missing value as not published, not found yet, held for a check, or wrong and withdrawn. The 10-minute field check uses it before a page is read again. |
 | 2.39 | 20 Dec 2026 | vUI-CoverageCompletenessSimplification | Coverage & completeness is Course coverage only (no Attributes tab, no sections below the dashboard). The 10-minute field check reads Course coverage for the low fields, then Fill the gaps on Admission › Data delivery. |

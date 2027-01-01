@@ -38,8 +38,8 @@ function LockNote({lock,onRelease,can}){
     {can&&<button type="button" className="re-link" onClick={onRelease}><Unlock size={11}/>Let automation update this</button>}</span>
 }
 
-function Row({label,lock,can,onRelease,children,editor,editing,setEditing,onRemove,removeLabel,wide=false}){
-  return <div className={`re-row${editing?' editing':''}${wide?' wide':''}`}>
+function Row({label,lock,can,onRelease,children,editor,editing,setEditing,name,onRemove,removeLabel,wide=false}){
+  return <div data-edit-row={name} className={`re-row${editing?' editing':''}${wide?' wide':''}`}>
     <div className="re-row-head"><strong>{label}</strong><LockNote lock={lock} onRelease={onRelease} can={can}/></div>
     {editing?editor:<div className="re-row-body"><div className="re-value">{children}</div>{can&&<div className="re-actions">
       <Button compact onClick={()=>setEditing(true)} aria-label={`Change ${label}`}><Pencil size={13}/>Change</Button>
@@ -100,19 +100,28 @@ function HistoryList({rows}){
 // v2.15.159 (Platform Admin, 3 Oct 2026 09:26: "the existing field that has the data needs the edit button, not another
 // foldable edit field"): inline mode shows every value with its Change button as soon as the course opens; no fold,
 // no separate comparison strip. The fold stays available for the older callers.
+/** UI-CoverageToCourses: #courses?id=<course>&edit=<value>. Only an address for this course and a value this editor has counts. */
+const EDIT_AT=['url','intakes','english','tuition','description','entry']
+export function editFocus(courseId,hash=typeof location!=='undefined'?location.hash:''){
+  const[page,q='']=String(hash||'').replace(/^#/,'').split('?'),p=new URLSearchParams(q),at=p.get('edit')
+  return page==='courses'&&courseId&&p.get('id')===String(courseId)&&EDIT_AT.includes(at)?at:null
+}
 export function CourseEditor({courseId,onChanged,onError,inline=false}){
   const[data,setData,busy,setBusy]=useRecord('admin_course_edit_read','p_course_id',courseId,onError)
   const[open,setOpen]=useState(inline),[editing,setEditing]=useState(''),[reason,setReason]=useState(''),[country,setCountry]=useState('')
   useEffect(()=>{if(!courseId)return;supabase.rpc('admin_course_links_read',{p_course_id:courseId}).then(({data:d})=>setCountry(d?.applicants?.country||'')).catch(()=>{})},[courseId])
+  // UI-CoverageToCourses (release 670): an address of Coverage opens the course at the empty value, with that value's own editor open
+  const[at]=useState(()=>editFocus(courseId)),reached=useRef(false),box=useRef(null)
+  useEffect(()=>{if(!data||!at||reached.current)return;reached.current=true;if(data.can_edit&&at!=='entry')setEditing(at);requestAnimationFrame(()=>box.current?.querySelector(`[data-edit-row="${at}"]`)?.scrollIntoView?.({block:'center'}))},[data,at])
   if(!data)return busy?<section className="m-detail-section re-panel"><Loading label="Loading editable values…"/></section>:null
   const c=data.course||{},locks=data.locks||{},can=Boolean(data.can_edit)&&!busy
   const reloadCourse=async()=>{setBusy(true);try{const{data:d,error}=await supabase.rpc('admin_course_edit_read',{p_course_id:courseId});if(error)throw error;setData(d);onChanged?.()}catch(e){onError?.(errText(e))}finally{setBusy(false)}}
   const restoreCourse=async()=>{setBusy(true);try{const{error}=await supabase.rpc('admin_course_restore_v1',{p_course_ids:[courseId],p_note:'Restored by hand'});if(error)throw error}catch(e){onError?.(errText(e))}finally{setBusy(false)};await reloadCourse()}
   const act=async(action,args={},confirmText)=>{if(confirmText&&!window.confirm(confirmText))return;setBusy(true);try{const{data:d,error}=await supabase.rpc('admin_course_edit',{p_course_id:courseId,p_action:action,p_args:{...args,...(reason.trim()?{reason:reason.trim()}:{})}});if(error)throw error;setData(d);setEditing('');onChanged?.()}catch(e){onError?.(errText(e))}finally{setBusy(false)}}
   const release=f=>act('release',{field:f},`Let automation update ${FIELD[f]||f} again? The next automated value may replace this one.`)
-  const ed=k=>({editing:editing===k,setEditing:x=>setEditing(x?k:'')})
+  const ed=k=>({name:k,editing:editing===k,setEditing:x=>setEditing(x?k:'')})
   const link=(data.official_links||[])[0],tuition=(data.tuition||[])[0],manualCount=Object.keys(locks).filter(k=>k!=='course_url').length
-  return <section className="m-detail-section re-panel" data-editor="course">
+  return <section ref={box} className="m-detail-section re-panel" data-editor="course">
     {inline?<div className="re-toggle re-static"><Pencil size={14}/><span><strong>Course values</strong><small>{manualCount?`${manualCount} value${manualCount===1?'':'s'} entered by hand`:'All from automation'}</small></span></div>
     :<button type="button" className="re-toggle" onClick={()=>setOpen(o=>!o)} aria-expanded={open}><Pencil size={14}/><span><strong>Edit this course</strong><small>{manualCount?`${manualCount} value${manualCount===1?'':'s'} entered by hand`:'All values come from automation'}</small></span><span className="re-caret">{open?'Hide':'Show'}</span></button>}
     {open&&<div className={`re-body${inline?' re-grid':''}`}>
@@ -164,7 +173,7 @@ export function CourseEditor({courseId,onChanged,onError,inline=false}){
       {/* v2.15.322: Read with AI. CF-247 A1 (29 Oct 2026): what happened to this course moved to the evidence overlay (drawer header) */}
       <CourseAudit courseId={courseId} onChanged={onChanged} onError={onError}/>
       {/* v2.15.361 Track C Step B (B5): the course's academic entry requirements and their resolution for a country */}
-      <CourseEntryRequirements courseId={courseId} onError={onError}/>
+      <div data-edit-row="entry"><CourseEntryRequirements courseId={courseId} onError={onError}/></div>
     </div>}
   </section>
 }
