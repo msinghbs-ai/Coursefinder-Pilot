@@ -8,7 +8,7 @@ begin
   end loop;
   foreach q in array array['Melbourne under $40,000/year', 'Melbourne', 'Bachelor of Nursing Melbourne', 'Sydney under $40,000/year'] loop
     r := public.portal_course_search_v2(jsonb_build_object('q', q, 'query', q));
-    o := o || format(E'| %s: exact %s (total %s) alt %s understood %s first %s statement %s', q, jsonb_array_length(coalesce(r->'exact', '[]')), r->>'exact_total', r->>'alternatives_total', left((r->'understood')::text, 500), left((r->'exact'->0)::text, 500), r->>'statement');
+    o := o || format(E'| %s: exact %s (total %s) alt %s understood %s 1st %s st %s', q, jsonb_array_length(coalesce(r->'exact', '[]')), r->>'exact_total', r->>'alternatives_total', left((r->'understood')::text, 500), left((r->'exact'->0)::text, 500), r->>'statement');
   end loop;
-  raise exception 'CF-DBTEST-PASSED %', o;
+  raise exception 'PROBE %', o;
 end $t$;
