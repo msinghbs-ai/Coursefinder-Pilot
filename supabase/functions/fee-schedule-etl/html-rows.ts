@@ -4,7 +4,7 @@
 // so parseRows applies unchanged. A footnote mark after an amount (35,472*) is dropped; a schedule that prints amounts without "$" (UNE)
 // says so (bareAmounts) and only a cell that is wholly an amount gets the sign.
 const ENT: Record<string, string> = { "&amp;": "&", "&nbsp;": " ", "&#39;": "'", "&rsquo;": "'", "&quot;": '"', "&lt;": "<", "&gt;": ">", "&ndash;": "-", "&#8211;": "-" };
-const cellText = (h: string) => h.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/gi, (e) => ENT[e.toLowerCase()] ?? " ").replace(/\s+/g, " ").trim();
+export const cellText = (h: string) => h.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/gi, (e) => ENT[e.toLowerCase()] ?? " ").replace(/\s+/g, " ").trim();
 export function htmlRows(html: string, header: RegExp, bareAmounts: boolean) {
   const { tables, tablesRead, rows } = htmlRowsWithHeads(html, header, bareAmounts);
   return { tables, tablesRead, rows };

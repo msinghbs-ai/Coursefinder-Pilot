@@ -403,3 +403,10 @@ a.textlink { display:inline-flex; align-items:center; min-height:44px }
 @media print { .caution { color:#5a3d00 } }
 /* s1798: the intake the search asked for, marked on the course card */
 mark.intake-hit { background:#fff3b0; color:inherit; padding:0 .2em; border-radius:3px; font-weight:600 }
+
+/* Portal-ReportMissingValue (release 670): the report form in Course details and My reports */
+.report-form { display:grid; gap:.7rem } .report-problem { border:0; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:.3rem 1.2rem } .report-problem legend { padding:0 0 .2rem }
+.report-problem label { display:inline-flex; align-items:center; gap:.45rem; min-height:44px; white-space:nowrap; color:var(--ink) } .report-problem input { width:20px; height:20px; min-height:0; padding:0; margin:0; flex:none }
+.report-item { display:grid; gap:.35rem; justify-items:start; overflow-wrap:anywhere } .report-item p { margin:0 } .report-item .textlink { min-height:44px }
+.report-list { list-style:none; margin:0; padding:0; display:grid; gap:.8rem } .report-list > .report-item { background:#fff; border:1px solid var(--line); border-radius:12px; padding:.9rem 1rem }
+.report-history { margin:0; padding-left:1.2rem }

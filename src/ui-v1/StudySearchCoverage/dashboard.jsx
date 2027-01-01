@@ -5,14 +5,19 @@ import { BookOpen, Building2, Search, ArrowDownUp, ChevronDown, ChevronUp, Refre
 import { aggregate, csv, num, priorityFields, rate, sum, when } from "./coverage.js";
 import { Activity } from "./activity.jsx";
 import { Details, Help, Sheet } from "./panels.jsx";
-const modes = ["Coverage", "Filled", "Missing", "One short", "Readers"];
+import { WhyStrip } from "./why.jsx";
+import { ClaimLine } from "./claims.jsx";
+import { CourseList, GapNumber } from "./courseList.jsx";
+import { fieldKey, shownNumber } from "./courses.js";
+import { FIRST_REASON, notRecorded, totalReasons, whyFor, whyTitle } from "./reasons.js";
+const modes = ["Coverage", "Filled", "Missing", "Why missing", "One short", "Readers"];
 const fieldLabels = ["Description", "Official link", "Fees", "Intakes", "Academic entry", "English", "Scholarships"];
 const clean = (s) => s;  // names are shown as the register holds them
 const getValues = (r, core) => core ? r.core : r.filled;
 const getLast = (r, core) => core ? r.core_last : r.last_gaps;
 const getFull = (r, core) => core ? r.priority_complete : r.complete;
 const shade = (a, n) => !n ? "" : a === n ? "deep" : a / n >= 0.8 ? "high" : a / n >= 0.6 ? "good" : a / n >= 0.4 ? "mid" : a / n >= 0.2 ? "low" : "tiny";
-function score(r, k, m, core) {
+function score(r, k, m, core, why) {
     if (k === "courses")
         return r.courses;
     if (k === "complete")
@@ -22,6 +27,8 @@ function score(r, k, m, core) {
     if (typeof k !== "number")
         return 0;
     const a = getValues(r, core)[k];
+    if (m === "Why missing")
+        return why ? why[k] : 0;
     if (m === "Missing")
         return r.courses - a;
     if (m === "One short")
@@ -32,8 +39,8 @@ function score(r, k, m, core) {
         return ["No", "Built, not run", "Source only", "Partial", "Yes"].indexOf(r.readers[k]);
     return a;
 }
-function download(rows) {
-    const href = URL.createObjectURL(new Blob(["\uFEFF" + csv(rows)], { type: "text/csv;charset=utf-8" }));
+function download(rows, reasons) {
+    const href = URL.createObjectURL(new Blob(["\uFEFF" + csv(rows, reasons)], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = href;
     a.download = "StudySearch-" + rows[0].scope + "-" + rows[0].yr + "-" + rows[0].measured_at.replace(/[^0-9]/g, "").slice(0, 14) + "Z.csv";
@@ -56,16 +63,23 @@ function Legend({ mode }) {
         return <span className={cx("legend")}>Reader configuration by provider</span>;
     if (mode === "One short")
         return <span className={cx("legend")}>Courses missing only the named field</span>;
+    if (mode === "Why missing")
+        return <span className={cx("legend")}>Missing values under the reason you choose</span>;
     if (mode === "Missing")
         return <span className={cx("legend")}>Courses missing each field</span>;
     return <span className={cx("legend")}>0%<span aria-label="Coverage colour scale" className={cx("swatches")}>{["tiny", "low", "mid", "good", "high", "deep"].map(c => <i className={cx(c)} key={c}/>)}</span>100%</span>;
 }
 export default function Dashboard({ app }) {
-    const { rows, previous, busy, ready, status, panel, show, warning, setWarning, success, refresh } = app;
+    const { rows, previous, busy, ready, status, panel, show, warning, setWarning, success, refresh, why, readWhy } = app;
+    const [reason, setReason] = useState(FIRST_REASON);
+    const reasons = why.state === "ready" ? why.reasons : null;
     const [scope, setScope] = useState("international"), [core, setCore] = useState(false), [mode, setMode] = useState("Coverage");
     const [country, setCountry] = useState(""), [provider, setProvider] = useState("");
     const [query, setQuery] = useState(""), [key, setKey] = useState("courses"), [asc, setAsc] = useState(false), [selected, setSelected] = useState("");
     const scroll = useRef(null);
+    // UI-CoverageToCourses (release 670): the number whose courses are open
+    const [pick, setPick] = useState(null);
+    const openCourses = (row, i, count, why = null, three = false) => { setPick({ scope, providers: row ? [row.provider_id] : results.length === rows.filter(r => r.scope === scope).length ? null : results.map(r => r.provider_id), field: fieldKey(i, three), count, reason: why, title: row ? row.display_name : results.length === 1 ? results[0].display_name : num(results.length) + " providers" }); show("courses"); };
     const year = rows[0].yr, measured = rows[0].measured_at;
     const regions = rows[0].regions || [];
     const place = regions.find(r => r.iso === country);
@@ -84,13 +98,17 @@ export default function Dashboard({ app }) {
     const currency = place?.currency || "the local currency";
     const results = cohort.filter(r => (r.display_name + " " + r.cricos).toLowerCase().includes(query.trim().toLowerCase()));
     const totals = aggregate(results), sorted = [...results].sort((a, b) => {
-        const z = key === "name" ? a.display_name.localeCompare(b.display_name, "en") : score(a, key, mode, core) - score(b, key, mode, core);
+        const z = key === "name" ? a.display_name.localeCompare(b.display_name, "en") : score(a, key, mode, core, whyFor(reasons, a)?.[reason]) - score(b, key, mode, core, whyFor(reasons, b)?.[reason]);
         return (asc ? z : -z) || a.display_name.localeCompare(b.display_name, "en");
     });
     const selectedRow = cohort.find(r => r.provider_id === selected);
     const headers = core ? priorityFields : fieldLabels;
     const short = sum(total.last_gaps);
     const open = (r) => { setSelected(r.provider_id); show("provider"); };
+    const whyTotals = reasons ? totalReasons(reasons, results) : null;
+    // read when it is asked for, and again after a refresh while it is on the screen
+    const wanted = mode === "Why missing" || panel === "provider" || (panel === "courses" && Boolean(pick?.reason));
+    useEffect(() => { if (wanted) readWhy(); }, [wanted, readWhy]);
     function setView(c, m, sort) {
         setCore(c);
         setMode(m);
@@ -133,15 +151,21 @@ export default function Dashboard({ app }) {
             label = num(v);
             tone = v ? (mode === "One short" ? "last" : "gap") : "empty";
         }
+        if (mode === "Why missing") {
+            const w = summary ? whyTotals : whyFor(reasons, r);
+            const v = w && !notRecorded(reasons, reason, i) ? w[reason][i] : null, tip = w ? whyTitle(headers[i], w, i, num, reasons) : headers[i] + " · " + num(n - a) + " missing";
+            return <td key={i}><div className={cx("heat " + (v ? "gap" : "empty"))} title={tip} role="group" aria-label={tip}>{v === null ? "—" : <GapNumber n={v} open={() => openCourses(summary ? null : r, i, "missing", reason)}/>}</div></td>;
+        }
+        const gap = mode === "Missing" || mode === "One short";
         const title = mode === "Readers" ? (summary ? "Providers marked Yes" : headers[i] + " reader · " + label) : headers[i] + " · " + num(a) + " of " + num(n) + " courses · " + num(n - a) + " missing · " + num(q) + " one short";
-        return <td key={i}><div className={cx("heat " + tone)} title={title} aria-label={title}>{label}</div></td>;
+        return <td key={i}><div className={cx("heat " + tone)} title={title} role={gap ? "group" : undefined} aria-label={title}>{gap ? <GapNumber n={mode === "Missing" ? n - a : q} open={() => openCourses(summary ? null : r, i, (core ? "priority_" : "") + (mode === "Missing" ? "missing" : "one_short"), null, core)}/> : label}</div></td>;
     }
     function tableRow(r, all = false) {
         const f = getFull(r, core), one = sum(getLast(r, core));
         const item = r;
         return <tr key={all ? "aggregate" : item.provider_id} className={cx(all ? "aggregate" : "item")} onClick={all ? undefined : () => open(item)}>
       <th scope="row">{all ? <span className={cx("all-title")}><Layers size={16}/>{results.length === cohort.length ? (provider ? "Selected" : "All providers") : "Filtered total"}<span>{num(results.length)}</span></span> :
-                <button type="button" className={cx("provider")} title={item.display_name + " · " + item.country + " " + item.cricos} onClick={e => { e.stopPropagation(); open(item); }}><span>{clean(item.display_name)}</span><span className={cx("sr")}> · View provider details</span></button>}</th>
+                <button type="button" className={cx("provider")} title={item.display_name + " · " + item.country + " " + item.cricos} onClick={e => { e.stopPropagation(); open(item); }}><span>{clean(item.display_name)}</span><span className={cx("sr")}> · View provider details</span></button>}{!all && <ClaimLine claims={app.claims} provider={item.provider_id}/>}</th>
       <td className={cx("number")}>{num(r.courses)}</td>
       {headers.map((_, i) => cell(r, i, all))}
       <td className={cx("number bold")} title={rate(f, r.courses) + " complete"}>{num(f)}</td><td className={cx("number short")}>{num(one)}</td>
@@ -152,7 +176,7 @@ export default function Dashboard({ app }) {
     <div className={cx("wrap")}>
       <div className={cx("heading")}><div><div className={cx("title-line")}><h1>Course coverage</h1><span className={cx("year")}>{year}</span></div>
         <div className={cx("measured")} title={app.measurement} aria-live="polite"><Clock3 size={15}/><span>{status}</span><span className={cx("sep")}>·</span><time dateTime={measured}>{when(measured)}</time></div></div>
-        <div className={cx("actions")}><button onClick={() => show("help")} className={cx("plain")} aria-label="Definitions"><BookOpen size={17}/><span>Definitions</span></button><button className={cx("btn")} disabled={!sorted.length} onClick={() => download(sorted)}><Download size={16}/>Export CSV</button><button className={cx("btn primary")} disabled={!ready || !!busy} onClick={() => refresh()} title="Refresh all three report sections"><RefreshCw size={16} className={cx(busy === "Refreshing" ? "spin" : "")}/>{busy || "Refresh"}</button></div>
+        <div className={cx("actions")}><button onClick={() => show("help")} className={cx("plain")} aria-label="Definitions"><BookOpen size={17}/><span>Definitions</span></button><button className={cx("btn")} disabled={!sorted.length} onClick={() => download(sorted, mode === "Why missing" ? reasons : null)}><Download size={16}/>Export CSV</button><button className={cx("btn primary")} disabled={!ready || !!busy} onClick={() => refresh()} title="Refresh all three report sections"><RefreshCw size={16} className={cx(busy === "Refreshing" ? "spin" : "")}/>{busy || "Refresh"}</button></div>
       </div>
       {warning && <div className={cx("notice alert")} role="alert"><TriangleAlert size={17}/><span>{warning}</span><button className={cx("icon")} aria-label="Dismiss" onClick={() => setWarning("")}><X size={17}/></button></div>}
       {success && <div className={cx("toast")} role="status"><CheckCircle2 size={17}/>{success}</div>}
@@ -179,10 +203,11 @@ export default function Dashboard({ app }) {
           </div>
         </div>
         <div className={cx("controls")}>
-          <div className={cx("seg")} role="group" aria-label="Cell values">{modes.filter(m => (!core || m !== "Readers") && (m !== "Readers" || app.operational)).map(m => <button key={m} aria-pressed={mode === m} onClick={() => setView(core, m, m === "One short" ? "short" : undefined)}>{m}</button>)}</div>
+          <div className={cx("seg")} role="group" aria-label="Cell values">{modes.filter(m => (!core || (m !== "Readers" && m !== "Why missing")) && (m !== "Readers" || app.operational)).map(m => <button key={m} aria-pressed={mode === m} onClick={() => setView(core, m, m === "One short" ? "short" : undefined)}>{m}</button>)}</div>
           <Legend mode={mode}/>
-          <label className={cx("select field-select")}><Settings2 size={16}/><select aria-label="Field group" value={core ? "three" : "seven"} onChange={e => setView(e.target.value === "three", mode === "Readers" ? "Coverage" : mode, "courses")}><option value="seven">All 7 fields</option><option value="three">Priority 3</option></select><ChevronDown size={15}/></label>
+          <label className={cx("select field-select")}><Settings2 size={16}/><select aria-label="Field group" value={core ? "three" : "seven"} onChange={e => setView(e.target.value === "three", mode === "Readers" || mode === "Why missing" ? "Coverage" : mode, "courses")}><option value="seven">All 7 fields</option><option value="three">Priority 3</option></select><ChevronDown size={15}/></label>
         </div>
+        {mode === "Why missing" && <WhyStrip why={why} headers={headers} totals={whyTotals} reason={reason} setReason={setReason} retry={app.retryWhy} refresh={refresh}/>}
         {core && <div className={cx("priority-info")}><ClipboardCheck size={17}/><span>Priority checks require an official link, evidence of international tuition in {currency} and a dated intake in {year}. <b>{num(sum(totals.core_last))}</b> courses in this table need one more.</span><button className={cx("text-btn")} onClick={() => setView(false, "Coverage", "courses")}>All 7 fields</button></div>}
         <div className={cx("table-box")} ref={scroll} role="region" aria-label="Provider field table" tabIndex={0}>
           <table className={cx(core ? "core" : "")}><caption className={cx("sr")}>{isIntl ? "Courses open to international students at universities and university colleges" : "All active university courses"} · {mode} · {year}</caption>
@@ -197,8 +222,8 @@ export default function Dashboard({ app }) {
       <div className={cx("tail")}><span>{app.measurement}</span><button className={cx("text-btn")} onClick={() => show("help")}>View definitions</button></div>
       </>}
     </div>
-    {panel && <Sheet title={panel === "help" ? "Coverage definitions" : "Provider details"} close={() => show(null)}>
-      {panel === "provider" && selectedRow ? <Details row={selectedRow} archived={Number(app.archived?.[selectedRow.provider_id]) || 0} previous={previous?.find(r => r.scope === scope && r.provider_id === selectedRow.provider_id)}/> : panel === "help" ? <Help year={year}/> : null}
+    {panel && <Sheet title={panel === "help" ? "Coverage definitions" : panel === "courses" ? "Courses behind this number" : "Provider details"} close={() => show(null)}>
+      {panel === "provider" && selectedRow ? <Details row={selectedRow} open={(i, count, why, three) => openCourses(selectedRow, i, count, why, three)} why={why} claims={app.claims} archived={Number(app.archived?.[selectedRow.provider_id]) || 0} previous={previous?.find(r => r.scope === scope && r.provider_id === selectedRow.provider_id)}/> : panel === "help" ? <Help year={year}/> : panel === "courses" && pick ? <CourseList key={pick.title + pick.field + pick.count} pick={pick} setPick={setPick} title={pick.title} fieldLabel={fieldLabels[["description", "official_link", "fees", "intakes", "entry", "english", "scholarships"].indexOf(pick.field)]} year={year} shown={shownNumber(pick, rows, reasons)} refresh={refresh} refreshing={Boolean(busy)}/> : null}
     </Sheet>}
   </>;
 }

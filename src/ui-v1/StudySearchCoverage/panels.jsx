@@ -3,6 +3,10 @@ import { cx } from './styles.js';
 import { useEffect, useRef } from "react";
 import { X, Download } from "lucide-react";
 import { fields, priorityFields, num, rate, sum, when } from "./coverage.js";
+import { GapNumber } from "./courseList.jsx";
+import { WhyTable } from "./why.jsx";
+import { ClaimList } from "./claims.jsx";
+import { REASONS } from "./reasons.js";
 const source = "https://github.com/msinghbs-ai/coursefinder-admin/blob/main/docs/platform/globaled-pim/v7.2/coord-s1/2026-12-13/";
 export function Sheet({ title, children, close }) {
     const dialog = useRef(null);
@@ -13,19 +17,22 @@ export function Sheet({ title, children, close }) {
       <div className={cx("sheet-body")}>{children}</div></div>
   </dialog>;
 }
-export function Details({ row: r, previous, archived = 0 }) {
+export function Details({ row: r, previous, archived = 0, why = { state: "idle" }, claims = null, open }) {
     const change = (n) => n > 0 ? "+" + num(n) : num(n);
     return <>
     <h3 className={cx("provider-title")}>{r.display_name}</h3>
     <div className={cx("meta")}>{r.country} · Provider code {r.cricos} · {r.kind === "university" ? "University" : "University college"} · {r.yr}</div>
     <p>{r.scope === "international" ? "Open to international students" : "All active courses"} · {num(r.courses)} courses{archived > 0 && <span data-archived-beside> · {num(archived)} archived, not counted</span>}</p>
     <div className={cx("mini-grid")}>{[["All seven", r.complete], ["One short", sum(r.last_gaps)], ["Priority three", r.priority_complete]].map(([title, n]) => <div key={title}><span>{title}</span><strong>{num(+n)}</strong><small>{rate(+n, r.courses)}</small></div>)}</div>
+    <ClaimList claims={claims} provider={r.provider_id}/>
     <h3>Seven-field coverage</h3>
     <div className={cx("detail-table")}><table><thead><tr><th>Field</th><th>Filled</th><th>Missing</th><th>One short</th>{r.readers && <th>Reader</th>}</tr></thead><tbody>{fields.map((f, i) => <tr key={f}><th>{f}<small>{rate(r.filled[i], r.courses)}</small></th>
-      <td>{num(r.filled[i])}{previous && r.filled[i] !== previous.filled[i] && <small>{change(r.filled[i] - previous.filled[i])}</small>}</td><td>{num(r.courses - r.filled[i])}</td><td>{num(r.last_gaps[i])}</td>{r.readers && <td><span className={cx("tag " + (r.readers[i] === "Yes" ? "high" : r.readers[i] === "No" ? "tiny" : "low"))}>{r.readers[i]}</span></td>}</tr>)}</tbody></table></div>
+      <td>{num(r.filled[i])}{previous && r.filled[i] !== previous.filled[i] && <small>{change(r.filled[i] - previous.filled[i])}</small>}</td><td><GapNumber n={r.courses - r.filled[i]} open={open && (() => open(i, "missing"))}/></td><td><GapNumber n={r.last_gaps[i]} open={open && (() => open(i, "one_short"))}/></td>{r.readers && <td><span className={cx("tag " + (r.readers[i] === "Yes" ? "high" : r.readers[i] === "No" ? "tiny" : "low"))}>{r.readers[i]}</span></td>}</tr>)}</tbody></table></div>
     {previous && <p className={cx("meta")}>Changes in filled counts since {when(previous.measured_at)} are shown below the total.</p>}
+    <h3>Why values are missing</h3>
+    <WhyTable why={why} row={r} open={open}/>
     <h3>Priority checks</h3>
-    <div className={cx("detail-table")}><table><thead><tr><th>Field</th><th>Filled</th><th>Missing</th><th>One short</th></tr></thead><tbody>{priorityFields.map((f, i) => <tr key={f}><th>{f}</th><td>{num(r.core[i])}</td><td>{num(r.courses - r.core[i])}</td><td>{num(r.core_last[i])}</td></tr>)}</tbody></table></div>
+    <div className={cx("detail-table")}><table><thead><tr><th>Field</th><th>Filled</th><th>Missing</th><th>One short</th></tr></thead><tbody>{priorityFields.map((f, i) => <tr key={f}><th>{f}</th><td>{num(r.core[i])}</td><td><GapNumber n={r.courses - r.core[i]} open={open && (() => open(i, "priority_missing", null, true))}/></td><td><GapNumber n={r.core_last[i]} open={open && (() => open(i, "priority_one_short", null, true))}/></td></tr>)}</tbody></table></div>
     {r.readers && <>
     <h3>Sources and reader activity</h3>
     <dl className={cx("data-list")}>{[["Stored course pages", num(r.cycle_copies)], ["Pages with field results", num(r.fields_results)], ["Fee rule", r.fee_rule ? "Active" : "None active"], ["Fee schedules", num(r.schedules)], ["Intake rule", r.intake_rule ? "Active" : "None active"], ["Last approved calendar", r.calendar_year || "None"], ["Academic entry sources", num(r.entry_sources)], ["Missing entry with provider outcome", num(r.matrix_signal)], ["Of these, only entry missing", num(r.matrix_last)]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
@@ -51,6 +58,10 @@ export function Help({ year }) {
     <p><b>All university courses</b> includes every active university course, regardless of audience. University colleges are excluded.</p>
     <p>These groups overlap. Country, provider and course filters update the cards, chart and table together. Search narrows only the table and its CSV export.</p>
     <h3>Seven fields</h3><dl className={cx("explain")}>{fields.map((x, i) => <div key={x}><dt>{x}</dt><dd>{notes[i]}</dd></div>)}</dl>
+    <h3>Who is working a university</h3><p>Under each provider's name: the lane that has claimed it, the field and since when, in Melbourne time. <b>Nobody</b> means there is no open claim. If the claims cannot be read, nothing is shown there.</p>
+    <h3>Why values are missing</h3><p>Every missing or one-short number opens the list of its courses. From there a course opens at the empty field, where a Curator or above adds the value; the course then leaves the list.</p><p>Choose <b>Why missing</b> to see every missing value under one recorded reason. The four reasons add up to the missing total.</p>
+    <dl className={cx("explain")}>{REASONS.map(x => <div key={x.key}><dt>{x.label}</dt><dd>{x.meaning}</dd></div>)}</dl>
+    <p><b>Not published</b> can be wrong: it means the value was not found on the page as stored. <b>Check again</b> counts the ones where a newer copy of the page is stored than the one that was checked. A dash means the platform does not record this for the field yet, so its missing values are under Not found yet.</p>
     <h3>Priority fields</h3><p>All three must be present on the same course. The link rule is unchanged. Tuition needs an active, positive international provider fee in the country’s default currency for {year}, with a basis and evidence. An intake needs evidence and a start date within {year}.</p>
     <h3>Hourly activity</h3>
     <p>The chart groups recorded link, fee, intake and English writes by Melbourne hour. Each course and field counts once per hour, including corrections. Checks include D74 and bulk attempts matched to an active course at the provider. Select a bar to inspect its bottlenecks or open Details for validation delays and an hourly export.</p>

@@ -257,3 +257,38 @@
 .sscRoot .tail{align-items:flex-start;gap:12px}.sscRoot .tail span{flex:1}.sscRoot .tail button{white-space:nowrap}
 @container ssCoverage (max-width:940px){.sscRoot .heading{align-items:flex-start;flex-direction:column;gap:12px}.sscRoot .heading .actions{margin:0;width:auto}.sscRoot .actions .plain span{display:none}}
 @container ssCoverage (max-width:600px){.sscRoot .heading .actions{width:100%;display:flex;justify-content:space-between}.sscRoot .actions .btn{flex:auto}.sscRoot .tail{flex-wrap:wrap}}
+/* UI-CompletenessReasons (release 474): why values are missing */
+.sscRoot .why{border-top:1px solid var(--rule);padding:14px 22px 16px}
+.sscRoot .why-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:11px}
+.sscRoot .why-cards button{text-align:left;border:1px solid var(--rule);border-radius:10px;padding:10px 13px;background:var(--ssc-colour-9);min-height:44px;display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-start}
+.sscRoot .why-cards button:hover{border-color:var(--ssc-colour-25)}
+.sscRoot .why-cards button[aria-pressed=true]{border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green)}
+.sscRoot .why-cards span,.sscRoot .why-cards small{display:block;font-size:.84rem;color:var(--muted)}
+.sscRoot .why-cards button[aria-pressed=true] span{color:var(--green);font-weight:630}
+.sscRoot .why-cards strong{display:block;font-size:1.35rem;line-height:1.25;letter-spacing:-.5px}
+.sscRoot .why-note{font-size:.875rem;color:var(--text);max-width:100ch}
+.sscRoot .why-note .text-btn{margin-left:8px}
+.sscRoot .detail-table .why-table{min-width:540px}
+.sscRoot .detail-table .why-table th,.sscRoot .detail-table .why-table td{padding-inline:6px;letter-spacing:.02em}
+.sscRoot .why-table small{white-space:nowrap}
+.sscRoot .why-table td{vertical-align:top}
+@container ssCoverage (max-width:810px){.sscRoot .why{padding-inline:17px}.sscRoot .why-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container ssCoverage (max-width:510px){.sscRoot .why{padding-inline:11px}.sscRoot .why-cards{gap:8px}.sscRoot .why-cards button{padding:9px 10px}}
+/* UI-UniversityClaims (release 474): who is working a university now */
+.sscRoot .table-box .claim{display:block;font-size:.8rem;font-weight:450;line-height:1.35;letter-spacing:0;text-transform:none;color:var(--green);margin:-3px 0 0;padding-bottom:9px;white-space:normal;overflow-wrap:anywhere}
+.sscRoot .table-box .claim.none{color:var(--muted)}
+.sscRoot .claims{margin:0;padding-left:18px}
+/* UI-CoverageToCourses (release 670): a number that opens its courses, and the list */
+.sscRoot .gap-number{font:inherit;color:inherit;background:none;border:0;padding:4px 6px;margin:-4px -6px;min-height:32px;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px;cursor:pointer}
+.sscRoot .heat .gap-number{width:100%;margin:0;padding:0}
+.sscRoot .gap-number:hover{text-decoration-style:solid}
+.sscRoot .list-tools{display:flex;flex-wrap:wrap;gap:12px;margin:14px 0}
+.sscRoot .list-tools label{display:grid;gap:4px;flex:1 1 190px;font-size:.84rem;color:var(--muted)}
+.sscRoot .list-tools select,.sscRoot .list-tools input{min-height:44px;width:100%;font:inherit;font-size:1rem;color:var(--ink);background:white;border:1px solid var(--rule);border-radius:8px;padding:6px 10px}
+.sscRoot .course-lines{list-style:none;margin:0;padding:0}
+.sscRoot .course-lines li{display:grid;gap:3px;justify-items:start;padding:13px 0;border-top:1px solid var(--rule);overflow-wrap:anywhere}
+.sscRoot .course-lines li>a:first-child{font-size:1rem}
+.sscRoot .course-lines .btn{margin-top:6px;min-height:44px;text-decoration:none}
+.sscRoot .list-pages{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--rule);padding-top:14px}
+.sscRoot .list-pages .btn{min-height:44px}
+@container ssCoverage (max-width:810px){.sscRoot .gap-number{min-height:44px}}
