@@ -1,11 +1,11 @@
 -- CF-247 s2390 ReaderGap-Queue on the live tables, rolled back.
 --   (1) every public institution times every field stands once; a second count, written here, finds the same institutions; (2) fees and starts: tied here means exactly what security.mdg_cycle_module_plan_v1 says;
---   (3) no line works without a reading of the confirmed reader, and a new confirmation unties every mapping at once; (4) waiting courses against a second count; (5) the three findings of a person, and that a reader that
+--   (3) no line works without a reading of THIS field by the confirmed reader since its confirmation: after a new confirmation nothing works, and where only the fee setting is then tested and read, only the fee works; (4) waiting courses against a second count; (5) the three findings of a person, and that a reader that
 --   works wins over them; a claim and its age colour the line; a new institution appears by itself; (6) the answer: totals, order, filters, permissions.
 -- Ends with CF-DBTEST-PASSED. All rolled back.
 set local statement_timeout = '98s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
-declare t0 timestamptz := clock_timestamp(); v_ms int; n int; m int; r jsonb; q jsonb; v_build text := security.reader_build_intended_v1()->>'build'; c record; v_y int := security.d74_reporting_year_v1(); v_new uuid; v_sum text; v_id uuid; v_f text;
+declare t0 timestamptz := clock_timestamp(); v_ms int; n int; m int; r jsonb; q jsonb; v_build text := security.reader_build_intended_v1()->>'build'; c record; v_y int := security.d74_reporting_year_v1(); v_new uuid; v_sum text; v_id uuid; v_f text; v_v int; v_job uuid;
 begin
   create temp table g on commit drop as select * from security.reader_gap_cells_v1();
   v_ms := (extract(epoch from clock_timestamp() - t0) * 1000)::int;
@@ -48,8 +48,30 @@ begin
   -- (3) the confirmation made again a moment from now: nothing was tested or read since
   select count(*) into n from g where state = 'works';
   update pipeline.reader_build_confirmations k set confirmed_at = now() + interval '1 minute' where k.build = v_build and k.superseded_at is null;
-  select count(*) filter (where state = 'works' and switched_on not in ('fee list', 'rule')), count(*) filter (where state = 'not_tied') into m, v_ms from security.reader_gap_cells_v1();
+  select count(*) filter (where state = 'works'), count(*) filter (where state = 'not_tied') into m, v_ms from security.reader_gap_cells_v1();
   if m <> 0 or v_ms = 0 then raise exception '(3) after a new confirmation % lines still work', m; end if;
+  -- an institution whose three settings are three different ones: only the fee's is tested and used by a job after the new confirmation
+  select s.provider_id, s.active_version into v_id, v_v from pipeline.mapping_module_state s join g on g.provider_id = s.provider_id and g.field = 'fee'
+   where s.module = 'fees' and not exists (select 1 from pipeline.mapping_module_state o where o.provider_id = s.provider_id and o.module in ('intakes', 'english') and o.active_version is not null
+           and security.mapping_module_digest_v1(s.provider_id, s.active_version, o.module) = security.mapping_module_digest_v1(s.provider_id, o.active_version, o.module))
+     and exists (select 1 from pipeline.mapping_module_state o where o.provider_id = s.provider_id and o.module = 'intakes' and o.active_version is not null) limit 1;
+  if v_id is null then raise exception 'test setup: no institution with a fee setting of its own'; end if;
+  insert into pipeline.mapping_module_qualifications (provider_id, version, module, baseline, reader_build, settings_sha256, result, saved_at, saved_by)
+  select q.provider_id, v_v, k.m, q.baseline, v_build, q.settings_sha256, '{"passed": true}', now() + interval '2 minutes', 's2390' from pipeline.mapping_module_qualifications q cross join (values ('fees')) k(m) where q.provider_id = v_id order by q.id desc limit 1;
+  insert into pipeline.mapping_module_qualifications (provider_id, version, module, baseline, reader_build, settings_sha256, result, saved_at, saved_by)  -- the start dates are tested too, but nothing reads them
+  select q.provider_id, (select o.active_version from pipeline.mapping_module_state o where o.provider_id = v_id and o.module = 'intakes'), 'intakes', q.baseline, v_build, q.settings_sha256, '{"passed": true}', now() + interval '2 minutes', 's2390'
+    from pipeline.mapping_module_qualifications q where q.provider_id = v_id order by q.id desc limit 1;
+  insert into pipeline.reader_jobs select (jsonb_populate_record(j, jsonb_build_object('id', gen_random_uuid(), 'reader_build', v_build, 'state', 'done', 'route', 'fields_v1', 'finished_at', now() + interval '2 minutes'))).*
+    from pipeline.reader_jobs j where j.route = 'fields_v1' and j.state = 'done' order by j.created_at desc limit 1 returning id into v_job;
+  insert into pipeline.reader_job_manifests select (jsonb_populate_record(f, jsonb_build_object('job_id', v_job, 'requested_fields', null, 'mappings', jsonb_build_array(jsonb_build_object('provider_id', v_id, 'mapping_version', v_v))))).*
+    from pipeline.reader_job_manifests f where f.route = 'fields_v1' order by f.created_at desc limit 1;
+  select string_agg(field, ',' order by sort) into v_sum from security.reader_gap_cells_v1() where state = 'works';
+  if v_sum is distinct from 'fee' then raise exception '(3) only the fee was read at one institution, but these work: %', coalesce(v_sum, 'none'); end if;
+  if (select cause from security.reader_gap_cells_v1() where provider_id = v_id and field = 'start') not like '%this field not read%' then raise exception '(3) a tested but unread field has another cause'; end if;
+  -- the same job, asked for another field only, proves nothing for the fee
+  update pipeline.reader_job_manifests f set requested_fields = jsonb_build_array(jsonb_build_object('provider_id', v_id, 'fields', '["intakes"]'::jsonb)) where f.job_id = v_job;
+  select string_agg(field, ',' order by sort) into v_sum from security.reader_gap_cells_v1() where state = 'works';
+  if v_sum like '%fee%' then raise exception '(3) a job that was not asked for the fee proves the fee'; end if;
   -- (6)
   perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
   t0 := clock_timestamp(); r := public.svc_reader_gap_queue_v1('{"limit": 50}'); v_ms := (extract(epoch from clock_timestamp() - t0) * 1000)::int;

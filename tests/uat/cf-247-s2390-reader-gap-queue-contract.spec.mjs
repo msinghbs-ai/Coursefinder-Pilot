@@ -11,8 +11,9 @@ test('eleven fields, nine states and four queues of the design; each open state 
 })
 
 test('works needs the confirmed reader and a reading since, never the switch alone', () => {
-  expect(flat).toContain("c.kind in ('module', 'starts') and c.av is not null and c.tied and c.read_since then 'works'")
-  expect(flat).toContain("c.kind = 'rule' and c.rule_at is not null and c.read_since then 'works'")
+  expect(flat).toContain("when c.read_at is not null and ((c.kind in ('module', 'starts') and c.av is not null and c.tied)"); // this field's own reading, never another's
+  expect(flat).not.toMatch(/read_since|read_fields/);
+  expect(flat).toContain("the platform keeps no proof of a reading of this field");
   expect(flat).toContain("q.saved_at >= b.confirmed_at and coalesce((q.result->>'passed')::boolean, false)")
   expect(flat).toContain('j.finished_at >= b.confirmed_at')
 })
