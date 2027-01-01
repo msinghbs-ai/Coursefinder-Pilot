@@ -44,7 +44,11 @@ test('rank 3, read only, never for a signed-out browser; the claim functions are
 
 test('one open claim for a university, lane and field; a closed one is kept; no other migration asks a claim', () => {
   expect(code).toContain('(provider_id, lower(lane), lower(field)) where released_at is null'); expect(code).not.toMatch(/delete\s+from|\bdrop\b|\btruncate\b/i)
-  for (const f of files.filter((x) => x !== FILE)) expect(fs.readFileSync(`${DIR}/${f}`, 'utf8'), f).not.toContain('university_claims')
+  // the one reader allowed beside the screen: the list of missing readers (s2390) shows who has claimed a line. It is a read for people; it writes nothing and no work asks it
+  const LIST = files.find((f) => f.includes('_s2390_reader_gap_queue'))
+  for (const f of files.filter((x) => x !== FILE && x !== LIST)) expect(fs.readFileSync(`${DIR}/${f}`, 'utf8'), f).not.toContain('university_claims')
+  const list = fs.readFileSync(`${DIR}/${LIST}`, 'utf8')
+  expect(list.match(/university_claims/g)).toHaveLength(1); expect(list).not.toMatch(/\b(insert into|update|delete from) pipeline\.(?!platform_toolset_settings|component_register)/i)
 })
 
 test('no catalogue value in the code', () => { expect(code).not.toMatch(/https?:\/\/[a-z]|\.edu\b|\b\d{6}[A-Z]\b|\bS[123]-/) })
