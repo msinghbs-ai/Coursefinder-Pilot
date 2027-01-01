@@ -1,4 +1,4 @@
--- CF-247 s2392 CycleReceipt-ReplacedRow (name asked of COORD-S1, 1 Jan 2027 21:36; fault U3 of rehearsal 2, found by S2-UniAdmit 20:46; author lane S2-Build).
+-- CF-247 s2392 CycleReceipt-ReplacedRow (named by COORD-S1, release 698, 1 Jan 2027 22:13, under the Platform Admin's answer of 26 Dec 2026, item 2; fault U3 of rehearsal 2, found by S2-UniAdmit 20:46; author lane S2-Build).
 -- Generic engine: no university, country, address, amount or year.
 --   When a run replaces a live fee, the old row is superseded in the same step. The receipt said "nothing was there before", and its way back only switched the new fee off: the course would then show none.
 --   Now the receipt of such a write says replace, keeps the superseded rows under "before", names them (superseded_row_ids), and its way back switches them on again (reverse.reactivate), in the form the

@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 
-const code = readFileSync('supabase/migrations/20261217231107_cf247_s2392_cycle_receipt_replaced_row.sql', 'utf8').replace(/^\s*--.*$/gm, '')
+const code = readFileSync('supabase/migrations/20261217231105_cf247_s2392_cycle_receipt_replaced_row.sql', 'utf8').replace(/^\s*--.*$/gm, '')
 
 test('three places of the live definition, each once, and nothing else', () => {
   expect(code).toContain("is distinct from '6adff4c15f3a1d1ab2a1cd6b5d09068c'")
