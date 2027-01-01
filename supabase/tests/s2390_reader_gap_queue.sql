@@ -35,8 +35,11 @@ begin
   select 'reader_cell', 'university', x.provider_id::text, x.provider_id, x.field, jsonb_build_object('answer', x.a, 'cause', 'test cause'), 's2390', 's2390', 'open', now(), now()
     from (select v_id provider_id, v_f field, 'blocked' a union all select * from (select g.provider_id, g.field, 'not_published' from g where g.state = 'works' and g.field = 'fee' limit 1) w) x;
   perform security.university_claim_open_v1((select provider_id from g where state = 'no_setting' and field = 'english' and owner is null and provider_id <> v_id order by waiting desc limit 1), 's2390-test', 'english');
-  insert into catalogue.providers select (jsonb_populate_record(p, jsonb_build_object('id', gen_random_uuid(), 'stable_key', 's2390-test', 'canonical_name', 'S2390 test', 'display_name', 'S2390 test'))).* from catalogue.providers p where p.id = v_id returning id into v_new;
-  insert into catalogue.courses select (jsonb_populate_record(x, jsonb_build_object('id', gen_random_uuid(), 'provider_id', v_new, 'stable_key', 's2390-test', 'course_code', 's2390-test'))).* from catalogue.courses x where x.provider_id = v_id and x.lifecycle_status = 'active' limit 1;
+  update catalogue.providers p set provider_type_id = (select t.id from ref.provider_types t where t.code = 'university')  -- an institution becomes one of those counted
+   where p.id = (select z.id from catalogue.providers z where z.lifecycle_status = 'active' and z.id not in (select g.provider_id from g) and exists (select 1 from catalogue.courses x where x.provider_id = z.id and x.lifecycle_status = 'active')
+                   and not exists (select 1 from pipeline.coverage_course_pages y where y.provider_id = z.id and y.evidence_id is not null) and not exists (select 1 from pipeline.uni_adapter_mapping_versions v where v.provider_id = z.id)
+                   and not exists (select 1 from pipeline.reader_rules v where v.provider_id = z.id) and not exists (select 1 from pipeline.reader_rule_drafts v where v.provider_id = z.id) order by z.id limit 1) returning p.id into v_new;
+  if v_new is null then raise exception 'test setup: no institution to add'; end if;
   create temp table g2 on commit drop as select * from security.reader_gap_cells_v1();
   if (select (state, queue, cause, red)::text from g2 where provider_id = v_id and field = v_f) <> '(blocked,closed,"test cause",f)' then raise exception '(5) a blocked line reads %', (select (state, queue, cause, red)::text from g2 where provider_id = v_id and field = v_f); end if;
   if exists (select 1 from g join g2 using (provider_id, field) where g.state = 'works' and g2.state <> 'works') then raise exception '(5) a finding wins over a reader that works'; end if;
