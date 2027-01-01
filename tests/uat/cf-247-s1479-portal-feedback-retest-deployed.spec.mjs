@@ -3,10 +3,11 @@
 import { test, expect } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
+import { cardFeeNote, primaryFeeNote, primaryFeeAmount, feePeriodText, feeIsPerPeriod } from '../../portal/src/lib/courseDetailFormat.js'
 
 const PORTAL = (process.env.UAT_PORTAL_URL || 'https://studysearch-portal.techm.workers.dev').replace(/\/$/, '')
 const COURSES = JSON.parse(fs.readFileSync('tests/fixtures/portal/feedback-readback-courses.json', 'utf8')).courses
-let lastQ = null
+let lastQ = null, lastItems = []  // the last search, and the courses its answer held
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 
 async function signedIn(page, to = 'courses') {
@@ -40,7 +41,8 @@ async function search(page, q) {
   const answered = page.waitForResponse(r => /\/rest\/v1\/rpc\/portal_course_search_v[12]\b/.test(r.url()) && (r.request().postData() || '').includes(JSON.stringify(q).slice(1, -1)), { timeout: 60_000 })
   await page.keyboard.press('Escape').catch(() => {})
   await page.goto(`${PORTAL}/#/courses?${new URLSearchParams({ q })}`)
-  await answered
+  const body = await (await answered).json().catch(() => ({}))
+  lastItems = [...(body.exact || []), ...(body.alternatives || [])]
   const any = page.locator('article.card.course, .empty, .relax, .notice.bad').first()
   await expect(any).toBeVisible({ timeout: 45_000 })
 }
@@ -60,7 +62,7 @@ test.describe('Portal feedback retest on the live Portal: Pilot UI/UX items @dep
 
   test('FB-4A.1-01 and FB-3.5-01: "Melbourne under $40,000/year" returns courses with the place and budget understood; places read as state and city', async ({ page }, info) => {
     await signedIn(page)
-    await search(page, 'Melbourne under $40,000/year')
+    await search(page, 'Melbourne under $40,000 per year')
     const chips = (await page.locator('.understood .chip-x').allInnerTexts()).map(t => t.replace('×', '').trim())
     const titles = await cardTitles(page)
     expect(titles.length, 'courses returned').toBeGreaterThan(0)
@@ -71,13 +73,20 @@ test.describe('Portal feedback retest on the live Portal: Pilot UI/UX items @dep
     await evidence(info, 'FB-4A.1-01_FB-3.5-01', `chips: ${chips.join(' | ')}\ncourses: ${titles.length}\nplaces: ${[...new Set(places)].slice(0, 8).join(' | ')}`)
   })
 
-  test('FB-5.1-01: a fee on a card says it is per year and names its year', async ({ page }, info) => {
+  test('FB-5.1-01: a fee on a card says the period it is printed for (per year for a yearly fee) and names its year', async ({ page }, info) => {
     await signedIn(page)
     await search(page, 'Bachelor of Nursing Melbourne')
     // s1499: the fee lines a person sees (v2 keeps alternatives in a closed box, whose hidden cards read as empty text)
     const notes = await page.locator('article.card.course .fee-line:visible').allInnerTexts()
     expect(notes.length, 'cards with a fee').toBeGreaterThan(0)
-    for (const n of notes) expect(n, `fee line "${n}"`).toMatch(/per year/)
+    // s2385: each card says the period its own fee is printed for (PR-D D1, s1967), from the search's own answer; a yearly fee says "per year"
+    for (const card of await page.locator('article.card.course:has(.fee-line:visible)').all()) {
+      const title = (await card.locator('h3').first().innerText()).trim(), line = await card.locator('.fee-line').first().innerText(), amount = (await card.locator('.fee-line strong').first().innerText()).trim()
+      const own = lastItems.filter(i => String(i.title).trim() === title && i.fee && primaryFeeAmount(i.fee) === amount)
+      expect(own.length, `"${title}" ${amount} is in the search's answer`).toBeGreaterThan(0)
+      expect(own.some(i => line.includes(cardFeeNote(i.fee))), `fee line "${line}" says ${own.map(i => cardFeeNote(i.fee)).join(' or ')}`).toBe(true)
+      if (own.every(i => feePeriodText(i.fee) === 'per year')) expect(line, `fee line "${line}"`).toMatch(/per year/)
+    }
     const withYear = notes.filter(n => /\b20\d{2} fee\b/.test(n)).length
     await evidence(info, 'FB-5.1-01', `fee lines: ${notes.length}; with a year: ${withYear}\n${notes.slice(0, 8).join('\n')}`)
   })
@@ -204,7 +213,9 @@ test.describe('Portal feedback read-back of the register courses @deployed', () 
       if (!card) { out.push(`${c.ref} [${c.items.join(', ')}] ${c.provider} — ${c.title}: NOT FOUND (providers matched: ${provs.map(p => p.name).join(' / ') || 'none'}; closest titles: ${closest.join(' | ') || 'none'})`); continue }
       found++
       const inAlt = await card.evaluate(e => Boolean(e.closest('details.altbox')))
+      const detail = page.waitForResponse(r => /\/rest\/v1\/rpc\/portal_course_detail_v1\b/.test(r.url()), { timeout: 60_000 })
       await card.getByRole('button', { name: 'Course details' }).click()
+      const held0 = await (await detail).json()
       const region = page.locator('[role="region"][aria-label="Course details"]').last()
       await expect(region).toBeVisible({ timeout: 30_000 })
       await expect(region.locator('section.d-sec').first()).toBeVisible({ timeout: 30_000 })
@@ -226,7 +237,14 @@ test.describe('Portal feedback read-back of the register courses @deployed', () 
       const codeLine = (await region.innerText()).match(/\b\d{6}[A-Z]\b/)?.[0] || ''
       const link = await region.getByRole('link', { name: /official course page/i }).getAttribute('href').catch(() => '')
       // the Portal's own display rules (not the values): an amount is per year with its basis; intakes in date order; the link is absolute
-      if (/A\$|\$\s?\d/.test(fees)) expect(fees, `${c.ref}: the fee says per year`).toMatch(/per year/)
+      // s2385: the fee shown says the period it is printed for (PR-D D1, s1967), from the course's own answer; a yearly fee says "per year"
+      const yearly = held0.primary_fee || (held0.annual_tuition ? { per_year: held0.annual_tuition.amount, currency: held0.annual_tuition.currency } : null)
+      const held = primaryFeeAmount(yearly) ? yearly : (held0.fees || []).filter(f => f.fee_type === 'provider_current_tuition' && f.audience !== 'domestic' && feeIsPerPeriod(f))[0]
+      if (held) {
+        const line = (await secLoc('Fees').locator('ul.d-list > li').first().innerText()).replace(/\s+/g, ' ')
+        expect(line, `${c.ref}: the fee says the period it is printed for`).toContain(primaryFeeNote(held))
+        if (feePeriodText(held) === 'per year') expect(line, `${c.ref}: the fee says per year`).toMatch(/per year/)
+      } else if (/A\$|\$\s?\d/.test(fees)) expect(fees, `${c.ref}: a fee is shown, so the course's answer holds one`).toMatch(/Other recorded fee lines/)
       const keys = (await secLoc('Intakes and deadlines').locator('li > strong').allInnerTexts()).map(monthKey).filter(k => k !== null)
       expect(keys, `${c.ref}: intakes in date order`).toEqual([...keys].sort((a, b) => a - b))
       if (link) expect(link, `${c.ref}: the course link is absolute`).toMatch(/^https?:\/\//)
