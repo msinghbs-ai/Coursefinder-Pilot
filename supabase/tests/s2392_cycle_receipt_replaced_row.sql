@@ -1,8 +1,7 @@
 -- CF-247 s2392 CycleReceipt-ReplacedRow, rolled back. Universities and courses are picked at run time: four that hold an earlier fee beside the live one, of two countries, and one course without any earlier fee. Where the earlier fee is of an ended year, one of them is given the live fee's year and one keeps its own.
 --   Each is given the state of a write that happens now: its live fee made in this write and, for the four, its earlier fee superseded in the same write.
---   (1) the four receipts say replace and keep the earlier fee under "before" with its amount; the way back names it only when its year has not ended; (2) the fourth says insert, nothing before, as it always did;
---   (3) the validator takes each as a receipt and finds its row; (4) the way back, carried out as the receipt says it: each earlier fee whose year has not ended is shown again on Website v3 and Zoho v3; after the
---   first fill, and where the earlier fee's year has ended, no fee of the university is left;
+--   (1) the four receipts say replace and keep the earlier fee under "before" with its amount; reactivate holds the same object, only when its year has not ended; it says reversible false and why; (2) the fifth says insert, nothing before, as it always did;
+--   (3) the validator takes each as a receipt and finds its row; (4) the governed route refuses such a receipt and no row moves;
 --   (5) a row superseded earlier than this write is never named; (6) a second call files nothing.
 -- A missing prerequisite fails the test (test setup). Ends with CF-DBTEST-PASSED. All rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
@@ -46,33 +45,21 @@ begin
     if e.id is null or e.detail->>'write' is distinct from 'replace' then raise exception '(1) the receipt says %', e.detail->>'write'; end if;
     if jsonb_array_length(e.detail->'before') <> 1 then raise exception '(5) % rows are named, one was superseded in this write', jsonb_array_length(e.detail->'before'); end if;
     if e.detail #>> '{before,0,fee_id}' is distinct from k->>'old' or (e.detail #>> '{before,0,amount}')::numeric is distinct from (k->>'amount')::numeric then raise exception '(1) the earlier fee is not kept: %', e.detail->'before'; end if;
-    if e.detail #> '{reverse,reactivate}' is distinct from (case when (k->>'back')::boolean then jsonb_build_array(k->'old') else '[]'::jsonb end) or e.detail->'superseded_row_ids' <> jsonb_build_array(k->'old') or e.detail #>> '{reverse,status}' <> 'inactive' or not (e.detail->>'reversible')::boolean then raise exception '(1) the way back says %', e.detail->'reverse'; end if;
+    if e.detail #> '{reverse,reactivate}' is distinct from (case when (k->>'back')::boolean then e.detail->'before' else '[]'::jsonb end) or e.detail->'superseded_row_ids' <> jsonb_build_array(k->'old') or e.detail #>> '{reverse,status}' <> 'inactive' or (e.detail->>'reversible')::boolean is not false or coalesce(e.detail->>'not_reversible_why', '') = '' then raise exception '(1) the way back says %', e.detail->'reverse'; end if;
     v := security.pilot_write_validate_v1(e.id, 0, true);
     if v->>'code' in ('NOT_FOUND', 'NOT_A_RECEIPT') or coalesce(v->>'reason', '') in ('no_row_named', 'no_route', 'row_missing', 'no_evidence_cited') then raise exception '(3) the validator says %', v; end if;
   end loop;
   select * into e from pipeline.admin_control_events z where z.created_at >= now() and z.action = 'mdg_cycle_write' and z.detail->>'row_id' = v_new::text;
   if e.detail->>'write' is distinct from 'insert' or e.detail->'before' <> 'null'::jsonb or e.detail->'reverse' <> '{"status": "inactive"}'::jsonb or e.detail ? 'superseded_row_ids' then raise exception '(2) a first fill says %', e.detail - 'after'; end if;
 
-  -- (4) word for word what the receipts say: the written row gets reverse.status, the rows under reverse.reactivate become active
-  for e in select z.detail from pipeline.admin_control_events z where z.created_at >= now() and z.action = 'mdg_cycle_write' and (z.detail->>'row_id' = v_new::text or z.detail->>'row_id' in (select c->>'new' from jsonb_array_elements(v_cases) c)) loop
-    update catalogue.course_fees set status = e.detail #>> '{reverse,status}', updated_at = now() where id = (e.detail->>'row_id')::uuid;
-    update catalogue.course_fees set status = 'active', updated_at = now() where id::text in (select jsonb_array_elements_text(coalesce(e.detail #> '{reverse,reactivate}', '[]'::jsonb)));
-  end loop;
-  perform security.gdam_publish_v1(array(select (c->>'course')::uuid from jsonb_array_elements(v_cases) c), 'courses', 'fees');  -- as security.value_restore_v1 publishes
+  -- (4) the receipt is honest: the governed route refuses a replaced fee's receipt, nothing moves, and the live fee stays
   for k in select value from jsonb_array_elements(v_cases) loop
-    if not (k->>'back')::boolean then
-      if exists (select 1 from catalogue.course_fees f where f.course_id::text = k->>'course' and f.status = 'active' and f.fee_type = 'provider_current_tuition' and f.audience = 'international') then raise exception '(4) a fee of an ended year is live'; end if;
-      continue;
-    end if;
-    if not exists (select 1 from catalogue.course_fees f where f.id::text = k->>'old' and f.status = 'active') or exists (select 1 from catalogue.course_fees f where f.id::text = k->>'new' and f.status = 'active') then
-      raise exception '(4) the earlier fee is not live again'; end if;
-    if exists (select 1 from catalogue.courses c cross join lateral (values (public.website_v3_course(c.stable_key)), (public.zoho_v3_course(c.stable_key, null))) y(j)
-                where c.id::text = k->>'course' and (y.j #>> '{item,tuition,amount}')::numeric is distinct from (k->>'amount')::numeric) then
-      raise exception '(4) a feed does not show the earlier fee: %', (select jsonb_build_array(c.stable_key, k->'amount', public.website_v3_course(c.stable_key) #> '{item,tuition}', public.zoho_v3_course(c.stable_key, null) #> '{item,tuition}') from catalogue.courses c where c.id::text = k->>'course'); end if;
+    select * into e from pipeline.admin_control_events z where z.created_at >= now() and z.action = 'mdg_cycle_write' and z.detail->>'row_id' = k->>'new';
+    v := security.write_receipt_reverse_v1(e.id, 's2392 database test', 'S2-Build');
+    if v->>'refused' is distinct from 'not_a_reversible_receipt' then raise exception '(4) the route says %', v; end if;
+    if not exists (select 1 from catalogue.course_fees f where f.id::text = k->>'new' and f.status = 'active') or not exists (select 1 from catalogue.course_fees f where f.id::text = k->>'old' and f.status = 'superseded') then raise exception '(4) a row moved'; end if;
   end loop;
-  if exists (select 1 from catalogue.course_fees f0 join catalogue.course_fees f on f.course_id = f0.course_id and f.status = 'active' and f.fee_type = 'provider_current_tuition' and f.audience = 'international' where f0.id = v_new) then
-    raise exception '(4) a first fill taken back leaves a fee'; end if;
 
   if security.mdg_cycle_receipts_v1(v_cy, v_job) <> 0 then raise exception '(6) a second call files a receipt again'; end if;
-  raise exception 'CF-DBTEST-PASSED s2392: four replaced fees of % keep the earlier one, one first fill does not, % receipts in the job; the way back shows % earlier fees on both feeds again, and none for an ended year or after the first fill', v_cc, v_n, (select count(*) from jsonb_array_elements(v_cases) c where (c->>'back')::boolean);
+  raise exception 'CF-DBTEST-PASSED s2392: four replaced fees of % keep the earlier one, one first fill does not, % receipts in the job; each says it cannot be taken back yet, and the route refuses it', v_cc, v_n;
 end $t$;
