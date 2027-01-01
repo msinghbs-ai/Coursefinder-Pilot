@@ -81,3 +81,13 @@ select fx.is('T14.8 the same copy read again does not bring it back, by either w
 select fx.fee_reads('n3', 'f1', 'f1-b');
 select security.reader_job_admit_fees_v1(fx.id('n3'));
 select fx.is('T14.8 a new copy that prints it does', fx.fee_kept('f1'), '0 AUD 41000 annual international');
+-- the same date written by Admit now, which keeps another key for it than D74, and withdrawn: the hold is on the copy, not on the key (s2282)
+select fx.fee_course('p1', 'c5'), fx.reads('p1', 'j7', 'c5', 'c5-a', jsonb_build_array(fx.start('August', fx.d(8, 30))));
+select fx.now('j7');
+select fx.is('T14.9 written by Admit now, the start is withdrawn', fx.starts('c5') || ' / ' || fx.withdraw('c5', fx.d(8, 30)), '03-01, 07-12, 08-30 / withdrawn');
+select fx.d74('p1', 'j7');
+select fx.is('T14.9 D74 reads the same copy: it does not come back', fx.starts('c5'), '03-01, 07-12');
+select fx.is('T14.9 with its own reason', (select string_agg(distinct d.reason, ', ') from pipeline.d74_row_dispositions d where d.evidence_id = fx.id('c5-a') and d.proposed_value->>'start_date' = fx.d(8, 30)::text), 'WITHDRAWN_FROM_THIS_COPY');
+select fx.reads('p1', 'j8', 'c5', 'c5-b', jsonb_build_array(fx.start('August', fx.d(8, 30))));
+select fx.d74('p1', 'j8');
+select fx.is('T14.9 a new copy that prints it for everyone brings it back, by D74 too', fx.starts('c5'), '03-01, 07-12, 08-30');

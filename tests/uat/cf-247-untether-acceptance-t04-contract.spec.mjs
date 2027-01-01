@@ -4,6 +4,6 @@ import { runCase } from '../fixtures/untether-acceptance/pg.mjs'
 
 test('T04: of nine stored views only the matching one is written, with its own copy on the receipt; views that disagree wait for a person (s2180)', () => {
   const passed = runCase('t04.sql', { set: 'writer', before: ['tests/fixtures/untether-acceptance/writer.sql'] })
-  expect([...new Set(passed.map((s) => Number(/^T04\.(\d+) /.exec(s)[1])))]).toEqual(Array.from({ length: 11 }, (_, i) => i + 1))
-  expect(passed).toHaveLength(19)
+  expect([...new Set(passed.map((s) => Number(/^T04\.(\d+) /.exec(s)[1])))]).toEqual(Array.from({ length: 12 }, (_, i) => i + 1))
+  expect(passed).toHaveLength(20)
 })
