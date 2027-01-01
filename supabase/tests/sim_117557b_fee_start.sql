@@ -67,6 +67,7 @@ begin
   select y into v_x from regexp_split_to_table(q->>'csv', E'\n') y where y ~* ('^"?' || c.course_stable_key || '"?,');
   v_sum := v_sum || format('export file: header %s, line %s. ', left(q->>'csv', 700), v_x);
 
+  v_sum := ''; v_ms := '';
   -- (2) a newer copy changes this year's amount: the new one in and the old one out in one step, next year's fee untouched
   insert into pipeline.evidence_artifacts select (jsonb_populate_record(e, jsonb_build_object('id', gen_random_uuid(), 'content_hash', encode(extensions.digest('s2323 changed', 'sha256'), 'hex'), 'captured_at', clock_timestamp(), 'created_at', clock_timestamp()))).*
     from pipeline.evidence_artifacts e where e.id = f0.evidence_id returning id into ev2;
