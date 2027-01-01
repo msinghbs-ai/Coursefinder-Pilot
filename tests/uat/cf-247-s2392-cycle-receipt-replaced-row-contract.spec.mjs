@@ -11,9 +11,10 @@ test('three places of the live definition, each once, and nothing else', () => {
   expect(code).not.toMatch(/\b(drop|truncate|delete from|insert into|grant|revoke|cron\.)\b/i)
 })
 
-test('only rows superseded in this same write are named; the way back switches them on again', () => {
+test('only rows superseded in this same write are named; the way back switches on again those whose year has not ended', () => {
   expect(code).toContain("o.status = 'superseded' and o.updated_at >= now()")
   expect(code).toContain("'write', 'replace', 'before', w.old")
-  expect(code).toMatch(/'reactivate', jsonb_path_query_array\(w\.old, '\$\[\*\]\.fee_id'\)/)
+  expect(code).toMatch(/'superseded_row_ids', jsonb_path_query_array\(w\.old, '\$\[\*\]\.fee_id'\)/)
+  expect(code).toContain("(z->>'fee_year')::integer >= extract(year from now() at time zone 'Australia/Melbourne')")  // the fee year gate refuses an ended year
   expect(code).toContain('w.created_at >= now() and jsonb_array_length(w.old) > 0')
 })

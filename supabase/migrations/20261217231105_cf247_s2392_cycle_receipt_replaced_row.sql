@@ -2,7 +2,7 @@
 -- Generic engine: no university, country, address, amount or year.
 --   When a run replaces a live fee, the old row is superseded in the same step. The receipt said "nothing was there before", and its way back only switched the new fee off: the course would then show none.
 --   Now the receipt of such a write says replace, keeps the superseded rows under "before", names them (superseded_row_ids), and its way back switches them on again (reverse.reactivate), in the form the
---   fee slot receipts already have. A first fill, a row that was not made by this write, and every start keep the receipt they had.
+--   fee slot receipts already have. A fee of a year that has ended is kept under "before" but not promised back: the fee year gate lets no such fee become live again. A first fill, a row that was not made by this write, and every start keep the receipt they had.
 -- Consumer API: untouched (G3). Nothing dropped or deleted. No job, setting, rule or value; earlier receipts are not changed. Spend: none.
 -- Replaces: security.mdg_cycle_receipts_v1 (md5 6adff4c1), by three exact replacements, each found once in the live definition
 -- Retires: nothing
@@ -27,7 +27,8 @@ declare
     $b$to_jsonb(i), null::timestamptz, null::jsonb$b$,
     $b$         || case when w.created_at >= now() and jsonb_array_length(w.old) > 0  -- CF-247 s2392
                  then jsonb_build_object('write', 'replace', 'before', w.old, 'reversible', true, 'superseded_row_ids', jsonb_path_query_array(w.old, '$[*].fee_id'),
-                                         'reverse', jsonb_build_object('status', 'inactive', 'reactivate', jsonb_path_query_array(w.old, '$[*].fee_id')))
+                                         'reverse', jsonb_build_object('status', 'inactive', 'reactivate',
+                                           coalesce((select jsonb_agg(z->'fee_id') from jsonb_array_elements(w.old) z where (z->>'fee_year')::integer >= extract(year from now() at time zone 'Australia/Melbourne')), '[]'::jsonb)))
                  when w.created_at >= now()$b$];
 begin
   if md5(d) is distinct from '6adff4c15f3a1d1ab2a1cd6b5d09068c' then raise exception 's2392 pre-flight: the live definition is not the one this change reads'; end if;
