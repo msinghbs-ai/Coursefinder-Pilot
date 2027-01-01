@@ -56,13 +56,13 @@ begin
            and security.mapping_module_digest_v1(s.provider_id, s.active_version, o.module) = security.mapping_module_digest_v1(s.provider_id, o.active_version, o.module))
      and exists (select 1 from pipeline.mapping_module_state o where o.provider_id = s.provider_id and o.module = 'intakes' and o.active_version is not null) limit 1;
   if v_id is null then raise exception 'test setup: no institution with a fee setting of its own'; end if;
-  insert into pipeline.mapping_module_qualifications (provider_id, version, module, baseline, reader_build, settings_sha256, result, saved_at, saved_by)
-  select q.provider_id, v_v, k.m, q.baseline, v_build, q.settings_sha256, '{"passed": true}', now() + interval '2 minutes', 's2390' from pipeline.mapping_module_qualifications q cross join (values ('fees')) k(m) where q.provider_id = v_id order by q.id desc limit 1;
-  insert into pipeline.mapping_module_qualifications (provider_id, version, module, baseline, reader_build, settings_sha256, result, saved_at, saved_by)  -- the start dates are tested too, but nothing reads them
-  select q.provider_id, (select o.active_version from pipeline.mapping_module_state o where o.provider_id = v_id and o.module = 'intakes'), 'intakes', q.baseline, v_build, q.settings_sha256, '{"passed": true}', now() + interval '2 minutes', 's2390'
-    from pipeline.mapping_module_qualifications q where q.provider_id = v_id order by q.id desc limit 1;
   insert into pipeline.reader_jobs select (jsonb_populate_record(j, jsonb_build_object('id', gen_random_uuid(), 'reader_build', v_build, 'state', 'done', 'route', 'fields_v1', 'finished_at', now() + interval '2 minutes'))).*
     from pipeline.reader_jobs j where j.route = 'fields_v1' and j.state = 'done' order by j.created_at desc limit 1 returning id into v_job;
+  insert into pipeline.mapping_module_qualifications (provider_id, version, module, baseline, reader_build, settings_sha256, result, saved_at, saved_by, job_id)
+  select q.provider_id, v_v, k.m, q.baseline, v_build, q.settings_sha256, '{"passed": true}', now() + interval '2 minutes', 's2390', v_job from pipeline.mapping_module_qualifications q cross join (values ('fees')) k(m) where q.provider_id = v_id order by q.id desc limit 1;
+  insert into pipeline.mapping_module_qualifications (provider_id, version, module, baseline, reader_build, settings_sha256, result, saved_at, saved_by, job_id)  -- the start dates are tested too, but nothing reads them
+  select q.provider_id, (select o.active_version from pipeline.mapping_module_state o where o.provider_id = v_id and o.module = 'intakes'), 'intakes', q.baseline, v_build, q.settings_sha256, '{"passed": true}', now() + interval '2 minutes', 's2390', v_job
+    from pipeline.mapping_module_qualifications q where q.provider_id = v_id order by q.id desc limit 1;
   insert into pipeline.reader_job_manifests select (jsonb_populate_record(f, jsonb_build_object('job_id', v_job, 'requested_fields', null, 'mappings', jsonb_build_array(jsonb_build_object('provider_id', v_id, 'mapping_version', v_v))))).*
     from pipeline.reader_job_manifests f where f.route = 'fields_v1' order by f.created_at desc limit 1;
   select string_agg(field, ',' order by sort) into v_sum from security.reader_gap_cells_v1() where state = 'works';
