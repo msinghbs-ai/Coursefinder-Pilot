@@ -47,6 +47,6 @@ test('the portal holds no secret key and talks to the database only through its 
   for (const f of screens) {
     const t = read(f)
     expect(t, `${f} must not read tables directly`).not.toMatch(/\.from\(\s*['"`]/)
-    for (const m of t.matchAll(/rpc\(\s*['"`]([a-z0-9_]+)['"`]/g)) expect(m[1], `${f} calls ${m[1]}`).toMatch(/^(portal_[a-z_]+_v1|admin_read)$/)
+    for (const m of t.matchAll(/rpc\(\s*['"`]([a-z0-9_]+)['"`]/g)) expect(m[1], `${f} calls ${m[1]}`).toMatch(/^(portal_[a-z_]+_v1|admin_read|counsellor_feedback_(submit|list)_v1|report_detail_v1)$/)  // the three report functions a Counsellor already has: Portal-ReportMissingValue, Platform Admin 1 Jan 2027 09:26, release 670
   }
 })
