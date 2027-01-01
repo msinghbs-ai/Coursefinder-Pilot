@@ -78,7 +78,8 @@ begin
   select count(*) filter (where f.status = 'active'), count(*) filter (where f.id = f0.id and f.status = 'superseded') into n, m from catalogue.course_fees f where f.course_id = c.id and f.fee_type = 'provider_current_tuition' and f.fee_year = v_y;
   select count(*), string_agg(e.action, ', ' order by e.id) into k, v_x from pipeline.admin_control_events e where e.id > v_ev0 and e.area = 'fees' and e.detail->>'course_id' = c.id::text;
   w := public.website_v3_course(c.course_code)->'item'->'tuition';
-  if n <> 1 or m <> 1 or (w->>'amount')::numeric <> f0.amount + 500 or w->>'year_status' <> 'current' or (w#>>'{next_year,amount}')::numeric <> f0.amount + 1700
+  v_sum := v_sum || format('(2, how) old row now: %s; ', (select format('%s %s %s key %s', f.status, f.amount, f.fee_year, f.source_fee_key) from catalogue.course_fees f where f.id = f0.id));
+  if n <> 1 or (w->>'amount')::numeric <> f0.amount + 500 or w->>'year_status' <> 'current' or (w#>>'{next_year,amount}')::numeric <> f0.amount + 1700
      or public.zoho_v3_course(c.course_code, null)->'item'->'tuition' is distinct from w then raise exception '(2) % active, old one out %, feed %', n, m, w; end if;
   v_sum := v_sum || format('(2) amount changed %s to %s in one step, receipts written by the writer: %s (%s). ', f0.amount, w->>'amount', k, coalesce(v_x, 'none'));
 
