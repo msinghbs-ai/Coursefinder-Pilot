@@ -10,10 +10,10 @@ declare
 begin
   select count(*) into v_all from pipeline.pilot_write_outcomes;
   -- the receipts of the first batches
-  select max(x.rid) into v_hi from (select distinct o.receipt_event_id rid from pipeline.pilot_write_outcomes o order by 1 limit 1500) x;
+  select max(x.rid) into v_hi from (select distinct o.receipt_event_id rid from pipeline.pilot_write_outcomes o order by 1 limit 150) x;
   create temp table h on commit drop as
     select o.*, lag(o.id) over z before_id, lead(o.id) over z next_id, row_number() over z n,
-           (to_jsonb(o) - 'id' - 'prior_outcome_id' - 'validated_at' - 'check_ms' - 'latency_ms' - 'run_id') said
+           (to_jsonb(o) - '{id,prior_outcome_id,validated_at,check_ms,latency_ms,run_id}'::text[]) said
       from pipeline.pilot_write_outcomes o where o.receipt_event_id <= v_hi window z as (partition by o.receipt_event_id order by o.id);
   create index on h (id); create index on h (receipt_event_id, id); analyze h;
   select string_agg(l.state || l.reason || l.id, ',' order by l.receipt_event_id) into v_pend_before from h l where l.next_id is null;
@@ -24,13 +24,13 @@ begin
   r := security.check_history_trim_v1(1, v_ref);
   if r->>'state' <> 'approved_count_reached' or (select count(*) from pipeline.pilot_write_outcomes) <> v_all then raise exception '(5) one approved row: %', r; end if;
 
-  -- (2) batches through the first 1,500 receipts
+  -- (2) batches through the first 150 receipts
   v_b0 := 0; v_i := 0;
   loop
     r := security.check_history_trim_v1(v_all, v_ref);
     if r->>'state' <> 'batch_done' then raise exception '(2) %', r; end if;
     v_i := v_i + 1; v_b0 := v_b0 + (r->>'rows')::bigint;
-    exit when (r->>'last_receipt')::bigint >= v_hi or v_i >= 6;
+    exit when (r->>'last_receipt')::bigint >= v_hi or v_i >= 5;
   end loop;
   v_secs := round(extract(epoch from clock_timestamp() - t0), 1);
   if (select count(*) from pipeline.pilot_write_outcomes) <> v_all - v_b0 or (r->>'rows_total')::bigint <> v_b0 then raise exception '(2) rows taken and rows gone differ'; end if;

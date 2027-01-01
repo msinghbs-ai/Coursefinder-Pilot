@@ -28,19 +28,19 @@ values
   ('pipeline', 'retention.check_history_keep_days', 'Keep every check of a written value for',
    'The validator checks written values again and again. A check younger than this always stays. Of the older ones, only those that repeat the check before them word for word can be taken off, and only on an approved count.',
    'number', to_jsonb(1), 1, 365, 'days', 749, 'CF-247 s2387: Retention-CheckHistory', 'Housekeeping', 'security.check_history_repeats_v1'),
-  ('pipeline', 'batch.check_history_receipts', 'Check history: receipts read per batch',
-   'One batch of the check history clean-up reads this many receipts and takes off their repeated checks, with one receipt for the batch.',
-   'number', to_jsonb(500), 10, 5000, 'receipts', 750, 'CF-247 s2387: Retention-CheckHistory', 'Housekeeping', 'security.check_history_trim_v1')
+  ('pipeline', 'batch.check_history_rows', 'Check history: checks read per batch',
+   'One batch of the check history clean-up reads about this many checks (whole receipts) and takes off the repeated ones, with one receipt for the batch.',
+   'number', to_jsonb(10000), 500, 50000, 'checks', 750, 'CF-247 s2387: Retention-CheckHistory', 'Housekeeping', 'security.check_history_trim_v1')
 on conflict do nothing;
 
 -- the link to the check before is searched at every removal
 create index pilot_write_outcomes_prior_idx on pipeline.pilot_write_outcomes (prior_outcome_id) where prior_outcome_id is not null;
 
-create function security.check_history_mark_v1(p_row pipeline.pilot_write_outcomes) returns text
-language sql stable set search_path to ''
+create function security.check_history_mark_v1(p_row pipeline.pilot_write_outcomes) returns jsonb
+language sql stable
 as $function$
-  -- what a check says: the whole row without its number, its link, its time, its duration and its run
-  select md5((to_jsonb(p_row) - 'id' - 'prior_outcome_id' - 'validated_at' - 'check_ms' - 'latency_ms' - 'run_id')::text)
+  -- what a check says: the whole row without its number, its link, its time, its duration and its run (built-in functions only, no table read; every caller sets an empty search path)
+  select to_jsonb(p_row) - '{id,prior_outcome_id,validated_at,check_ms,latency_ms,run_id}'::text[]
 $function$;
 
 create function security.check_history_repeats_v1(p_receipts bigint[]) returns table (outcome_id bigint, receipt_event_id bigint, same_as_id bigint)
@@ -95,7 +95,7 @@ create function security.check_history_trim_v1(p_approved_rows bigint, p_approva
 language plpgsql security definer set search_path to ''
 as $function$
 declare
-  v_ref text := btrim(coalesce(p_approval, '')); v_n integer := greatest(1, security.pipeline_num_v1('batch.check_history_receipts', 500)::integer);
+  v_ref text := btrim(coalesce(p_approval, '')); v_n integer := greatest(1, security.pipeline_num_v1('batch.check_history_rows', 10000)::integer);
   v_done bigint; v_after bigint; v_receipts bigint[]; v_ids bigint[]; v_same bigint[]; v_taken bigint; v_linked bigint; v_digest text; v_event bigint; v_newest_before text; v_newest_after text;
 begin
   if coalesce(p_approved_rows, 0) < 1 or length(v_ref) < 8 then  -- fixed: a reference of a few words
@@ -110,7 +110,7 @@ begin
     from pipeline.admin_control_events e where e.area = 'retention' and e.action = 'check_history_trim' and e.target = v_ref;
   loop
     select array_agg(x.rid order by x.rid) into v_receipts
-      from (select distinct o.receipt_event_id rid from pipeline.pilot_write_outcomes o where o.receipt_event_id > v_after order by 1 limit v_n) x;
+      from (select distinct z.rid from (select o.receipt_event_id rid from pipeline.pilot_write_outcomes o where o.receipt_event_id > v_after order by o.receipt_event_id limit v_n) z) x;
     if v_receipts is null then return jsonb_build_object('state', 'finished', 'rows', 0, 'rows_total', v_done, 'approved', p_approved_rows); end if;
     select array_agg(r.outcome_id order by r.outcome_id), array_agg(r.same_as_id order by r.outcome_id) into v_ids, v_same from security.check_history_repeats_v1(v_receipts) r;
     v_after := v_receipts[cardinality(v_receipts)];
@@ -120,20 +120,18 @@ begin
     return jsonb_build_object('state', 'approved_count_reached', 'rows', 0, 'rows_total', v_done, 'next_batch', cardinality(v_ids), 'approved', p_approved_rows);
   end if;
 
-  select md5(string_agg(z.t, '|' order by z.rid)) into v_newest_before from (
-    select distinct on (o.receipt_event_id) o.receipt_event_id rid, o.id::text || security.check_history_mark_v1(o) t from pipeline.pilot_write_outcomes o
-     where o.receipt_event_id = any (v_receipts) order by o.receipt_event_id, o.id desc) z;
   select md5(string_agg(i::text, ',' order by i)) into v_digest from unnest(v_ids) i;
   perform set_config('cf247.check_history_batch', pg_current_xact_id()::text, true);
   update pipeline.pilot_write_outcomes o set prior_outcome_id = m.same_as
     from unnest(v_ids, v_same) m(gone, same_as) where o.prior_outcome_id = m.gone and not (o.id = any (v_ids));
   get diagnostics v_linked = row_count;
+  select md5(string_agg(z.t, '|' order by x.rid)) into v_newest_before from unnest(v_receipts) x(rid)
+    cross join lateral (select o.id::text || to_jsonb(o)::text t from pipeline.pilot_write_outcomes o where o.receipt_event_id = x.rid order by o.id desc limit 1) z;
   delete from pipeline.pilot_write_outcomes o where o.id = any (v_ids);
   get diagnostics v_taken = row_count;
   perform set_config('cf247.check_history_batch', '', true);
-  select md5(string_agg(z.t, '|' order by z.rid)) into v_newest_after from (
-    select distinct on (o.receipt_event_id) o.receipt_event_id rid, o.id::text || security.check_history_mark_v1(o) t from pipeline.pilot_write_outcomes o
-     where o.receipt_event_id = any (v_receipts) order by o.receipt_event_id, o.id desc) z;
+  select md5(string_agg(z.t, '|' order by x.rid)) into v_newest_after from unnest(v_receipts) x(rid)
+    cross join lateral (select o.id::text || to_jsonb(o)::text t from pipeline.pilot_write_outcomes o where o.receipt_event_id = x.rid order by o.id desc limit 1) z;
   if v_taken <> cardinality(v_ids) or v_newest_after is distinct from v_newest_before then
     raise exception 'check_history_trim: % of % rows taken, newest checks unchanged: %; the batch is undone', v_taken, cardinality(v_ids), v_newest_after is not distinct from v_newest_before;
   end if;
