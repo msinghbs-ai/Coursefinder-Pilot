@@ -14,6 +14,7 @@ import {cx} from './styles.js'
 // registered field, Pipeline and field ETA, Completeness score and daily trend, Admission diagnostics and Link refresh are retired from this
 // screen, with their frontend code; nothing else is read when the page opens.
 
+const READERS_RANK = 3  // the server's own rank for the list of missing readers (admin_reader_gap_queue_v1)
 const TIMEOUT_MS = 30000  // fixed: browser wait for the coverage report reads
 
 export default function StudySearchCoverage({rank, onError}) {
@@ -109,7 +110,7 @@ export default function StudySearchCoverage({rank, onError}) {
   return <div className="m-page-stack" data-coverage-courses>
     <div className={cx('sscRoot')}>
       {report ? <Dashboard app={{
-        ...report, archived, claims, why, readWhy, retryWhy: () => setWhy({state: 'idle'}), panel, show, refresh, ready: true,
+        ...report, readers: Number(rank) >= READERS_RANK, archived, claims, why, readWhy, retryWhy: () => setWhy({state: 'idle'}), panel, show, refresh, ready: true,
         status: warning ? 'Previous result' : 'Coverage',
         measurement: names.map((name, i) => name + ' · ' + when(report.times[i])).join(' | '),
         busy: busy ? 'Refreshing' : '', warning: warning && warning + ' The last successful report is shown.',

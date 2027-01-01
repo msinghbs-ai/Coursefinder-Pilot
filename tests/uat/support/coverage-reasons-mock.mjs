@@ -32,7 +32,7 @@ export function reasonRows() {
 }
 // reasons: a function of the call number, so a test can answer differently the second time
 export const providerId = id
-export async function mockCoverage(page, { reasons = () => reasonRows(), claims = [] } = {}) {
+export async function mockCoverage(page, { reasons = () => reasonRows(), claims = [], readers } = {}) {
   const calls = []
   await page.route('**/rest/v1/rpc/admin_course_delivery_v1', (route) => {
     const section = route.request().postDataJSON().p_section
@@ -42,6 +42,12 @@ export async function mockCoverage(page, { reasons = () => reasonRows(), claims 
   await page.route('**/rest/v1/rpc/admin_university_claims_v1', (route) => {
     calls.push('claims')
     return claims.status ? route.fulfill({ status: claims.status, json: claims.json }) : route.fulfill({ json: claims })
+  })
+  await page.route('**/rest/v1/rpc/admin_reader_gap_queue_v1', (route) => {
+    const args = route.request().postDataJSON().p_args
+    calls.push('readers ' + args.offset)
+    const answer = readers(args)
+    return answer.status ? route.fulfill({ status: answer.status, json: answer.json }) : route.fulfill({ json: answer })
   })
   let n = 0
   await page.route('**/rest/v1/rpc/admin_coverage_reasons_v1', (route) => {

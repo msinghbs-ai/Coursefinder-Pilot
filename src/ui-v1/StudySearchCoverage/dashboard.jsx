@@ -7,6 +7,7 @@ import { Activity } from "./activity.jsx";
 import { Details, Help, Sheet } from "./panels.jsx";
 import { WhyStrip } from "./why.jsx";
 import { ClaimLine } from "./claims.jsx";
+import { MissingReaders } from "./readers.jsx";
 import { CourseList, GapNumber } from "./courseList.jsx";
 import { fieldKey, shownNumber } from "./courses.js";
 import { FIRST_REASON, notRecorded, totalReasons, whyFor, whyTitle } from "./reasons.js";
@@ -221,6 +222,7 @@ export default function Dashboard({ app }) {
       </section>
       <div className={cx("tail")}><span>{app.measurement}</span><button className={cx("text-btn")} onClick={() => show("help")}>View definitions</button></div>
       </>}
+      {app.readers && <MissingReaders country={country} provider={provider} regions={regions}/>}
     </div>
     {panel && <Sheet title={panel === "help" ? "Coverage definitions" : panel === "courses" ? "Courses behind this number" : "Provider details"} close={() => show(null)}>
       {panel === "provider" && selectedRow ? <Details row={selectedRow} open={(i, count, why, three) => openCourses(selectedRow, i, count, why, three)} why={why} claims={app.claims} archived={Number(app.archived?.[selectedRow.provider_id]) || 0} previous={previous?.find(r => r.scope === scope && r.provider_id === selectedRow.provider_id)}/> : panel === "help" ? <Help year={year}/> : panel === "courses" && pick ? <CourseList key={pick.title + pick.field + pick.count} pick={pick} setPick={setPick} title={pick.title} fieldLabel={fieldLabels[["description", "official_link", "fees", "intakes", "entry", "english", "scholarships"].indexOf(pick.field)]} year={year} shown={shownNumber(pick, rows, reasons)} refresh={refresh} refreshing={Boolean(busy)}/> : null}

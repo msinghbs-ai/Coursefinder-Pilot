@@ -292,3 +292,14 @@
 .sscRoot .list-pages{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--rule);padding-top:14px}
 .sscRoot .list-pages .btn{min-height:44px}
 @container ssCoverage (max-width:810px){.sscRoot .gap-number{min-height:44px}}
+/* UI-ReaderGapQueue: institutions by fields */
+.sscRoot .readers{margin-top:18px}
+.sscRoot .readers-note{padding:0 22px 15px;font-size:.9rem;color:var(--text)}
+.sscRoot .readers .table-box table{min-width:1320px}
+.sscRoot .readers .table-box thead th{padding:4px 5px;line-height:1.25;letter-spacing:.01em}
+.sscRoot .readers .table-box thead th:first-child{padding-left:23px}
+.sscRoot .readers .reader-cell{width:100%;gap:4px;min-height:36px;padding:4px 3px;font-size:.8rem}
+.sscRoot .readers .reader-cell:hover{box-shadow:inset 0 0 0 1px var(--ssc-colour-25)}
+.sscRoot .reader-name{display:block;padding:8px 0;font-size:.9rem;font-weight:530;line-height:1.32;letter-spacing:0;text-transform:none;color:var(--ssc-colour-69)}
+.sscRoot .reader-name small{display:block;font-size:.8rem;font-weight:450;color:var(--muted)}
+@container ssCoverage (max-width:510px){.sscRoot .readers-note{padding-inline:12px}}
