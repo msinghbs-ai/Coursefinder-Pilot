@@ -240,7 +240,9 @@ export function aerTableMappingProblem(m: unknown): string | null {
     if (!sc || typeof sc !== "object") return "heading_section needs section";
     if (!phrases(sc.start, 1)) return "section.start is a list of 1 to 20 headings (2 to 120 characters)";
     if (sc.start_prefix != null && !phrases(sc.start_prefix, 1)) return "section.start_prefix is a list of 1 to 20 phrases";
-    if (!phrases(sc.stop, 1)) return "section.stop is a list of 1 to 20 headings";
+    // CF-247 s2365 HeadingStop-OneCharacter (release 648 §2): a stop heading may be one character; it then closes only a line that is that character alone
+    if (!(Array.isArray(sc.stop) && sc.stop.length >= 1 && sc.stop.length <= 20 && sc.stop.every((w) => typeof w === "string" && w.trim().length >= 1 && w.length <= 120)))
+      return "section.stop is a list of 1 to 20 headings";
     if (!Array.isArray(sc.kinds) || !sc.kinds.length || sc.kinds.length > 10
         || sc.kinds.some((k) => !k || !(AER_SECTION_KINDS as readonly string[]).includes(String(k.kind)) || !phrases(k.contains, 1))) return "section.kinds are 1 to 10 of {kind, contains}";
     if (sc.connectors != null && ((sc.connectors.or != null && !phrases(sc.connectors.or, 1)) || (sc.connectors.and != null && !phrases(sc.connectors.and, 1)))) return "section.connectors.or and .and are phrase lists";
@@ -663,6 +665,9 @@ export function aerTableMapCompleteness(r: AerTableMapRead): { status: "complete
 // longer than the quote limit, its longest opening run of whole sentences within the limit (so the quote is always the page's own words). A block
 // longer than max_lines is cut and the cut is named over_row_limit, which holds the read for a person. Each row is a proposal for Layer 4.
 export const AER_SECTION_READER = "aer-section-v1";
+/** CF-247 s2365 HeadingStop-OneCharacter: a stop heading closes a line that is it, or begins with it; a stop of one character closes only a line that is
+ *  that character alone (whole line), so it never closes a line that merely begins with it. */
+export const stopCloses = (k: string, w: string) => k === w || (w.length >= 2 && k.startsWith(w));  // fixed: one character, the grammar's own bound
 const sectionKey = (s: string) => low(s).replace(/\s+/g, " ").replace(/\s*:\s*$/, "").trim();
 function sectionQuote(line: string): string {
   if (line.length <= SECTION_MAX_QUOTE) return line;
@@ -684,7 +689,7 @@ export function aerHeadingSectionRead(text: string, m: AerTableMapping): AerTabl
   // never in navigation, footers or another offering's text elsewhere on the page.
   const refuse = (reason: string) => { out.reason = reason; out.stats = { blocks: 0, rows: 0, dropped: 0, lines: lines.length }; return out };
   const isStart = (k: string) => starts.has(k) || prefixes.some((p) => k.startsWith(p));
-  const isStop = (k: string) => stops.some((w) => k === w || k.startsWith(w));
+  const isStop = (k: string) => stops.some((w) => stopCloses(k, w));
   // CF-247 s2040 (PC-V743-ACCEPT-1825, -1922): the blocks are the parser's own: a start or start prefix opens, a nested start inside an open block is
   // counted, a stop closes, and the (max + 1)th line closes as the parser cuts it. Each block's context is its own lines (to its close) and marker_lines
   // lines before its start; markers and the edition are never shared across blocks.
@@ -727,7 +732,7 @@ export function aerHeadingSectionRead(text: string, m: AerTableMapping): AerTabl
       continue;
     }
     if (!open) continue;
-    if (stops.some((w) => k === w || k.startsWith(w))) { open = false; pathway = null; joiner = null; continue }
+    if (stops.some((w) => stopCloses(k, w))) { open = false; pathway = null; joiner = null; continue }
     if (++n > max) { open = false; out.dropped.push({ reason: "over_row_limit", country: "", quote: sectionQuote(line) }); continue }
     if (ors.has(k)) { joiner = "or"; used.push(line); continue }
     if (ands.has(k)) { joiner = "and"; used.push(line); continue }

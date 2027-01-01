@@ -130,7 +130,7 @@ export function matchSections(sections: Section[], keys: Record<string, unknown>
   const starts = new Set(role("start")), prefixes = role("start_prefix"), stops = role("stop");
   return sections.filter((s) => {
     const k = sectionKey(s.heading);
-    if (stops.some((w) => k === w || k.startsWith(w))) return false;
+    if (stops.some((w) => k === w || (w.length >= 2 && k.startsWith(w)))) return false;  // CF-247 s2365: a one-character stop is whole line only
     return pats.some((p) => p.test(s.heading)) || starts.has(k) || prefixes.some((p) => k.startsWith(p));
   }).map((s) => s.id);
 }
