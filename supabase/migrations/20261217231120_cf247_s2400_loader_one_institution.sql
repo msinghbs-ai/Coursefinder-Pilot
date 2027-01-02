@@ -1,4 +1,4 @@
--- CF-247 s2393 Loader-OneInstitution (engine test 5, way A; named by COORD-S1 2 Jan 2027 16:41; Platform Admin 2 Jan 2027 17:03; author lane S2-Build-3).
+-- CF-247 s2400 Loader-OneInstitution (engine test 5, way A; named by COORD-S1 2 Jan 2027 16:41; Platform Admin 2 Jan 2027 17:03; author lane S2-Build-3).
 -- Generic engine: no institution, country, address, code, amount or date. One general loader takes the course list of one institution by settings, so that no institution needs a loader of its own.
 --   1. A source that belongs to one institution (pipeline.sources.provider_id) and names its course code scheme (new setting course_scheme) is read for that institution: the list need not print the institution on
 --      every row. The parser spec says so with source.provider = "fixed". The institution, its number and the number's scheme come from the register, never from the list.
@@ -8,13 +8,13 @@
 -- No source uses it at the merge: course_scheme is empty everywhere and no declarative source has ever run. Consumer API: untouched (G3). Nothing dropped or deleted. No job. Spend: none.
 -- Replaces: security.layer1_parser_spec_validate_v1 (md5 09a79f28), public.svc_layer1_declarative_source_v1 (md5 29429bc0), public.svc_layer1_declarative_run_finish_v1 (md5 e13ff878), by exact replacements, each found once
 -- Retires: nothing
--- Guards: tests/uat/cf-247-s2393-loader-one-institution-contract.spec.mjs; rolled-back database test supabase/tests/s2393_loader_one_institution.sql
+-- Guards: tests/uat/cf-247-s2400-loader-one-institution-contract.spec.mjs; rolled-back database test supabase/tests/s2400_loader_one_institution.sql
 set local lock_timeout = '5s';  -- fixed: lock wait for the function definitions
 
 alter table pipeline.layer1_source_operations add column if not exists course_scheme text
   constraint layer1_source_operations_course_scheme_form check (course_scheme ~ '^[a-z][a-z0-9_]{2,59}$');  -- fixed: input-safety bound
 comment on column pipeline.layer1_source_operations.course_scheme is
-  'CF-247 s2393. The code scheme of a list that holds the courses of one institution (the source''s provider). Empty: the source is a register, read as before. Never the scheme of a national register.';
+  'CF-247 s2400. The code scheme of a list that holds the courses of one institution (the source''s provider). Empty: the source is a register, read as before. Never the scheme of a national register.';
 
 -- The institution of a source, from the register: null when the source is not a list of one institution.
 create or replace function security.layer1_source_institution_v1(p_source_id uuid)
@@ -33,7 +33,7 @@ returns jsonb language sql stable set search_path = '' as $$
                         where i.provider_id = p.id order by i.is_primary desc, i.verified_at desc nulls last, i.identifier limit 1) n on true
    where s.id = p_source_id
 $$;
-comment on function security.layer1_source_institution_v1(uuid) is 'CF-247 s2393. The one institution a course list belongs to, with its register number and the list''s own course code scheme; "problem" says why it cannot be used.';
+comment on function security.layer1_source_institution_v1(uuid) is 'CF-247 s2400. The one institution a course list belongs to, with its register number and the list''s own course code scheme; "problem" says why it cannot be used.';
 revoke all on function security.layer1_source_institution_v1(uuid) from public, anon, authenticated;
 grant execute on function security.layer1_source_institution_v1(uuid) to service_role;
 
@@ -82,7 +82,7 @@ begin
   return jsonb_build_object('records', jsonb_array_length(coalesce(p_records, '[]'::jsonb)), 'course_created', n_new, 'course_existing', n_known, 'titles_changed', n_title, 'listed_but_closed', n_closed, 'conflicts', n_bad);
 end $$;
 comment on function public.svc_layer1_apply_institution_courses_v1(uuid, uuid, jsonb) is
-  'CF-247 s2393. Writes the course list of one institution: new codes as unpublished courses, known codes confirmed. Never changes the institution, never opens or closes a course. Service role only.';
+  'CF-247 s2400. Writes the course list of one institution: new codes as unpublished courses, known codes confirmed. Never changes the institution, never opens or closes a course. Service role only.';
 revoke all on function public.svc_layer1_apply_institution_courses_v1(uuid, uuid, jsonb) from public, anon, authenticated;
 grant execute on function public.svc_layer1_apply_institution_courses_v1(uuid, uuid, jsonb) to service_role;
 
@@ -99,17 +99,17 @@ declare
     $a$    select count(*) into v_dep from d;$a$];
   b text[] := array[
     $b$v_cols text[]; v_n int := 0;
-  v_one boolean := coalesce(p_spec->'source' ? 'provider', false);  -- CF-247 s2393: the list of one institution, named by its source$b$,
-    $b$  if v_one and (p_spec->'source'->>'provider' is distinct from 'fixed' or p_record_type <> 'course_register') then e := e || 'source.provider can only be "fixed", and only for a course register.'::text; end if;  -- CF-247 s2393
+  v_one boolean := coalesce(p_spec->'source' ? 'provider', false);  -- CF-247 s2400: the list of one institution, named by its source$b$,
+    $b$  if v_one and (p_spec->'source'->>'provider' is distinct from 'fixed' or p_record_type <> 'course_register') then e := e || 'source.provider can only be "fixed", and only for a course register.'::text; end if;  -- CF-247 s2400
   -- source: where the rows are$b$,
     $b$'delimiter', 'table_index', 'provider'])$b$,
-    $b$v_one and coalesce(f->>'target', '') not in ('course_code', 'course_name') then e := e || format('Field %s: a list of one institution maps course_code and course_name only.', v_n);  -- CF-247 s2393
+    $b$v_one and coalesce(f->>'target', '') not in ('course_code', 'course_name') then e := e || format('Field %s: a list of one institution maps course_code and course_name only.', v_n);  -- CF-247 s2400
       elsif not (t->'fields' ? coalesce(f->>'target', '')) then$b$,
-    $b$      if k <> all (v_targets) and not (v_one and k in ('provider_code', 'provider_name')) then e := e || format('Required target "%s" is not mapped.', k); end if;  -- CF-247 s2393$b$,
-    $b$    'institution', security.layer1_source_institution_v1(coalesce(p_source_id, (v_ind->>'source_id')::uuid)),  -- CF-247 s2393
+    $b$      if k <> all (v_targets) and not (v_one and k in ('provider_code', 'provider_name')) then e := e || format('Required target "%s" is not mapped.', k); end if;  -- CF-247 s2400$b$,
+    $b$    'institution', security.layer1_source_institution_v1(coalesce(p_source_id, (v_ind->>'source_id')::uuid)),  -- CF-247 s2400
     'targets', security.layer1_parser_targets_v1(), 'gap_routes'$b$,
     $b$    select count(*) into v_dep from d;
-    -- CF-247 s2393: a completed load is the measure for the next one
+    -- CF-247 s2400: a completed load is the measure for the next one
     update pipeline.layer1_source_operations o set previous_accepted_count = (p_counts->>'listed')::bigint, updated_at = now() where o.source_id = v_run.source_id and (p_counts->>'listed') ~ '^[1-9][0-9]*$';$b$];
   d text; n text; i int; x record;
 begin
@@ -117,21 +117,21 @@ begin
                                  (2, 'public.svc_layer1_declarative_source_v1(uuid,uuid)', '29429bc0cbe1b4fdd2f2326f104ad47b'),
                                  (3, 'public.svc_layer1_declarative_run_finish_v1(uuid,text,jsonb,text)', 'e13ff878a8cd77b8db90c8be84f8b9cd')) z(k, fn, was) loop
     d := pg_get_functiondef(x.fn::regprocedure);
-    if md5(d) is distinct from x.was then raise exception 's2393 pre-flight: % is not the definition this change reads', x.fn; end if;
+    if md5(d) is distinct from x.was then raise exception 's2400 pre-flight: % is not the definition this change reads', x.fn; end if;
     n := d;
     for i in 1 .. array_length(a, 1) loop
       if f[i] <> x.k then continue; end if;
-      if (length(n) - length(replace(n, a[i], ''))) / length(a[i]) <> 1 then raise exception 's2393: place % is not found exactly once', i; end if;
+      if (length(n) - length(replace(n, a[i], ''))) / length(a[i]) <> 1 then raise exception 's2400: place % is not found exactly once', i; end if;
       n := replace(n, a[i], b[i]);
     end loop;
     execute n;
     n := pg_get_functiondef(x.fn::regprocedure);
     for i in reverse array_length(a, 1) .. 1 loop if f[i] = x.k then n := replace(n, b[i], a[i]); end if; end loop;
-    if n is distinct from d then raise exception 's2393 read-back: more than the named places changed in %', x.fn; end if;
+    if n is distinct from d then raise exception 's2400 read-back: more than the named places changed in %', x.fn; end if;
   end loop;
   if exists (select 1 from pg_proc q join pg_namespace m on m.oid = q.pronamespace
               where (m.nspname = 'public' and (q.proname like 'svc\_layer1\_declarative\_%' or q.proname = 'svc_layer1_apply_institution_courses_v1') or m.nspname = 'security' and q.proname = 'layer1_source_institution_v1')
                 and (has_function_privilege('anon', q.oid, 'execute') or has_function_privilege('authenticated', q.oid, 'execute'))) then
-    raise exception 's2393 read-back: open to a caller it should not be'; end if;
-  if exists (select 1 from pipeline.layer1_source_operations where course_scheme is not null) then raise exception 's2393 read-back: a source already uses the new setting'; end if;
+    raise exception 's2400 read-back: open to a caller it should not be'; end if;
+  if exists (select 1 from pipeline.layer1_source_operations where course_scheme is not null) then raise exception 's2400 read-back: a source already uses the new setting'; end if;
 end $edit$;

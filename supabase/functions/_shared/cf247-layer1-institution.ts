@@ -1,4 +1,4 @@
-// CF-247 s2393 Loader-OneInstitution: the list of one institution. The institution comes from the source's own settings (security.layer1_source_institution_v1),
+// CF-247 s2400 Loader-OneInstitution: the list of one institution. The institution comes from the source's own settings (security.layer1_source_institution_v1),
 // never from the list, and the size of the whole list is known before anything is written. No institution, country, code or count stands here.
 import { applySpec, rowKeyAndHash, type Spec } from "./cf247-layer1-spec.ts";
 

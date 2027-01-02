@@ -20,7 +20,7 @@ import { countStop, institutionProblem, INSTITUTION_FN, isOneInstitution, listed
 // in chunks of layer1.declarative_chunk_rows with a row key and hash. Course and provider registers apply their new and changed records through
 // svc_layer1_apply_register_records in chunks of layer1.register_apply_chunk; the other record types are staged for review. Every record names the
 // enrichment categories it leaves open; Australian postcodes are flagged against the ABS postcode-to-SUA shares.
-// 1.2.0 (s2393 Loader-OneInstitution): a source that holds the courses of one institution writes through svc_layer1_apply_institution_courses_v1 (new and
+// 1.2.0 (s2400 Loader-OneInstitution): a source that holds the courses of one institution writes through svc_layer1_apply_institution_courses_v1 (new and
 // known codes only; the institution is never changed), and every list is counted and judged before its first row is staged.
 const VERSION = "1.2.0";
 const APPLY_FN = "public.svc_layer1_apply_register_records";

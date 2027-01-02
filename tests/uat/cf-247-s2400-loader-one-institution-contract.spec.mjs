@@ -1,10 +1,10 @@
-// Guards: CF-247 s2393 Loader-OneInstitution (engine test 5, way A): the general loader reads the course list of one institution by settings alone, never changes the institution, and stops before the first row when a list lost too much
+// Guards: CF-247 s2400 Loader-OneInstitution (engine test 5, way A): the general loader reads the course list of one institution by settings alone, never changes the institution, and stops before the first row when a list lost too much
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { applySpec, rowKeyAndHash } from '../../supabase/functions/_shared/cf247-layer1-spec.ts'
 import { countStop, institutionProblem, isOneInstitution, listedRecords } from '../../supabase/functions/_shared/cf247-layer1-institution.ts'
 
-const sql = readFileSync('supabase/migrations/20261217231110_cf247_s2393_loader_one_institution.sql', 'utf8').replace(/^\s*--.*$/gm, '')
+const sql = readFileSync('supabase/migrations/20261217231120_cf247_s2400_loader_one_institution.sql', 'utf8').replace(/^\s*--.*$/gm, '')
 const helper = readFileSync('supabase/functions/_shared/cf247-layer1-institution.ts', 'utf8')
 const fn = readFileSync('supabase/functions/layer1-declarative-runner/index.ts', 'utf8')
 

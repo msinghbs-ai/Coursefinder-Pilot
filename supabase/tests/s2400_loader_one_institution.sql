@@ -1,4 +1,4 @@
--- CF-247 s2393 Loader-OneInstitution, rolled back. The institutions are picked at run time: (A) one that already has the list of a loader of its own, (B) one of another country that never had a list.
+-- CF-247 s2400 Loader-OneInstitution, rolled back. The institutions are picked at run time: (A) one that already has the list of a loader of its own, (B) one of another country that never had a list.
 --   (1) A's own list, read by the general route, is the same courses: none made, none doubled, its institution untouched; (2) B: three invented codes become three unpublished courses, a second load makes none;
 --   (3) a course closed here stays closed though it is listed, and a missing one stays open; (4) a list that lost too many entries is stopped by the source's own percentages, a small change is not;
 --   (5) a register's scheme, a source without a scheme and a caller that is not the service are refused; (6) the spec check: "fixed" frees the two institution fields and nothing else;
@@ -36,28 +36,28 @@ begin
   if (select to_jsonb(p) from catalogue.providers p where p.id = a.id) is distinct from before then raise exception '(1) the institution changed'; end if;
 
   -- (2) another country, never had a list
-  insert into pipeline.sources (source_type, system_id, provider_id, country_id, url, label, status) select so.source_type, so.system_id, b.id, b.country_id, so.url || '#s2393-test', 's2393 test list', 'active' from pipeline.sources so where so.id = a.source_id returning id into s;
+  insert into pipeline.sources (source_type, system_id, provider_id, country_id, url, label, status) select so.source_type, so.system_id, b.id, b.country_id, so.url || '#s2400-test', 's2400 test list', 'active' from pipeline.sources so where so.id = a.source_id returning id into s;
   insert into pipeline.layer1_source_operations (source_id, authority_name, authority_domains, expected_format, expected_count_kind, course_scheme)
-    select s, o.authority_name, o.authority_domains, o.expected_format, o.expected_count_kind, 's2393_test_code' from pipeline.layer1_source_operations o where o.source_id = a.source_id on conflict (source_id) do update set course_scheme = excluded.course_scheme;
+    select s, o.authority_name, o.authority_domains, o.expected_format, o.expected_count_kind, 's2400_test_code' from pipeline.layer1_source_operations o where o.source_id = a.source_id on conflict (source_id) do update set course_scheme = excluded.course_scheme;
   select to_jsonb(p) into before from catalogue.providers p where p.id = b.id;
   r := '[{"course_code":"T-1","course_name":"First  test course"},{"course_code":"T-2","course_name":"Second test course"},{"course_code":"T-3","course_name":"Third test course"},{"course_code":"","course_name":"No code"}]';
   v := public.svc_layer1_apply_institution_courses_v1(s, ev, r);
   if (v->>'course_created')::int <> 3 or (v->>'conflicts')::int <> 1 then raise exception '(2) first load %', v; end if;
-  if (select count(*) from catalogue.courses c0 join catalogue.course_identifiers i on i.course_id = c0.id where c0.provider_id = b.id and i.scheme = 's2393_test_code' and c0.publication_status = 'unpublished' and c0.canonical_title !~ '  ') <> 3 then raise exception '(2) the three are not there, unpublished'; end if;
+  if (select count(*) from catalogue.courses c0 join catalogue.course_identifiers i on i.course_id = c0.id where c0.provider_id = b.id and i.scheme = 's2400_test_code' and c0.publication_status = 'unpublished' and c0.canonical_title !~ '  ') <> 3 then raise exception '(2) the three are not there, unpublished'; end if;
   v := public.svc_layer1_apply_institution_courses_v1(s, ev, r);
   if (v->>'course_created')::int <> 0 or (v->>'course_existing')::int <> 3 then raise exception '(2) second load %', v; end if;
   if (select to_jsonb(p) from catalogue.providers p where p.id = b.id) is distinct from before then raise exception '(2) the institution changed'; end if;
 
   -- (3) closed stays closed, missing stays open
-  select i.course_id into v_id from catalogue.course_identifiers i where i.provider_id = b.id and i.scheme = 's2393_test_code' and i.identifier = 'T-1';
+  select i.course_id into v_id from catalogue.course_identifiers i where i.provider_id = b.id and i.scheme = 's2400_test_code' and i.identifier = 'T-1';
   update catalogue.courses set lifecycle_status = 'inactive' where id = v_id;
   v := public.svc_layer1_apply_institution_courses_v1(s, ev, '[{"course_code":"T-1","course_name":"First test course, renamed"},{"course_code":"T-2","course_name":"Second test course, renamed"}]');
   if (v->>'listed_but_closed')::int <> 1 or (v->>'titles_changed')::int <> 1 or (select lifecycle_status from catalogue.courses where id = v_id) is distinct from 'inactive' or (select canonical_title from catalogue.courses where id = v_id) like '%renamed'
-     or (select c0.lifecycle_status from catalogue.courses c0 join catalogue.course_identifiers i on i.course_id = c0.id where i.provider_id = b.id and i.scheme = 's2393_test_code' and i.identifier = 'T-3') is distinct from 'active' then raise exception '(3) %', v; end if;
+     or (select c0.lifecycle_status from catalogue.courses c0 join catalogue.course_identifiers i on i.course_id = c0.id where i.provider_id = b.id and i.scheme = 's2400_test_code' and i.identifier = 'T-3') is distinct from 'active' then raise exception '(3) %', v; end if;
 
   -- (4) the count, by the source's own percentages
-  v := public.svc_layer1_record_validation(a.source_id, true, 70, 's2393', 'test'); if v->>'variance_decision' is distinct from 'block' then raise exception '(4) 70 of 100 gives %', v; end if;
-  v := public.svc_layer1_record_validation(a.source_id, true, 97, 's2393', 'test'); if v->>'variance_decision' is distinct from 'pass' then raise exception '(4) 97 of 100 gives %', v; end if;
+  v := public.svc_layer1_record_validation(a.source_id, true, 70, 's2400', 'test'); if v->>'variance_decision' is distinct from 'block' then raise exception '(4) 70 of 100 gives %', v; end if;
+  v := public.svc_layer1_record_validation(a.source_id, true, 97, 's2400', 'test'); if v->>'variance_decision' is distinct from 'pass' then raise exception '(4) 97 of 100 gives %', v; end if;
 
   -- (5) refusals
   select z.scheme into v_reg from ref.registration_schemes z where z.kind = 'course_registration' and z.status = 'active' and z.country_code = b.cc limit 1;
@@ -82,12 +82,12 @@ begin
   rt := security.layer1_parser_spec_validate_v1(jsonb_set(sp, '{fields,1,target}', '"website"'), 'course_register'); if (rt->>'ok')::boolean then raise exception '(6) a field that would not be written passes'; end if;
 
   -- (7) the next measure
-  v_run := public.svc_layer1_declarative_run_start_v1(a.source_id, null, 'apply', 'course_register', 's2393 test');
+  v_run := public.svc_layer1_declarative_run_start_v1(a.source_id, null, 'apply', 'course_register', 's2400 test');
   perform public.svc_layer1_declarative_run_finish_v1(v_run, 'completed', '{"listed":97}'::jsonb, 'test');
   if (select previous_accepted_count from pipeline.layer1_source_operations where source_id = a.source_id) is distinct from 97 then raise exception '(7) the measure did not move'; end if;
-  v_run := public.svc_layer1_declarative_run_start_v1(a.source_id, null, 'apply', 'course_register', 's2393 test');
+  v_run := public.svc_layer1_declarative_run_start_v1(a.source_id, null, 'apply', 'course_register', 's2400 test');
   perform public.svc_layer1_declarative_run_finish_v1(v_run, 'failed', '{"listed":12}'::jsonb, 'test');
   if (select previous_accepted_count from pipeline.layer1_source_operations where source_id = a.source_id) is distinct from 97 then raise exception '(7) a failed run moved the measure'; end if;
 
-  raise exception 'CF-DBTEST-PASSED s2393: % known courses of an institution in % found again and none made; three made and then known in %; closed stays closed; 70 of 100 stopped; three callers refused', a.n, a.cc, b.cc;
+  raise exception 'CF-DBTEST-PASSED s2400: % known courses of an institution in % found again and none made; three made and then known in %; closed stays closed; 70 of 100 stopped; three callers refused', a.n, a.cc, b.cc;
 end $t$;
