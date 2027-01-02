@@ -2,7 +2,7 @@
 -- author lane S2-Build). Database only. Generic engine: no university, country, field value, course or page is written here.
 --   Some fields can be read and proved by the engine, yet a proved value may still be incomplete (an entry text that stops before its last condition). Nothing in the engine can see that; a reviewer can. So:
 --   (1) admit_now.pass_first_fields (a list, empty here) names the fields whose values wait. Empty: every field is written as today, and nothing below runs.
---   (2) pipeline.admit_now_waiting_values: one line for each course, field and value, with the value, its fingerprint (sha256), the page, its copy and the reading. It is a proposal; no feed reads it.
+--   (2) pipeline.admit_now_waiting_values: one line for each course (or, from part 3, award), field and value, with the value, its fingerprint (sha256), the page, its copy and the reading. It is a proposal; no feed reads it.
 --   (3) security.admit_now_named_step_v1 (entry wording, delivery, campus, each course by itself) asks security.admit_now_pass_gate_v1 before it writes. A proved value without a PASS for exactly this value is proposed and
 --       counted as held: WAITS_FOR_PASS; a refused one as HELD_BY_REVIEWER. With a PASS the field's own writer writes it, unchanged, and security.admit_now_pass_done_v1 then reads the live value: another value than the one
 --       passed undoes that course alone. Every other answer (no page, no reading, already live, locked) stays the writer's own.
@@ -30,7 +30,8 @@ on conflict (toolset_key, key) do nothing;
 create table pipeline.admit_now_waiting_values (
   id bigint generated always as identity primary key,
   provider_id uuid not null references catalogue.providers(id),
-  course_id uuid not null references catalogue.courses(id),
+  course_id uuid references catalogue.courses(id),
+  award_id uuid references scholarship.scholarships(id),  -- for part 3; a line is about one course or one award
   field text not null,
   value jsonb not null,
   fingerprint text not null check (fingerprint ~ '^[0-9a-f]{64}$'),
@@ -39,7 +40,9 @@ create table pipeline.admit_now_waiting_values (
   proposed_by text not null, first_seen_at timestamptz not null default now(), last_seen_at timestamptz not null default now(),
   decided_by text, decided_at timestamptz, decision_reason text,
   receipt_id bigint, written_at timestamptz,
-  unique (course_id, field, fingerprint));
+  check (num_nonnulls(course_id, award_id) = 1),
+  unique (course_id, field, fingerprint),
+  unique (award_id, field, fingerprint));
 create index admit_now_waiting_values_open_idx on pipeline.admit_now_waiting_values (provider_id, field) where state = 'waiting';
 alter table pipeline.admit_now_waiting_values enable row level security;
 revoke all on pipeline.admit_now_waiting_values from public, anon, authenticated;
