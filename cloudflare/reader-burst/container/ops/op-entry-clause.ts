@@ -21,6 +21,9 @@ export const KEYS: KeySpec[] = [
 /** btrim and lower as PostgreSQL reads them: only the space character is trimmed. */
 const btrim = (s: string) => s.replace(/^ +| +$/g, "");
 const low = (s: string) => btrim(s).toLowerCase();
+/** A line, heading or link of the page: a carriage return at either end is blank, as a space is (s2348 EntryClause-CarriageReturnIsBlank, COORD-S1 release 587). The stored text itself stays. */
+const line = (s: string) => s.replace(/^[ \r]+|[ \r]+$/g, "");
+const lowLine = (s: string) => line(s).toLowerCase();
 type Held = { reason: string } & Record<string, unknown>;
 export type Clause = { reason: "CLAUSE_FOUND"; at: number; end: number; clause: string; lines: number; closed_by: string; start_line: number };
 type Rules = { start: string[]; prefix: string[]; stop: string[]; skip: string[]; kind: string[]; conn: string[]; intl: string[]; dom: string[]; max: number | null; marker_lines: number; audience: string; unique: boolean };
@@ -38,7 +41,7 @@ export function rulesOf(list: string[]): Rules {
 
 export function locate(text: string, headings: string[], links: string[], R: Rules, fee: RegExp[], mark: RegExp[]): Clause & { starts: number } | Held {
   if (text === "") return { reason: "PAGE_TEXT_NOT_READ" };
-  const heads = new Set(headings.map(low).filter((x) => x !== "")), linkSet = new Set(links.map(low).filter((x) => x !== ""));
+  const heads = new Set(headings.map(lowLine).filter((x) => x !== "")), linkSet = new Set(links.map(lowLine).filter((x) => x !== ""));
   const start = new Set(R.start), stop = new Set(R.stop), conn = new Set(R.conn), perCourse = R.audience === "per_course";
   const has = (l: string, xs: string[]) => xs.some((x) => l.includes(x));
   if (R.start.length + R.prefix.length === 0 || R.kind.length === 0) return { reason: "NO_ENTRY_SECTION_RULE" };
@@ -47,7 +50,7 @@ export function locate(text: string, headings: string[], links: string[], R: Rul
   if (!fee.length) return { reason: "CURRENCY_RULE_NOT_SET" };
   if (!mark.length) return { reason: "FOOTNOTE_RULE_NOT_SET" };
   // lines are numbered from 1, as the database numbers them
-  const raw = ["", ...text.split("\n")], n = raw.length - 1, pos: number[] = [0], L = raw.map(low);
+  const raw = ["", ...text.split("\n")], n = raw.length - 1, pos: number[] = [0], L = raw.map(lowLine);
   for (let i = 1, p = 0; i <= n; i++) { pos[i] = p; p += raw[i].length + 1; }
   const starts: number[] = [];
   for (let i = 1; i <= n; i++) if (L[i] !== "" && (start.has(L[i]) || R.prefix.some((x) => L[i].startsWith(x)))) starts.push(i);
@@ -92,7 +95,7 @@ export function locate(text: string, headings: string[], links: string[], R: Rul
       if (fee.some((f) => f.test(raw[i]))) anyFee = true;
     }
     const cl: string[] = [], cn: boolean[] = [];
-    for (let i = a; i <= z; i++) if (btrim(raw[i]) !== "") { cl.push(L[i]); cn.push(conn.has(L[i])); }
+    for (let i = a; i <= z; i++) if (line(raw[i]) !== "") { cl.push(L[i]); cn.push(conn.has(L[i])); }
     let rep: Held | null = null;
     outer: for (let k = 1; k <= Math.floor(cl.length / 2); k++) for (let j = 0; j + 2 * k <= cl.length; j++) {
       let same = true;
@@ -102,11 +105,11 @@ export function locate(text: string, headings: string[], links: string[], R: Rul
     // a mark opening a line is that mark's explanation; a mark elsewhere needs one inside the clause
     const opens = (l: string, f: RegExp) => { const m = new RegExp("^(?:" + f.source + ")", f.flags).exec(l); return m && btrim(m[0]) !== "" ? m[0] : null };
     const expl = new Set<string>();
-    for (let i = a; i <= z; i++) for (const f of mark) { const m = opens(btrim(raw[i]), f); if (m !== null) expl.add(low(m)); }
+    for (let i = a; i <= z; i++) for (const f of mark) { const m = opens(line(raw[i]), f); if (m !== null) expl.add(low(m)); }
     let note: Held | null = null;
     fn: for (let i = a; i <= z; i++) for (const f of mark) {
-      if (btrim(raw[i]) === "") continue;
-      let rest = btrim(raw[i]);
+      if (line(raw[i]) === "") continue;
+      let rest = line(raw[i]);
       const m = opens(rest, f);
       if (m !== null) rest = rest.slice(m.length);
       for (const h of rest.matchAll(new RegExp(f.source, f.flags + "g"))) if (btrim(h[0]) !== "" && !expl.has(low(h[0]))) {
@@ -120,7 +123,7 @@ export function locate(text: string, headings: string[], links: string[], R: Rul
     if (!anyKind) return { reason: "NO_ENTRY_CLAUSE", closed_by: closed, lines: z - a + 1 };
     if (rep) return rep;
     if (note) return note;
-    const end = pos[z] + raw[z].length;
+    const end = pos[z] + raw[z].replace(/\r+$/, "").length;  // s2348: the clause ends before the line's own carriage return
     return { reason: "CLAUSE_FOUND", at: pos[a], end, clause: text.slice(pos[a], end), lines: clause.filter((x) => x >= a && x <= z).length, closed_by: closed, start_line: s };
   }
 
