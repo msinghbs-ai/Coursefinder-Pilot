@@ -1,7 +1,7 @@
-<!-- sop-export: id=operator-sop; version=2.42; reviewed-release=2.17.0; source-commit=49d5eaa914dc+local; content-sha256=e91b848a00e308b6996ffd528cad244db69bcb92876424401d89e5e354a0d5fd -->
+<!-- sop-export: id=operator-sop; version=2.43; reviewed-release=2.17.0; source-commit=afbed40d3afb+local; content-sha256=6d033002bc0bb88548d79c06370a15ad5f7d79df55757e625be5ec9662d63bb9 -->
 # StudySearch – Operator SOP
 
-**Version:** 2.42 (reviewed for platform release v2.17.0)  
+**Version:** 2.43 (reviewed for platform release v2.17.0)  
 **Audience:** Curator (rank 3), Pipeline Operator (rank 4), PIM Admin (rank 5)  
 **Change control:** CF-247  
 **Rule:** this SOP is reviewed with every release; a change to a screen, an automation or where a person decides changes it, raises its version and is recorded below. The in-app copy is Guides › Operator SOP.
@@ -127,6 +127,7 @@ How operators keep the data flowing and decide what automation cannot: the revie
 
 | Version | Date | Release | Change |
 |---|---|---|---|
+| 2.43 | 2 Jan 2027 | vUI-University-OnDemand | Reader workbench › Universities: each row has On demand, one panel from finding pages to live values (find, capture, settings, test, check, switch on, admit and result). It takes the place of Run now and Admit now on the row; the cards on Admission › Data delivery stay. |
 | 2.42 | 1 Jan 2027 | vUI-CoverageToCourses | Every missing or one-short number of Coverage & completeness opens the list of its courses, with the reason and the page checked. Add the value opens the course at that field; the course then leaves the list. |
 | 2.41 | 30 Dec 2026 | vUI-UniversityClaims | Coverage & completeness shows, under each university's name, the lane working it now, the field and since when, or Nobody. Check it before two people start on the same university. |
 | 2.40 | 30 Dec 2026 | vUI-CompletenessReasons | Coverage & completeness › Why missing shows every missing value as not published, not found yet, held for a check, or wrong and withdrawn. The 10-minute field check uses it before a page is read again. |

@@ -117,12 +117,14 @@ function Preview({preview,names}){
 }
 
 /** The Run now panel: universities (fixed for a row action), steps, Preview, Run and the result. */
-export function RunNowPanel({rank,providerIds:initial=[],fixed=false,onError}){
-  const key=`run|${fixed?(initial[0]||''):'card'}`
+// s2399 (UI-University-OnDemand): `only` names the steps this panel runs (a step of the one-university panel); the choice of steps is then not shown.
+// onSettled is told when a request has closed, so the page around it can read its own figures again.
+export function RunNowPanel({rank,providerIds:initial=[],fixed=false,onError,only=null,onSettled}){
+  const key=`run|${fixed?(initial[0]||''):'card'}${only?`|${only.join('+')}`:''}`
   // QA-1 21 Dec 00:09 item 1 (COORD-S1 UI-22): a panel that finds this action's reservation opens with the universities and steps that request was
   // submitted with (kept immutably with the reservation), shown read-only while it is unsettled; a new run after it needs a fresh preview
   const[given]=useState(()=>scopeOf(key))
-  const[ids,setIds]=useState(fixed?initial:(given?.ids??initial)),[steps,setSteps]=useState(given?given.steps:undefined),[preview,setPreview]=useState(null),[busy,setBusy]=useState(''),[err,setErr]=useState('')
+  const[ids,setIds]=useState(fixed?initial:(given?.ids??initial)),[steps,setSteps]=useState(given?given.steps:(only||undefined)),[preview,setPreview]=useState(null),[busy,setBusy]=useState(''),[err,setErr]=useState('')
   const[request,setRequest]=useState(null),[statusErr,setStatusErr]=useState('')
   // QA-1 16:08: the started request is kept as soon as the server returns it; a reply for another request is dropped; only the status read is retried.
   // QA-1 17:09 items 1 and 2: reads are applied in order, a closed request stays closed, and the request is kept for the session above the panel
@@ -167,14 +169,14 @@ export function RunNowPanel({rank,providerIds:initial=[],fixed=false,onError}){
   useEffect(()=>{const id=kept(key);if(id){begin({request:id,state:'open'});return}
     const p=joining(key);if(!p)return
     setStarting(true);p.then(s=>{if(alive.current)return begin(s)},e=>{if(alive.current)fail(e)}).finally(()=>{if(alive.current)setStarting(false)})},[])// eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(()=>{if(fixed&&ids.length&&!held(key))runPreview(undefined)},[])// eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(()=>{if(fixed&&ids.length&&!held(key))runPreview(only||undefined)},[])// eslint-disable-line react-hooks/exhaustive-deps
   const toggle=k=>{const cur=new Set(chosen||[]);cur.has(k)?cur.delete(k):cur.add(k);const next=available.filter(x=>cur.has(x));setSteps(next);runPreview(next)}
   const closed=v=>v?.requests?.[0]?.request!=null&&v.requests[0].state==='closed'
   const check=async id=>{const res=await tracker.current.read(id,()=>call('admin_ondemand_requests_v1',{p_request:id}),v=>closed(v)&&v.requests[0].request===id)
     if(!res||!alive.current)return
     if(res.kind==='error'){setStatusErr(plainError(res.error));return}
     const r=res.value?.requests?.[0]
-    if(r&&r.request===id){setRequest(r);setStatusErr('');if(r.state==='closed')release(key,id)}}
+    if(r&&r.request===id){setRequest(r);setStatusErr('');if(r.state==='closed'){release(key,id);onSettled?.()}}}
   const begin=started=>{tracker.current.start(started.request)
     setRequest({request:started.request,state:started.state==='closed'?'closed':'open',runs:[],refused:started.refused||[]})
     return check(started.request)}
@@ -195,14 +197,14 @@ export function RunNowPanel({rank,providerIds:initial=[],fixed=false,onError}){
   const canRun=mayRun(chosen,rank,storedOnly)&&Boolean(preview)&&preview?.can_run!==false&&!busy&&!starting
   return<div className="m-page-stack run-now-panel" data-run-now-panel data-run-now-rank={rank}>
     {!fixed&&<fieldset className="run-now-unis-lock" style={{border:0,padding:0,margin:0,minWidth:0}} disabled={busy==='run'||starting||open} data-run-now-scope-lock><label className="run-now-unis"><span>Universities</span><ProviderListPicker label="Universities" value={ids.join(', ')} onChange={v=>setIds(parseList(v))} emptyText="Choose one or more universities"/></label></fieldset>}
-    <fieldset className="m-page-stack" disabled={Boolean(busy)||starting||Boolean(request)} data-run-now-steps>
+    {only?<p className="sl-sub" data-run-now-only={only.join(',')}>This runs: {only.map(stepLabel).join('; ')}. Finding and capturing pages is for the Platform Admin.</p>:<fieldset className="m-page-stack" disabled={Boolean(busy)||starting||Boolean(request)} data-run-now-steps>
       <legend>Steps</legend>
       {rank>=RUN_NOW_SPEND_RANK&&<label><input type="radio" name="run-now-whole" checked={chosen===null} onChange={()=>{setSteps(null);runPreview(null)}}/> Whole workflow and the currency validator</label>}
       {available.length>0?<div className="sd-actions" style={{flexWrap:'wrap',gap:'6px 18px'}}>{available.map(k=><label key={k} data-run-now-step={k}><input type="checkbox" checked={(chosen||[]).includes(k)} onChange={()=>toggle(k)}/> {stepLabel(k)}{!storedOnly.includes(k)&&<small className="sl-sub">&nbsp;(fetches or uses AI)</small>}</label>)}</div>
         :<p className="sl-sub">{ids.length?'Preview to see the steps this university\'s workflow has.':'Choose a university first.'}</p>}
       {rank<RUN_NOW_SPEND_RANK&&<p className="sl-sub" data-run-now-stored-only>You can run the steps that read only stored pages. Finding and capturing pages and AI steps are for the Platform Admin.</p>}
       {Array.isArray(chosen)&&chosen.length===0&&available.length>0&&<p className="sl-sub" data-run-now-no-step>Choose at least one step to preview and run.</p>}
-    </fieldset>
+    </fieldset>}
     {preview&&preview.can_run===false&&<p className="fr-error" role="alert" data-run-now-cannot-run>This choice cannot be run from your account{preview.reason?`: ${reasonWords(preview.reason)}`:''}. Preview only.</p>}
     <div className="sd-actions">
       <Button compact disabled={!ids.length||Boolean(busy)||starting||Boolean(request)||(Array.isArray(steps)&&steps.length===0)} onClick={()=>runPreview()} data-run-now-preview-btn>{busy==='preview'?<RefreshCw size={13}/>:<Eye size={13}/>} Preview</Button>
@@ -224,17 +226,4 @@ export function RunNowCard({rank,onError}){
     <SectionTitle icon={Play} title="Run now" subtitle="Run one or more universities now from their stored pages: read them in the reader container, prove and admit, check the read-back and publish. Preview first. Each field's result shows what was admitted, what was held and why, and the receipts."/>
     <RunNowPanel rank={rank} onError={onError}/>
   </section>
-}
-
-/** Reader workbench › Universities: the Run now action on a university row (the button in the row head; the panel below it, that university chosen). */
-export function RunNowRowButton({rank,providerId,name,open,onToggle}){
-  if(rank<RUN_NOW_PREVIEW_RANK)return null
-  return<Button compact aria-expanded={open} onClick={onToggle} data-run-now-row={providerId} title={`Run ${name} now from its stored pages`}><Play size={13}/> Run now</Button>
-}
-export function RunNowRowPanel({rank,providerId,name,onClose,onError}){
-  if(rank<RUN_NOW_PREVIEW_RANK)return null
-  return<div className="adp-row-body run-now-row" role="region" aria-label={`Run now: ${name}`} data-run-now-row-panel={providerId}>
-    <SectionTitle title={`Run now: ${name}`} subtitle="From its stored pages: preview, then run. Each field's result shows what was admitted, held and why, and the receipts." action={<Button compact onClick={onClose}>Close</Button>}/>
-    <RunNowPanel rank={rank} providerIds={[providerId]} fixed onError={onError}/>
-  </div>
 }

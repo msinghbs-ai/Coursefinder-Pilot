@@ -1,6 +1,7 @@
 // Guards: COORD-S1 releases 62, 66 and 69 §7, s2078/s2081, UI-OnDemandRunNow and UI spec Amendment 4. Only the previewed universities and steps may run. No implicit spend, crossed scope or lost university identity.
 import { test, expect } from '@playwright/test'
 import { asRole } from './support/role-fixtures.mjs'
+import { bridgeUniversityOnDemand, openRowRun } from './support/university-ondemand-mock.mjs'
 import { mockLaneFunnels } from './support/lane-funnel-mock.mjs'
 import { mockPim } from './support/pim-mock.mjs'
 
@@ -20,6 +21,7 @@ async function fixture(page, rank, { allow = true, waitForPreview } = {}) {
   })) })
   await mockLaneFunnels(page)
   await mockPim(page)
+  await bridgeUniversityOnDemand(page, providers[0])
   const calls = []
   await page.route(rpc + 'admin_provider_pick_v1', route => {
     const { p_ids = [], p_query } = route.request().postDataJSON()
@@ -54,15 +56,14 @@ async function fixture(page, rank, { allow = true, waitForPreview } = {}) {
 
 async function rowPanel(page) {
   await page.goto('/#reader-workbench?tab=universities')
-  await page.locator('[data-run-now-row="u1"]').click()
-  return page.locator('[data-run-now-row-panel="u1"]')
+  return openRowRun(page, 'u1')
 }
 
 test('rank 3 sees the university and Data delivery without either Run now entry', async ({ page }) => {
   const calls = await fixture(page, 3)
   await page.goto('/#reader-workbench?tab=universities')
   await expect(page.locator('[data-adapter-row="u1"]')).toBeVisible()
-  await expect(page.locator('[data-run-now-row]')).toHaveCount(0)
+  await expect(page.locator('[data-university-ondemand-row]')).toHaveCount(0)
   await page.goto('/#data-delivery')
   await expect(page.locator('[data-operations-progress]')).toBeAttached()
   await expect(page.locator('[data-run-now-card]')).toHaveCount(0)

@@ -4,6 +4,7 @@
 // diagnosis" open for that field and the receipt marked; Newly covered shows beside the filled figure in Run now and Admit now only once the server
 // sends it, zero shown as zero and a missing count as not known.
 import { test, expect } from '@playwright/test'
+import { bridgeUniversityOnDemand, openRowRun } from './support/university-ondemand-mock.mjs'
 import { asRole } from './support/role-fixtures.mjs'
 import { mockAdmin } from './support/admin-mock.mjs'
 import { courseRow } from './support/admin-fixtures.mjs'
@@ -180,8 +181,8 @@ async function runFor(page, uni, entry) {
     await page.goto('/#layer-2-discovery?tab=universities')
     const row = page.locator('[data-adapter-row]').first()
     expect(await row.getAttribute('data-adapter-row')).toBe(uni.id)
-    await row.locator(`[data-run-now-row="${uni.id}"]`).click()
-    scope = page.locator(`[data-run-now-row-panel="${uni.id}"]`)
+    await bridgeUniversityOnDemand(page, uni)
+    scope = await openRowRun(page, uni.id)
   }
   await scope.locator('[data-run-now-preview-btn]').click()
   await scope.locator('[data-run-now-run-btn]').click()
