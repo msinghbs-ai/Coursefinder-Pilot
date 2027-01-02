@@ -47,6 +47,8 @@ begin
   if t is null then raise exception 'this source is not a list of one institution' using errcode = '22023'; end if;
   if t->>'problem' is not null then raise exception 'not loaded: %', t->>'problem' using errcode = '22023'; end if;
   if p_evidence_id is null then raise exception 'the stored copy of the list is required' using errcode = '22023'; end if;
+  if not exists (select 1 from pipeline.evidence_artifacts e where e.id = p_evidence_id and e.source_id = p_source_id) then  -- the copy is this source's own, never another list's
+    raise exception 'the stored copy is not one of this source' using errcode = '22023'; end if;
   v_provider := (t->>'provider_id')::uuid; v_country := (t->>'country_id')::uuid; v_scheme := t->>'course_scheme';
   -- the same identity as the loaders before it, so that a course loaded by either is one course
   v_base := 'course:' || (t->>'country_code') || ':' || (t->>'provider_scheme') || ':' || lower(regexp_replace(t->>'provider_code', '[^a-zA-Z0-9]+', '-', 'g')) || ':' || v_scheme || ':';

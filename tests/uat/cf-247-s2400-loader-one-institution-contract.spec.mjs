@@ -65,3 +65,11 @@ test('no country, number of a list or percentage stands in the code', () => {
     expect(t).not.toMatch(/(per_?cent|records|count|listed)\s*(<|>|<=|>=|===?)\s*[2-9]\d*/i)
   }
 })
+
+test('the stored copy must be this source\'s own before a row is written', () => {
+  const body = sql.slice(sql.indexOf('function public.svc_layer1_apply_institution_courses_v1'))
+  const check = body.indexOf('e.id = p_evidence_id and e.source_id = p_source_id')
+  expect(check).toBeGreaterThan(0)
+  expect(check).toBeLessThan(body.indexOf('insert into'))
+  expect(body).toContain('the stored copy is not one of this source')
+})
