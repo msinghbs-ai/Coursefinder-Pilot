@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { asRole } from './support/role-fixtures.mjs'
 import { sampleView, toggleOnDemand } from './support/university-ondemand-mock.mjs'
 
-const sql = readFileSync('supabase/migrations/20261217231116_cf247_s2399_university_ondemand.sql', 'utf8').replace(/^\s*--.*$/gm, '')
+const sql = readFileSync('supabase/migrations/20261217231121_cf247_s2399_university_ondemand.sql', 'utf8').replace(/^\s*--.*$/gm, '')
 const ui = readFileSync('src/UniversityOnDemand.jsx', 'utf8')
 const entry = sql.slice(sql.indexOf('create function public.admin_university_ondemand_v1'))
 const RPC = 'https://example.supabase.co/rest/v1/rpc/'
