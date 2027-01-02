@@ -5,7 +5,7 @@
 -- A missing prerequisite fails the test (test setup). Ends with CF-DBTEST-PASSED. All rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
-declare x record; v jsonb; w jsonb; o record; v_cc text[] := '{}'; n int := 0; v_h record; v_done boolean; q text; v_before text; v_w jsonb; v_started boolean := false; s int := 0;
+declare x record; v jsonb; w jsonb; o record; v_cc text[] := '{}'; n int := 0; v_h record; v_done boolean; q text; sq text; x2 record; n_sec int := 0; v_w jsonb; v_started boolean := false; s int := 0;
 begin
   perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
   if (select count(*) from pipeline.course_identity_decisions) <> 0 then raise exception 'test setup: the list is not empty'; end if;
@@ -31,6 +31,15 @@ begin
     if n >= 6 and x.cc = any (v_cc) and (v_started or x.job_id is null) then continue; end if;
     q := btrim(regexp_replace(x.ti, '\s+', ' ', 'g'));
     v := security.course_identity_decide_v1(x.id, x.evidence_id, q, 's2396 database test', 'Decider', 'Checker');
+    select null::uuid evidence_id into x2; sq := null;
+    if v->>'refused' = 'SECOND_PAGE_REQUIRED' then  -- the title does not print our name: another own page with a sentence of its own
+      select e.id evidence_id, left(btrim(regexp_replace(p.txt, '\s+', ' ', 'g')), 60) q2 into x2 from pipeline.evidence_artifacts e cross join lateral security.signed_page_text_v1(e.id, e.content_hash) p
+       where e.entity_id = x.provider_id and e.id <> x.evidence_id and e.storage_path is not null and e.valid_to is null and security.provider_page_host_v1(x.provider_id, e.source_url) = 'own' and length(btrim(regexp_replace(p.txt, '\s+', ' ', 'g'))) > 60 limit 1;
+      continue when x2.evidence_id is null;
+      sq := btrim(x2.q2); n_sec := n_sec + 1;
+      if security.course_identity_decide_v1(x.id, x.evidence_id, q, 'r', 'Decider', 'Checker', true, x2.evidence_id, 'this second sentence is printed nowhere 2396')->>'refused' is distinct from 'SECOND_QUOTE_NOT_ON_ITS_PAGE' then raise exception '(3) an unprinted second sentence'; end if;
+      v := security.course_identity_decide_v1(x.id, x.evidence_id, q, 's2396 database test', 'Decider', 'Checker', false, x2.evidence_id, sq);
+    end if;
     if v->>'refused' is not null then
       if (v->>'refused') not in ('QUOTE_STANDS_ON_ANOTHER_COURSES_PAGE', 'PAGE_IS_ALSO_ANOTHER_COURSES', 'QUOTE_NOT_ON_THE_COPY', 'NOT_THE_COURSES_BOUND_PAGE', 'DOMESTIC_PAGE', 'NOT_THE_UNIVERSITYS_OWN_PAGE', 'COPY_NOT_READ') then
         raise exception '(2) an unknown refusal: %', v; end if;
@@ -40,7 +49,7 @@ begin
     -- (3) refusals at this page
     if security.course_identity_decide_v1(x.id, x.evidence_id, q, 'r', 'Same', ' same ', true)->>'refused' is distinct from 'DECIDER_IS_THE_CHECKER' then raise exception '(3) one person decides and checks'; end if;
     if security.course_identity_decide_v1(x.id, x.evidence_id, 'this sentence is printed on no page 2394', 'r', 'Decider', 'Checker', true)->>'refused' is distinct from 'QUOTE_NOT_ON_THE_COPY' then raise exception '(3) an unprinted sentence'; end if;
-    v := security.course_identity_decide_v1(x.id, x.evidence_id, q, 's2396 database test', 'Decider', 'Checker', true);
+    v := security.course_identity_decide_v1(x.id, x.evidence_id, q, 's2396 database test', 'Decider', 'Checker', true, x2.evidence_id, sq);
     select * into o from security.course_identity_outcome_v2(x.provider_id, x.evidence_id);
     if not (v->>'recorded')::boolean or o.outcome is distinct from 'matched' or o.course_id is distinct from x.id or o.basis is distinct from 'named_decision' or o.step is distinct from 4 then raise exception '(2) % gives %', v, to_jsonb(o); end if;
     if security.course_identity_decide_v1(x.id, x.evidence_id, q, 'r', 'Decider', 'Checker', true)->>'refused' is distinct from 'ALREADY_PROVED' then raise exception '(3) recorded twice'; end if;
@@ -69,6 +78,6 @@ begin
            where r.evidence_id = v_h.evidence_id and r.route = 'page_text_v1' and r.status = 'ok' order by r.recorded_at desc limit 1), 'r', 'Decider', 'Checker', true);
   if v->>'refused' is null or exists (select 1 from pipeline.course_identity_decisions d where d.course_id = v_h.course_id) then raise exception '(3) a held page was decided: %', v; end if;
   perform set_config('request.jwt.claims', '{"role":"authenticated"}', true);
-  if has_function_privilege('authenticated', 'security.course_identity_decide_v1(uuid,uuid,text,text,text,text,boolean)', 'execute') or has_table_privilege('authenticated', 'pipeline.course_identity_decisions', 'select') then raise exception '(3) open to a signed-in user'; end if;
-  raise exception 'CF-DBTEST-PASSED s2396: % pages of % proved by a decision and refused again without it; % start taken by the unchanged writer; a held page (%) answers %', n, v_cc, s, v_h.reason, v->>'refused';
+  if has_function_privilege('authenticated', 'security.course_identity_decide_v1(uuid,uuid,text,text,text,text,boolean,uuid,text)', 'execute') or has_table_privilege('authenticated', 'pipeline.course_identity_decisions', 'select') then raise exception '(3) open to a signed-in user'; end if;
+  raise exception 'CF-DBTEST-PASSED s2396: % pages of % proved by a decision and refused again without it; % start taken by the unchanged writer; % of them with a second page; a held page (%) answers %', n, v_cc, s, n_sec, v_h.reason, v->>'refused';
 end $t$;

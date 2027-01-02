@@ -2,6 +2,7 @@
 -- Generic engine: no university, country, course, address, sentence or date. A university can print another name on a course's page than the register holds. Steps 1 to 3 of the identity then end with "nothing proves
 -- this course", and a tie made by hand is no proof. Step 4 was always named as a person's decision; until now it had no place to be recorded.
 --   1. pipeline.course_identity_decisions: one decision names the course, the page's address, the stored copy it was read on, a sentence printed there, who decided and who checked it (two different names), and why.
+--      When that sentence does not print the course's own name, a second sentence on another own page of the university must link the two names.
 --   2. security.course_identity_outcome_v2 reads it last, and only where steps 1 to 3 refuse for want of proof. A hold (another course's code, an ambiguity, a label not read) is never overruled. The sentence must
 --      stand on the copy that is judged, so a newer copy keeps the proof only while the page still prints it.
 --   3. security.course_identity_decide_v1 records (or, without p_apply, only says what it would do) and security.course_identity_decision_withdraw_v1 takes it back; each leaves a receipt.
@@ -19,6 +20,8 @@ create table pipeline.course_identity_decisions (
   evidence_id uuid not null references pipeline.evidence_artifacts(id),
   content_hash text not null,
   quote text not null,
+  support_evidence_id uuid references pipeline.evidence_artifacts(id),
+  support_quote text,
   reason text not null,
   decided_by text not null,
   checked_by text not null,
@@ -26,10 +29,11 @@ create table pipeline.course_identity_decisions (
   withdrawn_at timestamptz,
   withdrawn_by text,
   withdrawn_reason text,
+  constraint course_identity_decisions_support_whole check ((support_evidence_id is null) = (support_quote is null)),
   constraint course_identity_decisions_two_people check (lower(btrim(decided_by)) <> lower(btrim(checked_by))),
   constraint course_identity_decisions_withdrawn_whole check ((withdrawn_at is null) = (withdrawn_by is null) and (withdrawn_at is null) = (withdrawn_reason is null))
 );
-comment on table pipeline.course_identity_decisions is 'CF-247 s2396: identity step 4. One row per recorded decision that a page is a course''s own page although it prints another name: the page, the stored copy, the printed sentence, who decided, who checked. Read by security.course_identity_outcome_v2 only where steps 1 to 3 find no proof. Withdrawn, never deleted.';
+comment on table pipeline.course_identity_decisions is 'CF-247 s2396: identity step 4. One row per recorded decision that a page is a course''s own page although it prints another name: the page, the stored copy, the printed sentence (and the second page that links the names, where the sentence does not print the course''s own), who decided, who checked. Read by security.course_identity_outcome_v2 only where steps 1 to 3 find no proof. Withdrawn, never deleted.';
 create unique index course_identity_decisions_one_live on pipeline.course_identity_decisions (provider_id, url) where withdrawn_at is null;
 create index course_identity_decisions_course on pipeline.course_identity_decisions (course_id);
 alter table pipeline.course_identity_decisions enable row level security;
@@ -88,12 +92,14 @@ begin
 end $edit$;
 
 -- Records one decision, or with p_apply false says what it would do. Refused by name, never by guess.
-create or replace function security.course_identity_decide_v1(p_course uuid, p_evidence uuid, p_quote text, p_reason text, p_decided_by text, p_checked_by text, p_apply boolean default false)
+create or replace function security.course_identity_decide_v1(p_course uuid, p_evidence uuid, p_quote text, p_reason text, p_decided_by text, p_checked_by text, p_apply boolean default false, p_support uuid default null, p_support_quote text default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare c record; e record; o record; v_text text; v_q text := btrim(regexp_replace(coalesce(p_quote, ''), '\s+', ' ', 'g')); v_why text; v_other uuid; v_id uuid; v_ev bigint;
+        z record; v_sq text := nullif(btrim(regexp_replace(coalesce(p_support_quote, ''), '\s+', ' ', 'g')), ''); v_stext text;
 begin
   if coalesce(auth.role(), '') <> 'service_role' and current_user <> 'postgres' then raise exception 'service role required' using errcode = '42501'; end if;
   select x.id, x.provider_id, x.canonical_title, x.lifecycle_status into c from catalogue.courses x where x.id = p_course;
+  select null::uuid id into z;
   select x.id, x.source_url, x.content_hash into e from pipeline.evidence_artifacts x where x.id = p_evidence and x.storage_path is not null and x.content_hash is not null;
   loop  -- one pass; each check leaves with its reason
     if nullif(btrim(p_reason), '') is null or nullif(btrim(p_decided_by), '') is null or nullif(btrim(p_checked_by), '') is null then v_why := 'REASON_DECIDER_AND_CHECKER_REQUIRED'; exit; end if;
@@ -125,23 +131,32 @@ begin
                      order by r.recorded_at desc limit 1) tx on true
      where g.provider_id = c.provider_id and g.course_id <> c.id and g.status = 'bound' and strpos(regexp_replace(tx.t, '\s+', ' ', 'g'), v_q) > 0 limit 1;
     if v_other is not null then v_why := 'QUOTE_STANDS_ON_ANOTHER_COURSES_PAGE'; exit; end if;
+    -- a sentence without the course's own name does not say whose page it is: then a second sentence, on another own page of the university, must link the two names
+    if p_support is null and v_sq is null and strpos(security.course_identity_title_key_v1(v_q), security.course_identity_title_key_v1(c.canonical_title)) = 0 then v_why := 'SECOND_PAGE_REQUIRED'; exit; end if;
+    if p_support is not null or v_sq is not null then
+      select x.id, x.source_url, x.content_hash, x.entity_id, x.metadata, x.storage_path, x.valid_to into z from pipeline.evidence_artifacts x where x.id = p_support;
+      if z.id is null or v_sq is null or z.storage_path is null or z.content_hash is null or z.valid_to <= now() or length(v_sq) not between 20 and 500  -- fixed: input-safety bound
+         or security.provider_page_host_v1(c.provider_id, z.source_url) is distinct from 'own' or pipeline.evidence_provider_v1(z.entity_id, z.metadata, z.id) is distinct from c.provider_id then v_why := 'SECOND_PAGE_NOT_USABLE'; exit; end if;
+      select s.txt into v_stext from security.signed_page_text_v1(z.id, z.content_hash) s;
+      if v_stext is null or strpos(regexp_replace(v_stext, '\s+', ' ', 'g'), v_sq) = 0 then v_why := 'SECOND_QUOTE_NOT_ON_ITS_PAGE'; exit; end if;
+    end if;
     exit;
   end loop;
   if v_why is not null then return jsonb_strip_nulls(jsonb_build_object('recorded', false, 'refused', v_why, 'course_id', p_course, 'evidence_id', p_evidence, 'other_course', v_other)); end if;
   if not coalesce(p_apply, false) then
-    return jsonb_build_object('recorded', false, 'would_record', true, 'course_id', c.id, 'course', c.canonical_title, 'url', e.source_url, 'evidence_id', e.id, 'quote', v_q);
+    return jsonb_build_object('recorded', false, 'would_record', true, 'course_id', c.id, 'course', c.canonical_title, 'url', e.source_url, 'evidence_id', e.id, 'quote', v_q, 'support_evidence_id', z.id, 'support_quote', v_sq);
   end if;
-  insert into pipeline.course_identity_decisions (provider_id, course_id, url, evidence_id, content_hash, quote, reason, decided_by, checked_by)
-  values (c.provider_id, c.id, e.source_url, e.id, e.content_hash, v_q, btrim(p_reason), btrim(p_decided_by), btrim(p_checked_by)) returning id into v_id;
+  insert into pipeline.course_identity_decisions (provider_id, course_id, url, evidence_id, content_hash, quote, support_evidence_id, support_quote, reason, decided_by, checked_by)
+  values (c.provider_id, c.id, e.source_url, e.id, e.content_hash, v_q, p_support, v_sq, btrim(p_reason), btrim(p_decided_by), btrim(p_checked_by)) returning id into v_id;
   insert into pipeline.admin_control_events (area, action, target, detail)
   values ('identity', 'named_decision', 'course: ' || c.id, jsonb_build_object('decision_id', v_id, 'course_id', c.id, 'provider_id', c.provider_id, 'url', e.source_url, 'evidence_id', e.id, 'sha256', e.content_hash,
-          'quote', v_q, 'reason', p_reason, 'decided_by', p_decided_by, 'checked_by', p_checked_by, 'before', o.reason, 'reversible', true, 'reverse', jsonb_build_object('withdraw', v_id))) returning id into v_ev;
+          'quote', v_q, 'support_evidence_id', p_support, 'support_quote', v_sq, 'reason', p_reason, 'decided_by', p_decided_by, 'checked_by', p_checked_by, 'before', o.reason, 'reversible', true, 'reverse', jsonb_build_object('withdraw', v_id))) returning id into v_ev;
   return jsonb_build_object('recorded', true, 'decision_id', v_id, 'receipt', v_ev, 'course_id', c.id, 'url', e.source_url, 'evidence_id', e.id);
 end $$;
-comment on function security.course_identity_decide_v1(uuid, uuid, text, text, text, text, boolean) is
+comment on function security.course_identity_decide_v1(uuid, uuid, text, text, text, text, boolean, uuid, text) is
   'CF-247 s2396: records that a page is a course''s own although it prints another name, on a sentence of the stored copy, decided and checked by two. p_apply false only says what it would do.';
-revoke all on function security.course_identity_decide_v1(uuid, uuid, text, text, text, text, boolean) from public, anon, authenticated;
-grant execute on function security.course_identity_decide_v1(uuid, uuid, text, text, text, text, boolean) to service_role;
+revoke all on function security.course_identity_decide_v1(uuid, uuid, text, text, text, text, boolean, uuid, text) from public, anon, authenticated;
+grant execute on function security.course_identity_decide_v1(uuid, uuid, text, text, text, text, boolean, uuid, text) to service_role;
 
 create or replace function security.course_identity_decision_withdraw_v1(p_decision uuid, p_reason text, p_by text)
 returns jsonb language plpgsql security definer set search_path = '' as $$

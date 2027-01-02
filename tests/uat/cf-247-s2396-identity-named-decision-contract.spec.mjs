@@ -20,7 +20,7 @@ test('the sentence must stand on the copy that is judged, and two decisions neve
 
 test('every refusal is by name; without p_apply nothing is recorded', () => {
   for (const r of ['DECIDER_IS_THE_CHECKER', 'COURSE_NOT_ACTIVE', 'NO_STORED_COPY', 'NOT_THE_UNIVERSITYS_OWN_PAGE', 'DOMESTIC_PAGE', 'QUOTE_NOT_ON_THE_COPY', 'PAGE_PROVES_ANOTHER_COURSE', 'PAGE_HELD_',
-    'NOT_THE_COURSES_BOUND_PAGE', 'PAGE_IS_ALSO_ANOTHER_COURSES', 'QUOTE_STANDS_ON_ANOTHER_COURSES_PAGE']) expect(decide).toContain(r)
+    'NOT_THE_COURSES_BOUND_PAGE', 'PAGE_IS_ALSO_ANOTHER_COURSES', 'QUOTE_STANDS_ON_ANOTHER_COURSES_PAGE', 'SECOND_PAGE_REQUIRED', 'SECOND_PAGE_NOT_USABLE', 'SECOND_QUOTE_NOT_ON_ITS_PAGE']) expect(decide).toContain(r)
   expect(decide).toContain('p_apply boolean default false')
   expect(decide.indexOf('if not coalesce(p_apply, false) then')).toBeLessThan(decide.indexOf('insert into pipeline.course_identity_decisions'))
   expect(sql).toContain('check (lower(btrim(decided_by)) <> lower(btrim(checked_by)))')
