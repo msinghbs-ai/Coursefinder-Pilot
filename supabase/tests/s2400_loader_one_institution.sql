@@ -6,7 +6,7 @@
 -- A missing prerequisite fails the test (test setup). Ends with CF-DBTEST-PASSED. All rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
-declare a record; b record; v jsonb; r jsonb; s uuid; ev uuid; n int; m int; before jsonb; v_run uuid; sp jsonb; rt jsonb; v_reg text; v_id uuid; refused int := 0; c text;
+declare a record; b record; v jsonb; r jsonb; s uuid; ev uuid; n int; m int; before jsonb; v_run uuid; sp jsonb; rt jsonb; v_reg text; v_id uuid; refused int := 0; v_odd int; c text;
 begin
   perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
   select x.* into a from (
@@ -29,10 +29,13 @@ begin
   select count(*) into n from catalogue.courses where provider_id = a.id;
   select jsonb_agg(jsonb_build_object('course_code', i.identifier, 'course_name', co.canonical_title)) into r
     from catalogue.course_identifiers i join catalogue.courses co on co.id = i.course_id where i.provider_id = a.id and i.scheme = a.scheme;
+  -- a title held with a double space is tidied, and nothing else is changed
+  select count(*) into v_odd from catalogue.course_identifiers i join catalogue.courses co on co.id = i.course_id and co.lifecycle_status = 'active'
+   where i.provider_id = a.id and i.scheme = a.scheme and co.canonical_title is distinct from btrim(regexp_replace(co.canonical_title, '\s+', ' ', 'g'));
   v := public.svc_layer1_apply_institution_courses_v1(a.source_id, ev, r);
   select count(*) into m from catalogue.courses where provider_id = a.id;
   if (v->>'course_created')::int <> 0 or m <> n or (v->>'course_existing')::int <> (select count(*) from catalogue.course_identifiers i join catalogue.courses co on co.id = i.course_id and co.lifecycle_status = 'active' where i.provider_id = a.id and i.scheme = a.scheme)
-     or (v->>'titles_changed')::int <> 0 or (v->>'conflicts')::int <> 0 then raise exception '(1) the known list answers %, courses % then %', v, n, m; end if;
+     or (v->>'titles_changed')::int <> v_odd or (v->>'conflicts')::int <> 0 then raise exception '(1) the known list answers %, courses % then %', v, n, m; end if;
   if (select to_jsonb(p) from catalogue.providers p where p.id = a.id) is distinct from before then raise exception '(1) the institution changed'; end if;
 
   -- (2) another country, never had a list
