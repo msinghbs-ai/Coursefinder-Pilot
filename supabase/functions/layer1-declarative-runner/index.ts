@@ -174,6 +174,8 @@ async function applyRun(service: any, body: any) {
   const offset = Math.max(0, Math.floor(Number(body.offset) || 0));
 
   let run: string = isUuid(body.run_id) ? String(body.run_id) : "";
+  // s2400: a later portion names its run, its stored copy and the file's fingerprint; without them it could belong to another file
+  if (run && (!isUuid(body.evidence_id) || !/^[0-9a-f]{64}$/.test(String(body.content_hash || "")))) return fail("A later portion needs its run, its stored copy and the file's fingerprint.");
   let jobId: string | null = null, evidenceId: string | null = null;
   const bytes = await fetchBytes(url, cfg.maxMb * 1024 * 1024);
   const hash = await sha256(bytes);
@@ -223,7 +225,7 @@ async function applyRun(service: any, body: any) {
         for (let j = 0; j < recs.length; j += cfg.applyChunk) {
           const part2 = recs.slice(j, j + cfg.applyChunk);
           if (one) {
-            const a = await rpc(service, INSTITUTION_FN, { p_source_id: sourceId, p_evidence_id: evidence, p_records: part2 });
+            const a = await rpc(service, INSTITUTION_FN, { p_source_id: sourceId, p_evidence_id: evidence, p_records: part2, p_run_id: run, p_content_hash: hash });
             c.applied += part2.length; c.course_created += Number(a?.course_created || 0); c.conflicts += Number(a?.conflicts || 0) + Number(a?.listed_but_closed || 0);
             continue;
           }
