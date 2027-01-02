@@ -9,14 +9,16 @@ declare x record; c record; v jsonb; w jsonb; b jsonb; v_exp jsonb; v_pos text[]
 begin
   -- (1)
   for x in
-    select distinct on (m.provider_id, m.version) m.provider_id, m.version, k.iso_alpha2::text cc, m.mapping->'english' en, j.id job
+    select distinct on (m.provider_id) m.provider_id, m.version, k.iso_alpha2::text cc, m.mapping->'english' en, j.id job
       from pipeline.uni_adapter_mapping_versions m join catalogue.providers p on p.id = m.provider_id and p.lifecycle_status = 'active' join ref.countries k on k.id = p.country_id
       join pipeline.reader_job_manifests f on exists (select 1 from jsonb_array_elements(case when jsonb_typeof(f.mappings) = 'array' then f.mappings else '[]'::jsonb end) q
                                                        where q->>'provider_id' = m.provider_id::text and q->>'mapping_version' = m.version::text)
       join pipeline.reader_jobs j on j.id = f.job_id and j.route = 'fields_v1' and j.state = 'done' and j.created_at > now() - interval '5 days'
-     where m.mapping->'english'->>'contract' = 'english_policy_v1' order by m.provider_id, m.version desc, j.created_at desc limit 40
+     where m.mapping->'english'->>'contract' = 'english_policy_v1'
+       and not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(m.mapping->'english'->'evidence') = 'array' then m.mapping->'english'->'evidence' else '[{}]'::jsonb end) q where not q ? 'year')  -- settings that state the policy's year
+     order by m.provider_id, m.version desc, j.created_at desc limit 40
   loop
-    exit when n_pos >= 12 and cardinality(v_pos) >= 2;
+    exit when n_pos >= 16 and cardinality(v_pos) >= 3;
     v_n := 0; v_un := 0;
     -- a setting whose policy copy names no university in its record is refused (and by the writer too); here it is tried again on the newest copy of the same address, as its next draft must name it
     select m.mapping::text txt into v_map from pipeline.uni_adapter_mapping_versions m where m.provider_id = x.provider_id and m.version = x.version;
