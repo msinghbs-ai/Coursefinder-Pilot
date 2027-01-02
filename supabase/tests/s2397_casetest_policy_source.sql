@@ -80,16 +80,16 @@ begin
 
   -- (2)
   for x in
-    select z.* from (
-      select r.evidence_id, r.job_id, e.entity_id provider_id, k.iso_alpha2::text cc, (q->>'mapping_version')::int version, jsonb_array_length(case when jsonb_typeof(r.output->'intakes') = 'array' then r.output->'intakes' else '[]'::jsonb end) n,
-             row_number() over (partition by k.iso_alpha2 order by r.recorded_at desc) rn
-        from pipeline.reader_job_item_results r join pipeline.reader_jobs j on j.id = r.job_id and j.route = 'fields_v1' and j.state = 'done' and j.created_at > now() - interval '5 days'
-        join pipeline.evidence_artifacts e on e.id = r.evidence_id join catalogue.providers p on p.id = e.entity_id and p.lifecycle_status = 'active' join ref.countries k on k.id = p.country_id
-        join pipeline.reader_job_manifests f on f.job_id = r.job_id
-        cross join lateral jsonb_array_elements(case when jsonb_typeof(f.mappings) = 'array' then f.mappings else '[]'::jsonb end) q
-        join pipeline.uni_adapter_mapping_versions m on m.provider_id = e.entity_id and m.version::text = q->>'mapping_version' and q->>'provider_id' = e.entity_id::text
-       where r.status = 'ok' and not exists (select 1 from pipeline.coverage_course_pages g where g.evidence_id = r.evidence_id) and not exists (select 1 from pipeline.coverage_course_pages g2 where g2.provider_id = e.entity_id and g2.url = e.source_url)) z
-     where z.rn <= 20 order by z.rn, z.cc
+    with c as materialized (
+      select r.evidence_id, r.job_id, r.recorded_at, e.entity_id, e.metadata, e.source_url, f.mappings, jsonb_array_length(case when jsonb_typeof(r.output->'intakes') = 'array' then r.output->'intakes' else '[]'::jsonb end) n
+        from pipeline.reader_jobs j join pipeline.reader_job_item_results r on r.job_id = j.id and r.status = 'ok' join pipeline.evidence_artifacts e on e.id = r.evidence_id join pipeline.reader_job_manifests f on f.job_id = r.job_id
+       where j.route = 'fields_v1' and j.state = 'done' and j.created_at > now() - interval '5 days' and not exists (select 1 from pipeline.coverage_course_pages g where g.evidence_id = r.evidence_id) limit 4000),
+    d as materialized (select distinct on (c.evidence_id) c.*, pipeline.evidence_provider_v1(c.entity_id, c.metadata, c.evidence_id) provider_id from c order by c.evidence_id, c.recorded_at desc),
+    k as (select d.evidence_id, d.job_id, d.provider_id, d.n, k.iso_alpha2::text cc, (select min(m.version) from jsonb_array_elements(case when jsonb_typeof(d.mappings) = 'array' then d.mappings else '[]'::jsonb end) q
+                 join pipeline.uni_adapter_mapping_versions m on m.provider_id = d.provider_id and q->>'provider_id' = d.provider_id::text and q->>'mapping_version' = m.version::text) version
+            from d join catalogue.providers p on p.id = d.provider_id and p.lifecycle_status = 'active' join ref.countries k on k.id = p.country_id
+           where not exists (select 1 from pipeline.coverage_course_pages g where g.provider_id = d.provider_id and g.url = d.source_url))
+    select z.* from (select k.*, row_number() over (partition by k.cc order by k.n, k.evidence_id) rn from k where k.version is not null) z where z.rn <= 120 order by z.rn, z.cc
   loop
     exit when n_neg >= 4 and cardinality(v_neg) >= 2;
     continue when not security.case_empty_page_in_scope_v1(x.provider_id, 'intakes', x.evidence_id);
