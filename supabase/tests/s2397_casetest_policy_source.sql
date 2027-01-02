@@ -28,9 +28,9 @@ begin
       v_new := replace(replace(v_new, c.old_id::text, c.new_id::text), c.old_sha, c.new_sha);
     end loop;
     if v_new <> v_map.txt then
-      insert into pipeline.uni_adapter_mapping_versions select (jsonb_populate_record(null::pipeline.uni_adapter_mapping_versions, to_jsonb(m) || jsonb_build_object('version', 999998, 'state', 'draft', 'mapping', v_new::jsonb))).*
+      insert into pipeline.uni_adapter_mapping_versions select (jsonb_populate_record(null::pipeline.uni_adapter_mapping_versions, to_jsonb(m) || jsonb_build_object('version', 900000 + x.version, 'state', 'draft', 'mapping', v_new::jsonb))).*
         from pipeline.uni_adapter_mapping_versions m where m.provider_id = x.provider_id and m.version = x.version;
-      x.version := 999998; x.en := v_new::jsonb->'english'; n_fresh := n_fresh + 1;
+      x.version := 900000 + x.version; x.en := v_new::jsonb->'english'; n_fresh := n_fresh + 1;
     end if;
     select jsonb_build_object('overall', l.value->'IELTS'->'overall', 'minimum_band', coalesce(l.value->'IELTS'->'min_each', l.value->'IELTS'->'overall')) into v_any from jsonb_each(x.en->'levels') l
      where jsonb_typeof(l.value->'IELTS'->'overall') = 'number' order by l.key limit 1;
