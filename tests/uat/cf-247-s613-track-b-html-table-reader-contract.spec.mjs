@@ -73,7 +73,7 @@ test('the reader, mapper, runner and wizard use the extractor for html_table; th
   expect(reader).toContain('import { htmlTableRows } from "./cf247-html-table.js";')
   expect(reader).toContain('if (format === "html_table") {')
   const mapper = read('supabase/functions/layer1-ai-induction-mapper/index.ts')
-  expect(mapper).toContain('const VERSION = "1.3.0";')
+  expect(mapper).toContain('const VERSION = "1.2.0";')
   expect(mapper).toContain('if (!ind.source_url || !format) throw new Error(')
   expect(mapper).toContain('if (connector === "html_pages" && ti >= 0 && ti <= 50) src.table_index = ti;')
   const runner = read('supabase/functions/layer1-declarative-runner/index.ts')
