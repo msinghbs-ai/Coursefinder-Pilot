@@ -1,8 +1,8 @@
-// Guards: CF-247 s2395 CaseTest-PolicySource (engine test 6): a policy setting is tested on its own printed sentence, and an own page that is no course's page can be the page that must stay empty; no writer changes
+// Guards: CF-247 s2397 CaseTest-PolicySource (engine test 6): a policy setting is tested on its own printed sentence, and an own page that is no course's page can be the page that must stay empty; no writer changes
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 
-const sql = readFileSync('supabase/migrations/20261217231112_cf247_s2395_casetest_policy_source.sql', 'utf8').replace(/^\s*--.*$/gm, '')
+const sql = readFileSync('supabase/migrations/20261217231114_cf247_s2397_casetest_policy_source.sql', 'utf8').replace(/^\s*--.*$/gm, '')
 const empty = sql.slice(sql.indexOf('function security.case_empty_page_in_scope_v1'), sql.indexOf('comment on function security.case_empty_page_in_scope_v1'))
 const policy = sql.slice(sql.indexOf('function security.case_english_policy_proof_v1'), sql.indexOf('comment on function security.case_english_policy_proof_v1'))
 

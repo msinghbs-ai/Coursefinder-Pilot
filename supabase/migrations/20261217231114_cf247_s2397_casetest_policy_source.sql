@@ -1,4 +1,4 @@
--- CF-247 s2395 CaseTest-PolicySource (engine test 6; named by COORD-S1 2 Jan 2027 06:45 and 16:45; Platform Admin 2 Jan 2027 17:18; author lane S2-Build-2).
+-- CF-247 s2397 CaseTest-PolicySource (engine test 6; named by COORD-S1 2 Jan 2027 06:45 and 16:45; Platform Admin 2 Jan 2027 17:18; author lane S2-Build-2).
 -- Generic engine: no university, country, course, address, score or date. A setting is switched on only after its test cases pass. Two kinds of right setting had no way to pass:
 --   1. A university whose every course page prints the value has no course page that must stay empty. Now one of its own pages that is no course's page (a scholarship, fees or entry page) may be the page that must stay
 --      empty, when its signed text prints something of the field's kind (a month with a year, an amount, the name of an English test), so that the test can fail. A page of a course is judged as before.
@@ -9,7 +9,7 @@
 -- Consumer API: untouched (G3). Nothing dropped or deleted. No job.
 -- Replaces: security.mapping_case_verdict_v1 (md5 dbac6671), by exact replacements, each found once
 -- Retires: nothing
--- Guards: tests/uat/cf-247-s2395-casetest-policy-source-contract.spec.mjs; rolled-back database test supabase/tests/s2395_casetest_policy_source.sql
+-- Guards: tests/uat/cf-247-s2397-casetest-policy-source-contract.spec.mjs; rolled-back database test supabase/tests/s2397_casetest_policy_source.sql
 set local lock_timeout = '5s';  -- fixed: lock wait for the function definition
 
 create or replace function security.case_empty_page_in_scope_v1(p_provider uuid, p_field text, p_evidence uuid)
@@ -37,7 +37,7 @@ begin
   return false;  -- entry has its own registered sources
 end $$;
 comment on function security.case_empty_page_in_scope_v1(uuid, text, uuid) is
-  'CF-247 s2395: whether a university''s own page that is no course''s page may be a test case that must stay empty: it prints something of the field''s kind, so the test can fail.';
+  'CF-247 s2397: whether a university''s own page that is no course''s page may be a test case that must stay empty: it prints something of the field''s kind, so the test can fail.';
 revoke all on function security.case_empty_page_in_scope_v1(uuid, text, uuid) from public, anon, authenticated;
 grant execute on function security.case_empty_page_in_scope_v1(uuid, text, uuid) to service_role;
 
@@ -115,7 +115,7 @@ begin
   return jsonb_build_object('ok', false, 'why', v_last);
 end $$;
 comment on function security.case_english_policy_proof_v1(uuid, integer, uuid, jsonb) is
-  'CF-247 s2395: whether an English policy setting gives a course the expected score from the sentence printed on the university''s own policy copy. For test cases only; a score is written on the reader''s signed answer.';
+  'CF-247 s2397: whether an English policy setting gives a course the expected score from the sentence printed on the university''s own policy copy. For test cases only; a score is written on the reader''s signed answer.';
 revoke all on function security.case_english_policy_proof_v1(uuid, integer, uuid, jsonb) from public, anon, authenticated;
 grant execute on function security.case_english_policy_proof_v1(uuid, integer, uuid, jsonb) to service_role;
 
@@ -129,26 +129,26 @@ declare
     $a$then jsonb_build_object('year_proof', v_list) else '{}'::jsonb end;  -- CF-247 s2338$a$];
   b text[] := array[
     $b$v_list jsonb; v_checks jsonb; v_pol jsonb;$b$,
-    $b$  -- CF-247 s2395: or, for a case that must stay empty, an own page that is no course's page
+    $b$  -- CF-247 s2397: or, for a case that must stay empty, an own page that is no course's page
   elsif not (security.case_evidence_in_scope_v1(p_provider, m, c.evidence_id) or (c.must_be_empty and security.case_empty_page_in_scope_v1(p_provider, m, c.evidence_id))) then$b$,
     $b$      elsif pr is null then
-        -- CF-247 s2395: the page prints no score (the reader's explicit empty answer): a policy setting is proved from its own sentence
+        -- CF-247 s2397: the page prints no score (the reader's explicit empty answer): a policy setting is proved from its own sentence
         if o -> 'ielts' = 'null'::jsonb then v_pol := security.case_english_policy_proof_v1(p_provider, p_version, c.evidence_id, c.expected); end if;
         ok := coalesce(v_pol -> 'ok' = 'true'::jsonb, false);
         why := case when not ok then 'no English proof row' || coalesce('; the policy: ' || (v_pol ->> 'why'), '') end;$b$,
     $b$then jsonb_build_object('year_proof', v_list) else '{}'::jsonb end  -- CF-247 s2338
-         || case when ok and v_pol is not null then jsonb_build_object('policy_proof', v_pol) else '{}'::jsonb end;  -- CF-247 s2395$b$];
+         || case when ok and v_pol is not null then jsonb_build_object('policy_proof', v_pol) else '{}'::jsonb end;  -- CF-247 s2397$b$];
   d text; n text; i int;
 begin
   d := pg_get_functiondef(fn);
-  if md5(d) is distinct from 'dbac6671d7ed80c8e51b7978dcfa27ac' then raise exception 's2395 pre-flight: % is not the definition this change reads', fn; end if;
+  if md5(d) is distinct from 'dbac6671d7ed80c8e51b7978dcfa27ac' then raise exception 's2397 pre-flight: % is not the definition this change reads', fn; end if;
   n := d;
   for i in 1 .. array_length(a, 1) loop
-    if (length(n) - length(replace(n, a[i], ''))) / length(a[i]) <> 1 then raise exception 's2395: place % is not found exactly once', i; end if;
+    if (length(n) - length(replace(n, a[i], ''))) / length(a[i]) <> 1 then raise exception 's2397: place % is not found exactly once', i; end if;
     n := replace(n, a[i], b[i]);
   end loop;
   execute n;
   n := pg_get_functiondef(fn);
   for i in reverse array_length(a, 1) .. 1 loop n := replace(n, b[i], a[i]); end loop;
-  if n is distinct from d then raise exception 's2395 read-back: more than the four places changed'; end if;
+  if n is distinct from d then raise exception 's2397 read-back: more than the four places changed'; end if;
 end $edit$;

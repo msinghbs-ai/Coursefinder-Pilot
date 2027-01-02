@@ -1,4 +1,4 @@
--- CF-247 s2395 CaseTest-PolicySource, rolled back. Universities, settings, pages and jobs are picked at run time; nothing is named here.
+-- CF-247 s2397 CaseTest-PolicySource, rolled back. Universities, settings, pages and jobs are picked at run time; nothing is named here.
 --   (1) English settings that take the score from a policy page, in two countries: the course page's case is proved from the setting's own sentence; with another expected score, or with the sentence changed, it is refused by name;
 --   (2) own pages that are no course's page count as the page that must stay empty, in two countries; a page of a course never does by this way; a page on which the reader read a value fails;
 --   (3) the two helpers are closed to signed-in users, and no case or setting of today changes its verdict.
@@ -26,12 +26,12 @@ begin
       b := security.engine_english_bands_v1(jsonb_build_object('test', 'IELTS', 'overall', b->'overall', 'min_each', b->'min_each', 'bands', coalesce(b->'bands', '{}'::jsonb)));
       continue when b is null or (select count(*) from jsonb_object_keys(b->'bands')) <> 4;
       v_exp := jsonb_build_object('overall', b->'overall', 'minimum_band', (select min(z.value::text::numeric) from jsonb_each(b->'bands') z), 'components', b->'bands');
-      perform security.mapping_qualify_case_set_v1(x.provider_id, x.version, 'english', c.evidence_id, v_exp, false, 's2395 database test');
+      perform security.mapping_qualify_case_set_v1(x.provider_id, x.version, 'english', c.evidence_id, v_exp, false, 's2397 database test');
       w := security.mapping_case_verdict_v1(x.provider_id, x.version, 'english', x.job, c.evidence_id);
       if (w->>'matched')::boolean then
         if w #>> '{policy_proof,course_id}' is distinct from c.course_id::text then raise exception '(1) the proof names another course: %', w; end if;
         v_n := v_n + 1; n_pos := n_pos + 1; if not x.cc = any (v_pos) then v_pos := v_pos || x.cc; end if;
-        perform security.mapping_qualify_case_set_v1(x.provider_id, x.version, 'english', c.evidence_id, jsonb_set(v_exp, '{overall}', to_jsonb((v_exp->>'overall')::numeric + 0.5)), false, 's2395 database test');
+        perform security.mapping_qualify_case_set_v1(x.provider_id, x.version, 'english', c.evidence_id, jsonb_set(v_exp, '{overall}', to_jsonb((v_exp->>'overall')::numeric + 0.5)), false, 's2397 database test');
         if (security.mapping_case_verdict_v1(x.provider_id, x.version, 'english', x.job, c.evidence_id)->>'matched')::boolean then raise exception '(1) another score is proved'; end if;
         -- the same setting with a sentence that is not printed
         if v_n = 1 then
@@ -62,7 +62,7 @@ begin
   loop
     exit when n_neg >= 4 and cardinality(v_neg) >= 2;
     continue when not security.case_empty_page_in_scope_v1(x.provider_id, 'intakes', x.evidence_id);
-    perform security.mapping_qualify_case_set_v1(x.provider_id, x.version, 'intakes', x.evidence_id, null, true, 's2395 database test');
+    perform security.mapping_qualify_case_set_v1(x.provider_id, x.version, 'intakes', x.evidence_id, null, true, 's2397 database test');
     w := security.mapping_case_verdict_v1(x.provider_id, x.version, 'intakes', x.job_id, x.evidence_id);
     if (w->>'matched')::boolean is distinct from (x.n = 0) then raise exception '(2) a page with % starts read answers %', x.n, w; end if;
     if x.n = 0 then n_neg := n_neg + 1; if not x.cc = any (v_neg) then v_neg := v_neg || x.cc; end if; else v_bad := v_bad + 1; end if;
@@ -73,5 +73,5 @@ begin
 
   -- (3)
   if has_function_privilege('authenticated', 'security.case_empty_page_in_scope_v1(uuid,text,uuid)', 'execute') or has_function_privilege('authenticated', 'security.case_english_policy_proof_v1(uuid,integer,uuid,jsonb)', 'execute') then raise exception '(3) open to a signed-in user'; end if;
-  raise exception 'CF-DBTEST-PASSED s2395: % cases proved from the policy sentence in %, refused %; % own pages without a course stay empty in %, % with a start read fail', n_pos, v_pos, v_why, n_neg, v_neg, v_bad;
+  raise exception 'CF-DBTEST-PASSED s2397: % cases proved from the policy sentence in %, refused %; % own pages without a course stay empty in %, % with a start read fail', n_pos, v_pos, v_why, n_neg, v_neg, v_bad;
 end $t$;
