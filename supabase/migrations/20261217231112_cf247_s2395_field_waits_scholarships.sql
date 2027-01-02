@@ -2,13 +2,15 @@
 -- Generic engine: no university, country, award or value is written here.
 --   Scholarships have a call of their own (s2381) and are not a field of the one call. This part makes them one, and lets them wait for a PASS like the other fields:
 --   (1) "scholarships" is a field of Admit now for named universities. Its step asks the existing call for the pages that are due, waits for the reader, then asks it to publish what passes every publishing check.
---   (2) with scholarships in admit_now.pass_first_fields an award that may be published is proposed first: name, value, tiers, dates, audience, nationalities, page and the number of its courses, as one value with its fingerprint.
+--   (2) with scholarships in admit_now.pass_first_fields an award that may be published is proposed first: name, value, tiers, dates, audience, nationalities, conditions, page and its courses (how many, and a fingerprint of which), as one value with its fingerprint.
 --       It is published only after a PASS for exactly these facts; a changed fact is a new line. Both routes that publish by themselves ask the same question: the on-demand call and security.scholarship_auto_publish_v1 (its job is off).
 --   (3) the reviewer's list and answers of s2394 take awards as they take courses.
+--   (4) the swap of a live entry text whose page has changed (s2321) asks the same gate (S2-Acceptance, 2 January 2027 17:49): the new text is proposed, the old one stays live until exactly the new one has its PASS.
+--       The proof of a new text needs the old one set aside, so the swap hands its own proof to the gate: security.admit_now_pass_ask_v1 is the gate's second half, unchanged, and both routes use it.
 --   Empty list: everything publishes as today. An award that is live is never taken off here. Discovery of new pages and the paid extraction stay outside this call, as in s2381.
 -- Consumer API: untouched (G3). Nothing dropped or deleted. No job. No temporary objects. Nothing is published by this file. Spend: none by this file.
 -- Replaces: public.svc_scholarships_admit_now_v1, security.scholarship_auto_publish_v1, security.admit_now_enqueue_v1, security.admit_now_next_field_v1, security.admit_now_field_chunk_v1, public.svc_admit_now_waiting_v1,
---           public.svc_admit_now_pass_v1, public.svc_admit_now_university_v1, each by exact replacements found once in the live definition
+--           public.svc_admit_now_pass_v1, public.svc_admit_now_university_v1, security.admit_now_entry_replace_v1, security.admit_now_pass_gate_v1, each by exact replacements found once in the live definition
 -- Retires: nothing
 -- Guards: tests/uat/cf-247-s2395-field-waits-scholarships-contract.spec.mjs; rolled-back database test supabase/tests/s2395_field_waits_scholarships.sql
 set local lock_timeout = '5s';  -- fixed: lock wait for the function definitions
@@ -20,6 +22,28 @@ begin
   perform set_config('s2395.cron', (select count(*)::text from cron.job where active), true);
 end $pre$;
 
+create function security.admit_now_pass_ask_v1(p_field text, p_course uuid, p_lane text, p_proved jsonb)
+returns text
+language plpgsql security definer set search_path to ''
+as $function$
+-- CF-247 s2395: the second half of the gate (s2393), word for word: this proved value has its PASS (null), or it is proposed and the reason it waits comes back
+declare a jsonb := p_proved; w pipeline.admit_now_waiting_values;
+begin
+  if not p_field = any (security.pipeline_list_v1('admit_now.pass_first_fields', '[]'::jsonb)) then return null; end if;
+  if a->'value' is null then raise exception 'NO_PROVED_VALUE: % of course % has no proof to ask a PASS for', p_field, p_course; end if;
+  insert into pipeline.admit_now_waiting_values as t (provider_id, course_id, field, value, fingerprint, evidence_id, evidence_sha256, url, quote, reader_job_id, proposed_by)
+  values ((a->>'provider_id')::uuid, p_course, p_field, a->'value', a->>'fingerprint', (a->>'evidence_id')::uuid, a->>'sha256', a->>'url', a->>'quote', (a->>'job_id')::uuid, coalesce(nullif(btrim(p_lane), ''), 'admit now'))
+  on conflict (course_id, field, fingerprint) do update set last_seen_at = now(),
+     -- written once and no longer live, or replaced and now printed again: a new answer is needed, on the copy it stands on today
+     state = case when t.state in ('written', 'replaced') then 'waiting' else t.state end,
+     decided_by = case when t.state in ('written', 'replaced') then null else t.decided_by end, decided_at = case when t.state in ('written', 'replaced') then null else t.decided_at end,
+     decision_reason = case when t.state in ('written', 'replaced') then null else t.decision_reason end,
+     evidence_id = excluded.evidence_id, evidence_sha256 = excluded.evidence_sha256, url = excluded.url, quote = excluded.quote, reader_job_id = excluded.reader_job_id
+  returning * into w;
+  update pipeline.admit_now_waiting_values t set state = 'replaced', last_seen_at = now() where t.course_id = p_course and t.field = p_field and t.state = 'waiting' and t.id <> w.id;
+  return case w.state when 'passed' then null when 'held' then 'HELD_BY_REVIEWER' else 'WAITS_FOR_PASS' end;
+end $function$;
+
 create function security.admit_now_awards_go_v1(p_awards uuid[], p_lane text, p_propose boolean)
 returns uuid[]
 language plpgsql security definer set search_path to ''
@@ -29,11 +53,13 @@ declare s record; v jsonb; v_print text; w pipeline.admit_now_waiting_values; v_
 begin
   if not 'scholarships' = any (security.pipeline_list_v1('admit_now.pass_first_fields', '[]'::jsonb)) then return p_awards; end if;
   for s in select x.*, e.content_hash sha from scholarship.scholarships x left join pipeline.evidence_artifacts e on e.id = x.evidence_id where x.id = any (p_awards) order by x.id loop
-    v := jsonb_build_object('name', s.name, 'audience', s.audience, 'type', s.award_value_type, 'amount', s.award_amount, 'percentage', s.award_percentage, 'currency', s.award_currency_code, 'maximum', s.award_value_is_maximum,
-           'fee_type', s.award_applies_to_fee_type, 'duration', s.award_duration_basis, 'text', s.award_value_text, 'opens', s.application_open_date, 'closes', s.application_close_date, 'url', s.source_url,
+    v := jsonb_build_object('name', s.name, 'description', s.description, 'kind', s.scholarship_type, 'audience', s.audience, 'year', s.academic_year, 'study_start', s.study_start_label, 'study_start_date', s.study_start_date, 'application', s.application_required, 'type', s.award_value_type, 'amount', s.award_amount, 'percentage', s.award_percentage, 'currency', s.award_currency_code, 'maximum', s.award_value_is_maximum,
+           'fee_type', s.award_applies_to_fee_type, 'fee_basis', s.award_fee_basis, 'duration', s.award_duration_basis, 'text', s.award_value_text, 'opens', s.application_open_date, 'closes', s.application_close_date, 'opens_precision', s.application_open_precision, 'closes_precision', s.application_close_precision, 'url', s.source_url,
            'nationalities', (select jsonb_agg(n order by n) from unnest(s.nationalities) n),
-           'tiers', (select jsonb_agg(jsonb_build_object('label', t.label, 'amount', t.amount, 'percentage', t.percentage, 'currency', t.currency_code) order by t.display_order, t.tier_code) from scholarship.award_tiers t where t.scholarship_id = s.id),
-           'courses', (select count(*) from scholarship.course_mappings m where m.scholarship_id = s.id and m.mapping_state = 'mapped'));
+           'tiers', (select jsonb_agg(jsonb_build_object('label', t.label, 'amount', t.amount, 'percentage', t.percentage, 'currency', t.currency_code, 'basis', t.basis, 'maximum', t.maximum_amount, 'notes', t.notes) order by t.display_order, t.tier_code) from scholarship.award_tiers t where t.scholarship_id = s.id),
+           'courses', (select count(*) from scholarship.course_mappings m where m.scholarship_id = s.id and m.mapping_state = 'mapped'),
+           -- which courses, not only how many: other courses are another value
+           'courses_print', (select encode(sha256(convert_to(coalesce(string_agg(distinct m.course_id::text, ',' order by m.course_id::text), ''), 'UTF8')), 'hex') from scholarship.course_mappings m where m.scholarship_id = s.id and m.mapping_state = 'mapped'));
     v_print := encode(sha256(convert_to(v::text, 'UTF8')), 'hex');
     if p_propose then
       insert into pipeline.admit_now_waiting_values as t (provider_id, award_id, field, value, fingerprint, evidence_id, evidence_sha256, url, quote, proposed_by)
@@ -134,7 +160,31 @@ $b$),
     (15, 'public.svc_admit_now_university_v1(text,uuid,boolean)', $a$    if exists (select 1 from pipeline.mapping_module_state s where s.module = f)
 $a$, $b$    if f <> 'scholarships'  -- CF-247 s2395: read by the scholarship reader at every university; a reading rule of its own is an extra, not a condition
        and exists (select 1 from pipeline.mapping_module_state s where s.module = f)
-$b$)) v(n, f, a, b) order by n
+$b$),
+    (16, 'security.admit_now_pass_gate_v1(text,uuid,text)', $a$  insert into pipeline.admit_now_waiting_values as t (provider_id, course_id, field, value, fingerprint, evidence_id, evidence_sha256, url, quote, reader_job_id, proposed_by)
+  values ((a->>'provider_id')::uuid, p_course, p_field, a->'value', a->>'fingerprint', (a->>'evidence_id')::uuid, a->>'sha256', a->>'url', a->>'quote', (a->>'job_id')::uuid, coalesce(nullif(btrim(p_lane), ''), 'admit now'))
+  on conflict (course_id, field, fingerprint) do update set last_seen_at = now(),
+     -- written once and no longer live, or replaced and now printed again: a new answer is needed, on the copy it stands on today
+     state = case when t.state in ('written', 'replaced') then 'waiting' else t.state end,
+     decided_by = case when t.state in ('written', 'replaced') then null else t.decided_by end, decided_at = case when t.state in ('written', 'replaced') then null else t.decided_at end,
+     decision_reason = case when t.state in ('written', 'replaced') then null else t.decision_reason end,
+     evidence_id = excluded.evidence_id, evidence_sha256 = excluded.evidence_sha256, url = excluded.url, quote = excluded.quote, reader_job_id = excluded.reader_job_id
+  returning * into w;
+  update pipeline.admit_now_waiting_values t set state = 'replaced', last_seen_at = now() where t.course_id = p_course and t.field = p_field and t.state = 'waiting' and t.id <> w.id;
+  return case w.state when 'passed' then null when 'held' then 'HELD_BY_REVIEWER' else 'WAITS_FOR_PASS' end;
+$a$, $b$  return security.admit_now_pass_ask_v1(p_field, p_course, p_lane, a);  -- CF-247 s2395
+$b$),
+    (17, 'security.admit_now_entry_replace_v1(uuid[],text,boolean,uuid[])', $a$v_due integer; v_second jsonb;$a$, $b$v_due integer; v_second jsonb; v_proved jsonb;  -- CF-247 s2395$b$),
+    (18, 'security.admit_now_entry_replace_v1(uuid[],text,boolean,uuid[])', $a$select to_jsonb(p) into v_new from security.admit_now_entry_clause_proofs_v1(array[v_course]) p limit 1; end if;$a$,
+         $b$select to_jsonb(p) into v_new from security.admit_now_entry_clause_proofs_v1(array[v_course]) p limit 1; end if;
+          -- CF-247 s2395: where the field waits for a PASS, the new text as the gate compares it, proved while the old one is set aside
+          v_proved := case when v_new->>'reason' = 'ROW_VERIFIED' and 'entry_wording' = any (security.pipeline_list_v1('admit_now.pass_first_fields', '[]'::jsonb)) then security.admit_now_value_proved_v1('entry_wording', v_course) end;$b$),
+    (19, 'security.admit_now_entry_replace_v1(uuid[],text,boolean,uuid[])', $a$      if v_why is null and p_preview then v_why := 'WOULD_REPLACE'; end if;
+$a$, $b$      if v_why is null and p_preview then v_why := 'WOULD_REPLACE'; end if;
+      if v_why is null then v_why := security.admit_now_pass_ask_v1('entry_wording', v_course, 'admit now replace', v_proved); end if;  -- CF-247 s2395: without its PASS the old text stays live
+$b$),
+    (20, 'security.admit_now_entry_replace_v1(uuid[],text,boolean,uuid[])', $a$        v_receipts := jsonb_build_object('old_out',$a$, $b$        perform security.admit_now_pass_done_v1('entry_wording', v_course, (v_in #>> '{rows,0,receipt_id}')::bigint);  -- CF-247 s2395
+        v_receipts := jsonb_build_object('old_out',$b$)) v(n, f, a, b) order by n
   loop
     d := pg_get_functiondef(r.f::regprocedure);
     if (length(d) - length(replace(d, r.a, ''))) / length(r.a) <> 1 then raise exception 's2395: place % in % is not found exactly once', r.n, r.f; end if;
@@ -142,12 +192,14 @@ $b$)) v(n, f, a, b) order by n
   end loop;
 end $edit$;
 
+comment on function security.admit_now_pass_ask_v1(text, uuid, text, jsonb) is 'CF-247 s2395: the second half of the gate: whether a value the caller has proved has its PASS; proposes it when it has none. Used by the gate and by the swap of a live entry text.';
 comment on function security.admit_now_awards_go_v1(uuid[], text, boolean) is 'CF-247 s2395: of the awards that pass the publishing checks, those that may be published now: all, or, when scholarships wait for a PASS, those whose present facts have one; the others are proposed.';
 comment on function security.admit_now_awards_done_v1(uuid[]) is 'CF-247 s2395: marks the PASS of the published awards as used.';
 comment on function security.admit_now_scholarships_v1(uuid) is 'CF-247 s2395: Admit now''s step for a university''s scholarships: reads the due pages, waits, publishes through the existing on-demand call.';
-revoke all on function security.admit_now_awards_go_v1(uuid[], text, boolean), security.admit_now_awards_done_v1(uuid[]), security.admit_now_scholarships_v1(uuid) from public, anon, authenticated;
+revoke all on function security.admit_now_pass_ask_v1(text, uuid, text, jsonb), security.admit_now_awards_go_v1(uuid[], text, boolean), security.admit_now_awards_done_v1(uuid[]), security.admit_now_scholarships_v1(uuid) from public, anon, authenticated;
 
 insert into pipeline.component_register (kind, name, layer, area, purpose, status, replaces, introduced_in, note) values
+  ('function', 'security.admit_now_pass_ask_v1', 'L4 admit', 'Admission', 'The gate''s second half: a value already proved, with or without its PASS', 'active', '{}'::text[], 's2395', 'DELIVERY-CONTRACT.md section 5, test 1'),
   ('function', 'security.admit_now_awards_go_v1', 'L4 admit', 'Scholarships', 'Holds an award back until its present facts have a PASS', 'active', '{}'::text[], 's2395', 'DELIVERY-CONTRACT.md section 5, test 1'),
   ('function', 'security.admit_now_awards_done_v1', 'L4 admit', 'Scholarships', 'Marks the PASS of a published award as used', 'active', '{}'::text[], 's2395', 'DELIVERY-CONTRACT.md section 5, test 1'),
   ('function', 'security.admit_now_scholarships_v1', 'L4 admit', 'Scholarships', 'Admit now: a university''s scholarships as one field of the one call', 'active', '{}'::text[], 's2395', 'DELIVERY-CONTRACT.md section 5, test 1')
@@ -156,7 +208,7 @@ on conflict do nothing;
 do $post$
 declare f text;
 begin
-  foreach f in array string_to_array('security.admit_now_awards_go_v1(uuid[],text,boolean) security.admit_now_awards_done_v1(uuid[]) security.admit_now_scholarships_v1(uuid) public.svc_scholarships_admit_now_v1(text,uuid,text,boolean) public.svc_admit_now_pass_v1(text,jsonb) public.svc_admit_now_waiting_v1(uuid,text,text,bigint,integer)', ' ') loop
+  foreach f in array string_to_array('security.admit_now_pass_ask_v1(text,uuid,text,jsonb) security.admit_now_pass_gate_v1(text,uuid,text) security.admit_now_entry_replace_v1(uuid[],text,boolean,uuid[]) security.admit_now_awards_go_v1(uuid[],text,boolean) security.admit_now_awards_done_v1(uuid[]) security.admit_now_scholarships_v1(uuid) public.svc_scholarships_admit_now_v1(text,uuid,text,boolean) public.svc_admit_now_pass_v1(text,jsonb) public.svc_admit_now_waiting_v1(uuid,text,text,bigint,integer)', ' ') loop
     if has_function_privilege('anon', f, 'execute') or has_function_privilege('authenticated', f, 'execute') then raise exception 's2395 read-back: % is open to a signed-in caller', f; end if; end loop;
   if (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'security' and p.proname in ('admit_now_enqueue_v1', 'admit_now_next_field_v1', 'admit_now_field_chunk_v1') and p.prosrc like '%''scholarships''%') <> 3 then raise exception 's2395 read-back: a place is missing'; end if;
   if 'scholarships' = any (security.pipeline_list_v1('admit_now.pass_first_fields', '[]'::jsonb) || security.pipeline_list_v1('admit_now.university_fields', '[]'::jsonb)) then raise exception 's2395 read-back: the field is already in a list'; end if;

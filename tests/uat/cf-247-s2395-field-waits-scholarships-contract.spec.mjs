@@ -25,7 +25,7 @@ test('both routes that publish by themselves ask the gate before they publish', 
 })
 
 test('the facts a student reads are in the fingerprint', () => {
-  for (const k of ["'name'", "'amount'", "'percentage'", "'maximum'", "'closes'", "'nationalities'", "'tiers'", "'courses'", "'audience'"]) expect(go).toContain(k)
+  for (const k of ["'name'", "'amount'", "'percentage'", "'maximum'", "'closes'", "'nationalities'", "'tiers'", "'courses'", "'courses_print'", "'audience'", "'description'", "'year'", "'study_start'", "'application'", "'fee_basis'", "'opens_precision'", "'closes_precision'", "'basis', t.basis", "'maximum', t.maximum_amount", "'notes', t.notes"]) expect(go).toContain(k)
 })
 
 test('the step only uses the existing call, and nothing here writes an award', () => {
@@ -39,4 +39,14 @@ test('no university or award is written in the engine', () => { expect(code).not
 test('the database proof covers every part', () => {
   const t = fs.readFileSync('supabase/tests/s2395_field_waits_scholarships.sql', 'utf8')
   for (const k of ['(A)', '(B)', '(C)', '(D)', '(E)', '(F)', "'AU'", 'CF-DBTEST-PASSED s2395']) expect(t).toContain(k)
+})
+
+test('the swap of a live entry text asks the same gate before the old text goes out, and keeps only the passed one', () => {
+  const ask = bodyOf('admit_now_pass_ask_v1'), part1 = fs.readFileSync(dir + fs.readdirSync(dir).find((n) => n.includes('_s2393_')), 'utf8')
+  const half = ask.slice(ask.indexOf('  insert into pipeline.admit_now_waiting_values as t'))
+  expect(half.trim().length).toBeGreaterThan(400); expect(part1.replace(/^\s*--.*$/gm, '').replace(/\s--\s.*$/gm, '')).toContain(half.trim())
+  expect(sql).toContain("v_why := security.admit_now_pass_ask_v1('entry_wording', v_course, 'admit now replace', v_proved)")
+  expect(sql).toContain("perform security.admit_now_pass_done_v1('entry_wording', v_course")
+  const t = fs.readFileSync('supabase/tests/s2395_field_waits_entry_swap.sql', 'utf8')
+  for (const k of ['(A)', '(B)', '(C)', '(D)', '(E)', 'a live text was touched without a PASS', 'CF-DBTEST-PASSED s2395 swap']) expect(t).toContain(k)
 })

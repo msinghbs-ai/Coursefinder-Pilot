@@ -5,12 +5,12 @@
 --   (B) with the empty list the step publishes as today, and proposes nothing; a university without awards ends with nothing;
 --   (C) with the field named: nothing is published, each award stands as one line with its facts and fingerprint, a preview proposes nothing, and the reviewer's list shows the award;
 --   (D) one passed, one refused: only the passed one is published, with its receipt on its line; the PASS is then used: taken off and asked again, it waits;
---   (E) a changed fact (here the amount) makes the old PASS void;
+--   (E) a changed fact makes the old PASS void: the amount's wording, the maximum of a tier, a condition in a tier's notes, and one course in place of another (the number of courses unchanged);
 --   (F) the other route that publishes by itself holds the award back too; an award that is live stays live.
 -- Ends with CF-DBTEST-PASSED. Everything is rolled back (scripts/ci/db-test.sh). No temporary objects.
 set local statement_timeout = '115s';  -- fixed: below the Management API's answer limit
 do $t$
-declare x record; v_aw uuid[] := '{}'; v_pr uuid[] := '{}'; v_cc text[] := '{}'; v_names text[] := '{}'; v_none uuid; v_unit uuid; r jsonb; l jsonb; v_live bigint; v_n integer; v_state text;
+declare x record; v_go uuid[]; v_c1 uuid; v_c2 uuid; v_aw uuid[] := '{}'; v_pr uuid[] := '{}'; v_cc text[] := '{}'; v_names text[] := '{}'; v_none uuid; v_unit uuid; r jsonb; l jsonb; v_live bigint; v_n integer; v_state text;
 begin
   for x in select f.scholarship_id id, s.provider_id, k.iso_alpha2 cc, p.canonical_name nm from security.scholarship_publishability_v1() f join scholarship.scholarships s on s.id = f.scholarship_id and s.publication_status = 'published'
              join catalogue.providers p on p.id = s.provider_id and p.lifecycle_status = 'active' join ref.countries k on k.id = p.country_id
@@ -78,8 +78,30 @@ begin
   perform public.svc_scholarships_admit_now_v1('uniadmit', v_pr[3], 'publish', false);
   if (select s.publication_status from scholarship.scholarships s where s.id = v_aw[3]) = 'published' or (select count(*) from pipeline.admit_now_waiting_values w where w.award_id = v_aw[3]) <> 2 then raise exception '(E) a changed award uses the old PASS'; end if;
 
+  -- each of these after a PASS for exactly the award's present facts, by itself
+  insert into scholarship.award_tiers (scholarship_id, tier_code, label, amount, currency_code, display_order) values (v_aw[3], 's2395', 'a tier', 1000, 'AUD', 99);  -- test only: rolled back
+  select m.course_id into v_c1 from scholarship.course_mappings m where m.scholarship_id = v_aw[3] and m.mapping_state = 'mapped' order by m.course_id limit 1;
+  select c.id into v_c2 from catalogue.courses c where c.lifecycle_status = 'active' and c.provider_id = v_pr[3] and not exists (select 1 from scholarship.course_mappings m where m.scholarship_id = v_aw[3] and m.course_id = c.id) order by c.id limit 1;
+  if v_c1 is null or v_c2 is null then
+    select min(c.id::text)::uuid, max(c.id::text)::uuid into v_c1, v_c2 from catalogue.courses c where c.lifecycle_status = 'active' and c.provider_id = v_pr[3] and not exists (select 1 from scholarship.course_mappings m where m.scholarship_id = v_aw[3] and m.course_id = c.id);
+    insert into scholarship.course_mappings (scholarship_id, course_id, mapping_state, mapping_basis) values (v_aw[3], v_c1, 'mapped', 'test'); end if;
+  perform security.admit_now_awards_go_v1(array[v_aw[3]], 's2395 test', true);
+  update pipeline.admit_now_waiting_values w set state = 'passed', decided_by = 'test' where w.award_id = v_aw[3] and w.state = 'waiting';
+  if security.admit_now_awards_go_v1(array[v_aw[3]], 's2395 test', true) <> array[v_aw[3]] then raise exception '(E) the PASS for the present facts does not count'; end if;
+  for i in 1 .. 3 loop
+    begin
+      if i = 1 then update scholarship.award_tiers set maximum_amount = 5000 where scholarship_id = v_aw[3] and tier_code = 's2395';
+      elsif i = 2 then update scholarship.award_tiers set notes = 'only for the first year' where scholarship_id = v_aw[3] and tier_code = 's2395';
+      else update scholarship.course_mappings set course_id = v_c2 where scholarship_id = v_aw[3] and course_id = v_c1; end if;
+      get diagnostics v_n = row_count;
+      v_go := security.admit_now_awards_go_v1(array[v_aw[3]], 's2395 test', true);
+      if v_n <> 1 or v_go <> '{}' or not exists (select 1 from pipeline.admit_now_waiting_values w where w.award_id = v_aw[3] and w.state = 'waiting') then raise exception '(E) change % keeps the old PASS: % row(s), %', i, v_n, v_go; end if;
+      raise exception 's2395 undo this step' using errcode = 'P0099';
+    exception when sqlstate 'P0099' then null; end;
+  end loop;
+
   -- (F)
   if security.admit_now_awards_go_v1(v_aw, 'auto-publish', true) <> '{}' then raise exception '(F) the other route publishes without a PASS'; end if;
   if (select count(*) from scholarship.scholarships where publication_status = 'published') <> v_live then raise exception '(F) a live award was taken off'; end if;
-  raise exception 'CF-DBTEST-PASSED s2395: % (%): empty list publishes 3; named: 3 wait, 1 passed and published, 1 refused, a used and a changed one wait again', array_to_string(v_names, ', '), array_to_string(v_cc, ',');
+  raise exception 'CF-DBTEST-PASSED s2395: % (%): empty list publishes 3; named: 3 wait, 1 passed and published, 1 refused, a used and a changed one wait again, so do a tier''s maximum, its notes and a swapped course', array_to_string(v_names, ', '), array_to_string(v_cc, ',');
 end $t$;
