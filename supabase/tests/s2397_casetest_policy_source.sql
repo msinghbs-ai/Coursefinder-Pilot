@@ -22,7 +22,7 @@ begin
     select m.mapping::text txt into v_map from pipeline.uni_adapter_mapping_versions m where m.provider_id = x.provider_id and m.version = x.version;
     v_new := v_map.txt;
     for c in select o.id old_id, o.content_hash old_sha, z.id new_id, z.content_hash new_sha from jsonb_array_elements(case when jsonb_typeof(x.en->'evidence') = 'array' then x.en->'evidence' else '[]'::jsonb end) q
-                join pipeline.evidence_artifacts o on o.id::text = q->>'id' and pipeline.evidence_provider_v1(o.entity_id, o.metadata, o.id) is null
+                join pipeline.evidence_artifacts o on o.id = case when pg_input_is_valid(q->>'id', 'uuid') then (q->>'id')::uuid end and pipeline.evidence_provider_v1(o.entity_id, o.metadata, o.id) is null
                 join lateral (with u as materialized (select a.* from pipeline.evidence_artifacts a where a.source_url = o.source_url and a.captured_at > o.captured_at)
                               select a.id, a.content_hash from u a where pipeline.evidence_provider_v1(a.entity_id, a.metadata, a.id) = x.provider_id order by a.captured_at desc limit 1) z on true loop
       v_new := replace(replace(v_new, c.old_id::text, c.new_id::text), c.old_sha, c.new_sha);
