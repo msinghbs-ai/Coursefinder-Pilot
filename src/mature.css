@@ -425,6 +425,13 @@ header.cf-layer-header[data-layer-header] button{background:var(--cf-white);colo
   .admit-now-fields td::before,.run-now-fields td::before{content:attr(data-label);color:var(--cf-slate-500);font-size:var(--cf-fs-xs)}
   .admit-now-fields td>*,.run-now-fields td>*{grid-column:2;min-width:0}
 }
+/* s2399 UI-University-OnDemand: the eight steps of one university, each its own block; one column at phone width */
+.uod-step{border:1px solid var(--cf-slate-200);border-radius:var(--cf-radius-md);background:var(--cf-white);padding:8px 10px;display:flex;flex-direction:column;gap:8px;align-items:stretch;min-width:0;font-size:var(--cf-fs-sm)}
+.uod-step .sd-desc,.uod-pages ul{margin:0;padding-left:18px}
+.uod-step>h4{margin:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}.uod-step>.cf-btn{align-self:flex-start}.uod-step p{margin:0;overflow-wrap:anywhere}
+.uod-n{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--cf-indigo-50);border:1px solid var(--cf-indigo-200);font-size:var(--cf-fs-xs);font-weight:700}
+.uod-lines,.uod-pages{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}.uod-lines li,.uod-pages li{overflow-wrap:anywhere}
+.uod-pages{max-height:420px;overflow:auto}.uod-step select{max-width:100%;min-height:34px}
 .adp-block{border:1px solid var(--cf-slate-200);border-radius:var(--cf-radius-md);background:var(--cf-white);padding:8px 10px}
 .adp-block>summary{cursor:pointer;font-weight:700;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.adp-block>summary small{font-weight:500;color:var(--cf-slate-600)}
 .adp-block[open]>summary{margin-bottom:8px}

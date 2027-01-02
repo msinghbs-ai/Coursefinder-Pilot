@@ -21,10 +21,10 @@ begin
 end $pre$;
 
 insert into pipeline.platform_toolset_settings (toolset_key, key, label, help, kind, value, min_value, max_value, unit, sort, reason, section, used_by, updated_at)
-select 'pipeline', v.key, v.label, v.help, v.kind, v.value::jsonb, v.lo, v.hi, v.unit, v.sort, 'CF-247 s2399 UI-University-OnDemand: starting value', 'Admit now', 'public.admin_university_ondemand_v1 (s2399)', now()
+select 'pipeline', v.key, v.label, v.help, v.kind, v.value::jsonb, v.lo, v.hi, v.unit, v.sort, 'CF-247 s2399: starting value', 'Admit now', 'public.admin_university_ondemand_v1 (s2399)', now()
   from (values
-    ('university_ondemand.pages_listed', 'University on demand: pages listed in a test result', 'The most pages a test result lists one by one. The counts always cover every page.', 'number', '300', 10, 2000, 'pages', 906),
-    ('university_ondemand.versions_listed', 'University on demand: versions and tests listed', 'The most saved versions, and the most earlier tests, the panel lists.', 'number', '10', 1, 50, 'lines', 907)) v(key, label, help, kind, value, lo, hi, unit, sort)
+    ('university_ondemand.pages_listed', 'On demand, one provider: pages listed in a test result', 'The most pages a test result lists one by one. The counts always cover every page.', 'number', '300', 10, 2000, 'pages', 906),
+    ('university_ondemand.versions_listed', 'On demand, one provider: versions and tests listed', 'The most saved versions, and the most earlier tests, the panel lists.', 'number', '10', 1, 50, 'lines', 907)) v(key, label, help, kind, value, lo, hi, unit, sort)
 on conflict (toolset_key, key) do nothing;
 
 -- the fields the panel shows, and what switches each on: module = a switched-on settings version, rule = a reader rule of the university, null = no setting of its own
@@ -191,7 +191,7 @@ begin
     if v_ids is null then return jsonb_build_object('jobs', '[]'::jsonb, 'pages', 0, 'why', 'NO_STORED_COURSE_PAGE'); end if;
     perform set_config('ondemand.skip_filled', 'off', true);  -- a test reads every page, filled or not (the route's own switch for a prove caller, this transaction only)
     v_r := public.svc_ondemand_submit_v1(p_provider => v_p, p_route => 'fields_v1', p_evidence => v_ids, p_mapping => jsonb_build_object('by_provider', jsonb_build_object(v_p::text, v_map)),
-                                         p_reason => 'Test of saved version ' || v_ver || ' on every stored course page, from the Admin (UI-University-OnDemand)');
+                                         p_reason => 'Test of saved version ' || v_ver || ' on every stored course page, from the Admin (s2399)');
     v_jobs := array(select x::uuid from jsonb_array_elements_text(coalesce(v_r->'jobs', '[]'::jsonb) || coalesce(v_r->'already_queued_jobs', '[]'::jsonb)) x);
     insert into pipeline.admin_control_events (area, action, target, detail, actor)
     values ('on_demand', 'university_test', v_p::text, jsonb_build_object('version', v_ver, 'state', v_state, 'pages', cardinality(v_ids), 'jobs', to_jsonb(v_jobs), 'read', v_r->'read', 'reused', v_r->'reused'), auth.uid());

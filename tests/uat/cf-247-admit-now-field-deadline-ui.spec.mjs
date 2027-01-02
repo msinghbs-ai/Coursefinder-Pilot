@@ -4,6 +4,7 @@
 // omission); the deadline's counts show as their own result row; ranks below Pipeline Operator see no Admit now.
 import { test, expect } from '@playwright/test'
 import { asRole } from './support/role-fixtures.mjs'
+import { bridgeUniversityOnDemand, toggleOnDemand } from './support/university-ondemand-mock.mjs'
 
 const RPC = 'https://example.supabase.co/rest/v1/rpc/'
 const UNI = { id: 'p-a', name: 'Test University', country: 'AU' }
@@ -20,6 +21,8 @@ const COUNTS = {
 const receiptsFor = (fields) => fields.reduce((n, f) => n + COUNTS[f].filled + COUNTS[f].replaced, 0)
 async function admitServer(page, rank = 4, uni = UNI) {
   await asRole(page, rank)
+  // s2399: the row's Admit step offers the fields the server names, those that are switched on ticked
+  await bridgeUniversityOnDemand(page, ROW_UNI, { admit_fields: FIELDS.map((field) => ({ field, ready: field === 'links' ? null : true })) })
   await page.route(`${RPC}admin_provider_pick_v1`, (route) => {
     const b = route.request().postDataJSON() || {}
     // QA-1 02:18: each id is named as its own university, never as the card's
@@ -199,17 +202,15 @@ test('Reader workbench › Universities row: Admit now with Deadline alone asks 
   await page.goto('/#layer-2-discovery?tab=universities')
   const row = page.locator('[data-adapter-row]').first(); const pid = await row.getAttribute('data-adapter-row')
   expect(pid).toBe(ROW_UNI.id)
-  await row.locator(`[data-admit-now-row="${pid}"]`).click()
+  await toggleOnDemand(page, pid)
   const ap = page.locator(`[data-admit-now-row-panel="${pid}"]`)
-  await ticked(ap, ['links', 'fees', 'intakes'])
+  await ticked(ap, FIELDS)
   // QA 21 Dec 03:27: the row says what the ticked fields are, never the basic three when only Deadline is ticked
-  await expect(ap.locator('[data-admit-now-writes]')).toHaveText('This request writes the official link, fees and intakes for every course of this university; no other field is written.')
-  for (const f of ['links', 'fees', 'intakes']) await ap.locator(`[data-admit-now-field-option="${f}"] input`).uncheck()
+  await expect(ap.locator('[data-admit-now-writes]')).toHaveText('This request writes the official link, fees, intakes and the application deadline for every course of this university; no other field is written.')
+  for (const f of FIELDS) await ap.locator(`[data-admit-now-field-option="${f}"] input`).uncheck()
   await expect(ap.locator('[data-admit-now-writes]')).toHaveText('Tick at least one field.')
   await ap.locator('[data-admit-now-field-option="deadline"] input').check()
   await expect(ap.locator('[data-admit-now-writes]')).toHaveText('This request writes the application deadline for every course of this university; no other field is written.')
-  await expect(ap.locator('header, .m-section-title, [class*="title"]').first()).not.toContainText(/official link, fees and intakes/)
-  await expect(page.locator(`[data-admit-now-row="${pid}"]`)).not.toHaveAttribute('title', /links, fees and intakes/)
   await ap.locator('[data-admit-now-btn]').click()
   await done(ap, 1)
   expect(starts).toEqual([{ universities: [ROW_UNI.id], fields: ['deadline'] }])
@@ -228,7 +229,7 @@ async function rowAllFour(page) {
   await page.goto('/#layer-2-discovery?tab=universities')
   const row = page.locator('[data-adapter-row]').first(); const pid = await row.getAttribute('data-adapter-row')
   expect(pid).toBe(ROW_UNI.id)
-  await row.locator(`[data-admit-now-row="${pid}"]`).click()
+  await toggleOnDemand(page, pid)
   const ap = page.locator(`[data-admit-now-row-panel="${pid}"]`)
   await ap.locator('[data-admit-now-field-option="deadline"] input').check()
   await ticked(ap, FIELDS)
@@ -263,7 +264,7 @@ for (const rank of [1, 2, 3]) {
     await expect(page.locator('[data-admit-now-card]')).toHaveCount(0)
     await expect(page.locator('[data-admit-now-field-option="deadline"]')).toHaveCount(0)
     await page.goto('/#layer-2-discovery?tab=universities')
-    await expect(page.locator('[data-admit-now-row]')).toHaveCount(0)
+    await expect(page.locator('[data-university-ondemand-row]')).toHaveCount(0)
     expect(starts).toHaveLength(0)
   })
 }

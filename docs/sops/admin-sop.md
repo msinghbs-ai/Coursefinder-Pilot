@@ -1,7 +1,7 @@
-<!-- sop-export: id=admin-sop; version=2.105; reviewed-release=2.17.0; source-commit=49d5eaa914dc+local; content-sha256=f767ae09a0c5f64b2c7cd0b6ca5f7b7f273680f0736f89ad5df7f94f4b1b4c27 -->
+<!-- sop-export: id=admin-sop; version=2.106; reviewed-release=2.17.0; source-commit=afbed40d3afb+local; content-sha256=93131037adccd2e0850a7a0373a1812ef089670987a262af66c7cd36fd55b377 -->
 # StudySearch – Platform Admin SOP
 
-**Version:** 2.105 (reviewed for platform release v2.17.0)  
+**Version:** 2.106 (reviewed for platform release v2.17.0)  
 **Audience:** Platform Admin (role rank 6)  
 **Change control:** CF-247  
 **Rule:** this SOP is reviewed with every release; a change to a screen, an automation or where a person decides changes it, raises its version and is recorded below. The in-app copy is Guides › Platform Admin SOP.
@@ -164,6 +164,7 @@ How the Platform Admin runs StudySearch day to day: the approvals only you can g
 
 | Version | Date | Release | Change |
 |---|---|---|---|
+| 2.106 | 2 Jan 2027 | vUI-University-OnDemand | Reader workbench › Universities: each row has On demand, one panel from finding pages to live values (find, capture, settings, test, check, switch on, admit and result). It takes the place of Run now and Admit now on the row; the cards on Admission › Data delivery stay. |
 | 2.105 | 1 Jan 2027 | vUI-CoverageToCourses | Every missing or one-short number of Coverage & completeness opens the list of its courses, with the reason and the page checked. Add the value opens the course at that field; the course then leaves the list. |
 | 2.104 | 30 Dec 2026 | vUI-UniversityClaims | Coverage & completeness shows, under each university's name, the lane working it now, the field and since when, or Nobody. Check it before two people start on the same university. |
 | 2.103 | 30 Dec 2026 | vUI-CompletenessReasons | Coverage & completeness › Why missing shows every missing value as not published, not found yet, held for a check, or wrong and withdrawn. The 10-minute field check uses it to tell a value we have not read from one the university does not publish. |

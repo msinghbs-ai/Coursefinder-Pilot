@@ -92,9 +92,11 @@ test('the UniAdmit key is issued to Vault through the s2080 issuer, or held unti
   expect(code).not.toMatch(/decrypted_secret/)
 })
 
-test('the Admit now button sits beside Run now on Data delivery and on each Universities row, with no reason box', () => {
+test('the Admit now button sits beside Run now on Data delivery, and in the one-university panel of each Universities row, with no reason box', () => {
   expect(MAIN).toContain('<RunNowCard rank={rank} onError={err}/><AdmitNowCard rank={rank} onError={err}/>')
-  expect(UNIS).toContain('<AdmitNowRowButton rank={rank} providerId={pid} name={row.name} open={admitNow}')
+  // s2399 UI-University-OnDemand (Platform Admin PA-2027-01-02-2216): on a Universities row both are steps of the one-university panel
+  expect(UNIS).toContain('<UniversityOnDemandButton rank={rank} providerId={pid} name={row.name} open={onDemand}')
+  expect(UNIS).not.toMatch(/RunNowRow|AdmitNowRow/)
   expect(UI).toContain("call('admin_basic_admit_now_v1',{p_request:")
   expect(UI).toContain("call('admit_now_status_v1',{p_request:")
   expect(UI).not.toMatch(/reason['"]?\s*:/i)

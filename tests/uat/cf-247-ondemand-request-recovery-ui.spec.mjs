@@ -14,6 +14,7 @@
 // now after it needs a fresh preview.
 import { test, expect } from '@playwright/test'
 import { asRole } from './support/role-fixtures.mjs'
+import { bridgeUniversityOnDemand, openRowRun, toggleOnDemand } from './support/university-ondemand-mock.mjs'
 
 const RPC = 'https://example.supabase.co/rest/v1/rpc/'
 const UNI = { id: 'p-a', name: 'Test University', country: 'AU' }
@@ -25,6 +26,7 @@ const fail = route => route.fulfill({ status: 500, json: { message: 'status read
 
 async function base(page, rank = 4) {
   await asRole(page, rank)  // QA-1 17:09: the rank's own role (Pipeline Operator at 4), not a viewer with a rank
+  await bridgeUniversityOnDemand(page, ROW_UNI)
   await page.route(`${RPC}admin_provider_pick_v1`, route => {
     const b = route.request().postDataJSON() || {}
     return route.fulfill({ json: b.p_ids ? { named: b.p_ids.filter((id) => KNOWN[id]).map((id) => KNOWN[id]) } : { found: [UNI] } })
@@ -171,7 +173,7 @@ test('Universities rows, rank 4: Run now and Admit now keep the started request 
   await page.goto('/#layer-2-discovery?tab=universities')
   const row = page.locator('[data-adapter-row]').first()
   const pid = await row.getAttribute('data-adapter-row')
-  await row.locator(`[data-run-now-row="${pid}"]`).click()
+  await openRowRun(page, pid)
   const rp = page.locator(`[data-run-now-row-panel="${pid}"]`)
   await expect(rp.locator('[data-run-now-run-btn]')).toBeEnabled()
   await rp.locator('[data-run-now-run-btn]').click()
@@ -180,7 +182,7 @@ test('Universities rows, rank 4: Run now and Admit now keep the started request 
   await rp.locator('[data-run-now-status-retry]').click()
   await expect(rp.locator('[data-run-now-result="req-A"]')).toHaveAttribute('data-run-now-state', 'closed')
   expect(run.starts).toHaveLength(1)
-  await row.locator(`[data-admit-now-row="${pid}"]`).click()
+  // the panel is open already: its Admit step is on screen
   const ap = page.locator(`[data-admit-now-row-panel="${pid}"]`)
   // QA-1 22:11 visual: the row asks for the fields chosen (fees alone), and the result shows that field only
   for (const f of ['links', 'intakes']) await ap.locator(`[data-admit-now-field-option="${f}"] input`).uncheck()
@@ -281,23 +283,23 @@ test('Universities row: Close and reopen after a failed first status read recove
   await page.goto('/#layer-2-discovery?tab=universities')
   const row = page.locator('[data-adapter-row]').first()
   const pid = await row.getAttribute('data-adapter-row')
-  await row.locator(`[data-admit-now-row="${pid}"]`).click()
+  await toggleOnDemand(page, pid)
   const ap = page.locator(`[data-admit-now-row-panel="${pid}"]`)
   await ap.locator('[data-admit-now-btn]').click()
   await expect(ap.locator('[data-admit-now-status-error]')).toContainText('adm-A')
-  await row.locator(`[data-admit-now-row="${pid}"]`).click()   // Close
+  await toggleOnDemand(page, pid)   // Close
   await expect(ap).toHaveCount(0)
-  await row.locator(`[data-admit-now-row="${pid}"]`).click()   // open again: the kept request is read again and settles
+  await toggleOnDemand(page, pid)   // open again: the kept request is read again and settles
   await expect(ap.locator('[data-admit-now-result="adm-A"]')).toHaveAttribute('data-admit-now-state', 'done')
   expect(adm.starts).toHaveLength(1)
-  await row.locator(`[data-run-now-row="${pid}"]`).click()
+  await openRowRun(page, pid)
   const rp = page.locator(`[data-run-now-row-panel="${pid}"]`)
   await expect(rp.locator('[data-run-now-run-btn]')).toBeEnabled()
   await rp.locator('[data-run-now-run-btn]').click()
   await expect(rp.locator('[data-run-now-status-error]')).toContainText('req-A')
-  await row.locator(`[data-run-now-row="${pid}"]`).click()
+  await toggleOnDemand(page, pid)
   await expect(rp).toHaveCount(0)
-  await row.locator(`[data-run-now-row="${pid}"]`).click()
+  await openRowRun(page, pid)
   await expect(rp.locator('[data-run-now-result="req-A"]')).toHaveAttribute('data-run-now-state', 'closed')
   await expect(rp.locator('[data-run-now-run-btn]')).toBeDisabled()
   expect(run.starts).toHaveLength(1)
@@ -333,13 +335,13 @@ test('Universities row: Close and reopen before the start answers joins the pend
   const pid = await row.getAttribute('data-adapter-row')
   expect(pid).toBe(ROW_UNI.id)
   // Admit now
-  await row.locator(`[data-admit-now-row="${pid}"]`).click()
+  await toggleOnDemand(page, pid)
   const ap = page.locator(`[data-admit-now-row-panel="${pid}"]`)
   await ap.locator('[data-admit-now-btn]').click()
   await expect.poll(() => opened.adm === true).toBe(true)
-  await row.locator(`[data-admit-now-row="${pid}"]`).click()   // Close while the start is unanswered
+  await toggleOnDemand(page, pid)   // Close while the start is unanswered
   await expect(ap).toHaveCount(0)
-  await row.locator(`[data-admit-now-row="${pid}"]`).click()   // open again: it joins the pending start
+  await toggleOnDemand(page, pid)   // open again: it joins the pending start
   await expect(ap.locator('[data-admit-now-btn]')).toBeDisabled()
   await ap.locator('[data-admit-now-btn]').click({ force: true })   // a second press sends nothing
   gates.adm()
@@ -348,14 +350,14 @@ test('Universities row: Close and reopen before the start answers joins the pend
   expect(adm.starts).toBe(1)
   expect(new Set(adm.lookups)).toEqual(new Set(['adm-A']))
   // Run now
-  await row.locator(`[data-run-now-row="${pid}"]`).click()
+  await openRowRun(page, pid)
   const rp = page.locator(`[data-run-now-row-panel="${pid}"]`)
   await expect(rp.locator('[data-run-now-run-btn]')).toBeEnabled()
   await rp.locator('[data-run-now-run-btn]').click()
   await expect.poll(() => opened.run === true).toBe(true)
-  await row.locator(`[data-run-now-row="${pid}"]`).click()
+  await toggleOnDemand(page, pid)
   await expect(rp).toHaveCount(0)
-  await row.locator(`[data-run-now-row="${pid}"]`).click()
+  await openRowRun(page, pid)
   await expect(rp.locator('[data-run-now-run-btn]')).toBeDisabled()
   await rp.locator('[data-run-now-run-btn]').click({ force: true })
   gates.run()
@@ -445,7 +447,7 @@ for (const path of ['pre-id', 'failed first read']) {
     await page.goto('/#layer-2-discovery?tab=universities')
     const row = page.locator('[data-adapter-row]').first(); const pid = await row.getAttribute('data-adapter-row')
     expect(pid).toBe(ROW_UNI.id)
-    const toggle = () => row.locator(`[data-admit-now-row="${pid}"]`).click()
+    const toggle = () => toggleOnDemand(page, pid)
     const ap = page.locator(`[data-admit-now-row-panel="${pid}"]`)
     await toggle()
     for (const f of ['links', 'intakes']) await ap.locator(`[data-admit-now-field-option="${f}"] input`).uncheck()
@@ -600,7 +602,7 @@ for (const rank of [4, 5, 6]) {
     const row = page.locator('[data-adapter-row]').first(); const pid = await row.getAttribute('data-adapter-row')
     expect(pid).toBe(ROW_UNI.id)
     await expect(row).toContainText(ROW_UNI.name)
-    await row.locator(`[data-run-now-row="${pid}"]`).click()
+    await openRowRun(page, pid)
     const rp = page.locator(`[data-run-now-row-panel="${pid}"]`)
     await expect(rp).toHaveAttribute('aria-label', `Run now: ${ROW_UNI.name}`)
     const pv = rp.locator(`[data-run-now-university="${ROW_UNI.id}"]`)
