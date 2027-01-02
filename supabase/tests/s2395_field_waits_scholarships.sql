@@ -101,7 +101,8 @@ begin
   end loop;
 
   -- (F)
-  if security.admit_now_awards_go_v1(v_aw, 'auto-publish', true) <> '{}' then raise exception '(F) the other route publishes without a PASS'; end if;
+  -- the third one has its PASS for exactly its present facts, from (E); the others have none
+  if security.admit_now_awards_go_v1(v_aw, 'auto-publish', true) <> array[v_aw[3]] then raise exception '(F) the other route publishes without a PASS'; end if;
   if (select count(*) from scholarship.scholarships where publication_status = 'published') <> v_live then raise exception '(F) a live award was taken off'; end if;
   raise exception 'CF-DBTEST-PASSED s2395: % (%): empty list publishes 3; named: 3 wait, 1 passed and published, 1 refused, a used and a changed one wait again, so do a tier''s maximum, its notes and a swapped course', array_to_string(v_names, ', '), array_to_string(v_cc, ',');
 end $t$;
