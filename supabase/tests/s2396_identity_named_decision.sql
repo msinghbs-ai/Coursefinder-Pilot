@@ -5,7 +5,7 @@
 -- A missing prerequisite fails the test (test setup). Ends with CF-DBTEST-PASSED. All rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
-declare x record; v jsonb; w jsonb; o record; v_cc text[] := '{}'; n int := 0; v_h record; v_done boolean; q text; sq text; x2 record; n_sec int := 0; v_w jsonb; v_started boolean := false; s int := 0;
+declare x record; v jsonb; w jsonb; o record; v_cc text[] := '{}'; n int := 0; v_h record; v_done boolean; q text; sq text; x2 record; n_sec int := 0; v_f jsonb; v_w jsonb; v_started boolean := false; s int := 0;
 begin
   perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
   if (select count(*) from pipeline.course_identity_decisions) <> 0 then raise exception 'test setup: the list is not empty'; end if;
@@ -57,7 +57,10 @@ begin
     if security.course_identity_named_v1(x.provider_id, x.source_url, replace(regexp_replace(x.tx, '\s+', ' ', 'g'), q, '')) is not null then raise exception '(4) proved without its sentence'; end if;
     -- (5) the unchanged writer now takes the start
     if x.job_id is not null and not v_started then
-      w := security.reader_job_admit_intakes_v1(x.job_id, jsonb_build_object('scope_courses', jsonb_build_array(x.id)));
+      -- the course is claimed as Admit now claims it (security.mdg_governed_begin_v1); a course another writer holds is left for the next one
+      v_f := security.mdg_governed_begin_v1('s2396-test:' || x.id, array[x.id], array['intakes'], null);
+      w := case when v_f->'claimed' ? x.id::text then security.reader_job_admit_intakes_v1(x.job_id, v_f || jsonb_build_object('scope_courses', jsonb_build_array(x.id))) else '{"rows": [], "why": "held by another writer"}'::jsonb end;
+      perform security.mdg_governed_end_v1(v_f, 's2396_test');
       if w::text like '%identity_no_identity_proof%' then raise exception '(5) still no proof: %', left(w::text, 400); end if;
       if exists (select 1 from jsonb_array_elements(w->'rows') z where z->>'outcome' in ('admitted', 'month_only') and z->>'course_id' = x.id::text) then v_started := true; s := s + 1; else v_w := w; end if;
     end if;
