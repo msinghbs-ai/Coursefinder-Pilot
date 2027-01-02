@@ -39,7 +39,7 @@ begin
     if exists (select 1 from jsonb_each(v_before) b where b.value->>'reason' = 'CALENDAR_NOT_FOR_THIS_PAGE') then raise exception '(B) % holds without a pattern', x.nm; end if;
 
     -- (C) the pattern is exactly one page's address
-    update pipeline.uni_adapter_mapping_versions v set mapping = jsonb_set(v.mapping, '{calendar,page_pattern}', to_jsonb('^' || regexp_replace(v_url, '([][.?+*(){}|^$\\])', '\\\1', 'g') || chr(36))) where v.provider_id = x.id and v.version = x.version;
+    update pipeline.uni_adapter_mapping_versions v set mapping = jsonb_set(v.mapping, '{calendar,page_pattern}', to_jsonb('^' || regexp_replace(v_url, '([^[:alnum:]/:_-])', '\\\1', 'g') || chr(36))) where v.provider_id = x.id and v.version = x.version;
     select jsonb_object_agg(p.evidence_id || ':' || p.row_number, to_jsonb(p)) into v_after from security.d74_intake_proofs_v1(x.id, v_job, v_year) p;
     select count(*) into v_held from jsonb_each(v_after) a where a.value->>'reason' = 'CALENDAR_NOT_FOR_THIS_PAGE';
     if v_held = 0 or exists (select 1 from jsonb_each(v_after) a join pipeline.evidence_artifacts e on e.id = (a.value->>'evidence_id')::uuid where a.value->>'reason' = 'CALENDAR_NOT_FOR_THIS_PAGE' and e.source_url = v_url)
