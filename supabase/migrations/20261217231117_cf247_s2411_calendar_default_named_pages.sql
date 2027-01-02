@@ -49,11 +49,11 @@ begin
     (3, 'security.uni_adapter_mapping_qualify_v2(uuid,integer,uuid,text,text)', $a$    with pg as (select res.evidence_id, res.output o from pipeline.reader_job_item_results res join pipeline.evidence_artifacts e on e.id = res.evidence_id
                  where res.job_id = p_job and res.status = 'ok'  -- s1670$a$, $b$    with pg as (select res.evidence_id, res.output o, e.source_url u from pipeline.reader_job_item_results res join pipeline.evidence_artifacts e on e.id = res.evidence_id
                  where res.job_id = p_job and res.status = 'ok'  -- s1670$b$),
-    (4, 'security.uni_adapter_mapping_qualify_v2(uuid,integer,uuid,text,text)', $a$v_year, sp.o)) z
-                 where z->>'date' ~ '^\d{4}-\d{2}-\d{2}$' and (z->>'year')::int = v_year),$a$,
-        $b$v_year, sp.o)) z
-                 where z->>'date' ~ '^\d{4}-\d{2}-\d{2}$' and (z->>'year')::int = v_year
-                   and (z->>'kind' is distinct from 'calendar_default' or security.calendar_default_page_v1(v.mapping, sp.u))),  -- CF-247 s2411$b$)) v(n, f, a, b) order by n
+    (4, 'security.uni_adapter_mapping_qualify_v2(uuid,integer,uuid,text,text)', $a$ and (z->>'year')::int = v_year),
+         vd as (select m.*,$a$,
+        $b$ and (z->>'year')::int = v_year
+                   and (z->>'kind' is distinct from 'calendar_default' or security.calendar_default_page_v1(v.mapping, sp.u))),  -- CF-247 s2411
+         vd as (select m.*,$b$)) v(n, f, a, b) order by n
   loop
     d := pg_get_functiondef(r.f::regprocedure);
     if (length(d) - length(replace(d, r.a, ''))) / length(r.a) <> 1 then raise exception 's2411: place % in % is not found exactly once', r.n, r.f; end if;
