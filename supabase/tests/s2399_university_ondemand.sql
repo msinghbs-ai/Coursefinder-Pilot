@@ -40,7 +40,9 @@ begin
     r := public.admin_university_ondemand_v1('test', jsonb_build_object('provider_id', x.provider_id, 'version', x.version));
     if (r->>'pages')::int <> v_n or jsonb_array_length(r->'jobs') = 0 then raise exception '(1) the test does not read every stored course page: % of %', r, v_n; end if;
     w := public.admin_university_ondemand_v1('test_result', jsonb_build_object('provider_id', x.provider_id, 'jobs', r->'jobs'));
-    if jsonb_array_length(w->'jobs') = 0 or exists (select 1 from jsonb_array_elements(w->'jobs') q where (q->>'version')::int is distinct from x.version) then raise exception '(1) the test read another version: %', (w - 'lines'); end if;
+    if jsonb_array_length(w->'jobs') = 0 or exists (select 1 from jsonb_array_elements(w->'jobs') q where not exists (select 1 from pipeline.uni_adapter_mapping_versions z join pipeline.uni_adapter_mapping_versions y on y.provider_id = z.provider_id and y.mapping = z.mapping
+         where z.provider_id = x.provider_id and z.version = (q->>'version')::int and y.version = x.version)) then  -- two versions with the same content carry the newer number
+      raise exception '(1) the test read another version: %', (w - 'lines'); end if;
     if v_active <> (select md5(coalesce(string_agg(s.module || s.active_version::text, ',' order by s.module), '')) from pipeline.mapping_module_state s where s.provider_id = x.provider_id) then raise exception '(2) a test changed what is switched on'; end if;
     if (select count(*) from pipeline.admin_control_events a where a.id > v_ev and a.action = 'university_test' and a.actor = v_pa) <> 1 then raise exception '(2) the test left no receipt'; end if;
     v_cc := v_cc || x.cc; v_out := v_out || jsonb_build_object('cc', x.cc, 'pages', r->'pages', 'read', r->'read', 'reused', r->'reused');

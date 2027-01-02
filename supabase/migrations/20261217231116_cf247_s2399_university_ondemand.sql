@@ -79,7 +79,8 @@ begin
            'saved', case when x.v is not null then jsonb_build_object('version', x.v, 'state', x.st, 'at', x.created_at, 'by', x.created_by) end,
            'tested', x.tested, 'checked', x.checked, 'may_switch_on', coalesce(x.st = 'qualified' and (x.checked->>'passed')::boolean, false)) order by x.sort), '[]'::jsonb) into v_settings
     from (select f.field, f.sort, f.module, a.active_version av, case when a.active_version is not null then a.updated_at end on_at, v.version v, v.state st, v.created_at, v.created_by,
-                 (select jsonb_build_object('at', t->>'at', 'job', t->>'job', 'state', t->>'state', 'pages', t->'pages') from jsonb_array_elements(v_tests) t where (t->>'version')::integer = v.version order by t->>'at' desc limit 1) tested,
+                 (select jsonb_build_object('at', t->>'at', 'job', t->>'job', 'state', t->>'state', 'pages', t->'pages') from jsonb_array_elements(v_tests) t where (t->>'version')::integer = v.version
+                     or exists (select 1 from pipeline.uni_adapter_mapping_versions z where z.provider_id = p_provider and z.version = (t->>'version')::integer and z.mapping = v.mapping) order by t->>'at' desc limit 1) tested,
                  coalesce((select jsonb_build_object('passed', coalesce((q.result->'modules'->q.module->>'passed')::boolean, (q.result->>'passed')::boolean, false), 'at', q.saved_at, 'by', q.saved_by,
                                                      'cases', q.result->'modules'->q.module->'cases', 'matched', q.result->'modules'->q.module->'matched', 'why', q.result->'modules'->q.module->>'why')
                              from pipeline.mapping_module_qualifications q where q.provider_id = p_provider and q.version = v.version and q.module = f.module order by q.id desc limit 1),
@@ -89,7 +90,7 @@ begin
                                when v.state = 'qualified' and jsonb_typeof(v.qualification->'against_admitted'->'modules_passed') = 'array' then jsonb_build_object(
                                  'passed', v.qualification->'against_admitted'->'modules_passed' ? f.module, 'at', v.qualified_at, 'by', null, 'cases', null, 'matched', null, 'why', null) end) checked
             from security.university_ondemand_fields_v1() f left join pipeline.mapping_module_state a on a.provider_id = p_provider and a.module = f.module
-            left join lateral (select y.version, y.state, y.created_at, y.created_by, y.qualified_at, y.qualification from pipeline.uni_adapter_mapping_versions y
+            left join lateral (select y.version, y.state, y.created_at, y.created_by, y.qualified_at, y.qualification, y.mapping from pipeline.uni_adapter_mapping_versions y
                                 where y.provider_id = p_provider and y.state <> 'retired' and y.version > coalesce(a.active_version, 0)
                                   and coalesce(security.workflow_requalify_block_v1(y.mapping, f.module), 'null'::jsonb) not in ('null'::jsonb, '{}'::jsonb, '[]'::jsonb)
                                 order by y.version desc limit 1) v on true
