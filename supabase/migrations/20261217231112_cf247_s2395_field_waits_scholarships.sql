@@ -20,10 +20,6 @@ begin
   perform set_config('s2395.cron', (select count(*)::text from cron.job where active), true);
 end $pre$;
 
-alter table pipeline.admit_now_waiting_values alter column course_id drop not null, add column award_id uuid references scholarship.scholarships(id);
-alter table pipeline.admit_now_waiting_values add constraint admit_now_waiting_values_one_subject check (num_nonnulls(course_id, award_id) = 1);
-create unique index admit_now_waiting_values_award_key on pipeline.admit_now_waiting_values (award_id, field, fingerprint) where award_id is not null;
-
 create function security.admit_now_awards_go_v1(p_awards uuid[], p_lane text, p_propose boolean)
 returns uuid[]
 language plpgsql security definer set search_path to ''
@@ -42,7 +38,7 @@ begin
     if p_propose then
       insert into pipeline.admit_now_waiting_values as t (provider_id, award_id, field, value, fingerprint, evidence_id, evidence_sha256, url, quote, proposed_by)
       values (s.provider_id, s.id, 'scholarships', v, v_print, s.evidence_id, s.sha, s.source_url, s.award_value_text, coalesce(nullif(btrim(p_lane), ''), 'admit now'))
-      on conflict (award_id, field, fingerprint) where award_id is not null do update set last_seen_at = now(), evidence_id = excluded.evidence_id, evidence_sha256 = excluded.evidence_sha256,
+      on conflict (award_id, field, fingerprint) do update set last_seen_at = now(), evidence_id = excluded.evidence_id, evidence_sha256 = excluded.evidence_sha256,
          state = case when t.state in ('written', 'replaced') then 'waiting' else t.state end, decided_by = case when t.state in ('written', 'replaced') then null else t.decided_by end,
          decided_at = case when t.state in ('written', 'replaced') then null else t.decided_at end, decision_reason = case when t.state in ('written', 'replaced') then null else t.decision_reason end
       returning * into w;
