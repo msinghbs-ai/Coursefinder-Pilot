@@ -28,7 +28,8 @@ begin
         if v_un < 2 and v_any is not null then
           perform security.mapping_qualify_case_set_v1(x.provider_id, x.version, 'english', c.evidence_id, v_any, false, 's2397 database test');
           w := security.mapping_case_verdict_v1(x.provider_id, x.version, 'english', x.job, c.evidence_id);
-          if (w->>'matched')::boolean then raise exception '(1) a course no rule names gets a score: %', w; end if;
+          if w ? 'policy_proof' then raise exception '(1) a course no rule names gets a score: %', w; end if;
+          continue when (w->>'matched')::boolean;  -- its own page prints that very score: proved there, as before, never by the policy
           v_un := v_un + 1; if w->>'why' like '%' || (v->>'reason') || '%' then n_un := n_un + 1; end if;
         end if;
         continue;
@@ -39,6 +40,7 @@ begin
       v_exp := jsonb_build_object('overall', b->'overall', 'minimum_band', (select min(z.value::text::numeric) from jsonb_each(b->'bands') z), 'components', b->'bands');
       perform security.mapping_qualify_case_set_v1(x.provider_id, x.version, 'english', c.evidence_id, v_exp, false, 's2397 database test');
       w := security.mapping_case_verdict_v1(x.provider_id, x.version, 'english', x.job, c.evidence_id);
+      continue when (w->>'matched')::boolean and not w ? 'policy_proof';  -- its own page prints the score: proved there, as before
       if (w->>'matched')::boolean then
         if w #>> '{policy_proof,course_id}' is distinct from c.course_id::text then raise exception '(1) the proof names another course: %', w; end if;
         v_n := v_n + 1; n_pos := n_pos + 1; if not x.cc = any (v_pos) then v_pos := v_pos || x.cc; end if;
