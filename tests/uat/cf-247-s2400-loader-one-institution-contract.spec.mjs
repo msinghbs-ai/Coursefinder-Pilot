@@ -76,3 +76,11 @@ test('the stored copy must be this source\'s own before a row is written', () =>
   expect(body).toContain("e.content_hash = p_content_hash and e.metadata->>'run_id' = p_run_id::text")
   expect(fn).toContain('A later portion needs its run, its stored copy')
 })
+
+test('one institution is written before it is marked as seen, every code each time; a skipped portion never completes', () => {
+  const body = fn.slice(fn.indexOf('async function applyRun'))
+  expect(body.indexOf('rpc(service, INSTITUTION_FN')).toBeGreaterThan(0)
+  expect(body.indexOf('rpc(service, INSTITUTION_FN')).toBeLessThan(body.indexOf('"svc_layer1_declarative_stage_v1"'))
+  expect(fn.match(/rpc\(service, INSTITUTION_FN/g)).toHaveLength(1)
+  expect(sql).toContain("r.last_seen_run = p_run_id) <> (p_counts->>'listed')::bigint")
+})

@@ -217,18 +217,20 @@ async function applyRun(service: any, body: any) {
     const evidence = evidenceId || body.evidence_id || null;
     for (let i = 0; i < rows.length; i += cfg.chunk) {
       const part = rows.slice(i, i + cfg.chunk);
+      // s2400: the list of one institution is written first and marked as seen after. The writing route checks the run, the copy and the file before
+      // anything is kept, and every code is sent, so a write that failed is made up by the next call and is never taken for done
+      if (one && applied) for (let j = 0; j < part.length; j += cfg.applyChunk) {
+        const part2 = part.slice(j, j + cfg.applyChunk).map((x) => x.record);
+        const a = await rpc(service, INSTITUTION_FN, { p_source_id: sourceId, p_evidence_id: evidence, p_records: part2, p_run_id: run, p_content_hash: hash });
+        c.applied += part2.length; c.course_created += Number(a?.course_created || 0); c.conflicts += Number(a?.conflicts || 0) + Number(a?.listed_but_closed || 0);
+      }
       const r = await rpc(service, "svc_layer1_declarative_stage_v1", { p_run_id: run, p_rows: part, p_write: true });
       c.inserts += Number(r?.inserts || 0); c.updates += Number(r?.updates || 0); c.unchanged += Number(r?.unchanged || 0);
-      if (applied) {
+      if (applied && !one) {
         const changed = new Set<string>((r?.changed_keys || []) as string[]);
         const recs = part.filter((x) => changed.has(x.key)).map((x) => x.record);
         for (let j = 0; j < recs.length; j += cfg.applyChunk) {
           const part2 = recs.slice(j, j + cfg.applyChunk);
-          if (one) {
-            const a = await rpc(service, INSTITUTION_FN, { p_source_id: sourceId, p_evidence_id: evidence, p_records: part2, p_run_id: run, p_content_hash: hash });
-            c.applied += part2.length; c.course_created += Number(a?.course_created || 0); c.conflicts += Number(a?.conflicts || 0) + Number(a?.listed_but_closed || 0);
-            continue;
-          }
           if (baseline) {
             const b = await rpc(service, "svc_layer1_apply_baseline_records_v1", { p_record_type: recordType, p_country_code: country, p_source_id: sourceId, p_evidence_id: evidence, p_registration_scheme: scheme || null, p_records: part2 });
             c.applied += part2.length; c.baseline_written += Number(b?.written || 0); c.conflicts += Number(b?.provider_not_registered || 0) + Number(b?.invalid || 0);
