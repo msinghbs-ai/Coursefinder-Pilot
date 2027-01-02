@@ -37,7 +37,7 @@ comment on function security.layer1_source_institution_v1(uuid) is 'CF-247 s2400
 revoke all on function security.layer1_source_institution_v1(uuid) from public, anon, authenticated;
 grant execute on function security.layer1_source_institution_v1(uuid) to service_role;
 
-create or replace function public.svc_layer1_apply_institution_courses_v1(p_source_id uuid, p_evidence_id uuid, p_records jsonb)
+create or replace function public.svc_layer1_apply_institution_courses_v1(p_source_id uuid, p_evidence_id uuid, p_records jsonb, p_run_id uuid, p_content_hash text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   t jsonb := security.layer1_source_institution_v1(p_source_id); r jsonb; v_provider uuid; v_country uuid; v_scheme text; v_family uuid; v_course uuid; v_state text;
@@ -49,6 +49,9 @@ begin
   if p_evidence_id is null then raise exception 'the stored copy of the list is required' using errcode = '22023'; end if;
   if not exists (select 1 from pipeline.evidence_artifacts e where e.id = p_evidence_id and e.source_id = p_source_id) then  -- the copy is this source's own, never another list's
     raise exception 'the stored copy is not one of this source' using errcode = '22023'; end if;
+  -- the portion belongs to the run that stored this copy, and the file it was read from is that copy, byte for byte
+  if not exists (select 1 from pipeline.evidence_artifacts e where e.id = p_evidence_id and e.content_hash = p_content_hash and e.metadata->>'run_id' = p_run_id::text) then
+    raise exception 'the stored copy is not the file of this run' using errcode = '22023'; end if;
   if exists (select 1 from pipeline.evidence_artifacts e join pipeline.evidence_artifacts n on n.source_id = e.source_id and n.captured_at > e.captured_at and n.content_hash is distinct from e.content_hash
               where e.id = p_evidence_id) then  -- an older list would bring back what the newer one dropped
     raise exception 'a newer, different copy of this list is stored; read that one' using errcode = '22023'; end if;
@@ -86,10 +89,10 @@ begin
   end loop;
   return jsonb_build_object('records', jsonb_array_length(coalesce(p_records, '[]'::jsonb)), 'course_created', n_new, 'course_existing', n_known, 'titles_changed', n_title, 'listed_but_closed', n_closed, 'conflicts', n_bad);
 end $$;
-comment on function public.svc_layer1_apply_institution_courses_v1(uuid, uuid, jsonb) is
+comment on function public.svc_layer1_apply_institution_courses_v1(uuid, uuid, jsonb, uuid, text) is
   'CF-247 s2400. Writes the course list of one institution: new codes as unpublished courses, known codes confirmed. Never changes the institution, never opens or closes a course. Service role only.';
-revoke all on function public.svc_layer1_apply_institution_courses_v1(uuid, uuid, jsonb) from public, anon, authenticated;
-grant execute on function public.svc_layer1_apply_institution_courses_v1(uuid, uuid, jsonb) to service_role;
+revoke all on function public.svc_layer1_apply_institution_courses_v1(uuid, uuid, jsonb, uuid, text) from public, anon, authenticated;
+grant execute on function public.svc_layer1_apply_institution_courses_v1(uuid, uuid, jsonb, uuid, text) to service_role;
 
 do $edit$
 declare
