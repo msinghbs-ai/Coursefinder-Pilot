@@ -2,6 +2,7 @@
 // layer1-ai-induction-mapper (re-infer samples) and the Layer 1 declarative runner. Formats: csv, xlsx, json (rows by a simple path such as
 // $.data[*]) and html_table (Track B, 18 Nov 2026: one table on a web page, by source.table_index and source.header_row; cf247-html-table.js). No code is evaluated; the size limit is the caller's setting (layer1.declarative_max_file_mb).
 import * as XLSX from "npm:xlsx@0.18.5";
+import { isPageList, readPageList } from "./cf247-layer1-page-lists.ts";
 import { htmlTableRows } from "./cf247-html-table.js";
 
 export type Table = { headers: string[]; rows: Record<string, unknown>[]; arrays: string[][]; bytes: Uint8Array };
@@ -88,5 +89,9 @@ export function readTable(bytes: Uint8Array, format: string, source: Record<stri
     const arrays = t.arrays.map((r) => headers.map((_, i) => String(r[i] ?? "")));
     return { headers, arrays, rows: arrays.map((r) => Object.fromEntries(headers.map((h, i) => [h, r[i] === "" ? null : r[i]]))), bytes };
   }
-  throw new Error(`format ${format} is not read by the declarative reader (csv, xlsx, json and html_table are)`);
+  if (isPageList(format)) {  // s2401 Loader-PageLists
+    const t = readPageList(new TextDecoder("utf-8").decode(bytes), format, source, Number.isFinite(maxRows) ? maxRows : Infinity);
+    return { headers: t.headers, rows: t.rows, arrays: t.rows.map((r) => t.headers.map((h) => String(r[h] ?? ""))), bytes };
+  }
+  throw new Error(`format ${format} is not read by the declarative reader (csv, xlsx, json, html_table, html_list, embedded_json and sitemap are)`);
 }

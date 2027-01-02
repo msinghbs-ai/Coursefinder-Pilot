@@ -22,7 +22,8 @@ import { countStop, institutionProblem, INSTITUTION_FN, isOneInstitution, listed
 // enrichment categories it leaves open; Australian postcodes are flagged against the ABS postcode-to-SUA shares.
 // 1.2.0 (s2400 Loader-OneInstitution): a source that holds the courses of one institution writes through svc_layer1_apply_institution_courses_v1 (new and
 // known codes only; the institution is never changed), and every list is counted and judged before its first row is staged.
-const VERSION = "1.2.0";
+// 1.3.0 (s2401 Loader-PageLists): repeated entries of a page, data inside a page and site maps (../_shared/cf247-layer1-page-lists.ts).
+const VERSION = "1.3.0";
 const APPLY_FN = "public.svc_layer1_apply_register_records";
 // 1.1.0 (18 Nov 2026, Platform Admin 10:31): campuses, provider accreditations and grade scale conversions, and a course's study load and empty
 // reason, are applied by public.svc_layer1_apply_baseline_records_v1 (fills only what is not held; never overwrites, publishes or deletes).
@@ -40,7 +41,7 @@ const json = (body: unknown, status = 200) =>
 const fail = (error: string, status = 200) => json({ ok: false, error }, status);
 const clean = (v: unknown, max = 300) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 const isUuid = (v: unknown) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(v ?? ""));
-const MIME: Record<string, string> = { csv: "text/csv", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", json: "application/json", html_table: "text/html" };
+const MIME: Record<string, string> = { csv: "text/csv", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", json: "application/json", html_table: "text/html", html_list: "text/html", embedded_json: "text/html", sitemap: "application/xml" };
 
 async function rpc(client: any, name: string, args: Record<string, unknown> = {}) {
   const { data, error } = await client.rpc(name, args);
