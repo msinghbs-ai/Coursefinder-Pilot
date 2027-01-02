@@ -96,7 +96,7 @@ grant execute on function public.svc_layer1_apply_institution_courses_v1(uuid, u
 
 do $edit$
 declare
-  f int[] := array[1, 1, 1, 1, 1, 2, 3];
+  f int[] := array[1, 1, 1, 1, 1, 2, 3, 3];
   a text[] := array[
     $a$v_cols text[]; v_n int := 0;$a$,
     $a$  -- source: where the rows are$a$,
@@ -104,7 +104,8 @@ declare
     $a$not (t->'fields' ? coalesce(f->>'target', '')) then$a$,
     $a$      if k <> all (v_targets) then e := e || format('Required target "%s" is not mapped.', k); end if;$a$,
     $a$    'targets', security.layer1_parser_targets_v1(), 'gap_routes'$a$,
-    $a$    select count(*) into v_dep from d;$a$];
+    $a$    select count(*) into v_dep from d;$a$,
+    $a$    -- departures: staged rows$a$];
   b text[] := array[
     $b$v_cols text[]; v_n int := 0;
   v_one boolean := coalesce(p_spec->'source' ? 'provider', false);  -- CF-247 s2400: the list of one institution, named by its source$b$,
@@ -118,7 +119,11 @@ declare
     'targets', security.layer1_parser_targets_v1(), 'gap_routes'$b$,
     $b$    select count(*) into v_dep from d;
     -- CF-247 s2400: a completed load is the measure for the next one
-    update pipeline.layer1_source_operations o set previous_accepted_count = (p_counts->>'listed')::bigint, updated_at = now() where o.source_id = v_run.source_id and (p_counts->>'listed') ~ '^[1-9][0-9]*$';$b$];
+    update pipeline.layer1_source_operations o set previous_accepted_count = (p_counts->>'listed')::bigint, updated_at = now() where o.source_id = v_run.source_id and (p_counts->>'listed') ~ '^[1-9][0-9]*$';$b$,
+    $b$    -- CF-247 s2400: a run that skipped a portion has not read the whole list; it does not end as completed, and nothing is marked as gone
+    if (p_counts->>'listed') ~ '^[1-9][0-9]*$' and (select count(*) from pipeline.layer1_declarative_rows r where r.source_id = v_run.source_id and r.last_seen_run = p_run_id) <> (p_counts->>'listed')::bigint then
+      raise exception 'the run saw % of % records; start a new run', (select count(*) from pipeline.layer1_declarative_rows r where r.source_id = v_run.source_id and r.last_seen_run = p_run_id), p_counts->>'listed' using errcode = '22023'; end if;
+    -- departures: staged rows$b$];
   d text; n text; i int; x record;
 begin
   for x in select * from (values (1, 'security.layer1_parser_spec_validate_v1(jsonb,text,jsonb)', '09a79f282369711cb997ca0d1305b350'),

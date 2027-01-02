@@ -2,7 +2,7 @@
 --   (1) A's own list, read by the general route, is the same courses: none made, none doubled, its institution untouched; (2) B: three invented codes become three unpublished courses, a second load makes none;
 --   (3) a course closed here stays closed though it is listed, and a missing one stays open; (4) a list that lost too many entries is stopped by the source's own percentages, a small change is not;
 --   (5) a register's scheme, a source without a scheme, the stored copy of another list and a caller that is not the service are refused; (6) the spec check: "fixed" frees the two institution fields and nothing else;
---   (7) a completed load is the measure for the next one.
+--   (7) a completed load is the measure for the next one; a run that skipped a portion does not complete.
 -- A missing prerequisite fails the test (test setup). Ends with CF-DBTEST-PASSED. All rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
@@ -99,6 +99,11 @@ begin
 
   -- (7) the next measure
   v_run := public.svc_layer1_declarative_run_start_v1(a.source_id, null, 'apply', 'course_register', 's2400 test');
+  -- 96 of 97 seen: a portion was skipped, the run does not complete and the measure stays
+  perform public.svc_layer1_declarative_stage_v1(v_run, (select jsonb_agg(jsonb_build_object('key', 'S2400-' || g, 'hash', md5(g::text), 'record', '{}'::jsonb)) from generate_series(1, 96) g), true);
+  begin perform public.svc_layer1_declarative_run_finish_v1(v_run, 'completed', '{"listed":97}'::jsonb, 'test'); raise exception using errcode = 'P0099', message = '(7) a run that skipped a portion completes'; exception when sqlstate '22023' then null; end;
+  if (select previous_accepted_count from pipeline.layer1_source_operations where source_id = a.source_id) is not distinct from 97 then raise exception '(7) a skipped portion moved the measure'; end if;
+  perform public.svc_layer1_declarative_stage_v1(v_run, '[{"key":"S2400-97","hash":"x","record":{}}]', true);
   perform public.svc_layer1_declarative_run_finish_v1(v_run, 'completed', '{"listed":97}'::jsonb, 'test');
   if (select previous_accepted_count from pipeline.layer1_source_operations where source_id = a.source_id) is distinct from 97 then raise exception '(7) the measure did not move'; end if;
   v_run := public.svc_layer1_declarative_run_start_v1(a.source_id, null, 'apply', 'course_register', 's2400 test');
