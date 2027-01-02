@@ -3,6 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { applySpec, missingHeaders, rowKeyAndHash, type Spec } from "../_shared/cf247-layer1-spec.ts";
 import { fetchBytes, readTable } from "../_shared/cf247-layer1-read.ts";
 import { extractHtmlTables } from "../_shared/cf247-html-table.js";
+import { countStop, institutionProblem, INSTITUTION_FN, isOneInstitution, listedRecords } from "../_shared/cf247-layer1-institution.ts";
 
 // CF-247 Wave 2 PR C (S2-Build; Platform Admin 17 Nov 2026 17:55, 19:08, 19:58, 22:04, 23:02). The generic Layer 1 declarative runner for
 // sources whose parser is AI-built (a strict JSON spec, checked by security.layer1_parser_spec_validate_v1; nothing here evaluates code or builds SQL).
@@ -19,7 +20,9 @@ import { extractHtmlTables } from "../_shared/cf247-html-table.js";
 // in chunks of layer1.declarative_chunk_rows with a row key and hash. Course and provider registers apply their new and changed records through
 // svc_layer1_apply_register_records in chunks of layer1.register_apply_chunk; the other record types are staged for review. Every record names the
 // enrichment categories it leaves open; Australian postcodes are flagged against the ABS postcode-to-SUA shares.
-const VERSION = "1.1.0";
+// 1.2.0 (s2400 Loader-OneInstitution): a source that holds the courses of one institution writes through svc_layer1_apply_institution_courses_v1 (new and
+// known codes only; the institution is never changed), and every list is counted and judged before its first row is staged.
+const VERSION = "1.2.0";
 const APPLY_FN = "public.svc_layer1_apply_register_records";
 // 1.1.0 (18 Nov 2026, Platform Admin 10:31): campuses, provider accreditations and grade scale conversions, and a course's study load and empty
 // reason, are applied by public.svc_layer1_apply_baseline_records_v1 (fills only what is not held; never overwrites, publishes or deletes).
@@ -107,6 +110,8 @@ async function dryRun(service: any, inductionId: string) {
       departures: 0, postcode_escalations: c.postcode_escalations || 0, reader: reader || `layer1-declarative-runner ${VERSION}`, message } });
   if (!spec || typeof spec !== "object") { await record("failed", {}, "The draft has no parser spec yet (step 3, AI Auto-Map)."); return json({ ok: true, status: "failed", message: "no parser spec" }); }
   if (!/^https?:\/\//i.test(url)) { await record("failed", {}, "The draft has no source web address."); return json({ ok: true, status: "failed", message: "no source url" }); }
+  const wrong = institutionProblem(spec, ctx?.institution);
+  if (wrong) { await record("failed", {}, wrong); return json({ ok: true, status: "failed", message: wrong }); }
   const run = await rpc(service, "svc_layer1_declarative_run_start_v1", { p_source_id: ind.source_id || null, p_induction_id: inductionId, p_mode: "dry_run", p_record_type: recordType, p_reader: `layer1-declarative-runner ${VERSION}` });
   try {
     const bytes = await fetchBytes(url, cfg.maxMb * 1024 * 1024);
@@ -158,7 +163,9 @@ async function applyRun(service: any, body: any) {
   const recordType = clean(par.target_record_type || spec?.record_type, 40);
   const country = clean(ctx?.source?.country_code || ctx?.induction?.country_code, 2).toUpperCase();
   const url = clean(p.source_url || ctx?.source?.url, 2000);
-  const scheme = clean(p.scheme, 40);
+  const one = isOneInstitution(spec), wrong = institutionProblem(spec, ctx?.institution);
+  const scheme = one ? clean(ctx?.institution?.course_scheme, 60) : clean(p.scheme, 40);  // the list's own code scheme, or the register's
+  if (wrong) return fail(wrong);
   const applied = isApplied(ctx.targets?.[recordType]);
   const baseline = ctx.targets?.[recordType]?.apply === BASELINE_FN;
   if (applied && !scheme && recordType !== "grade_scale_conversions") return fail("The source has no registration scheme (wizard step 1); a register cannot be applied without one.");
@@ -166,6 +173,8 @@ async function applyRun(service: any, body: any) {
   const offset = Math.max(0, Math.floor(Number(body.offset) || 0));
 
   let run: string = isUuid(body.run_id) ? String(body.run_id) : "";
+  // s2400: a later portion names its run, its stored copy and the file's fingerprint; without them it could belong to another file
+  if (run && (!isUuid(body.evidence_id) || !body.content_hash)) return fail("A later portion needs its run, its stored copy and the file's fingerprint.");
   let jobId: string | null = null, evidenceId: string | null = null;
   const bytes = await fetchBytes(url, cfg.maxMb * 1024 * 1024);
   const hash = await sha256(bytes);
@@ -194,6 +203,12 @@ async function applyRun(service: any, body: any) {
       await finish("halted_drift", { rows_read: table.rows.length }, m);
       return json({ ok: false, run_id: run, status: "halted_drift", error: m });
     }
+    if (offset === 0) {
+      const n = await listedRecords(spec, table.rows, scheme);
+      const judged = await rpc(service, "svc_layer1_record_validation", { p_source_id: sourceId, p_success: true, p_expected_count: n, p_source_hash: hash, p_message: `layer1-declarative-runner ${VERSION}: ${n} records listed` });
+      const stop = countStop(n, judged);
+      if (stop) { await finish("failed", { rows_read: table.rows.length, records: n, count_decision: "block" }, stop); return json({ ok: false, run_id: run, status: "halted_count", error: stop }); }
+    }
     const slice = table.rows.slice(offset, offset + cfg.batch);
     const { records, errors } = applySpec(spec, slice, undefined, scheme);
     const { rows, duplicates } = await toRows(service, spec, recordType, country, records, ctx);
@@ -201,9 +216,16 @@ async function applyRun(service: any, body: any) {
     const evidence = evidenceId || body.evidence_id || null;
     for (let i = 0; i < rows.length; i += cfg.chunk) {
       const part = rows.slice(i, i + cfg.chunk);
+      // s2400: the list of one institution is written first and marked as seen after. The writing route checks the run, the copy and the file before
+      // anything is kept, and every code is sent, so a write that failed is made up by the next call and is never taken for done
+      if (one && applied) for (let j = 0; j < part.length; j += cfg.applyChunk) {
+        const part2 = part.slice(j, j + cfg.applyChunk).map((x) => x.record);
+        const a = await rpc(service, INSTITUTION_FN, { p_source_id: sourceId, p_evidence_id: evidence, p_records: part2, p_run_id: run, p_content_hash: hash });
+        c.applied += part2.length; c.course_created += Number(a?.course_created || 0); c.conflicts += Number(a?.conflicts || 0) + Number(a?.listed_but_closed || 0);
+      }
       const r = await rpc(service, "svc_layer1_declarative_stage_v1", { p_run_id: run, p_rows: part, p_write: true });
       c.inserts += Number(r?.inserts || 0); c.updates += Number(r?.updates || 0); c.unchanged += Number(r?.unchanged || 0);
-      if (applied) {
+      if (applied && !one) {
         const changed = new Set<string>((r?.changed_keys || []) as string[]);
         const recs = part.filter((x) => changed.has(x.key)).map((x) => x.record);
         for (let j = 0; j < recs.length; j += cfg.applyChunk) {
@@ -230,7 +252,7 @@ async function applyRun(service: any, body: any) {
     const counts = { rows_read: table.rows.length, offset, batch_rows: slice.length, records: rows.length, rejected: slice.length - records.length, duplicates, ...c,
       staged_review: applied ? 0 : c.inserts + c.updates, postcode_escalations: t.postcode_escalations, gaps: t.gaps };
     if (!hasMore) {
-      const r = await finish("completed", counts, `${table.rows.length} rows read${errors.length ? `; problems in the last call, first: ${errors[0]}` : ""}.`);
+      const r = await finish("completed", { ...counts, listed: await listedRecords(spec, table.rows, scheme) }, `${table.rows.length} rows read${errors.length ? `; problems in the last call, first: ${errors[0]}` : ""}.`);
       return json({ ok: true, version: VERSION, run_id: run, has_more: false, counts: r?.counts || counts, problems: errors.slice(0, 10) });
     }
     return json({ ok: true, version: VERSION, run_id: run, has_more: true, next_offset: nextOffset, content_hash: hash, job_id: jobId || body.job_id || null, evidence_id: evidence, counts, problems: errors.slice(0, 10) });
