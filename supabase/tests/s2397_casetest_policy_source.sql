@@ -80,11 +80,11 @@ begin
 
   -- (2)
   for x in
-    with c as materialized (
+    with cc0 as materialized (
       select r.evidence_id, r.job_id, r.recorded_at, e.entity_id, e.metadata, e.source_url, f.mappings, jsonb_array_length(case when jsonb_typeof(r.output->'intakes') = 'array' then r.output->'intakes' else '[]'::jsonb end) n
         from pipeline.reader_jobs j join pipeline.reader_job_item_results r on r.job_id = j.id and r.status = 'ok' join pipeline.evidence_artifacts e on e.id = r.evidence_id join pipeline.reader_job_manifests f on f.job_id = r.job_id
        where j.route = 'fields_v1' and j.state = 'done' and j.created_at > now() - interval '5 days' and not exists (select 1 from pipeline.coverage_course_pages g where g.evidence_id = r.evidence_id) limit 4000),
-    d as materialized (select distinct on (c.evidence_id) c.*, pipeline.evidence_provider_v1(c.entity_id, c.metadata, c.evidence_id) provider_id from c order by c.evidence_id, c.recorded_at desc),
+    d as materialized (select distinct on (cc0.evidence_id) cc0.*, pipeline.evidence_provider_v1(cc0.entity_id, cc0.metadata, cc0.evidence_id) provider_id from cc0 order by cc0.evidence_id, cc0.recorded_at desc),
     k as (select d.evidence_id, d.job_id, d.provider_id, d.n, k.iso_alpha2::text cc, (select min(m.version) from jsonb_array_elements(case when jsonb_typeof(d.mappings) = 'array' then d.mappings else '[]'::jsonb end) q
                  join pipeline.uni_adapter_mapping_versions m on m.provider_id = d.provider_id and q->>'provider_id' = d.provider_id::text and q->>'mapping_version' = m.version::text) version
             from d join catalogue.providers p on p.id = d.provider_id and p.lifecycle_status = 'active' join ref.countries k on k.id = p.country_id
