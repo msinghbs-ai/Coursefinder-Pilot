@@ -89,8 +89,9 @@ begin
     if v_why is null then
       -- the newest stored copy of the address, when it holds other bytes, must print the sentence too
       v_newer := null;
-      select a.id, a.content_hash into n from pipeline.evidence_artifacts a where lower(a.source_url) = lower(x.source_url) and a.storage_path is not null and a.captured_at > x.captured_at
-         and pipeline.evidence_provider_v1(a.entity_id, a.metadata, a.id) = p_provider order by a.captured_at desc, a.id limit 1;
+      with u as materialized (select a.id, a.content_hash, a.captured_at, a.entity_id, a.metadata from pipeline.evidence_artifacts a
+                               where lower(a.source_url) = lower(x.source_url) and a.storage_path is not null and a.captured_at > x.captured_at)  -- the address first: it has an index
+      select u.id, u.content_hash into n from u where pipeline.evidence_provider_v1(u.entity_id, u.metadata, u.id) = p_provider order by u.captured_at desc, u.id limit 1;
       if n.id is not null and n.content_hash is distinct from x.content_hash then
         select regexp_replace(s.txt, '\s+', ' ', 'g') into v_newer from security.signed_page_text_v1(n.id, n.content_hash) s;
         if v_newer is null then v_why := 'the newest copy of the policy page is not read'; end if;
