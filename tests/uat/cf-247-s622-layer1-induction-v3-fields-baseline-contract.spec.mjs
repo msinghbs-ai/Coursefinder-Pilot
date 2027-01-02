@@ -35,7 +35,7 @@ test('the apply step fills only what is not held and never overwrites, publishes
 })
 
 test('the runner applies baseline records only in an apply run, with the unchanged gates', () => {
-  expect(R).toContain('const VERSION = "1.1.0";')
+  expect(R).toContain('const VERSION = "1.2.0";')
   expect(R).toContain('const BASELINE_FN = "public.svc_layer1_apply_baseline_records_v1";')
   expect(R).toContain('const isApplied = (t: any) => t?.apply === APPLY_FN || t?.apply === BASELINE_FN;')
   expect(R).toContain('if (applied && !scheme && recordType !== "grade_scale_conversions") return fail(')
