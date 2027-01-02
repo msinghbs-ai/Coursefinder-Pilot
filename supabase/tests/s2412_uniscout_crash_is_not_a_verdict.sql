@@ -37,10 +37,10 @@ begin
 
   -- (D) a judged profile of today's kind is judged again on its stored pages
   for x in select u.* from pipeline.university_profiles u where u.state = 'failed' and jsonb_typeof(u.profile #> '{probe,passed}') = 'boolean' and u.profile #>> '{international_view,proven_by}' = 'uniscout_probe'
-              and u.version = (select max(w.version) from pipeline.university_profiles w where w.provider_id = u.provider_id) and not exists (select 1 from jsonb_array_elements(u.profile #> '{probe,pages}') e where e->>'evidence_id' is null) order by u.created_at desc limit 5 loop
+              and not exists (select 1 from jsonb_array_elements(u.profile #> '{probe,pages}') e where e->>'evidence_id' is null) order by u.created_at desc limit 5 loop
     select jsonb_agg(jsonb_build_object('course_id', e->'course_id', 'view_url', e->'view_url', 'crawl_id', (select g.crawl_id from pipeline.ondemand_crawl_pages g where g.evidence_id = (e->>'evidence_id')::uuid order by g.stored_at desc limit 1))) into v_pages from jsonb_array_elements(x.profile #> '{probe,pages}') e;
     continue when v_pages is null or exists (select 1 from jsonb_array_elements(v_pages) e where e->>'crawl_id' is null);
-    update pipeline.university_profiles set state = 'probing', profile = profile || jsonb_build_object('probe', jsonb_build_object('pages', v_pages, 'candidate', v_first)) where id = x.id;
+    update pipeline.university_profiles z set state = 'probing', version = (select max(w.version) + 1 from pipeline.university_profiles w where w.provider_id = x.provider_id), profile = profile || jsonb_build_object('probe', jsonb_build_object('pages', v_pages, 'candidate', v_first)) where id = x.id;
     r := security.uniscout_stage_v1(x.run_id, 'uniscout', '{}');
     select * into v_prof from pipeline.university_profiles where id = x.id;
     continue when v_prof.state = 'probing';  -- its page text is not at hand
