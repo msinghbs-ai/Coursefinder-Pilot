@@ -62,7 +62,7 @@ test('no pattern comes from a setting, and the check and the reader know the sam
   expect(reader).not.toMatch(/\b(eval|Function)\(|fetch\(/)
   for (const f of ['html_list', 'embedded_json', 'sitemap']) { expect(isPageList(f)).toBe(true); expect(sql).toContain(f); expect(fn).toContain(`${f}: "`) }
   expect(isPageList('json')).toBe(false)
-  expect(fn).toContain('const VERSION = "1.3.0";')
+  expect(fn).toContain('const VERSION = "1.4.0";')
   expect(sql).not.toMatch(/\b(drop|truncate|delete from|insert into|cron\.)\b/i)
   expect(sql).toContain('revoke all on function security.layer1_page_list_spec_errors_v1(jsonb) from public, anon, authenticated;')
 })

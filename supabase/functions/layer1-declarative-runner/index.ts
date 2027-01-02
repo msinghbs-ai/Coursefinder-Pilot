@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { applySpec, missingHeaders, rowKeyAndHash, type Spec } from "../_shared/cf247-layer1-spec.ts";
 import { fetchBytes, readTable } from "../_shared/cf247-layer1-read.ts";
+import { collect, stepsOf } from "../_shared/cf247-layer1-steps.ts";
 import { extractHtmlTables } from "../_shared/cf247-html-table.js";
 import { countStop, institutionProblem, INSTITUTION_FN, isOneInstitution, listedRecords } from "../_shared/cf247-layer1-institution.ts";
 
@@ -23,7 +24,8 @@ import { countStop, institutionProblem, INSTITUTION_FN, isOneInstitution, listed
 // 1.2.0 (s2400 Loader-OneInstitution): a source that holds the courses of one institution writes through svc_layer1_apply_institution_courses_v1 (new and
 // known codes only; the institution is never changed), and every list is counted and judged before its first row is staged.
 // 1.3.0 (s2401 Loader-PageLists): repeated entries of a page, data inside a page and site maps (../_shared/cf247-layer1-page-lists.ts).
-const VERSION = "1.3.0";
+// 1.4.0 (s2402 Loader-SourceSteps): a list on several pages, a page for each course, and a question sent to a form (../_shared/cf247-layer1-steps.ts).
+const VERSION = "1.4.0";
 const APPLY_FN = "public.svc_layer1_apply_register_records";
 // 1.1.0 (18 Nov 2026, Platform Admin 10:31): campuses, provider accreditations and grade scale conversions, and a course's study load and empty
 // reason, are applied by public.svc_layer1_apply_baseline_records_v1 (fills only what is not held; never overwrites, publishes or deletes).
@@ -56,6 +58,7 @@ async function settings(service: any) {
   return {
     chunk: n("layer1.declarative_chunk_rows", 200), dryRows: n("layer1.declarative_dry_run_rows", 100), batch: n("layer1.declarative_batch_rows", 2000),
     maxRows: n("layer1.declarative_max_rows", 200000), maxMb: n("layer1.declarative_max_file_mb", 50), applyChunk: n("layer1.register_apply_chunk", 20),
+    steps: { maxPages: n("layer1.steps_max_pages", 250), pauseMs: n("layer1.steps_pause_ms", 500), dryPages: n("layer1.steps_dry_run_pages", 5) },
   };
 }
 
@@ -115,8 +118,9 @@ async function dryRun(service: any, inductionId: string) {
   if (wrong) { await record("failed", {}, wrong); return json({ ok: true, status: "failed", message: wrong }); }
   const run = await rpc(service, "svc_layer1_declarative_run_start_v1", { p_source_id: ind.source_id || null, p_induction_id: inductionId, p_mode: "dry_run", p_record_type: recordType, p_reader: `layer1-declarative-runner ${VERSION}` });
   try {
-    const bytes = await fetchBytes(url, cfg.maxMb * 1024 * 1024);
-    const table = readTable(bytes, spec.format, spec.source || {}, cfg.dryRows);
+    const walked = stepsOf(spec) ? await collect(spec, url, { ...cfg.steps, maxBytes: cfg.maxMb * 1024 * 1024 }, { readTable }, { trial: true, maxRows: cfg.dryRows }) : null;
+    const bytes = walked ? walked.bytes : await fetchBytes(url, cfg.maxMb * 1024 * 1024);
+    const table = walked || readTable(bytes, spec.format, spec.source || {}, cfg.dryRows);
     const missing = missingHeaders(spec, table.headers);
     const check = await rpc(service, "svc_layer1_parser_spec_validate_v1", { p_spec: spec, p_record_type: recordType, p_columns: table.headers });
     if (missing.length || check?.ok !== true) {
@@ -177,8 +181,9 @@ async function applyRun(service: any, body: any) {
   // s2400: a later portion names its run, its stored copy and the file's fingerprint; without them it could belong to another file
   if (run && (!isUuid(body.evidence_id) || !body.content_hash)) return fail("A later portion needs its run, its stored copy and the file's fingerprint.");
   let jobId: string | null = null, evidenceId: string | null = null;
-  const bytes = await fetchBytes(url, cfg.maxMb * 1024 * 1024);
-  const hash = await sha256(bytes);
+  const walked = stepsOf(spec) ? await collect(spec, url, { ...cfg.steps, maxBytes: cfg.maxMb * 1024 * 1024 }, { readTable }) : null;
+  const bytes = walked ? walked.bytes : await fetchBytes(url, cfg.maxMb * 1024 * 1024);
+  const hash = await sha256(bytes);  // of a walked list: of everything that was collected, in order
   if (!run) {
     if (offset !== 0) return fail("A new run starts at offset 0.");
     run = await rpc(service, "svc_layer1_declarative_run_start_v1", { p_source_id: sourceId, p_induction_id: ctx?.induction?.id || null, p_mode: "apply", p_record_type: recordType, p_reader: `layer1-declarative-runner ${VERSION}` });
@@ -195,7 +200,7 @@ async function applyRun(service: any, body: any) {
   };
   try {
     if (body.content_hash && body.content_hash !== hash) { await finish("failed", { offset }, "The source file changed during the run; start a new run."); return fail("The source file changed during the run."); }
-    const table = readTable(bytes, spec.format, spec.source || {});
+    const table = walked || readTable(bytes, spec.format, spec.source || {});
     if (table.rows.length > cfg.maxRows) { const m = `The source has ${table.rows.length} rows, more than layer1.declarative_max_rows (${cfg.maxRows}).`; await finish("failed", { rows_read: table.rows.length }, m); return fail(m); }
     const missing = missingHeaders(spec, table.headers);
     if (missing.length) {

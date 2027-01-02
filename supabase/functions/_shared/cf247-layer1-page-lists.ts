@@ -8,6 +8,8 @@
 import { decodeEntities } from "./cf247-html-table.js";
 
 export type Place = { at?: string; take?: string; after?: string; before?: string; part?: number };
+// a page on which nothing was found: the end of a list read page by page, an error everywhere else
+export class EmptyList extends Error {}
 type Node = { tag: string; attrs: Record<string, string>; kids: (Node | string)[] };
 export type PageList = { headers: string[]; rows: Record<string, unknown>[] };
 
@@ -110,7 +112,7 @@ function htmlList(text: string, source: Record<string, unknown>, max: number): P
     const r = Object.fromEntries(places.map(([name, p]) => [name, valueAt(entry, p)]));
     if (notEmpty(r)) rows.push(r);
   }
-  if (!rows.length) throw new Error(`no entry "${String(source.item).slice(0, 60)}" with a value was found on the page`);
+  if (!rows.length) throw new EmptyList(`no entry "${String(source.item).slice(0, 60)}" with a value was found on the page`);
   return withHeaders(places.map(([n]) => n), rows);
 }
 
@@ -144,7 +146,7 @@ function embeddedJson(text: string, source: Record<string, unknown>, max: number
   for (const step of String(source.rows_path || "$").replace(/\[\*\]/g, "").split(".").slice(1)) v = v && typeof v === "object" ? (v as Record<string, unknown>)[step] : undefined;
   if (!Array.isArray(v)) throw new Error("the named path does not lead to a list");
   const rows = v.slice(0, max).map((x) => flat(x)).filter(notEmpty);
-  if (!rows.length) throw new Error("the data on the page holds no entry");
+  if (!rows.length) throw new EmptyList("the data on the page holds no entry");
   return withHeaders([...new Set(rows.flatMap((r) => Object.keys(r)))], rows);
 }
 
@@ -159,7 +161,7 @@ function sitemap(text: string, source: Record<string, unknown>, max: number): Pa
     seen.add(address);
     rows.push({ address, ...Object.fromEntries(places.map(([name, p]) => [name, cut(address, p)])) });
   }
-  if (!rows.length) throw new Error("the site map holds no address that fits");
+  if (!rows.length) throw new EmptyList("the site map holds no address that fits");
   return withHeaders(["address", ...places.map(([n]) => n)], rows);
 }
 
