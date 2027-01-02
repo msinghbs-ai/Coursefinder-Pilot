@@ -14,27 +14,28 @@ set local lock_timeout = '5s';  -- fixed: lock wait for the function definition
 
 create or replace function security.case_empty_page_in_scope_v1(p_provider uuid, p_field text, p_evidence uuid)
 returns boolean language plpgsql stable security definer set search_path = '' as $$
-declare e record; v_text text; v_months text;
+declare e record; v_text text; v_months text; v_ok boolean;
 begin
   select x.source_url, x.content_hash, x.valid_to, x.storage_path, x.entity_id, x.metadata, x.id into e from pipeline.evidence_artifacts x where x.id = p_evidence;
   if e.source_url is null or e.storage_path is null or e.valid_to <= now() or security.provider_page_host_v1(p_provider, e.source_url) is distinct from 'own'
      or pipeline.evidence_provider_v1(e.entity_id, e.metadata, e.id) is distinct from p_provider then return false; end if;
+  select s.txt into v_text from security.signed_page_text_v1(p_evidence, e.content_hash) s;
+  if v_text is null then return false; end if;
+  -- the page prints something the field could be mistaken for; a page with nothing of the kind proves nothing
+  if p_field = 'intakes' then
+    select string_agg(to_char(make_date(2000, m, 1), 'FMMonth'), '|') into v_months from generate_series(1, 12) m;
+    v_ok := v_text ~* ('\m(' || v_months || ')\M[^0-9]{0,3}([0-9]{1,2}[^0-9]{1,3})?[0-9]{4}\M');
+  elsif p_field = 'fees' then v_ok := v_text ~ '[0-9]{1,3}[, ][0-9]{3}';
+  elsif p_field = 'english' then v_ok := exists (select 1 from ref.english_tests t where t.status = 'active' and length(btrim(t.name)) >= 3 and strpos(lower(v_text), lower(btrim(split_part(t.name, ' ', 1)))) > 0);
+  end if;
+  if not coalesce(v_ok, false) then return false; end if;  -- also entry: it has its own registered sources
   -- no course's page: no binding of this copy or address, no active official link, no course its text proves
   if exists (select 1 from pipeline.coverage_course_pages g where g.evidence_id = p_evidence)
      or exists (select 1 from pipeline.coverage_course_pages g where g.provider_id = p_provider and split_part(g.url, '#', 1) = split_part(e.source_url, '#', 1))
      or exists (select 1 from catalogue.course_links l join catalogue.courses c on c.id = l.course_id and c.provider_id = p_provider
                  where l.status = 'active' and l.link_type in ('official_course', 'official') and security.d74_same_course_page_v1(p_provider, l.url, e.source_url))
      or exists (select 1 from security.course_identity_v2(p_provider, p_evidence)) then return false; end if;
-  select s.txt into v_text from security.signed_page_text_v1(p_evidence, e.content_hash) s;
-  if v_text is null then return false; end if;
-  -- the page prints something the field could be mistaken for; a page with nothing of the kind proves nothing
-  if p_field = 'intakes' then
-    select string_agg(to_char(make_date(2000, m, 1), 'FMMonth'), '|') into v_months from generate_series(1, 12) m;
-    return v_text ~* ('\m(' || v_months || ')\M[^0-9]{0,3}([0-9]{1,2}[^0-9]{1,3})?[0-9]{4}\M');
-  elsif p_field = 'fees' then return v_text ~ '[0-9]{1,3}[, ][0-9]{3}';
-  elsif p_field = 'english' then return exists (select 1 from ref.english_tests t where t.status = 'active' and length(btrim(t.name)) >= 3 and strpos(lower(v_text), lower(btrim(split_part(t.name, ' ', 1)))) > 0);
-  end if;
-  return false;  -- entry has its own registered sources
+  return true;
 end $$;
 comment on function security.case_empty_page_in_scope_v1(uuid, text, uuid) is
   'CF-247 s2397: whether a university''s own page that is no course''s page may be a test case that must stay empty: it prints something of the field''s kind, so the test can fail.';

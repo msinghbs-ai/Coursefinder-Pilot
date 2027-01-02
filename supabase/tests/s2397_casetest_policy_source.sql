@@ -89,7 +89,7 @@ begin
         cross join lateral jsonb_array_elements(case when jsonb_typeof(f.mappings) = 'array' then f.mappings else '[]'::jsonb end) q
         join pipeline.uni_adapter_mapping_versions m on m.provider_id = e.entity_id and m.version::text = q->>'mapping_version' and q->>'provider_id' = e.entity_id::text
        where r.status = 'ok' and not exists (select 1 from pipeline.coverage_course_pages g where g.evidence_id = r.evidence_id) and not exists (select 1 from pipeline.coverage_course_pages g2 where g2.provider_id = e.entity_id and g2.url = e.source_url)) z
-     where z.rn <= 60 order by z.rn, z.cc
+     where z.rn <= 20 order by z.rn, z.cc
   loop
     exit when n_neg >= 4 and cardinality(v_neg) >= 2;
     continue when not security.case_empty_page_in_scope_v1(x.provider_id, 'intakes', x.evidence_id);
