@@ -1,11 +1,11 @@
 -- CF-247 s2397 CaseTest-PolicySource, rolled back. Universities, settings, pages and jobs are picked at run time; nothing is named here.
---   (1) English settings that take the score from a policy page, in two countries: the course page's case is proved from the setting's own sentence; with another expected score, or with the sentence changed, it is refused by name;
+--   (1) English settings that take the score from a policy page, in two countries: the course page's case is proved from the setting's own sentence; with another expected score, or with the sentence changed, it is refused by name; a course that no rule names gets no score;
 --   (2) own pages that are no course's page count as the page that must stay empty, in two countries; a page of a course never does by this way; a page on which the reader read a value fails;
 --   (3) the two helpers are closed to signed-in users, and no case or setting of today changes its verdict.
 -- A missing prerequisite fails the test (test setup). Ends with CF-DBTEST-PASSED. All rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
-declare x record; c record; v jsonb; w jsonb; b jsonb; v_exp jsonb; v_pos text[] := '{}'; v_neg text[] := '{}'; n_pos int := 0; n_neg int := 0; v_why jsonb := '{}'::jsonb; v_m jsonb; v_n int; v_bad int := 0; v_ev uuid;
+declare x record; c record; v jsonb; w jsonb; b jsonb; v_exp jsonb; v_pos text[] := '{}'; v_neg text[] := '{}'; n_pos int := 0; n_neg int := 0; v_why jsonb := '{}'::jsonb; v_m jsonb; v_n int; v_bad int := 0; v_ev uuid; v_un int; n_un int := 0; v_any jsonb;
 begin
   -- (1)
   for x in
@@ -17,11 +17,22 @@ begin
      where m.mapping->'english'->>'contract' = 'english_policy_v1' order by m.provider_id, m.version desc, j.created_at desc limit 40
   loop
     exit when n_pos >= 12 and cardinality(v_pos) >= 2;
-    v_n := 0;
+    v_n := 0; v_un := 0;
+    select jsonb_build_object('overall', l.value->'IELTS'->'overall', 'minimum_band', coalesce(l.value->'IELTS'->'min_each', l.value->'IELTS'->'overall')) into v_any from jsonb_each(x.en->'levels') l
+     where jsonb_typeof(l.value->'IELTS'->'overall') = 'number' order by l.key limit 1;
     for c in select r.evidence_id, g.course_id from pipeline.reader_job_item_results r join pipeline.coverage_course_pages g on g.evidence_id = r.evidence_id and g.status = 'bound' and g.provider_id = x.provider_id
               where r.job_id = x.job and r.status = 'ok' and r.output->'ielts' = 'null'::jsonb order by r.evidence_id limit 40 loop
       exit when v_n >= 4;
-      v := security.english_policy_rule_v1(x.en, c.course_id); continue when v ? 'reason';
+      v := security.english_policy_rule_v1(x.en, c.course_id);
+      if v ? 'reason' then  -- a course that the policy leaves out, or that no rule names, gets no score from it, whatever score of the policy the case claims
+        if v_un < 2 and v_any is not null then
+          perform security.mapping_qualify_case_set_v1(x.provider_id, x.version, 'english', c.evidence_id, v_any, false, 's2397 database test');
+          w := security.mapping_case_verdict_v1(x.provider_id, x.version, 'english', x.job, c.evidence_id);
+          if (w->>'matched')::boolean then raise exception '(1) a course no rule names gets a score: %', w; end if;
+          v_un := v_un + 1; if w->>'why' like '%' || (v->>'reason') || '%' then n_un := n_un + 1; end if;
+        end if;
+        continue;
+      end if;
       b := x.en->'levels'->(v->>'level')->'IELTS'; continue when jsonb_typeof(b) is distinct from 'object';
       b := security.engine_english_bands_v1(jsonb_build_object('test', 'IELTS', 'overall', b->'overall', 'min_each', b->'min_each', 'bands', coalesce(b->'bands', '{}'::jsonb)));
       continue when b is null or (select count(*) from jsonb_object_keys(b->'bands')) <> 4;
@@ -46,6 +57,8 @@ begin
     end loop;
   end loop;
   if cardinality(v_pos) < 2 then raise exception '(1) proved in %, % cases; refusals %', v_pos, n_pos, v_why; end if;
+
+  if n_un = 0 then raise exception '(1) no course without a rule was tried'; end if;
 
   -- (2)
   for x in
@@ -73,5 +86,5 @@ begin
 
   -- (3)
   if has_function_privilege('authenticated', 'security.case_empty_page_in_scope_v1(uuid,text,uuid)', 'execute') or has_function_privilege('authenticated', 'security.case_english_policy_proof_v1(uuid,integer,uuid,jsonb)', 'execute') then raise exception '(3) open to a signed-in user'; end if;
-  raise exception 'CF-DBTEST-PASSED s2397: % cases proved from the policy sentence in %, refused %; % own pages without a course stay empty in %, % with a start read fail', n_pos, v_pos, v_why, n_neg, v_neg, v_bad;
+  raise exception 'CF-DBTEST-PASSED s2397: % cases proved from the policy sentence in %, refused %; % courses without a rule get none; % own pages without a course stay empty in %, % with a start read fail', n_pos, v_pos, v_why, n_un, n_neg, v_neg, v_bad;
 end $t$;
