@@ -1,4 +1,4 @@
--- CF-247 s2394 Identity-NamedDecision, rolled back. Courses are picked at run time: pages bound to one course whose signed copy ends with "no proof", in two countries; and one page that is held.
+-- CF-247 s2396 Identity-NamedDecision, rolled back. Courses are picked at run time: pages bound to one course whose signed copy ends with "no proof", in two countries; and one page that is held.
 --   (1) the empty list changes no outcome of a sample; (2) in each country a decision on a printed sentence of its own gives exactly that course, step 4; withdrawn, the refusal is back;
 --   (3) refused by name: the same person twice, a sentence that is not printed, a page that is held, a page that proves a course already; nothing is recorded and nobody else may call;
 --   (4) a copy without the sentence is not proved by the decision; (5) a course of a dated start read whose only hindrance was the name gets its start through the unchanged writer.
@@ -30,7 +30,7 @@ begin
     exit when n >= 6 and cardinality(v_cc) >= 2 and v_started;
     if n >= 6 and x.cc = any (v_cc) and (v_started or x.job_id is null) then continue; end if;
     q := btrim(regexp_replace(x.ti, '\s+', ' ', 'g'));
-    v := security.course_identity_decide_v1(x.id, x.evidence_id, q, 's2394 database test', 'Decider', 'Checker');
+    v := security.course_identity_decide_v1(x.id, x.evidence_id, q, 's2396 database test', 'Decider', 'Checker');
     if v->>'refused' is not null then
       if (v->>'refused') not in ('QUOTE_STANDS_ON_ANOTHER_COURSES_PAGE', 'PAGE_IS_ALSO_ANOTHER_COURSES', 'QUOTE_NOT_ON_THE_COPY', 'NOT_THE_COURSES_BOUND_PAGE', 'DOMESTIC_PAGE', 'NOT_THE_UNIVERSITYS_OWN_PAGE', 'COPY_NOT_READ') then
         raise exception '(2) an unknown refusal: %', v; end if;
@@ -40,7 +40,7 @@ begin
     -- (3) refusals at this page
     if security.course_identity_decide_v1(x.id, x.evidence_id, q, 'r', 'Same', ' same ', true)->>'refused' is distinct from 'DECIDER_IS_THE_CHECKER' then raise exception '(3) one person decides and checks'; end if;
     if security.course_identity_decide_v1(x.id, x.evidence_id, 'this sentence is printed on no page 2394', 'r', 'Decider', 'Checker', true)->>'refused' is distinct from 'QUOTE_NOT_ON_THE_COPY' then raise exception '(3) an unprinted sentence'; end if;
-    v := security.course_identity_decide_v1(x.id, x.evidence_id, q, 's2394 database test', 'Decider', 'Checker', true);
+    v := security.course_identity_decide_v1(x.id, x.evidence_id, q, 's2396 database test', 'Decider', 'Checker', true);
     select * into o from security.course_identity_outcome_v2(x.provider_id, x.evidence_id);
     if not (v->>'recorded')::boolean or o.outcome is distinct from 'matched' or o.course_id is distinct from x.id or o.basis is distinct from 'named_decision' or o.step is distinct from 4 then raise exception '(2) % gives %', v, to_jsonb(o); end if;
     if security.course_identity_decide_v1(x.id, x.evidence_id, q, 'r', 'Decider', 'Checker', true)->>'refused' is distinct from 'ALREADY_PROVED' then raise exception '(3) recorded twice'; end if;
@@ -52,7 +52,7 @@ begin
       if w::text like '%identity_no_identity_proof%' then raise exception '(5) still no proof: %', left(w::text, 400); end if;
       if exists (select 1 from jsonb_array_elements(w->'rows') z where z->>'outcome' in ('admitted', 'month_only') and z->>'course_id' = x.id::text) then v_started := true; s := s + 1; else v_w := w; end if;
     end if;
-    w := security.course_identity_decision_withdraw_v1((v->>'decision_id')::uuid, 's2394 database test', 'Decider');
+    w := security.course_identity_decision_withdraw_v1((v->>'decision_id')::uuid, 's2396 database test', 'Decider');
     select * into o from security.course_identity_outcome_v2(x.provider_id, x.evidence_id);
     if not (w->>'withdrawn')::boolean or o.outcome is distinct from 'refuse' then raise exception '(2) after the withdrawal %', to_jsonb(o); end if;
     n := n + 1; if not x.cc = any (v_cc) then v_cc := v_cc || x.cc::text; end if;
@@ -70,5 +70,5 @@ begin
   if v->>'refused' is null or exists (select 1 from pipeline.course_identity_decisions d where d.course_id = v_h.course_id) then raise exception '(3) a held page was decided: %', v; end if;
   perform set_config('request.jwt.claims', '{"role":"authenticated"}', true);
   if has_function_privilege('authenticated', 'security.course_identity_decide_v1(uuid,uuid,text,text,text,text,boolean)', 'execute') or has_table_privilege('authenticated', 'pipeline.course_identity_decisions', 'select') then raise exception '(3) open to a signed-in user'; end if;
-  raise exception 'CF-DBTEST-PASSED s2394: % pages of % proved by a decision and refused again without it; % start taken by the unchanged writer; a held page (%) answers %', n, v_cc, s, v_h.reason, v->>'refused';
+  raise exception 'CF-DBTEST-PASSED s2396: % pages of % proved by a decision and refused again without it; % start taken by the unchanged writer; a held page (%) answers %', n, v_cc, s, v_h.reason, v->>'refused';
 end $t$;

@@ -1,4 +1,4 @@
--- CF-247 s2394 Identity-NamedDecision (engine test 6; named by COORD-S1 2 Jan 2027 15:43 and 16:45; Platform Admin 2 Jan 2027 17:18; author lane S2-Build-2).
+-- CF-247 s2396 Identity-NamedDecision (engine test 6; named by COORD-S1 2 Jan 2027 15:43 and 16:45; Platform Admin 2 Jan 2027 17:18; author lane S2-Build-2).
 -- Generic engine: no university, country, course, address, sentence or date. A university can print another name on a course's page than the register holds. Steps 1 to 3 of the identity then end with "nothing proves
 -- this course", and a tie made by hand is no proof. Step 4 was always named as a person's decision; until now it had no place to be recorded.
 --   1. pipeline.course_identity_decisions: one decision names the course, the page's address, the stored copy it was read on, a sentence printed there, who decided and who checked it (two different names), and why.
@@ -8,7 +8,7 @@
 -- Unchanged: the domestic-page refusal, manual locks, the audience, year and quote checks of every writer. At the merge the list is empty, so no outcome changes. Consumer API: untouched (G3). Nothing dropped or deleted. No job.
 -- Replaces: security.course_identity_outcome_v2 (md5 29704537), by exact replacements, each found once
 -- Retires: nothing
--- Guards: tests/uat/cf-247-s2394-identity-named-decision-contract.spec.mjs; rolled-back database test supabase/tests/s2394_identity_named_decision.sql
+-- Guards: tests/uat/cf-247-s2396-identity-named-decision-contract.spec.mjs; rolled-back database test supabase/tests/s2396_identity_named_decision.sql
 set local lock_timeout = '5s';  -- fixed: lock wait for the function definition
 
 create table pipeline.course_identity_decisions (
@@ -29,7 +29,7 @@ create table pipeline.course_identity_decisions (
   constraint course_identity_decisions_two_people check (lower(btrim(decided_by)) <> lower(btrim(checked_by))),
   constraint course_identity_decisions_withdrawn_whole check ((withdrawn_at is null) = (withdrawn_by is null) and (withdrawn_at is null) = (withdrawn_reason is null))
 );
-comment on table pipeline.course_identity_decisions is 'CF-247 s2394: identity step 4. One row per recorded decision that a page is a course''s own page although it prints another name: the page, the stored copy, the printed sentence, who decided, who checked. Read by security.course_identity_outcome_v2 only where steps 1 to 3 find no proof. Withdrawn, never deleted.';
+comment on table pipeline.course_identity_decisions is 'CF-247 s2396: identity step 4. One row per recorded decision that a page is a course''s own page although it prints another name: the page, the stored copy, the printed sentence, who decided, who checked. Read by security.course_identity_outcome_v2 only where steps 1 to 3 find no proof. Withdrawn, never deleted.';
 create unique index course_identity_decisions_one_live on pipeline.course_identity_decisions (provider_id, url) where withdrawn_at is null;
 create index course_identity_decisions_course on pipeline.course_identity_decisions (course_id);
 alter table pipeline.course_identity_decisions enable row level security;
@@ -47,7 +47,7 @@ returns uuid language sql stable security definer set search_path = '' as $$
      and strpos(regexp_replace(coalesce(p_text, ''), '\s+', ' ', 'g'), d.quote) > 0
   having count(distinct d.course_id) = 1
 $$;
-comment on function security.course_identity_named_v1(uuid, text, text) is 'CF-247 s2394: identity step 4, the recorded decision for one page; null when there is none, when its sentence is no longer printed, or when two disagree.';
+comment on function security.course_identity_named_v1(uuid, text, text) is 'CF-247 s2396: identity step 4, the recorded decision for one page; null when there is none, when its sentence is no longer printed, or when two disagree.';
 revoke all on function security.course_identity_named_v1(uuid, text, text) from public, anon, authenticated;
 grant execute on function security.course_identity_named_v1(uuid, text, text) to service_role;
 
@@ -63,28 +63,28 @@ $a$,
                       case when v_pool is null then 'no_identity_proof'$a$];
   b text[] := array[
     $b$v_ncand int := 0; v_label jsonb; v_named uuid;$b$,
-    $b$--   4 a recorded decision (CF-247 s2394, pipeline.course_identity_decisions): only where steps 1 to 3 refuse for want of proof, never over a hold.$b$,
+    $b$--   4 a recorded decision (CF-247 s2396, pipeline.course_identity_decisions): only where steps 1 to 3 refuse for want of proof, never over a hold.$b$,
     $b$  if cardinality(v_titles) = 0 then
-    if v_pool is null then v_named := security.course_identity_named_v1(p_provider, e.source_url, v_text); end if;  -- CF-247 s2394
+    if v_pool is null then v_named := security.course_identity_named_v1(p_provider, e.source_url, v_text); end if;  -- CF-247 s2396
     if v_named is not null then return query select 'matched'::text, null::text, v_named, 'named_decision'::text, 4, null::text; return; end if;
 $b$,
-    $b$  if v_pool is null then v_named := security.course_identity_named_v1(p_provider, e.source_url, v_text); end if;  -- CF-247 s2394
+    $b$  if v_pool is null then v_named := security.course_identity_named_v1(p_provider, e.source_url, v_text); end if;  -- CF-247 s2396
   if v_named is not null then return query select 'matched'::text, null::text, v_named, 'named_decision'::text, 4, null::text; return; end if;
   return query select case when v_pool is null then 'refuse' else 'hold' end::text,
                       case when v_pool is null then 'no_identity_proof'$b$];
   d text; n text; i int;
 begin
   d := pg_get_functiondef(fn);
-  if md5(d) is distinct from '2970453732e470e2f4e64b1bd67006aa' then raise exception 's2394 pre-flight: % is not the definition this change reads', fn; end if;
+  if md5(d) is distinct from '2970453732e470e2f4e64b1bd67006aa' then raise exception 's2396 pre-flight: % is not the definition this change reads', fn; end if;
   n := d;
   for i in 1 .. array_length(a, 1) loop
-    if (length(n) - length(replace(n, a[i], ''))) / length(a[i]) <> 1 then raise exception 's2394: place % is not found exactly once', i; end if;
+    if (length(n) - length(replace(n, a[i], ''))) / length(a[i]) <> 1 then raise exception 's2396: place % is not found exactly once', i; end if;
     n := replace(n, a[i], b[i]);
   end loop;
   execute n;
   n := pg_get_functiondef(fn);
   for i in reverse array_length(a, 1) .. 1 loop n := replace(n, b[i], a[i]); end loop;
-  if n is distinct from d then raise exception 's2394 read-back: more than the four places changed'; end if;
+  if n is distinct from d then raise exception 's2396 read-back: more than the four places changed'; end if;
 end $edit$;
 
 -- Records one decision, or with p_apply false says what it would do. Refused by name, never by guess.
@@ -139,7 +139,7 @@ begin
   return jsonb_build_object('recorded', true, 'decision_id', v_id, 'receipt', v_ev, 'course_id', c.id, 'url', e.source_url, 'evidence_id', e.id);
 end $$;
 comment on function security.course_identity_decide_v1(uuid, uuid, text, text, text, text, boolean) is
-  'CF-247 s2394: records that a page is a course''s own although it prints another name, on a sentence of the stored copy, decided and checked by two. p_apply false only says what it would do.';
+  'CF-247 s2396: records that a page is a course''s own although it prints another name, on a sentence of the stored copy, decided and checked by two. p_apply false only says what it would do.';
 revoke all on function security.course_identity_decide_v1(uuid, uuid, text, text, text, text, boolean) from public, anon, authenticated;
 grant execute on function security.course_identity_decide_v1(uuid, uuid, text, text, text, text, boolean) to service_role;
 
@@ -155,6 +155,6 @@ begin
   values ('identity', 'named_decision_withdrawn', 'course: ' || d.course_id, jsonb_build_object('decision_id', d.id, 'course_id', d.course_id, 'provider_id', d.provider_id, 'url', d.url, 'reason', p_reason, 'by', p_by)) returning id into v_ev;
   return jsonb_build_object('withdrawn', true, 'decision_id', d.id, 'receipt', v_ev);
 end $$;
-comment on function security.course_identity_decision_withdraw_v1(uuid, text, text) is 'CF-247 s2394: takes a recorded identity decision back. Values written while it stood are not changed; the next read finds no proof.';
+comment on function security.course_identity_decision_withdraw_v1(uuid, text, text) is 'CF-247 s2396: takes a recorded identity decision back. Values written while it stood are not changed; the next read finds no proof.';
 revoke all on function security.course_identity_decision_withdraw_v1(uuid, text, text) from public, anon, authenticated;
 grant execute on function security.course_identity_decision_withdraw_v1(uuid, text, text) to service_role;

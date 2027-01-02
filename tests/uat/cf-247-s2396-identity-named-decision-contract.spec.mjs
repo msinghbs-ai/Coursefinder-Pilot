@@ -1,8 +1,8 @@
-// Guards: CF-247 s2394 Identity-NamedDecision (engine test 6): a recorded decision with a printed sentence proves a course's page only where steps 1 to 3 find no proof, never over a hold, and two people stand behind it
+// Guards: CF-247 s2396 Identity-NamedDecision (engine test 6): a recorded decision with a printed sentence proves a course's page only where steps 1 to 3 find no proof, never over a hold, and two people stand behind it
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 
-const sql = readFileSync('supabase/migrations/20261217231111_cf247_s2394_identity_named_decision.sql', 'utf8').replace(/^\s*--.*$/gm, '')
+const sql = readFileSync('supabase/migrations/20261217231113_cf247_s2396_identity_named_decision.sql', 'utf8').replace(/^\s*--.*$/gm, '')
 const decide = sql.slice(sql.indexOf('function security.course_identity_decide_v1'), sql.indexOf('comment on function security.course_identity_decide_v1'))
 
 test('four places of the live definition, each once, and the decision comes last and never over a hold', () => {
