@@ -5,7 +5,7 @@
 -- A missing prerequisite fails the test (test setup). Ends with CF-DBTEST-PASSED. All rolled back.
 set local statement_timeout = '95s';  -- fixed: below the Management API's 100-second answer limit
 do $t$
-declare x record; c record; v jsonb; w jsonb; b jsonb; v_exp jsonb; v_pos text[] := '{}'; v_neg text[] := '{}'; n_pos int := 0; n_neg int := 0; v_why jsonb := '{}'::jsonb; v_m jsonb; v_n int; v_bad int := 0; v_ev uuid; v_un int; n_un int := 0; v_any jsonb;
+declare x record; c record; v jsonb; w jsonb; b jsonb; v_exp jsonb; v_pos text[] := '{}'; v_neg text[] := '{}'; n_pos int := 0; n_neg int := 0; v_why jsonb := '{}'::jsonb; v_m jsonb; v_n int; v_bad int := 0; v_ev uuid; v_un int; n_un int := 0; v_any jsonb; v_map record; v_new text; n_fresh int := 0;
 begin
   -- (1)
   for x in
@@ -18,6 +18,20 @@ begin
   loop
     exit when n_pos >= 12 and cardinality(v_pos) >= 2;
     v_n := 0; v_un := 0;
+    -- a setting whose policy copy names no university in its record is refused (and by the writer too); here it is tried again on the newest copy of the same address, as its next draft must name it
+    select m.mapping::text txt into v_map from pipeline.uni_adapter_mapping_versions m where m.provider_id = x.provider_id and m.version = x.version;
+    v_new := v_map.txt;
+    for c in select o.id old_id, o.content_hash old_sha, z.id new_id, z.content_hash new_sha from jsonb_array_elements(case when jsonb_typeof(x.en->'evidence') = 'array' then x.en->'evidence' else '[]'::jsonb end) q
+                join pipeline.evidence_artifacts o on o.id::text = q->>'id' and pipeline.evidence_provider_v1(o.entity_id, o.metadata, o.id) is null
+                join lateral (select a.id, a.content_hash from pipeline.evidence_artifacts a where lower(a.source_url) = lower(o.source_url) and a.captured_at > o.captured_at
+                               and pipeline.evidence_provider_v1(a.entity_id, a.metadata, a.id) = x.provider_id order by a.captured_at desc limit 1) z on true loop
+      v_new := replace(replace(v_new, c.old_id::text, c.new_id::text), c.old_sha, c.new_sha);
+    end loop;
+    if v_new <> v_map.txt then
+      insert into pipeline.uni_adapter_mapping_versions select (jsonb_populate_record(null::pipeline.uni_adapter_mapping_versions, to_jsonb(m) || jsonb_build_object('version', 999998, 'state', 'draft', 'mapping', v_new::jsonb))).*
+        from pipeline.uni_adapter_mapping_versions m where m.provider_id = x.provider_id and m.version = x.version;
+      x.version := 999998; x.en := v_new::jsonb->'english'; n_fresh := n_fresh + 1;
+    end if;
     select jsonb_build_object('overall', l.value->'IELTS'->'overall', 'minimum_band', coalesce(l.value->'IELTS'->'min_each', l.value->'IELTS'->'overall')) into v_any from jsonb_each(x.en->'levels') l
      where jsonb_typeof(l.value->'IELTS'->'overall') = 'number' order by l.key limit 1;
     for c in select r.evidence_id, g.course_id from pipeline.reader_job_item_results r join pipeline.coverage_course_pages g on g.evidence_id = r.evidence_id and g.status = 'bound' and g.provider_id = x.provider_id
@@ -88,5 +102,5 @@ begin
 
   -- (3)
   if has_function_privilege('authenticated', 'security.case_empty_page_in_scope_v1(uuid,text,uuid)', 'execute') or has_function_privilege('authenticated', 'security.case_english_policy_proof_v1(uuid,integer,uuid,jsonb)', 'execute') then raise exception '(3) open to a signed-in user'; end if;
-  raise exception 'CF-DBTEST-PASSED s2397: % cases proved from the policy sentence in %, refused %; % courses without a rule get none; % own pages without a course stay empty in %, % with a start read fail', n_pos, v_pos, v_why, n_un, n_neg, v_neg, v_bad;
+  raise exception 'CF-DBTEST-PASSED s2397: % cases proved from the policy sentence in %, refused %; % settings on a fresh copy; % courses without a rule get none; % own pages without a course stay empty in %, % with a start read fail', n_pos, v_pos, v_why, n_fresh, n_un, n_neg, v_neg, v_bad;
 end $t$;
