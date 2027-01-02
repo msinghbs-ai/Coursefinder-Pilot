@@ -1,0 +1,425 @@
+country_code,institution,course_id,course_title,field,closed_because,first_seen,closed_on,provider_id
+AU,The University of Western Australia,00598d2d-b6d9-4e0d-999f-64b2ca1128bb,Bachelor of Criminology and Criminal Justice (Honours),aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+NZ,Ara Institute of Canterbury,018f74bb-7756-4a94-a8e8-a76c4ff6c0e0,Graduate Diploma in Information & Communication Technologies (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,Universal College of Learning (UCOL),01cfabd4-165e-4e55-978f-f7d1638567d3,New Zealand Certificate in Food and Beverage Service (Level 4),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+NZ,University of Auckland,02b8a3b3-caac-43ae-9a13-aadd80bd5673,Bachelor of Commerce (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,04a69a30-5fb8-477a-8db0-07ae5fd6a840,Master of Food Science (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,04b097f7-1258-49c6-a5e7-44a5ea817f56,Master of Chemistry (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Otago,061e3cb1-5604-468f-9701-ec8c57b2f69f,Bachelor of Oral Health (Level 7),tuition_fee,Admitted,2026-12-27,2027-01-02,ab12c7f8-e368-453d-9dfe-4ab8bd744829
+AU,Bond University Limited,067742dd-92f8-4e5a-a250-b23d546c539e,Master of Management,aer_academic,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+NZ,University of Auckland,0680bbf9-f04f-42c2-9e65-6295dea0ed77,Master of Clinical Education (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,The University of Western Australia,074f2d91-fa10-4053-ba23-a2bf6388ef57,Bachelor of Human Sciences (Honours),aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+AU,The University of Western Australia,0857a6d5-542d-4747-b900-8d34f41d51af,Bachelor of Modern Languages (Honours),aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+NZ,University of Auckland,096677d8-0973-4155-9096-8348aab9a55a,Master of Engineering Project Management (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Charles Sturt University,09859fbc-449a-443e-971e-9789dcefa7fc,Bachelor of Agricultural Business Management,english_requirements,Admitted,2026-12-28,2027-01-02,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+NZ,University of Auckland,0b603aeb-dc83-4c28-906b-47bcd60264eb,Master of Architecture (Professional) (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Otago,0caa9c45-74ac-44de-8153-ef9b9733f263,Bachelor of Pharmacy (Level 7),tuition_fee,Admitted,2026-12-27,2027-01-02,ab12c7f8-e368-453d-9dfe-4ab8bd744829
+NZ,NorthTec,0d3f1405-f5f2-4b87-93df-e98f04e6706b,New Zealand Certificate in Automotive Engineering (Level 3),intake_dates,Admitted,2026-12-16,2027-01-02,d72e0120-a3a2-4909-8ddf-bcad1ec60150
+AU,Australian Airline Pilot Academy,0d5017cc-a213-4337-b45c-44501a034967,Diploma of Aviation (Instrument Rating),campus_locality,Admitted,2026-12-31,2027-01-02,70606c7e-7bc6-4305-a8dd-05dde4438852
+AU,Australian Airline Pilot Academy,0d5017cc-a213-4337-b45c-44501a034967,Diploma of Aviation (Instrument Rating),destination_city_stats,Admitted,2026-12-31,2027-01-02,70606c7e-7bc6-4305-a8dd-05dde4438852
+NZ,Ara Institute of Canterbury,0e4df0aa-f0ea-4f66-9b8f-569a18351903,Bachelor of Architectural Studies (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,University of Auckland,0e5880c5-eb4d-4256-b9bd-b2ba2f480acd,Master of Data Science (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Ara Institute of Canterbury,0ec618b0-d52a-462b-a100-b2e28cd85bfd,New Zealand Certificate in Early Childhood Education and Care (Level 4),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+AU,TAFE Queensland,0eef80e9-ad7f-448d-aaaa-717c1110ae47,Certificate III in Carpentry,campus_locality,Admitted,2027-01-01,2027-01-02,bf68c5a3-77c4-4ab8-8c84-6d99e435b1f5
+AU,TAFE Queensland,0eef80e9-ad7f-448d-aaaa-717c1110ae47,Certificate III in Carpentry,destination_city_stats,Admitted,2027-01-01,2027-01-02,bf68c5a3-77c4-4ab8-8c84-6d99e435b1f5
+NZ,University of Auckland,10f38546-2412-4e1c-85ea-cdcf9af2bb6e,Bachelor of Biomedical Science (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Bond University Limited,10f888d4-a15d-4f59-8ca3-0e1faeee27df,Master of Construction Practice/Master of Project Management,aer_academic,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Bond University Limited,119e89cd-63d2-49c0-9c92-065bee432c3b,Master of Finance (Professional),aer_academic,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+NZ,University of Auckland,11a51d63-b3eb-432e-a469-7908a1a97890,Postgraduate Diploma in Public Health (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Ara Institute of Canterbury,1219a753-8d5d-425d-a453-882a33d41e62,Bachelor of Musculoskeletal Health (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,University of Auckland,125333c9-018e-4734-b38b-1912a31f099a,Postgraduate Certificate in Paediatrics (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,1259bea7-4ee4-4a78-8fdb-384188c12e6d,Bachelor of Dance Studies (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,12a89adc-0ed8-477e-aaa9-5397dfb3cf98,Postgraduate Certificate in Engineering Project Management (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,13753a3c-fba6-496c-b028-94d1e7108a93,Postgraduate Diploma in Robotics and Automation Engineering (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Universal College of Learning (UCOL),13fb7422-a33f-4085-8981-a7fde16e1ac5,New Zealand Certificate in Food and Beverage Service (Level 3),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+NZ,University of Auckland,14b1a52e-366d-47a7-bd58-5315d243fb35,Master of Urban Planning (Professional) and Urban Design (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Ara Institute of Canterbury,168f5d2e-5230-43de-a610-2a2282f9b168,Postgraduate Diploma in Osteopathy (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,University of Auckland,16922f42-1147-4328-8cc9-3ba885c39da5,Master of Health Leadership (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Charles Sturt University,18117bef-21e9-4302-a081-b34dfe798fb1,Graduate Certificate in Human Services,english_requirements,Admitted,2026-12-28,2027-01-02,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+NZ,University of Auckland,19098449-e975-4348-98da-63e6c5576153,Master of Dance Movement Therapy (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,The University of Western Australia,19495fa9-1d44-4285-90d9-0f92fde259bb,Bachelor of Psychology (Honours),aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+NZ,University of Auckland,19811d2c-ddab-4877-a6c0-9bead41d3e10,Bachelor of Fine Arts (Honours) (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,1a8369b4-e8c3-4fcf-8648-10682343937c,Master of Audiology (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,1b768652-051d-47f9-bc54-75aac5893cad,Master of Urban Planning (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,1e851292-27e9-443f-a154-7c40798615fe,Master of Legal Studies (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,1ec2539b-bfa4-4b6e-8485-b4a8598c7d98,Certificate of Proficiency (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Universal College of Learning (UCOL),2073f383-2905-4231-bf84-0e614faabae3,New Zealand Certificate in Nail Technology (Level 4),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+NZ,University of Auckland,21202b92-e6e3-49a8-8337-62b41d0ca0e7,Postgraduate Diploma in Forensic Science (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,The University of Western Australia,21692c7a-13ff-4999-a118-a2d829599aa2,Bachelor of Environmental Design (Honours),aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+NZ,Ara Institute of Canterbury,226076ab-4a8f-4cfd-9821-020c6e5eee41,New Zealand Certificate in Early Childhood Education and Care (Introductory Skills) (Level 3),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,Universal College of Learning (UCOL),2265c6fd-1e64-42dc-b38b-ff6863d04b4c,New Zealand Diploma in Construction (Level 6),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+NZ,University of Auckland,22cff1dc-3b60-460f-9529-62a3cbad84a7,Postgraduate Certificate in Clinical Education (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Charles Sturt University,23674082-567d-457f-a86d-068666185b39,Bachelor of Oral Health (Therapy and Hygiene),campus_locality,Admitted,2026-12-31,2027-01-02,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+AU,Charles Sturt University,23674082-567d-457f-a86d-068666185b39,Bachelor of Oral Health (Therapy and Hygiene),destination_city_stats,Admitted,2026-12-31,2027-01-02,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+AU,Charles Sturt University,23674082-567d-457f-a86d-068666185b39,Bachelor of Oral Health (Therapy and Hygiene),intake_dates,Admitted,2026-12-16,2027-01-02,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+NZ,University of Auckland,23a77819-3b48-44c9-a0b0-5f73828f1748,Master of Energy (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,260a03cb-eda3-4351-97a3-ccf679c58969,Master of Nursing (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Ara Institute of Canterbury,268eadc0-64e7-4798-8bd5-9a38951a789d,New Zealand Certificate in DJ and Music Production (Level 4),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,Universal College of Learning (UCOL),26c0c20d-6f9a-43ee-a92d-d2217746e3d8,Master of Information Technology (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+NZ,Ara Institute of Canterbury,2858bb7b-825a-40c2-b09a-14b6a7aa8b15,Postgraduate Diploma in Applied Management (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+AU,Bond University Limited,2997a164-14e1-46f1-91f2-45cf9328b8f4,Master of Building Surveying,aer_academic,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Charles Sturt University,2a91e068-cc3d-493b-80b3-7a760fb72389,Graduate Diploma of Professional Information Technology,english_requirements,Admitted,2026-12-28,2027-01-02,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+AU,Australian Catholic University,2af028e7-4327-4fd2-9718-3d00ee67db90,Bachelor of Psychological Science/Bachelor of Arts,intake_dates,Admitted,2026-12-16,2027-01-02,030992c3-72c6-452d-8a3b-10ceb0fd77f2
+AU,Envirotech Education,2c48eeee-5c23-41b0-9b5f-8c8e803605b6,Diploma of Sustainable Operations,campus_locality,Admitted,2026-12-31,2027-01-02,6c79c82b-5cde-49b7-9998-13af66d28b47
+AU,Envirotech Education,2c48eeee-5c23-41b0-9b5f-8c8e803605b6,Diploma of Sustainable Operations,destination_city_stats,Admitted,2026-12-31,2027-01-02,6c79c82b-5cde-49b7-9998-13af66d28b47
+NZ,University of Auckland,2ceefbb6-d9ce-429d-8262-f4587c852f81,Master of Bioscience Enterprise (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,2d4aeffa-9eec-439c-9a67-380536377822,Postgraduate Diploma in Language Teaching (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,2e058e06-9c16-4337-8b96-010122454b9a,Master of Health Psychology (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Ara Institute of Canterbury,2e91fbf6-5984-4717-a745-3ddd14e57fd4,New Zealand Certificate in Electrical Pre-Trade (Level 3),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+AU,Alana Kaye College,2ef82103-a5e9-41fb-aba8-d019833437d9,Diploma of Leadership and Management,campus_locality,Admitted,2026-12-31,2027-01-02,a53a8a6f-1951-4dbc-9411-461d277401c5
+AU,Alana Kaye College,2ef82103-a5e9-41fb-aba8-d019833437d9,Diploma of Leadership and Management,destination_city_stats,Admitted,2026-12-31,2027-01-02,a53a8a6f-1951-4dbc-9411-461d277401c5
+NZ,University of Auckland,306ad688-f229-4dc2-ac74-2a4857a41ea5,Bachelor of Early Childhood Studies (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Bond University Limited,30e4f3c4-34cd-4676-9e92-5ce5708e9209,Master of Business Administration (Professional),aer_academic,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+NZ,University of Auckland,32927627-69ca-48b4-baa7-bf1e85dd791f,Master of Clinical Pharmacy (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,3391f9be-7f1b-4a0d-9dd9-8198bab177af,Bachelor of Communication/Bachelor of Laws (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,352c2792-6486-449f-be7a-dbf453f28f34,Master of Arts (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Auckland University of Technology,35b208b9-3b9d-4b41-a0e6-5da170beb40a,Master of Medical Laboratory Science (Level 9),tuition_fee,Admitted,2026-12-27,2027-01-02,39301fa8-bff2-4389-bbcd-32d8415fae04
+NZ,University of Auckland,35d34052-6ca7-4661-afbb-65c0484cec6b,Master of Professional Studies (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Bond University Limited,35fb82b5-ba8d-4a86-8ebf-01ef3326e55d,Master of Construction Practice,aer_academic,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Bond University Limited,368baec3-b2e3-4f8a-8315-0e865529124d,Master of Enterprise Artificial Intelligence,aer_academic,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+NZ,University of Auckland,3742d7a9-3c3b-48a3-9f19-b4817aedb9ab,Master of Engineering Management (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,37b02a66-6aba-44fd-afda-710bff0b9457,Postgraduate Certificate in Law (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,The University of Western Australia,39f977ca-059f-4c76-86c2-3ebed204dfb8,Bachelor of Earth Science,aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+NZ,Universal College of Learning (UCOL),3a3887b5-2c5f-44a0-84b9-f0b2d2240d0b,New Zealand Certificate in Cookery (Level 4),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+AU,Charles Sturt University,3a92d4e9-c3b6-4fcd-8a9a-05df1a789456,Bachelor of Agriculture,english_requirements,Admitted,2026-12-28,2027-01-02,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+NZ,University of Auckland,3b5a1f8b-ede0-48c8-8568-cf3c32e4fa0c,Master of Science (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,The University of Western Australia,3ca8641b-bdb2-4f7f-85eb-0ce5a5a51897,Bachelor of Marine Science (Honours),aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+AU,Bond University Limited,3e0504e1-40bb-4180-965b-10ce65105552,Master of Enterprise Artificial Intelligence (Professional),aer_academic,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+NZ,Ara Institute of Canterbury,3e19eefa-c8c1-490c-99aa-17c3bfbbbf4a,Bachelor of Social Work (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,Auckland University of Technology,3e46a861-8988-4e7a-8d1e-0d67acfcf971,Postgraduate Diploma in Medical Laboratory Science (Level 8),tuition_fee,Admitted,2026-12-27,2027-01-02,39301fa8-bff2-4389-bbcd-32d8415fae04
+AU,Charles Sturt University,3ed3e8ac-958a-4b0b-a4ef-440d465c1ff9,Master of Theology,campus_locality,Admitted,2026-12-31,2027-01-02,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+AU,Charles Sturt University,3ed3e8ac-958a-4b0b-a4ef-440d465c1ff9,Master of Theology,destination_city_stats,Admitted,2026-12-31,2027-01-02,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+NZ,University of Auckland,3f01bc52-6408-48d5-95aa-11d12cf6356b,Postgraduate Diploma in Clinical Pharmacy (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,3f658329-242e-4877-939c-56764aa9d24d,Bachelor of Nursing (Honours) (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Ara Institute of Canterbury,3fc1801d-2514-44f0-b511-5159195ef48e,New Zealand Certificate in Creativity (Level 4),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+AU,Charles Sturt University,3feb5e8d-bc9c-45b3-bcbd-9f4630b01817,Master of Agriculture,intake_dates,Admitted,2026-12-16,2027-01-02,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+NZ,University of Auckland,40030c01-10d2-4dc1-b51b-fb4a64423195,Postgraduate Certificate in Medical Engineering (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,403c97b2-b568-43f6-a2d7-202a4404f741,Master of Dance Studies (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Bond University Limited,406c6190-629d-447c-a085-b28c4c884cae,Bachelor of Business/Bachelor of Laws,intake_dates,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Swinburne University of Technology,41707153-5706-44a1-b3b5-e399fcc8e1f7,UniLink Bridging Program,aer_academic,Admitted,2026-12-16,2027-01-02,349da14b-66b1-4c57-9dfd-6f9c36412432
+AU,The University of Western Australia,41ae6c1f-bf19-488e-a2b7-5d169ff9b877,Bachelor of Mathematics,aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+NZ,University of Auckland,41ded8e1-1c4b-48ce-bcd1-636c7bb624f8,Master of Education (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,4269b296-f8cc-419b-8304-4dfa28bc3785,Master of Marine Studies (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Bond University Limited,431c8d4c-a878-4b14-829b-050436eb29f4,Master of Sport Management,aer_academic,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+NZ,University of Auckland,435094de-addd-4788-84a0-286da0249909,Bachelor of Science (Honours) (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Ara Institute of Canterbury,4368811c-4640-422a-a6f2-c98561099e6c,New Zealand Diploma in Information Technology Technical Support (Level 5),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,University of Auckland,455d14b0-5a8c-49dc-9b01-d78f729ee5f4,Master of Clinical Exercise Physiology (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Bond University Limited,45aafb03-c67c-4249-b1db-41f65e5a11b4,Master of Sport Management (Professional),aer_academic,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+NZ,University of Auckland,46058df0-f9f2-4877-8c41-9639aa8d74cc,Postgraduate Diploma in Science (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Deakin University (Deakin),464e3a87-401d-4a9e-9d45-fdf6690e4d48,Bachelor of Laws,english_requirements,Admitted,2026-12-30,2027-01-02,c5c5d225-3d4c-4e41-8275-78eddd261073
+NZ,University of Auckland,4689489d-624a-4d92-bd4b-02a6a8e52e60,Postgraduate Diploma in Artificial Intelligence (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Flinders University,46a5cfdc-e08c-4797-a876-9f77341d0176,Master of Engineering,aer_academic,Admitted,2026-12-16,2027-01-02,0a42da16-8df1-4439-a929-4dfdd04b6d83
+NZ,University of Auckland,47c8b7db-012d-4f0b-be65-6dc895671c0a,Master of Global Studies (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,48404f2a-3527-4ebd-820b-606fa9afd6c9,Master of Professional Supervision (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,49af13b4-9579-4195-b7da-d617d97424c5,Bachelor of Medical Imaging (Honours) (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,4a36c8f5-1cb7-4a23-b707-a8824b206e9e,Master of Architecture (Professional) and Urban Design (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Universal College of Learning (UCOL),4b4461d9-718a-4832-a601-964c0139c234,New Zealand Certificate in Beauty Therapy (Level 4),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+AU,Anglican Schools Commission International; ASC International; Esperance ACS; Frederick Irwin AS; Georgiana Molloy AS; Jo,4b5f2077-6f2a-4561-a6a0-81063f79eb80,Senior Secondary Certificate of Education Years 11-12,campus_locality,Admitted,2026-12-30,2027-01-02,8f3f711e-0268-47e3-9d21-38779740448c
+AU,Anglican Schools Commission International; ASC International; Esperance ACS; Frederick Irwin AS; Georgiana Molloy AS; Jo,4b5f2077-6f2a-4561-a6a0-81063f79eb80,Senior Secondary Certificate of Education Years 11-12,destination_city_stats,Admitted,2026-12-30,2027-01-02,8f3f711e-0268-47e3-9d21-38779740448c
+AU,Charles Sturt University,4bba1600-effc-4986-8bce-1053e1bd05b9,Bachelor of Social Science (Psychology),english_requirements,Admitted,2026-12-28,2027-01-02,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+AU,The University of Western Australia,4bc50cc2-75f3-41a4-9f92-2240232c047f,Bachelor of Human Rights (Honours),aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+NZ,University of Auckland,4c36d2ed-0cf1-4901-a97a-46f686b92821,Master of Community Dance (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,4d91ea58-4a8d-48ec-8987-26b84af935f7,Master of Social Work (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Universal College of Learning (UCOL),4d9794dd-d400-47d2-8f18-934474507eb4,Postgraduate Certificate in Information Technology (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+NZ,University of Auckland,4f18f15d-a7c4-463a-8b6b-19d942c80267,Bachelor of Communication (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Central Queensland University,4f59e699-674f-4602-9272-baa1a9a294ce,Master of Clinical Chiropractic,campus_locality,Admitted,2026-12-30,2027-01-02,f02d9d9b-0eb2-4f0e-8215-27a36ae63aa6
+AU,Central Queensland University,4f59e699-674f-4602-9272-baa1a9a294ce,Master of Clinical Chiropractic,destination_city_stats,Admitted,2026-12-30,2027-01-02,f02d9d9b-0eb2-4f0e-8215-27a36ae63aa6
+NZ,University of Auckland,500fc010-f941-4e24-b1a6-0e11a5f6fed0,Diploma in Languages (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,5153f5a3-ed75-42f5-adc5-c18ca84f2c56,Postgraduate Diploma in Obstetrics and Medical Gynaecology (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Universal College of Learning (UCOL),5175620f-9d28-4f7a-9b8c-8b28a21269ac,New Zealand Certificate in Automotive Refinishing (Level 3),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+NZ,Ara Institute of Canterbury,51ca71bc-fcc4-423a-bbdb-21fdb69eed1b,Postgraduate Certificate in Applied Management (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,University of Auckland,5246e518-91eb-478f-af80-33242caa7cec,Postgraduate Diploma in Civil Engineering (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,52b096a8-4a4b-4366-8c8f-7ad187920aee,Bachelor of Psychology (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Bond University Limited,5311c1b9-d347-4d36-b9af-41b099cbab02,Bachelor of Communication/Bachelor of Laws,intake_dates,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+NZ,University of Auckland,53ced206-aec7-483d-b1ba-355cfcde8190,Postgraduate Certificate in Fine Arts (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,54aa9e52-b80a-4492-b203-2c598a45a5ab,Master of Disaster Management (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,55f35d97-b98d-4b68-9f13-1338f8cbbd7e,Master of Robotics and Automation Engineering (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Charles Sturt University,562291b7-a86d-4093-83b3-5e35c7faa93d,Bachelor of Equine Science,english_requirements,Admitted,2026-12-28,2027-01-02,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+AU,Charles Sturt University,562291b7-a86d-4093-83b3-5e35c7faa93d,Bachelor of Equine Science,intake_dates,Admitted,2026-12-16,2027-01-02,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+AU,Southern Cross Education Institute (Higher Education) Pty Ltd,56b29279-4ddc-4e8b-ad66-bd32c0c5dbf3,Master of Teaching (Early Childhood and Primary),campus_locality,Admitted,2026-12-26,2027-01-02,94089ade-6430-40dc-b91f-bee30d9aec6e
+AU,Southern Cross Education Institute (Higher Education) Pty Ltd,56b29279-4ddc-4e8b-ad66-bd32c0c5dbf3,Master of Teaching (Early Childhood and Primary),destination_city_stats,Admitted,2026-12-26,2027-01-02,94089ade-6430-40dc-b91f-bee30d9aec6e
+NZ,University of Auckland,57de33ff-b6c9-483d-8849-49daf9de1f8f,Master of Engineering (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,57f5a581-d2cf-4d61-bd9e-eec715a955f0,Master of Organisational Psychology (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,580358ff-fd2f-4d50-99a2-2d60cb451b73,Master of Marine Conservation (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,587e083f-b3b7-4d41-9064-20a6c80508a2,Bachelor of Global Studies (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Ara Institute of Canterbury,597f8eeb-193a-4762-93d0-10bbf488a208,New Zealand Certificate in Music (Level 4),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,Universal College of Learning (UCOL),5a0047b9-7eb8-4cde-a0b0-482e0f0976c7,New Zealand Certificate in Business (Administration and Technology) (Level 4),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+NZ,University of Auckland,5b2133b5-c9e8-48b6-9453-3c3190f1b496,Master of Design (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,5be1d818-e67d-4ec8-8d5d-5f76685d7a68,Bachelor of Biomedical Science (Honours) (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,5c383103-46b8-4b2b-9202-110010eb0250,Bachelor of Laws (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,5d0ea292-b84c-4c78-b090-81d0770a17a9,Postgraduate Diploma in Applied Psychology (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Bond University Limited,5d4d8f9a-47a7-49b8-8051-ec6cefe9d3e2,Bachelor of International Relations/Bachelor of Laws,intake_dates,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+NZ,University of Auckland,5e7c24b6-d736-45f4-9be2-d657662afd8d,Master of Public Health (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Charles Sturt University,5eec1ae5-eb3b-472b-b44e-47e1536a4bbd,Bachelor of Agricultural Science,english_requirements,Admitted,2026-12-28,2027-01-02,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+AU,Charles Sturt University,5eec1ae5-eb3b-472b-b44e-47e1536a4bbd,Bachelor of Agricultural Science,intake_dates,Admitted,2026-12-16,2027-01-02,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+NZ,Universal College of Learning (UCOL),5f551b09-2ff6-4419-ac74-683758542c28,New Zealand Certificate in Business (Administration and Technology) (Level 3),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+NZ,Ara Institute of Canterbury,6008d537-78f5-4ff1-96d8-0259aff68a4c,Postgraduate Diploma in Creative Practice (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+AU,The University of Western Australia,60e01eb9-eb83-4287-94a4-3642996290b8,Bachelor of Earth Science (Honours),aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+NZ,University of Auckland,62090b09-3348-47a5-8e63-e79b5958b262,Master of Conflict and Terrorism Studies (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,62cea5cf-cbc7-4a88-9920-5e0df35c2078,Postgraduate Diploma in Teaching Linguistically Diverse Learners (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,The University of Western Australia,63019e19-08d0-4117-bea8-c2dfbe667e9c,Bachelor of Sport and Exercise Sciences,aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+AU,Bond University Limited,63a38f1d-fa21-4a58-937c-80ccf16a524e,Diploma of Arts,intake_dates,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+NZ,University of Auckland,63ac05fa-86bc-45ac-b790-75887ac1a163,Master of Social and Community Leadership (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Ara Institute of Canterbury,64402020-4613-4174-b57e-ff53204de0c5,New Zealand Certificate in Digital Media and Design (Level 4),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,University of Auckland,64b84d12-4f58-4bc7-ac18-dc4bc0c7a5fc,Postgraduate Diploma in Engineering (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,64c283fb-2cd8-4911-af0c-45cc7d78019b,Postgraduate Diploma in Education (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,64c8c3e1-884f-4dde-8559-5c1bb5394a15,Postgraduate Diploma in Clinical Education (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,66dbc0bd-4798-40c8-b7c9-1c1b97098581,Bachelor of Education (Teaching) (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Aeropower Pty Ltd,66ec7cc0-7744-4342-aa48-eec83585d2b1,Diploma of Aviation (Commercial Pilot Licence - Helicopter),campus_locality,Admitted,2026-12-30,2027-01-02,1210e7bc-431b-446d-80d1-7cfda60f10eb
+AU,Aeropower Pty Ltd,66ec7cc0-7744-4342-aa48-eec83585d2b1,Diploma of Aviation (Commercial Pilot Licence - Helicopter),destination_city_stats,Admitted,2026-12-30,2027-01-02,1210e7bc-431b-446d-80d1-7cfda60f10eb
+NZ,Universal College of Learning (UCOL),687da727-2e85-4301-b8fe-1e8c9e94aa5c,New Zealand Diploma in Business (Level 5),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+NZ,University of Auckland,68b52126-9d80-46c6-b787-0b0ed81ec9e1,Master of Counselling (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Ara Institute of Canterbury,68e35e97-13d4-4b88-b1bf-267d387dab7f,Master of Creative Practice (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+AU,Charles Sturt University,6937f402-c224-4d3c-80fc-9c24150acbec,Bachelor of Pharmacy,intake_dates,Admitted,2026-12-16,2027-01-02,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+NZ,University of Auckland,6962dd00-2a6d-44a5-ae80-7471d99c9ac9,Bachelor of Pharmacy (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,69cd40ec-7335-4a9d-aef5-c99d8404233e,Master of Environmental Management (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,69eb4871-07f9-4038-8d9d-5f6bb35bc48f,Postgraduate Diploma in Social Work (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,6a17d147-d7d4-4b9d-b3a9-0cee35434b80,Master of Mathematical Modelling (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,6ad755cb-1c58-4df1-9a2f-5145c21bceb8,Certificate in Languages (Level 6),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,6d85b4a6-0b90-4c70-aa57-cca9dee8ea96,Bachelor of Property (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Australian Catholic University,6dc1f22c-15f6-4f4a-8e30-17ce52de794a,Bachelor of Psychological Science/Bachelor of Exercise and Sports Science,intake_dates,Admitted,2026-12-16,2027-01-02,030992c3-72c6-452d-8a3b-10ceb0fd77f2
+AU,Bond University Limited,6ded5923-5383-4169-bee8-b492f89fda0a,Bachelor of Psychological Science/Bachelor of Laws,intake_dates,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+NZ,University of Auckland,6e97a82f-43e1-42ba-86c2-bb26daec3753,Certificate in Health Sciences (Level 4),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,6f4839d3-da4e-4688-ae2e-d9ae2854c44b,Postgraduate Certificate in Intellectual Property (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Charles Darwin University,6fa5f5b9-9bf9-4778-bb25-d2aa0648eb47,Bachelor of Laws Honours,intake_dates,Admitted,2026-12-16,2027-01-02,6f5cb7f7-7c70-4c06-970f-f368c3a786e2
+NZ,University of Auckland,705283a4-43c6-4c64-ba6c-25546fedc524,Bachelor of Science (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,70c165db-ae72-44df-9af1-d727f03feb20,Bachelor of Arts/Bachelor of Communication (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Universal College of Learning (UCOL),70cbfde3-1af6-4261-9f58-9d92d23e19c2,New Zealand Certificate in Hairdressing (Level 3),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+NZ,Manukau Institute of Technology and Unitec - Unitec,721cdb14-86c8-4c22-b847-69618778b913,New Zealand Certificate in English Language (Academic) (Level 3),intake_dates,Admitted,2026-12-16,2027-01-02,66f6fcc9-15f8-46e6-b3b3-0576ab4bcce3
+AU,Bond University Limited,72867f08-5faf-4125-84ef-220cb84deae1,Master of Project Management,aer_academic,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+NZ,University of Otago,729cb854-d442-4632-8a85-47cf79cb018b,Bachelor of Medical Laboratory Science (Level 7),tuition_fee,Admitted,2026-12-27,2027-01-02,ab12c7f8-e368-453d-9dfe-4ab8bd744829
+NZ,University of Auckland,72ba4900-820c-49ce-accc-bf717a0795be,Master of Literature (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,NorthTec,74896fae-026c-44cb-8c07-0ecdb2e4c064,New Zealand Diploma in Environmental Management (Level 6),intake_dates,Admitted,2026-12-16,2027-01-02,d72e0120-a3a2-4909-8ddf-bcad1ec60150
+NZ,University of Auckland,74fd8f61-f83c-4a8f-862d-10a5c5169a83,Postgraduate Diploma in Mathematical Modelling (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,769a6eb7-3709-481d-8fd1-0aba54def0fd,Graduate Diploma in Architectural studies (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,76edbaa7-7dfc-4914-ac5f-9081ae110570,Master of Medical Engineering (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Universal College of Learning (UCOL),7793764e-0c52-4977-aeef-3b3823d71914,Postgraduate Diploma of Design (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+NZ,University of Auckland,7838f834-e5ae-4f50-a4c7-90034a757fa2,Bachelor of Engineering (Honours) (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Universal College of Learning (UCOL),78540728-2b42-4bc3-be1a-69f6e7dda95e,Postgraduate Diploma in Information Technology (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+NZ,University of Auckland,794d9f47-985b-43a3-ab3f-2017133f20cd,Postgraduate Diploma in Aerospace Engineering (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,7953eafa-d31a-4945-b1e0-50544fd43450,Postgraduate Diploma in Music (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,The University of Western Australia,7a7eed1e-e901-44ac-9a56-e8f5b612fdc6,Bachelor of Marine Science and Master of Environmental Science,aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+NZ,Ara Institute of Canterbury,7ac84cee-1bc9-4eef-a326-4053f6dc11ec,New Zealand Certificate in Baking (Generalist) (Level 4),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,University of Auckland,7b263cad-47e4-4b39-8ab1-d7de2765eb8d,Postgraduate Certificate in Social and Community Leadership (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,7b5396ae-f833-4b3e-911f-48029bfefee6,Bachelor of Design (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Otago,7b5b6185-59c8-4b44-ae00-b266d5aaac30,Master of Business Administration (Level 9),tuition_fee,Admitted,2026-12-29,2027-01-02,ab12c7f8-e368-453d-9dfe-4ab8bd744829
+AU,Macquarie University,7cd9c518-d1a0-4334-9a30-6e59739f8f87,Doctor of Physiotherapy,english_requirements,Admitted,2026-12-30,2027-01-02,188103a5-1aba-4f99-bd3e-0416659086d3
+NZ,Ara Institute of Canterbury,7d118698-eba9-4c86-83b0-4b7862471f7b,Master of Sustainable Practice (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,Universal College of Learning (UCOL),7e0c2b4e-27b7-491f-8899-6fb3c0cc0381,New Zealand Certificate in Early Childhood Education and Care (Level 4),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+AU,The University of Western Australia,7ec3322a-6eff-4faf-86fe-70a7842d2daf,Bachelor of Agricultural Science and Bachelor of Science,aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+NZ,University of Auckland,7efdb15c-b38d-44f4-9958-6a9ebbd35e98,Postgraduate Certificate in Civil Engineering (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Bond University Limited,7f389dc6-d79b-4eea-85df-045a0145a36b,Master of Business,aer_academic,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+NZ,Universal College of Learning (UCOL),7f564f88-c57f-42b7-bdae-e9afe33e4540,New Zealand Diploma in Culinary Practice (Level 5),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+NZ,Universal College of Learning (UCOL),80fac991-08d8-40d9-bbad-6ee09aac742a,Bachelor of Information and Communications Technology (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+NZ,Universal College of Learning (UCOL),84913d23-ba0b-4f41-bb0d-2bf3e7d1d602,New Zealand Diploma in Early Childhood Education and Care (Level 5),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+AU,Flinders University,86864840-a2fa-4736-9b20-b358e21fb8ef,Bachelor of Commerce (Honours),aer_academic,Admitted,2026-12-16,2027-01-02,0a42da16-8df1-4439-a929-4dfdd04b6d83
+NZ,Ara Institute of Canterbury,87360e0b-9ff2-48e9-bcf9-55291420cd3d,Graduate Diploma in Construction Management (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,University of Auckland,87f4bfd7-6bf7-4850-9965-efc59b5006eb,Bachelor of Medical Science (Honours) (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,87ff3514-b26c-4940-8289-7b252a7df76e,Bachelor of Nursing (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,887d2f58-b386-41a3-9d37-8860fdbe58d2,Master of Urban Planning (Professional) (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,The University of Western Australia,893a3fd3-7435-4572-9beb-5cd04a1933ba,Bachelor of Social and Environmental Sustainability (Honours),aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+NZ,NorthTec,89fe34d4-538b-4ccb-9af7-da43b1385ba4,New Zealand Certificate in Health and Wellbeing (Social and Community Services) (Level 4),intake_dates,Admitted,2026-12-16,2027-01-02,d72e0120-a3a2-4909-8ddf-bcad1ec60150
+NZ,University of Auckland,8a1b2cfc-9c80-4736-8488-5301778c6550,Postgraduate Certificate in Robotics and Automation Engineering (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Victoria University,8a5c2a19-0166-4135-ab63-940fdcb15266,Graduate Diploma in Early Childhood Education,aer_academic,Admitted,2026-12-16,2027-01-02,bac82321-ded7-4e10-a71d-b18f3ae4d1c7
+NZ,University of Auckland,8adf1f8e-cc09-4ed4-9bc3-ebf0e80fe10b,Postgraduate Diploma in Clinical Psychology (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Ara Institute of Canterbury,8b3ae104-7c4a-4462-8fef-3a52c523d2a7,New Zealand Diploma in Beauty Therapy (Level 5),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,University of Auckland,8baf4d24-4f47-48e6-b6c5-0b186ad650ab,Graduate Diploma in Engineering Project Management (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,The University of Western Australia,8df4c7ee-cd95-4fd2-b393-e8444c715d01,Bachelor of Marine Science,aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+NZ,University of Auckland,8e973ac5-6541-49f5-99a4-b4ba5f8ffd62,Master of Civil Engineering (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Central Queensland University,8fefb231-d343-4f59-a28e-40a36b81091d,Bachelor of Engineering (Honours),campus_locality,Admitted,2026-12-31,2027-01-02,f02d9d9b-0eb2-4f0e-8215-27a36ae63aa6
+AU,Central Queensland University,8fefb231-d343-4f59-a28e-40a36b81091d,Bachelor of Engineering (Honours),destination_city_stats,Admitted,2026-12-31,2027-01-02,f02d9d9b-0eb2-4f0e-8215-27a36ae63aa6
+AU,Education Queensland International,907e3f7e-8ac7-427c-8772-a2e2f79261e6,International Baccalaureate Diploma Program (Years 11-12),campus_locality,Admitted,2026-12-31,2027-01-02,f86e16aa-60b6-44af-ae20-7ff72bdb80bd
+AU,Education Queensland International,907e3f7e-8ac7-427c-8772-a2e2f79261e6,International Baccalaureate Diploma Program (Years 11-12),destination_city_stats,Admitted,2026-12-31,2027-01-02,f86e16aa-60b6-44af-ae20-7ff72bdb80bd
+NZ,University of Auckland,9150158a-82b4-4d99-a4c0-d5191905f76a,Master of Music (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,924213ca-4c4f-44bc-892d-40f8f8e93bff,Master of Indigenous Studies (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Bond University Limited,927dd971-1613-4f12-84fb-0a1aa26d98bb,Master of Healthcare Innovations,aer_academic,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,The University of Western Australia,93274b94-e68f-4423-8811-d84ad09a4d18,Bachelor of Biomedical Science (Honours),aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+NZ,University of Auckland,9393c5ae-74df-40f6-b7e7-80f490a1ec3b,Postgraduate Diploma in Arts (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Bond University Limited,9496bbe0-b2b6-45e2-8d85-300d9b304ef5,Bachelor of Entrepreneurial Transformation / Bachelor of Laws,intake_dates,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+NZ,University of Auckland,94e5e9e6-a4a7-4cd6-ab4a-24d15659b4b1,Bachelor of Pharmacy (Honours) (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,979d1734-ecf5-4069-893a-cd6e562a0f36,Master of Laws (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Envirotech Education,97a22ee4-dc16-4be6-a2d9-8800004ddc58,Certificate III in Information Technology,campus_locality,Admitted,2026-12-31,2027-01-02,6c79c82b-5cde-49b7-9998-13af66d28b47
+AU,Envirotech Education,97a22ee4-dc16-4be6-a2d9-8800004ddc58,Certificate III in Information Technology,destination_city_stats,Admitted,2026-12-31,2027-01-02,6c79c82b-5cde-49b7-9998-13af66d28b47
+NZ,University of Auckland,98711ea9-303c-4cb7-9287-96733a86a942,Bachelor of Dance Studies (Honours) (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Flinders University,9a109aba-c123-4064-815c-72a57e8af0f0,Diploma in Information Technology,english_requirements,Admitted,2026-12-16,2027-01-02,0a42da16-8df1-4439-a929-4dfdd04b6d83
+AU,Bond University Limited,9a3616a3-36e5-4072-b936-1850700ea587,Master of Data Analytics,aer_academic,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+NZ,University of Auckland,9a86dbfe-14f1-407f-b893-f53d44eab012,Postgraduate Diploma in Architecture (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,9b3229fe-33d3-41da-a2f9-019244753728,Bachelor of Health Sciences (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Ara Institute of Canterbury,9cf2c02e-7f5f-45f7-b74f-86ef5990e8a2,New Zealand Certificate in Fashion (Level 4),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,University of Auckland,9d6fa8b8-612f-41b3-b0bd-10a1dde88901,Master of Health Sciences (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Australian Catholic University,9db6b1f4-f13a-4cf2-ba2a-45e846c573c3,Bachelor of Arts / Bachelor of Global Studies,intake_dates,Admitted,2026-12-16,2027-01-02,030992c3-72c6-452d-8a3b-10ceb0fd77f2
+NZ,University of Auckland,9dbf4479-fa8f-4400-92c9-815cf910b872,Bachelor of Social Work (Honours) (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,9e2a19fd-69f8-4fd5-afcb-3b6f63a5cd81,Bachelor of Architectural Studies (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,9fe46160-bb95-45d6-a46e-d01ec29fd61c,Master of Fine Arts (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,The University of Western Australia,a06855cf-5e78-4f5a-9848-6be7f98fcbda,Bachelor of International Relations (Honours),aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+NZ,University of Auckland,a06e0cbf-52c0-442a-8610-181426465f03,Bachelor of Fine Arts (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,The University of Western Australia,a0842541-632e-49c1-871e-3106538c631c,Bachelor of Economics (Honours),aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+NZ,Ara Institute of Canterbury,a0a3d27a-b986-4d18-8947-2e13a0302598,Bachelor of Sustainability and Outdoor Education (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,Ara Institute of Canterbury,a1ced7ad-a95a-4c5b-9c7e-64a44ffcbdd7,Graduate Diploma in Laboratory Technology (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+AU,The University of Melbourne (UniMelb),a29b53a7-1b9a-445f-92c1-d2fd2f1b1da3,Master of Teaching (Secondary),aer_academic,Admitted,2026-12-16,2027-01-02,de6d32b0-f91b-4dd0-a3da-a542f1aba5f2
+NZ,Universal College of Learning (UCOL),a3109a84-b6c4-4d98-8662-aac30ea8a595,New Zealand Diploma in Applied Science (Level 6),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+NZ,Ara Institute of Canterbury,a3bdba07-09ec-434f-9f4c-6fea310325d9,Bachelor of Music (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,Manukau Institute of Technology and Unitec - Unitec,a41a72c1-34f1-4761-9060-25da67d87cfa,Bachelor of Social Work (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,66f6fcc9-15f8-46e6-b3b3-0576ab4bcce3
+NZ,University of Auckland,a51c6969-c268-4fad-a1c6-971d24879293,Postgraduate Diploma in Professional Supervision (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Ara Institute of Canterbury,a5b041fc-f9fa-4c31-9e54-df520acdac8f,Graduate Diploma in Event Management (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+AU,Australian Airline Pilot Academy,a61b8b75-0c58-4406-96f0-6c2cc849850f,Diploma of Aviation (Commercial Pilot Licence - Aeroplane),campus_locality,Admitted,2026-12-29,2027-01-02,70606c7e-7bc6-4305-a8dd-05dde4438852
+AU,Australian Airline Pilot Academy,a61b8b75-0c58-4406-96f0-6c2cc849850f,Diploma of Aviation (Commercial Pilot Licence - Aeroplane),destination_city_stats,Admitted,2026-12-29,2027-01-02,70606c7e-7bc6-4305-a8dd-05dde4438852
+NZ,University of Auckland,a62964a1-0ac4-45ab-a669-88f6ce481270,Bachelor of Urban Planning (Honours) (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,a6c8e37e-fd42-474a-aadc-02df7ec01d31,"Bachelor of Sport, Health and Physical Education (Level 7)",intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Charles Sturt University,a770ccd5-65db-4dae-b80f-f597954d4cca,Graduate Diploma of Project Management and Leadership,english_requirements,Admitted,2026-12-28,2027-01-02,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+AU,Bond University Limited,a864c143-2406-44c3-a9be-af0861e5c52c,Master of International Hotel and Tourism Management,aer_academic,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+NZ,University of Auckland,a88409f8-0235-411a-a3ad-45da93464581,Postgraduate Certificate in Earthquake Engineering (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Institute of Leadership and Governance Pty Ltd,a8b90a60-a61b-4db0-861d-c51ee0602d3d,Certificate IV in Building and Construction,campus_locality,Admitted,2026-12-31,2027-01-02,0350a617-9748-401f-bb6f-139a05d84cca
+AU,Institute of Leadership and Governance Pty Ltd,a8b90a60-a61b-4db0-861d-c51ee0602d3d,Certificate IV in Building and Construction,destination_city_stats,Admitted,2026-12-31,2027-01-02,0350a617-9748-401f-bb6f-139a05d84cca
+AU,Bond University Limited,a8f767c4-e15b-42f4-92f7-e2c72cf8f013,Diploma Preparation Program,intake_dates,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+NZ,University of Auckland,a9169bfd-b303-4cf7-ab2c-b213e7d1ea67,Master of Biomedical Science (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,aa75cc8c-6021-40cd-a368-53263608f474,Master of Paediatrics (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,ab5e8829-f670-4036-9db4-0b5b002ccc18,Bachelor of Education (Teaching) Honours (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Bond University Limited,ab91057e-74a2-410c-8ca1-e6143bf7a9a8,Bachelor of Actuarial Science/Bachelor of Laws,intake_dates,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Bond University Limited,ac4aa965-7799-44a1-b19b-7d09a0c8eebd,Master of Valuation and Property Development (Professional),aer_academic,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Catholic Schools Office Lismore Diocese,ac4d11bd-2459-4702-83cb-de53c59daab3,Primary (Kindergarten to Year 6),campus_locality,Admitted,2026-12-24,2027-01-02,acd99a35-da2d-4dd2-8bd2-fe69d2e0f5c8
+AU,Catholic Schools Office Lismore Diocese,ac4d11bd-2459-4702-83cb-de53c59daab3,Primary (Kindergarten to Year 6),destination_city_stats,Admitted,2026-12-24,2027-01-02,acd99a35-da2d-4dd2-8bd2-fe69d2e0f5c8
+AU,Australian Catholic University,accca99c-c3a4-41a7-893d-fd1d50817e6b,Bachelor of Education (Secondary)/Bachelor of Arts,intake_dates,Admitted,2026-12-16,2027-01-02,030992c3-72c6-452d-8a3b-10ceb0fd77f2
+NZ,University of Otago,acead7e2-9195-410c-beeb-27f9bf115b3c,Bachelor of Physiotherapy (Level 7),tuition_fee,Admitted,2026-12-27,2027-01-02,ab12c7f8-e368-453d-9dfe-4ab8bd744829
+NZ,University of Auckland,acee8c39-8202-4277-982f-fff49ec4b2be,Postgraduate Diploma in Bioscience Enterprise (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,addb70c5-a95d-41b1-937f-30a8738f26f7,Postgraduate Certificate in Information Technology (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,The University of Western Australia,ae5d722a-218d-4801-8645-6fddfdcbf510,Bachelor of Commerce (Honours),aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+NZ,University of Otago,ae6cd13c-542c-4f96-8d62-8c66ac1fa5f9,Bachelor of Laws with Honours (Level 8),tuition_fee,Admitted,2026-12-16,2027-01-02,ab12c7f8-e368-453d-9dfe-4ab8bd744829
+NZ,Ara Institute of Canterbury,aede8892-0bcb-425e-9ea3-0155728d962c,Graduate Diploma in Project Management (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,University of Auckland,b01d796e-c607-4705-a708-0d0245f1030c,Postgraduate Certificate in Engineering (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,b2312f8e-47b0-4835-87cd-92f286029882,Postgraduate Certificate in Aerospace Engineering (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,b235c833-34f9-4cd8-a811-9e16fe2cb023,Bachelor of Music (Honours) (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Bond University Limited,b27d744c-89bf-4db2-bcda-20fc79bf9242,Master of Data Analytics (Professional),aer_academic,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+NZ,University of Auckland,b3756f87-9b2a-4766-a4e8-251ce6e19087,Postgraduate Certificate in Teaching Linguistically Diverse Learners (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,b3a98b62-e518-4878-b349-cce415f91a28,Master of Wine Science (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,b46d2450-9f5b-4867-bb2a-16cf80911a4f,Graduate Diploma in Science (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,The University of Western Australia,b53562a7-e83e-4627-9bba-823ceaa3d546,Bachelor of Art History and Curatorial Studies (Honours),aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+AU,The University of Western Australia,b553fd47-c551-4477-a602-bd139bd47376,Bachelor of Arts (Honours),aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+NZ,Universal College of Learning (UCOL),b5894821-a358-42fa-ba80-9736df737765,New Zealand Diploma in Architectural Technology (Level 6),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+NZ,University of Auckland,b62f2685-042f-4196-8fb0-18f7584fc7f3,Master of Environmental Science (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,YWAM Training,b6c23fd7-19c6-4b82-bce1-317fb311afe6,Certificate III in Discipleship,campus_locality,Admitted,2026-12-31,2027-01-02,cf710937-88ca-4568-bb54-c09c90966cb4
+AU,YWAM Training,b6c23fd7-19c6-4b82-bce1-317fb311afe6,Certificate III in Discipleship,destination_city_stats,Admitted,2026-12-31,2027-01-02,cf710937-88ca-4568-bb54-c09c90966cb4
+AU,Australian Catholic University,b7d9fe8a-cdc3-4d9c-8624-40c88b308530,Bachelor of Criminology and Criminal Justice/Bachelor of Laws,intake_dates,Admitted,2026-12-16,2027-01-02,030992c3-72c6-452d-8a3b-10ceb0fd77f2
+NZ,University of Auckland,b83b8c9a-2e6f-46e4-bacf-46d9bb65ee14,Bachelor of Arts (Honours) (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Auckland University of Technology,b88c550b-1733-4308-8cb3-b27b9d0993ea,Bachelor of Business (Honours) (Level 8),tuition_fee,Admitted,2026-12-27,2027-01-02,39301fa8-bff2-4389-bbcd-32d8415fae04
+NZ,University of Auckland,b9d29576-078f-44ce-9a76-15fc3d938111,Master of Aerospace Engineering (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Universal College of Learning (UCOL),ba9dfda4-c0a0-4df1-b810-0748de930129,New Zealand Certificate in Health and Wellbeing (Social and Community Services) (Level 4),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+NZ,Universal College of Learning (UCOL),bb0d3140-3612-4aeb-a217-b433db59600b,Bachelor of Design and Arts (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+AU,Charles Sturt University,bcf1844c-16ef-4f4e-bd5d-1ad8808473a6,Bachelor of Communication,intake_dates,Admitted,2026-12-16,2027-01-02,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+NZ,University of Auckland,bd1b26cf-4ebe-47ad-8a31-bc96a7300d10,Master of Health Practice (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Manukau Institute of Technology and Unitec - Unitec,becc020e-86fc-46bf-894b-c3cb2b2cc976,Postgraduate Diploma in Creative Practice (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,66f6fcc9-15f8-46e6-b3b3-0576ab4bcce3
+NZ,Ara Institute of Canterbury,bf97a589-57c6-4077-b3d9-369924205fc3,New Zealand Diploma in Cybersecurity (Level 6),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,Manukau Institute of Technology and Unitec - Unitec,bfa76965-f850-42b1-8b20-1bb4464d6bd5,New Zealand Diploma in Information Systems (Level 5),intake_dates,Admitted,2026-12-16,2027-01-02,66f6fcc9-15f8-46e6-b3b3-0576ab4bcce3
+AU,The University of Western Australia,c1180e28-5099-428a-a1bc-53b6fa6a1200,Bachelor of Science (Honours),aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+AU,The University of Western Australia,c1657297-794f-4066-b3a1-cba6519fc405,Bachelor of Agribusiness,aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+NZ,University of Auckland,c1a0516f-2c6c-4ee3-9f0a-5add39ffc337,Master of Operations Research and Analytics (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Ara Institute of Canterbury,c244ab68-fd36-4135-b47c-4711c94bef91,Graduate Diploma in Supply Chain Logistics (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,University of Auckland,c26794d6-f8e2-4c4c-a6dc-7a034c818fb7,Postgraduate Diploma in Dance Studies (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Ara Institute of Canterbury,c33fa0b5-fcc6-4eec-8222-7be9bfa14944,Graduate Diploma in Quantity Surveying (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,University of Auckland,c3f99bb4-e82c-4030-89bb-aa5cf00874c9,Postgraduate Diploma in Medical Engineering (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Ara Institute of Canterbury,c4ffa3ef-34ba-4db1-b0c7-6a2b8a3334bc,New Zealand Diploma in Wellness and Relaxation Massage (Level 5),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+AU,The University of Western Australia,c5285bb7-31d6-4f75-986a-f6ae1279d9ae,Bachelor of Mathematics (Honours),aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+AU,Australian Catholic University,c52f2c94-7c81-4ba5-b4c9-8801dabd4959,Bachelor of Theology/Bachelor of Global Studies,intake_dates,Admitted,2026-12-16,2027-01-02,030992c3-72c6-452d-8a3b-10ceb0fd77f2
+NZ,University of Auckland,c556bff2-a92d-4d80-bb6d-27f7efcbcad9,Graduate Diploma in Music (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Envirotech Education,c58cb543-f21f-4d69-9486-0c6084155393,Certificate IV in Conservation and Ecosystem Management,campus_locality,Admitted,2027-01-01,2027-01-02,6c79c82b-5cde-49b7-9998-13af66d28b47
+AU,Envirotech Education,c58cb543-f21f-4d69-9486-0c6084155393,Certificate IV in Conservation and Ecosystem Management,destination_city_stats,Admitted,2027-01-01,2027-01-02,6c79c82b-5cde-49b7-9998-13af66d28b47
+NZ,University of Auckland,c683c0f2-cce4-4a9d-b6e4-eb0a611302ed,Postgraduate Certificate in Music (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Charles Sturt University,c6f11a32-02b9-4ca8-ad3e-eb91f8fbfbc7,Bachelor of Veterinary Biology / Bachelor of Veterinary Science,intake_dates,Admitted,2026-12-16,2027-01-02,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+AU,PLC Armidale,c6f94a6f-7616-4d1d-84e2-2ac050504d65,Functional English Language Learning Focus (12-38 weeks),campus_locality,Admitted,2026-12-31,2027-01-02,a000d6f8-6081-4b3d-b1ad-c3dc23fdf76a
+AU,PLC Armidale,c6f94a6f-7616-4d1d-84e2-2ac050504d65,Functional English Language Learning Focus (12-38 weeks),destination_city_stats,Admitted,2026-12-31,2027-01-02,a000d6f8-6081-4b3d-b1ad-c3dc23fdf76a
+NZ,Ara Institute of Canterbury,c70edb7c-04b7-43ad-b549-223f66988c19,New Zealand Certificate in Performing Arts (Level 4),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,Universal College of Learning (UCOL),c77f62c7-19bc-445b-bd2b-9d5edf5cb784,New Zealand Diploma in Beauty Therapy (Level 5),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+NZ,University of Auckland,c95e743e-cdc9-4453-bbbf-812962dbe2d6,Postgraduate Diploma in Health Psychology (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Deakin University (Deakin),c9cd5e1f-1bf5-4340-bc13-8bd2ec9ff9fb,Doctor of Philosophy,english_requirements,Admitted,2026-12-29,2027-01-02,c5c5d225-3d4c-4e41-8275-78eddd261073
+NZ,NorthTec,cadc15bf-5fdc-4efc-aeab-2db594276f0a,New Zealand Diploma in Environmental Management (Level 5),intake_dates,Admitted,2026-12-16,2027-01-02,d72e0120-a3a2-4909-8ddf-bcad1ec60150
+NZ,University of Auckland,cb1235bc-f9e1-435c-8410-fbc6cf73f7a1,Master of Engineering Studies (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,cb2dde93-8f9d-4bdb-a2e1-9a14622dc3ee,Master of Taxation Studies (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,cb6fc2a0-9581-49a0-9b3c-ac6be0a4e549,Postgraduate Diploma in Fine Arts (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Universal College of Learning (UCOL),cd82e118-be38-4936-a779-4f5da695fc2c,New Zealand Diploma in Applied Science (Level 5),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+NZ,University of Auckland,ce6e90f7-20bc-4475-8ade-86dee6ca49a9,Master of Architecture (Professional) and Urban Planning (Professional) (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,NorthTec,ceffc45a-e5eb-4bfb-aaf2-f06f51e42413,Bachelor of Nursing (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,d72e0120-a3a2-4909-8ddf-bcad1ec60150
+NZ,Universal College of Learning (UCOL),d02aa095-9f52-4a6c-9bfe-fd828f5b1167,New Zealand Certificate in Automotive Collision Repair (Level 3),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+AU,The University of Western Australia,d1b70bbc-53bd-4b85-987f-3e2c95d9a2ce,Bachelor of Science Frontier Physics and Master of Physics,aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+NZ,Ara Institute of Canterbury,d2b104e7-0865-4c92-a12d-b8c5d7305ac2,New Zealand Certificate in Business (Administration and Technology) (Level 3),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,Ara Institute of Canterbury,d3f62242-2c5a-4fa0-bbda-a0256e206233,Graduate Diploma in Marketing and Sales (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,University of Auckland,d566e41b-6471-4f4b-b9ae-c3358469d460,Postgraduate Diploma in Educational Leadership (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Ara Institute of Canterbury,d59e5cec-c36a-4082-9abc-c13623ef0d8c,New Zealand Certificate in Beauty Therapy (Level 4),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,Manukau Institute of Technology and Unitec - Unitec,d5cf21dc-b32b-4987-9918-3d92073dc430,New Zealand Certificate in Electrical Pre-Trade (Level 3),intake_dates,Admitted,2026-12-16,2027-01-02,66f6fcc9-15f8-46e6-b3b3-0576ab4bcce3
+AU,TAFE International Western Australia,d5e51eb6-445f-4f1f-a7c5-f65c5b0935ea,Diploma of Nursing,campus_locality,Admitted,2026-12-31,2027-01-02,7339c659-60a6-4839-ba65-e1f5b926bdf8
+AU,TAFE International Western Australia,d5e51eb6-445f-4f1f-a7c5-f65c5b0935ea,Diploma of Nursing,destination_city_stats,Admitted,2026-12-31,2027-01-02,7339c659-60a6-4839-ba65-e1f5b926bdf8
+NZ,Ara Institute of Canterbury,d741c324-fc21-4f3a-a9e7-b9fbb23b2223,New Zealand Certificate in Exercise (Level 4),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,University of Auckland,d9025c46-58c8-483b-9052-2ab598a4ddf9,Postgraduate Certificate in Professional Supervision (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,d91f63b5-5df2-4036-8d71-8aa689190243,Postgraduate Certificate in Operations Research and Analytics (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,NorthTec,d9319517-ed2a-4077-87ef-72c4c70b5025,New Zealand Certificate in Commercial Barbering (Level 4),intake_dates,Admitted,2026-12-16,2027-01-02,d72e0120-a3a2-4909-8ddf-bcad1ec60150
+NZ,Ara Institute of Canterbury,db250ac4-3aa1-47f5-a447-17a3ffa4dd34,Postgraduate Diploma in Sustainable Practice (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+AU,The University of Western Australia,db6db152-8858-4cb9-ac72-15ed21d9f3f4,Bachelor of Economics and Master of Economics,aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+AU,Envirotech Education,dc00f2c4-b044-406b-b346-eaf5364a8d61,Certificate IV in Catering Management,campus_locality,Admitted,2026-12-29,2027-01-02,6c79c82b-5cde-49b7-9998-13af66d28b47
+AU,Envirotech Education,dc00f2c4-b044-406b-b346-eaf5364a8d61,Certificate IV in Catering Management,destination_city_stats,Admitted,2026-12-29,2027-01-02,6c79c82b-5cde-49b7-9998-13af66d28b47
+NZ,University of Auckland,dcbc60a7-39d7-4988-a5a6-2bfb55e564f3,Graduate Certificate in Law (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,dcde9794-e01d-4b6d-a6ad-dd3604b7b7f4,Master of Architecture (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,dd3ca761-0d73-4b49-89f8-75de78f9e7d7,Bachelor of Commerce (Honours) (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Universal College of Learning (UCOL),dd4022e4-3129-44a6-96e9-f905d3eef3c3,Bachelor of Creative Media (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+NZ,Manukau Institute of Technology and Unitec - Unitec,dd792d99-174e-49e9-aefd-5b1ae300c5ad,Master of Professional Accounting (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,66f6fcc9-15f8-46e6-b3b3-0576ab4bcce3
+NZ,Universal College of Learning (UCOL),de0aa8ed-e7ff-4e37-8479-fa896bf132bb,New Zealand Certificate in Cookery (Level 3),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+AU,The University of Western Australia,de7fd927-d512-42f8-a34e-b1eda2e02e70,Bachelor of Agricultural Science and Master of Agricultural Science,aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+NZ,University of Auckland,dea4e7b8-9b80-4aab-a98d-bad0c19c40b5,Master of Commerce (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,The University of Western Australia,e0aeba2d-9149-40d7-bee1-1b7e231df98c,Bachelor of Sport and Exercise Sciences and Master of Public Health,aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+AU,Central Queensland University,e16bfa68-14f7-488b-8c8d-0b0acb62c7a0,Diploma of Hospitality Management,campus_locality,Admitted,2026-12-30,2027-01-02,f02d9d9b-0eb2-4f0e-8215-27a36ae63aa6
+AU,Central Queensland University,e16bfa68-14f7-488b-8c8d-0b0acb62c7a0,Diploma of Hospitality Management,destination_city_stats,Admitted,2026-12-30,2027-01-02,f02d9d9b-0eb2-4f0e-8215-27a36ae63aa6
+AU,Bond University Limited,e1b54744-1a61-4205-97c2-089b243a2b43,Bachelor of Journalism/Bachelor of Laws,intake_dates,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+NZ,Ara Institute of Canterbury,e27575b1-7351-412a-bd2b-baa9e2cdb077,New Zealand Diploma in Architectural Technology (Level 6),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,University of Auckland,e2ab923d-bba9-4203-bb2c-b1b23da2a614,Graduate Diploma in Law (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,e4713b0b-4bc2-4097-8180-c75d61307ea9,Master of Professional Supervision Practice (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,The University of Western Australia,e4798e71-2a99-459c-993f-5dc392e84329,Bachelor of Media and Communication (Honours),aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+NZ,University of Auckland,e499c6e0-25c6-4ce3-a30e-803eee4bf6e0,Postgraduate Diploma in Counselling Theory (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,e4ba91d5-8ca1-4975-8e8d-ea8bac375e99,Postgraduate Diploma in Health Sciences (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,e5b3ac06-fca0-4a93-9449-f8eb8df57c54,Bachelor of Biomedical Science/Bachelor of Science (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,e70f3df9-0b46-4b1a-886f-fe3acf6c390e,Postgraduate Certificate in Design (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Universal College of Learning (UCOL),e77153dd-8f1a-4405-8291-9e5cf3e69230,Master of Design (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+NZ,University of Auckland,e7c1cf2d-deba-4667-901a-7402832ca17a,Bachelor of Optometry (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,e8cad826-4866-454a-8a0a-eb0987576583,Bachelor of Music (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Bond University Limited,e97fcc8f-8674-4399-b272-b29c129e2246,Master of International Hotel and Tourism Management (Professional),aer_academic,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+NZ,University of Auckland,e9ae60a6-4e49-40e1-beb6-9da0db736325,Postgraduate Certificate in Geothermal Energy Technology (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,ebb364c5-7592-46c7-84df-8cccfebcb6cd,Master of Information Technology (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,eccfdd61-5ebc-4373-b4d1-8788dc74768f,Postgraduate Certificate in Health Sciences (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,ed185eb3-868f-425c-9cf9-96dd15c96c90,Graduate Diploma in Arts (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Otago,ed2b86a1-08c4-42ac-9c36-837e8ff29626,Master of Chaplaincy (Level 9),tuition_fee,Admitted,2026-12-16,2027-01-02,ab12c7f8-e368-453d-9dfe-4ab8bd744829
+AU,Bond University Limited,edda844c-1dc9-456d-b4f1-03214cc900ca,Bachelor of Commerce/Bachelor of Laws,intake_dates,Admitted,2026-12-16,2027-01-02,739948f6-6338-4ee9-8d0c-a8c8e953c29d
+AU,Central Queensland University,ee25e83b-019d-46d3-96d0-93837f6bde7c,Diploma of Digital Media,campus_locality,Admitted,2026-12-31,2027-01-02,f02d9d9b-0eb2-4f0e-8215-27a36ae63aa6
+AU,Central Queensland University,ee25e83b-019d-46d3-96d0-93837f6bde7c,Diploma of Digital Media,destination_city_stats,Admitted,2026-12-31,2027-01-02,f02d9d9b-0eb2-4f0e-8215-27a36ae63aa6
+NZ,University of Auckland,ee8b2bcc-101e-4cff-958a-3366006196ef,Master of Engineering Geology (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,The University of Western Australia,ee968f3c-4fb4-41e0-b321-034e3c8335b9,Bachelor of Biological Science (Honours),aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+NZ,Manukau Institute of Technology and Unitec - Unitec,ef7bc36b-5e8c-4253-a83e-f86b06d98d5b,New Zealand Certificate in English Language (Applied) (Level 3),intake_dates,Admitted,2026-12-16,2027-01-02,66f6fcc9-15f8-46e6-b3b3-0576ab4bcce3
+NZ,University of Auckland,ef8a3d23-cb3a-42a2-804c-1bffdec3f498,Postgraduate Diploma in Biomedical Science (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,PLC Armidale,efd53e4a-b43c-4240-9d02-7c75c6b2a2e1,Functional English Language Learning Focus (38-40 weeks),campus_locality,Admitted,2026-12-30,2027-01-02,a000d6f8-6081-4b3d-b1ad-c3dc23fdf76a
+AU,PLC Armidale,efd53e4a-b43c-4240-9d02-7c75c6b2a2e1,Functional English Language Learning Focus (38-40 weeks),destination_city_stats,Admitted,2026-12-30,2027-01-02,a000d6f8-6081-4b3d-b1ad-c3dc23fdf76a
+NZ,Ara Institute of Canterbury,f0412e46-a528-4db2-9514-8e78e6134bce,Graduate Diploma in Human Resource Management (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,University of Auckland,f0aee54f-1576-4514-aaf8-4313d3d917e3,Master of Teaching English to Speakers of Other Languages (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Universal College of Learning (UCOL),f0ca967f-547f-47d3-ba2b-117d21deeb16,Bachelor of Applied Science (Laboratory Science) (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+NZ,University of Auckland,f1114a96-01d6-49dc-9486-55f56cfae0af,Tertiary Foundation Certificate (Level 4),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,f2241983-24ac-4ac3-b802-d9ac5fb5d2ea,Master of Ecology (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,Universal College of Learning (UCOL),f30eda2b-aae4-476e-b314-f3c45f8352d5,"New Zealand Certificate in Plumbing, Gasfitting and Drainlaying (Level 3)",intake_dates,Admitted,2026-12-16,2027-01-02,adeb0bbb-5b07-4130-aaeb-ad404bf40ff7
+NZ,University of Auckland,f3216f78-e3ab-40b2-88a8-be51ec790851,Bachelor of Arts (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,f34abea7-f72c-414b-86c1-637b88d3bc45,Postgraduate Certificate in Education (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,f35c8629-fa88-46cc-9051-25dbcfea0931,Master of Creative Writing (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Charles Sturt University,f3bd81aa-a802-4a8a-93db-3df9a8c0d60b,Bachelor of Environmental Science and Management,english_requirements,Admitted,2026-12-28,2027-01-02,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+AU,The University of Western Australia,f44006ef-8f75-4d17-b9ad-a58f138ac22e,"Bachelor of Philosophy, Politics, and Economics (Honours)",aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+NZ,Ara Institute of Canterbury,f6710925-3030-45d9-84bd-4319324a4c92,Postgraduate Certificate in Sustainable Practice (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+AU,Charles Sturt University,f6c4443b-9246-4782-973b-5eff60aca548,Graduate Certificate in Theological Studies,campus_locality,Admitted,2026-12-31,2027-01-02,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+AU,Charles Sturt University,f6c4443b-9246-4782-973b-5eff60aca548,Graduate Certificate in Theological Studies,destination_city_stats,Admitted,2026-12-31,2027-01-02,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+NZ,University of Auckland,f82ee922-9a78-4d17-90e1-84e3099f7a9c,Postgraduate Certificate in Clinical Pharmacy (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,NorthTec,f84452a5-20a9-4403-8c4d-b545ce80da0e,New Zealand Certificate in Cookery (Level 3),intake_dates,Admitted,2026-12-16,2027-01-02,d72e0120-a3a2-4909-8ddf-bcad1ec60150
+NZ,Ara Institute of Canterbury,f88b99bc-4522-49b1-8d05-bb7c2b958082,Bachelor of Applied Management (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,87576ec2-c4b0-4a00-ab94-64422c77d545
+NZ,University of Auckland,f8b5b967-c996-484d-ad5d-d2cbdc83c92b,Master of Behaviour Analysis (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Charles Sturt University,f955579e-8851-48bf-aa29-0502cb5754fe,Graduate Diploma of Theological Studies,english_requirements,Admitted,2026-12-28,2027-01-02,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+AU,Australian Catholic University,f96dba1a-4d82-42ba-b212-0740ddb5e1cf,Bachelor of Laws / Bachelor of Global Studies,intake_dates,Admitted,2026-12-16,2027-01-02,030992c3-72c6-452d-8a3b-10ceb0fd77f2
+NZ,University of Auckland,f9b6fdcc-2cbb-405a-9c32-da48c2bc93a6,Master of Biotechnology (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,f9bdfc70-acd1-4702-8239-09f2079e9fea,Postgraduate Certificate in Mathematical Modelling (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,fabd3e40-7efc-4322-a742-97d969bfddb2,Graduate Diploma in Commerce (Level 7),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,The University of Western Australia,fbe70494-b748-45af-8cc6-901e42598c16,Bachelor of Agricultural Science,aer_academic,Admitted,2026-12-16,2027-01-02,9109fe0c-9f44-4e2d-a136-eb00dec24701
+NZ,NorthTec,fd01e2a3-b299-4938-a29a-de2042c7ae03,New Zealand Certificate in Cookery (Level 4),intake_dates,Admitted,2026-12-16,2027-01-02,d72e0120-a3a2-4909-8ddf-bcad1ec60150
+NZ,University of Auckland,fd53b50c-e1d9-4ec0-8540-824647e6e0d9,Master of Urban Design (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+AU,Charles Sturt University,fdbf0557-6069-41c3-a56c-a04991d0a388,Graduate Diploma of Business Data Analytics,english_requirements,Admitted,2026-12-28,2027-01-02,f34fae5e-b5b9-4c82-a6ca-44bf0803020e
+NZ,University of Auckland,ff8e3501-1197-4dd7-adcf-09cb70504a89,Postgraduate Certificate in Architecture (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,ffbe349c-d38f-448f-b36a-e2af930e15ce,Postgraduate Diploma in Engineering Project Management (Level 8),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
+NZ,University of Auckland,fff86978-bce7-4b02-8dce-ab5b785d1212,Master of Public Policy (Level 9),intake_dates,Admitted,2026-12-16,2027-01-02,e096aba7-e1eb-4903-9a63-2bfb71e9a8b8
