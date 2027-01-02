@@ -174,7 +174,7 @@ async function applyRun(service: any, body: any) {
 
   let run: string = isUuid(body.run_id) ? String(body.run_id) : "";
   // s2400: a later portion names its run, its stored copy and the file's fingerprint; without them it could belong to another file
-  if (run && (!isUuid(body.evidence_id) || !/^[0-9a-f]{64}$/.test(String(body.content_hash || "")))) return fail("A later portion needs its run, its stored copy and the file's fingerprint.");
+  if (run && (!isUuid(body.evidence_id) || !body.content_hash)) return fail("A later portion needs its run, its stored copy and the file's fingerprint.");
   let jobId: string | null = null, evidenceId: string | null = null;
   const bytes = await fetchBytes(url, cfg.maxMb * 1024 * 1024);
   const hash = await sha256(bytes);
