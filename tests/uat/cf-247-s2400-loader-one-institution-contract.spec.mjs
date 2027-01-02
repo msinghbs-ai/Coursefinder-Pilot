@@ -72,4 +72,5 @@ test('the stored copy must be this source\'s own before a row is written', () =>
   expect(check).toBeGreaterThan(0)
   expect(check).toBeLessThan(body.indexOf('insert into'))
   expect(body).toContain('the stored copy is not one of this source')
+  expect(body).toContain('a newer, different copy of this list is stored')
 })

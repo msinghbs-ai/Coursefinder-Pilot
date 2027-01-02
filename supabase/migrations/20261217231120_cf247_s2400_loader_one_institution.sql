@@ -49,6 +49,9 @@ begin
   if p_evidence_id is null then raise exception 'the stored copy of the list is required' using errcode = '22023'; end if;
   if not exists (select 1 from pipeline.evidence_artifacts e where e.id = p_evidence_id and e.source_id = p_source_id) then  -- the copy is this source's own, never another list's
     raise exception 'the stored copy is not one of this source' using errcode = '22023'; end if;
+  if exists (select 1 from pipeline.evidence_artifacts e join pipeline.evidence_artifacts n on n.source_id = e.source_id and n.captured_at > e.captured_at and n.content_hash is distinct from e.content_hash
+              where e.id = p_evidence_id) then  -- an older list would bring back what the newer one dropped
+    raise exception 'a newer, different copy of this list is stored; read that one' using errcode = '22023'; end if;
   v_provider := (t->>'provider_id')::uuid; v_country := (t->>'country_id')::uuid; v_scheme := t->>'course_scheme';
   -- the same identity as the loaders before it, so that a course loaded by either is one course
   v_base := 'course:' || (t->>'country_code') || ':' || (t->>'provider_scheme') || ':' || lower(regexp_replace(t->>'provider_code', '[^a-zA-Z0-9]+', '-', 'g')) || ':' || v_scheme || ':';

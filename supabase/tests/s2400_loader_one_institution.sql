@@ -54,6 +54,13 @@ begin
   if (v->>'course_created')::int <> 0 or (v->>'course_existing')::int <> 3 then raise exception '(2) second load %', v; end if;
   if (select to_jsonb(p) from catalogue.providers p where p.id = b.id) is distinct from before then raise exception '(2) the institution changed'; end if;
 
+  -- an older copy of the same source is refused once a different one is stored; the newest is taken, and the same list again makes none
+  update pipeline.evidence_artifacts set captured_at = now() - interval '2 days' where id = ev2;
+  v_id := public.svc_layer1_record_evidence(p_source_id => s, p_job_id => null, p_source_url => (select so.url from pipeline.sources so where so.id = s), p_storage_path => null, p_content_hash => encode(sha256('s2400 newer list'::bytea), 'hex'), p_mime_type => 'application/json', p_metadata => '{}'::jsonb);
+  begin perform public.svc_layer1_apply_institution_courses_v1(s, ev2, r); raise exception using errcode = 'P0099', message = '(2) an older copy of the list is taken'; exception when sqlstate '22023' then null; end;
+  ev2 := v_id; v := public.svc_layer1_apply_institution_courses_v1(s, ev2, r);
+  if (v->>'course_created')::int <> 0 or (v->>'course_existing')::int <> 3 then raise exception '(2) the newest copy %', v; end if;
+
   -- (3) closed stays closed, missing stays open
   select i.course_id into v_id from catalogue.course_identifiers i where i.provider_id = b.id and i.scheme = 's2400_test_code' and i.identifier = 'T-1';
   update catalogue.courses set lifecycle_status = 'inactive' where id = v_id;
@@ -96,5 +103,5 @@ begin
   perform public.svc_layer1_declarative_run_finish_v1(v_run, 'failed', '{"listed":12}'::jsonb, 'test');
   if (select previous_accepted_count from pipeline.layer1_source_operations where source_id = a.source_id) is distinct from 97 then raise exception '(7) a failed run moved the measure'; end if;
 
-  raise exception 'CF-DBTEST-PASSED s2400: % known courses of an institution in % found again and none made; three made and then known in %; closed stays closed; 70 of 100 stopped; a copy of another list and three callers refused', a.n, a.cc, b.cc;
+  raise exception 'CF-DBTEST-PASSED s2400: % known courses of an institution in % found again and none made; three made and then known in %; closed stays closed; 70 of 100 stopped; an older copy, a copy of another list and three callers refused', a.n, a.cc, b.cc;
 end $t$;
